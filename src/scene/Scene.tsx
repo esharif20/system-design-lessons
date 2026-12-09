@@ -18,6 +18,7 @@ import {
   frameAndPlace,
   LABEL_GAP,
   linkTagBox,
+  MAX_FLAG_WIDTH,
   MAX_TAG_WIDTH,
   slotBox,
   type PlacedScene,
@@ -97,12 +98,15 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const labelEls = useRef(new Map<string, HTMLElement>());
   const cardSize = useRef(new Map<string, { w: number; h: number }>());
   const size = useRef(DEFAULT_STAGE);
+  const sized = useRef(false);
   const vb = useRef<Box | null>(null);
+  const lastCameraKey = useRef<string | null>(null);
   const dirty = useRef(true);
   const [stageSize, setStageSize] = useState(DEFAULT_STAGE);
   const [measured, setMeasured] = useState<Map<string, { w: number; h: number }>>(() => new Map());
   const [chromeObstacles, setChromeObstacles] = useState<Box[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const cameraKey = `${focus.join(",")}|${view.show.join(",")}`;
 
   // ---- geometry for this view ---------------------------------------------------------------
   const tracks = useMemo(() => buildTracks(byId, links, view.show), [links, byId, view.show]);
@@ -154,6 +158,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width > 0 && height > 0) {
+        sized.current = true;
         size.current = { w: width, h: height };
         setStageSize((prev) => (Math.abs(prev.w - width) > 0.5 || Math.abs(prev.h - height) > 0.5 ? { w: width, h: height } : prev));
         const obs = measureChrome(el);
@@ -205,7 +210,14 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       place();
     };
     const from = vb.current;
-    if (!from) { set(target); return; }
+    // Snap immediately on initial mount, container resize, font measurement or chrome changes;
+    // only tween when the step's visible set or focus changes after the stage has been measured.
+    if (!from || !sized.current || lastCameraKey.current === null || lastCameraKey.current === cameraKey) {
+      if (sized.current) lastCameraKey.current = cameraKey;
+      set(target);
+      return;
+    }
+    lastCameraKey.current = cameraKey;
     if (reduced) {
       // Cut with a 200ms cross-fade instead of travelling. The fade is a DOM attribute, not state:
       // it needs no re-render, and React leaves an attribute it does not render alone.
@@ -216,9 +228,13 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     }
     const mv = motionValue(0);
     const unsub = mv.on("change", (t) => set(lerpBox(from, target, t)));
-    const anim = animate(mv, 1, { duration: CAMERA_S, ease: [...CAMERA_EASE] as [number, number, number, number] });
+    const anim = animate(mv, 1, {
+      duration: CAMERA_S,
+      ease: [...CAMERA_EASE] as [number, number, number, number],
+      onComplete: () => set(target),
+    });
     return () => { anim.stop(); unsub(); };
-  }, [target, reduced, place]);
+  }, [target, reduced, place, cameraKey]);
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
@@ -297,9 +313,11 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     place();
   }, [placed, byId, tracks, target, place]);
 
-  // Observe rendered label cards so placement and camera framing reflect exact font metrics.
+  // Observe rendered label cards (and webfont readiness) so placement and framing reflect exact metrics.
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(() => {
+    let cancelled = false;
+    const syncCards = () => {
+      if (cancelled) return;
       const next = new Map<string, { w: number; h: number }>();
       for (const [id, el] of labelEls.current) {
         const child = el.firstElementChild as HTMLElement | null;
@@ -309,26 +327,33 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           next.set(id, s);
         }
       }
-      if (next.size === 0) return;
-      setMeasured((prev) => {
-        if (next.size === prev.size) {
-          let same = true;
-          for (const [id, s] of next) {
-            const p = prev.get(id);
-            if (!p || Math.abs(p.w - s.w) > 1 || Math.abs(p.h - s.h) > 1) { same = false; break; }
+      if (wrap.current) {
+        const obs = measureChrome(wrap.current);
+        setChromeObstacles((prev) => (sameBoxes(prev, obs) ? prev : obs));
+      }
+      if (next.size > 0) {
+        setMeasured((prev) => {
+          if (next.size === prev.size) {
+            let same = true;
+            for (const [id, s] of next) {
+              const p = prev.get(id);
+              if (!p || Math.abs(p.w - s.w) > 1 || Math.abs(p.h - s.h) > 1) { same = false; break; }
+            }
+            if (same) return prev;
           }
-          if (same) return prev;
-        }
-        return next;
-      });
+          return next;
+        });
+      }
       dirty.current = true;
-    });
+    };
+    const ro = new ResizeObserver(syncCards);
     for (const el of labelEls.current.values()) {
       const child = el.firstElementChild;
       if (child) ro.observe(child);
     }
-    return () => ro.disconnect();
-  }, [view, reduced, expanded]);
+    document.fonts?.ready.then(syncCards);
+    return () => { cancelled = true; ro.disconnect(); };
+  }, [view, focus, reduced, expanded, measureChrome]);
 
   // ---- held work: squares queued on the incoming links of a node that cannot keep up ----------
   const held = Object.entries(view.held).flatMap(([id, n]) => {
@@ -424,7 +449,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                           key={i}
                           className="scn-flag"
                           data-level={f.level}
-                          style={f.wrap ? { whiteSpace: "normal", maxWidth: MAX_TAG_WIDTH + 20, textAlign: "center" } : undefined}
+                          style={f.wrap ? { whiteSpace: "normal", maxWidth: MAX_FLAG_WIDTH, textAlign: "center" } : undefined}
                         >
                           <Warn />{f.text}
                         </span>

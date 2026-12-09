@@ -10,7 +10,8 @@ import type { Entity, Flow, Link, View } from "./types";
 
 export const LABEL_GAP = 6; // CSS px clearance around blocks, link tags and sibling labels
 export const STAGE_EDGE = 6; // minimum CSS px inset from the stage boundary
-export const MAX_TAG_WIDTH = 132; // CSS px before long secondary text or flags wrap onto another line
+export const MAX_TAG_WIDTH = 120; // CSS px before long secondary text wraps onto another line
+export const MAX_FLAG_WIDTH = 138; // CSS px max width for wrapped flag pills
 
 const EPS = 0.05; // sub-pixel tolerance so exact 6px slot placement is not rejected by float noise
 
@@ -147,7 +148,8 @@ function measureWrapped(text: string, fontSize: number, lineHeight: number, maxW
     }
   }
   widest = Math.max(widest, lineW);
-  return { w: Math.min(maxWidth, widest), h: lines * lineHeight };
+  // CSS max-width wrapped boxes expand to maxWidth once a line break occurs.
+  return { w: lines > 1 ? maxWidth : Math.min(maxWidth, widest), h: lines * lineHeight };
 }
 
 // Measure an entity's full overlay card (compact status row + name/tag box) in CSS px.
@@ -169,9 +171,9 @@ export function measureEntityCard(e: Entity, view: View): { w: number; h: number
     rows.push({ w: 14 + iconW + textW, h: 22 });
   } else {
     for (const f of parts.flags) {
-      const innerMax = f.wrap ? MAX_TAG_WIDTH - 17 : 400; // 12px warn icon + 5px gap
+      const innerMax = f.wrap ? MAX_FLAG_WIDTH - 33 : 400; // 12px warn icon + 5px gap + 16px horizontal padding
       const text = measureWrapped(f.text, 12, 15, innerMax, false, true);
-      rows.push({ w: text.w + 17 + 16, h: text.h + 6 }); // padding 3px 8px
+      rows.push({ w: text.w + 33, h: text.h + 6 }); // padding 3px 8px
     }
     if (pillBox) rows.push(pillBox);
   }
@@ -183,7 +185,7 @@ export function measureEntityCard(e: Entity, view: View): { w: number; h: number
   if (parts.secondary === null) {
     rows.push({ w: line1W + 14, h: 22 });
   } else if (parts.stacked) {
-    const sec = measureWrapped(parts.secondary, 12, 15, MAX_TAG_WIDTH, !parts.isGhost, false);
+    const sec = measureWrapped(parts.secondary, 12, 15, MAX_TAG_WIDTH - 14, !parts.isGhost, false);
     rows.push({ w: Math.max(line1W, sec.w) + 14, h: 16 + 1 + sec.h + 6 });
   } else {
     const secW = measureTextWidth(parts.secondary, 12, !parts.isGhost, false);

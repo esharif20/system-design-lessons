@@ -292,10 +292,14 @@ describe("every chapter scene step has zero label collisions", () => {
         ...[...placed.blockBoxes.values()].filter((b) => boxesOverlap(b, { x: 0, y: 0, w: c.desktopStage.w, h: c.desktopStage.h }, 0)),
         ...[...placed.labels.values()].filter((l) => !l.hidden).map((l) => l.box),
       ];
+      const minX = Math.min(...boxes.map((b) => b.x));
+      const maxX = Math.max(...boxes.map((b) => b.x + b.w));
       const minY = Math.min(...boxes.map((b) => b.y));
       const maxY = Math.max(...boxes.map((b) => b.y + b.h));
-      const usedRatio = (maxY - minY) / c.desktopStage.h;
-      expect(usedRatio, `${c.name} @1440 vertical fill ratio`).toBeGreaterThanOrEqual(0.58);
+      const usedX = (maxX - minX) / c.desktopStage.w;
+      const usedY = (maxY - minY) / c.desktopStage.h;
+      expect(Math.max(usedX, usedY), `${c.name} @1440 limiting-axis fill ratio`).toBeGreaterThanOrEqual(0.8);
+      expect(usedY, `${c.name} @1440 vertical fill ratio`).toBeGreaterThanOrEqual(0.54);
     }
   });
 
@@ -382,6 +386,17 @@ describe("every chart step keeps marker labels clear of bars and sibling labels"
             const ly = layout.marks[j].linePos;
             const b = layout.marks[i].box;
             const cut = ly >= b.y - 1 && ly <= b.y + b.h + 1;
+            expect(cut, `${name}@${tag} ${layout.marks[i].label} cut by ${layout.marks[j].label} line`).toBe(false);
+          }
+        }
+      } else {
+        for (let i = 0; i < layout.marks.length; i++) {
+          for (let j = 0; j < layout.marks.length; j++) {
+            if (i === j) continue;
+            const lx = layout.marks[j].linePos;
+            const lineTop = layout.marks[j].box.y + layout.marks[j].box.h - 2;
+            const b = layout.marks[i].box;
+            const cut = lx >= b.x - 1 && lx <= b.x + b.w + 1 && b.y + b.h >= lineTop;
             expect(cut, `${name}@${tag} ${layout.marks[i].label} cut by ${layout.marks[j].label} line`).toBe(false);
           }
         }

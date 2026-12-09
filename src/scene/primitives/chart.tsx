@@ -164,22 +164,57 @@ export function layoutChart(chart: Chart, w: number, h: number): ChartLayout {
     }
   });
 
-  const marks: PlacedChartMark[] = lines.map((l, k) => {
-    const lx = x(l.value);
-    const text = `${l.label} ${ms(l.value)}`;
-    const tw = measureTextWidth(text, 12, true, true) + 6;
-    const rowY = top0 - 20 - (lines.length - 1 - k) * ROW;
-    const flip = lx + 4 + tw > PAD.left + iw;
-    const bx = flip ? Math.max(PAD.left + 2, lx - 4 - tw) : Math.min(PAD.left + iw - tw, lx + 4);
-    return {
-      label: l.label,
-      text,
-      value: l.value,
-      dashed: l.dashed,
-      linePos: lx,
-      box: { x: bx, y: rowY, w: tw, h: MARK_H },
-    };
-  });
+  // Place histogram markers on dedicated rows above top0. Try both top-to-bottom row orders
+  // (leftmost-top and rightmost-top) and per-marker horizontal anchors (right, left, clamped-above)
+  // so no marker label ever crosses a sibling marker's vertical line at any chart width.
+  const placeHistOrder = (rowFor: (k: number) => number) => {
+    const xs = lines.map((l) => x(l.value));
+    const placed: PlacedChartMark[] = [];
+    let crossings = 0;
+
+    lines.forEach((l, k) => {
+      const lx = xs[k];
+      const text = `${l.label} ${ms(l.value)}`;
+      const tw = measureTextWidth(text, 12, true, true) + 6;
+      const row = rowFor(k);
+      const rowY = top0 - 20 - (lines.length - 1 - row) * ROW;
+
+      // Vertical lines belonging to markers on the same or higher row pass through rowY.
+      const blockingXs = xs.filter((_, j) => j !== k && rowFor(j) <= row);
+      const hitsLine = (bx: number) => blockingXs.some((ox) => ox >= bx - 3 && ox <= bx + tw + 3);
+      const inBounds = (bx: number) => bx >= PAD.left + 2 && bx + tw <= PAD.left + iw + 1;
+
+      const cands = [
+        lx + 4, // preferred: to the right of the line
+        lx - 4 - tw, // to the left of the line
+        Math.max(PAD.left + 2, Math.min(PAD.left + iw - tw, lx - tw / 2)), // centred/clamped above its own line
+      ];
+      let bestX = cands[2];
+      let bestCost = Infinity;
+      for (let ci = 0; ci < cands.length; ci++) {
+        const bx = cands[ci];
+        const cost = (inBounds(bx) ? 0 : 100) + (hitsLine(bx) ? 20 : 0) + ci;
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestX = bx;
+        }
+      }
+      if (hitsLine(bestX)) crossings++;
+      placed.push({
+        label: l.label,
+        text,
+        value: l.value,
+        dashed: l.dashed,
+        linePos: lx,
+        box: { x: bestX, y: rowY, w: tw, h: MARK_H },
+      });
+    });
+    return { marks: placed, crossings };
+  };
+
+  const asc = placeHistOrder((k) => k);
+  const desc = placeHistOrder((k) => lines.length - 1 - k);
+  const marks = desc.crossings < asc.crossings ? desc.marks : asc.marks;
 
   let overflow: { text: string; box: Box } | undefined;
   if (beyond > 0) {
@@ -264,12 +299,31 @@ export function ChartView({ chart, reduced, label }: { chart: Chart; reduced: bo
         ))}
         {layout.marks.map((m, k) => (
           <motion.g key={m.label} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduced ? 0 : 0.7 + k * 0.15 }}>
-            <line x1={m.linePos} x2={m.linePos} y1={m.box.y + m.box.h - 2} y2={top0 + ih} stroke={m.dashed ? "var(--gold)" : INK} strokeWidth={1.5} strokeDasharray={m.dashed ? "6 4" : undefined} />
+            <line
+              x1={m.linePos}
+              x2={m.linePos}
+              y1={m.linePos >= m.box.x - 2 && m.linePos <= m.box.x + m.box.w + 2 ? m.box.y + m.box.h + 1 : m.box.y + m.box.h - 2}
+              y2={top0 + ih}
+              stroke={m.dashed ? "var(--gold)" : INK}
+              strokeWidth={1.5}
+              strokeDasharray={m.dashed ? "6 4" : undefined}
+            />
             <text x={m.box.x + 2} y={m.box.y + m.box.h - 3} className="scn-chart-mark" data-dashed={m.dashed || undefined}>{m.text}</text>
           </motion.g>
         ))}
         {layout.overflow && (
-          <text x={layout.overflow.box.x + 2} y={layout.overflow.box.y + layout.overflow.box.h - 3} className="scn-chart-mark">{layout.overflow.text}</text>
+          <g>
+            <rect
+              x={layout.overflow.box.x - 2}
+              y={layout.overflow.box.y}
+              width={layout.overflow.box.w + 4}
+              height={layout.overflow.box.h}
+              rx={3}
+              fill="var(--surface, #ffffff)"
+              fillOpacity={0.92}
+            />
+            <text x={layout.overflow.box.x + 2} y={layout.overflow.box.y + layout.overflow.box.h - 3} className="scn-chart-mark">{layout.overflow.text}</text>
+          </g>
         )}
         <text x={PAD.left + iw / 2} y={h - 8} textAnchor="middle" className="scn-chart-axis">{chart.axis}</text>
       </>
