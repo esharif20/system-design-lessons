@@ -7,7 +7,7 @@ lane f: GH-22
 lane g: GH-23
 lane h: GH-24 GH-27 GH-30 GH-35
 lane i: GH-25 GH-27(parts 3-4)
-lane j: GH-26 GH-29
+lane j: GH-26 GH-29 GH-36
 lane k: GH-28
 lane r: GH-31 GH-34
 lane s: GH-32 GH-33
