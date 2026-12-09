@@ -6,11 +6,16 @@ lane e: GH-17 GH-18 GH-19 GH-20
 lane f: GH-22
 lane g: GH-23
 lane h: GH-24
+lane i: GH-25
+lane j: GH-26
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
 skills e: frontend motion polish
 skills h: frontend motion polish
+skills i: frontend polish
+skills j: frontend
+seat j: Neon (agy, Gemini 4 Neon) at the owner's request
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
@@ -35,6 +40,8 @@ scenario screen). Issues: `issues/M1/GH-n.md`. Repo: https://github.com/esharif2
 - lane f owns `src/auth/**`, `src/db/**`, `app/api/me/**`, `README.md`.
 - lane g owns `content/ddia-1e/ch01/lesson.md` (new) and nothing else; the explainer.mdx stays until scenes replace it.
 - lane h owns `src/scene/**`, `src/explainer/model.ts` (+ test), `content/ddia-1e/ch01/diagrams.json`, `content/ddia-1e/ch01/scenes/**`, and the `?scene=` flag in `app/books/[book]/[chapter]/page.tsx`.
+- lane i owns `src/scenario/**`, `src/whiteboard/**`, `app/books/[book]/[chapter]/[scenario]/**`; it reads scene-kit tones from the spec, not from src/scene.
+- lane j owns `src/ui/Nav.tsx`, `src/ui/Footer.tsx`, `src/ui/links.ts`, `src/ui/Nav.test.tsx`, `app/layout.tsx`, `src/book/**`, `app/books/[book]/page.tsx`.
 - Redesign of the other pages starts after the owner signs off the GH-24 prototype.
 
 ## M2: chapter 1 UI (issues/M2/)
