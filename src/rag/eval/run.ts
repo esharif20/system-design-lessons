@@ -28,6 +28,8 @@ export type EvalDeps = LedgerDeps & {
   print: (line: string) => void;
   embedQuery: (q: string) => Promise<{ vector: number[]; tokens: number | undefined }>;
   embedDocs: DocEmbedder;
+  // Used when Gemini refuses the batch (a quota): the same model online, at twice the price.
+  embedDocsOnline?: DocEmbedder;
   // Text-only embeddings kept between runs, keyed by chunk id with a text fingerprint.
   vectorCache: { load(): Promise<Map<string, { key: string; vector: number[] }>>; save(m: Map<string, { key: string; vector: number[] }>): Promise<void> };
   fileSearch?: { client: ReturnType<typeof fileSearchClient>; pdf: () => Promise<Uint8Array> };
@@ -62,7 +64,8 @@ export async function runEval(deps: EvalDeps, opts: EvalOpts): Promise<EvalResul
   const bookTokens = Math.ceil(rows.reduce((s, r) => s + approxTokens(r.text), 0) * 1.5); // the PDF also holds notes, index and glossary
   const est = {
     query: Math.ceil(queryTokens * priceOf(QUERY_EMBED_MODEL).input),
-    docs: Math.ceil(docTokens * priceOf(EMBED_MODEL).input),
+    // At the online rate: the batch may be refused and the online fallback used.
+    docs: Math.ceil(docTokens * priceOf(QUERY_EMBED_MODEL).input),
     fsIndex: opts.fileSearch ? Math.ceil(bookTokens * priceOf(FILE_SEARCH_INDEX_MODEL).input) : 0,
     fsAsk: opts.fileSearch ? opts.questions.length * Math.ceil(FS_INPUT_PER_QUESTION * priceOf(FILE_SEARCH_MODEL).input + FS_OUTPUT_PER_QUESTION * priceOf(FILE_SEARCH_MODEL).output) : 0,
   };
@@ -109,15 +112,28 @@ export async function runEval(deps: EvalDeps, opts: EvalOpts): Promise<EvalResul
   };
 
   if (uncached.length) {
+    const texts = uncached.map((r) => documentText({ ...r, context: "" }));
     let embedded: Awaited<ReturnType<DocEmbedder>>;
+    let model = EMBED_MODEL;
     try {
-      embedded = await deps.embedDocs(uncached.map((r) => documentText({ ...r, context: "" })));
+      embedded = await deps.embedDocs(texts);
     } catch (e) {
       // A batch that ran before failing may be billed: record its estimate. A refused one never ran.
-      if (!(e instanceof BatchRefused)) await record(EMBED_MODEL, [{ inputTokens: docTokens, outputTokens: 0 }]);
-      throw e;
+      if (!(e instanceof BatchRefused)) {
+        await record(EMBED_MODEL, [{ inputTokens: docTokens, outputTokens: 0 }]);
+        throw e;
+      }
+      if (!deps.embedDocsOnline) throw e;
+      deps.print(`${e.message}: batch was refused; embedding online at the online rate`);
+      model = QUERY_EMBED_MODEL;
+      try {
+        embedded = await deps.embedDocsOnline(texts);
+      } catch (e2) {
+        await record(model, [{ inputTokens: docTokens, outputTokens: 0 }]);
+        throw e2;
+      }
     }
-    await record(EMBED_MODEL, [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : docTokens, outputTokens: 0 }]);
+    await record(model, [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : docTokens, outputTokens: 0 }]);
     uncached.forEach((r, i) => cache.set(r.id, { key: fingerprint(r), vector: embedded.vectors[i] }));
     await deps.vectorCache.save(cache);
   }

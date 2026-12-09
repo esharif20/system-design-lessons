@@ -113,6 +113,21 @@ describe("runEval", () => {
     expect((await db.select().from(ledger)).map((x) => x.model)).toEqual(["gemini-embedding-2-online"]);
   });
 
+  it("embeds online when the batch is refused and an online embedder is given, recording it at the online rate", async () => {
+    let online = 0;
+    const refused = deps({
+      embedDocs: async () => Promise.reject(new BatchRefused("embedding batch was refused: HTTP 429")),
+      embedDocsOnline: async (texts) => (online++, { vectors: texts.map(fakeEmbed), tokens: 100 }),
+    });
+    const r = await runEval(refused, { ...opts, fileSearch: false });
+    expect(r.status).toBe("done");
+    expect(online).toBe(1);
+    const rows = await db.select({ model: ledger.model, cost: ledger.costMicros }).from(ledger);
+    expect(rows.map((x) => x.model)).toEqual(["gemini-embedding-2-online", "gemini-embedding-2-online"]); // queries, then documents
+    expect(rows[1].cost).toBe(20); // 100 document tokens at $0.20/1M
+    expect(printed.join("\n")).toMatch(/batch was refused; embedding online/);
+  });
+
   it("reuses cached text-only embeddings on the next run", async () => {
     await runEval(deps(), { ...opts, fileSearch: false });
     await runEval(deps(), { ...opts, fileSearch: false });

@@ -3,7 +3,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createGoogle } from "@ai-sdk/google";
-import { embed } from "ai";
+import { embed, embedMany } from "ai";
 import { resendMailer, type Mailer } from "@/src/budget/alerts";
 import type { Db } from "@/src/db";
 import { EMBED_MODEL, geminiBatchEmbedder, normalise, queryText } from "../embed";
@@ -48,6 +48,10 @@ export async function evalMain(argv: string[], db: Db): Promise<number> {
           return { vector: normalise(e.embedding), tokens: e.usage?.tokens };
         },
         embedDocs: geminiBatchEmbedder({ apiKey, log: (l) => console.log(l) }),
+        embedDocsOnline: async (texts) => {
+          const r = await embedMany({ model: google.embedding(EMBED_MODEL), values: texts, providerOptions: { google: { outputDimensionality: EMBED_DIMS } }, maxRetries: 2 });
+          return { vectors: r.embeddings.map((v) => normalise(v)), tokens: r.usage?.tokens };
+        },
         vectorCache: {
           load: async () => {
             try {

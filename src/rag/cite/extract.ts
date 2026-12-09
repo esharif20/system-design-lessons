@@ -1,0 +1,106 @@
+// Claims to check against the book (GH-33): every piece of public content that cites a section, and
+// every number we present as the book's. Pure: the loader (load.ts) reads the files.
+//
+// - lesson.md: each step (Text, Key idea, Book example) under its **Ref.** section.
+// - terms.json: each definition under its ref.
+// - scenarios: each concept and reference solution under its refs. hidden.json facts are scenario
+//   inputs, not claims about the book, so they are not checked.
+// - scene steps: their words under the section of the lesson step they teach. Their numbers come
+//   from the simulator or diagrams.json through {placeholders}, so they are left out here.
+// - diagrams.json: each diagram's scalar figures (arrays are sample or computed series).
+
+export type Ref = { section?: string; page?: number };
+export type Claim = {
+  id: string;
+  file: string; // repo-relative
+  step?: string; // lesson step id, e.g. "3.3"
+  chapter: number;
+  kind: "text" | "number";
+  text: string; // our own words, sent to the judge; never printed
+  ref?: Ref;
+};
+
+type PageRef = { book: string; chapter: number; page: number; section?: string };
+type StepLike = { id: string; lesson?: string; title?: string; body?: string[]; card?: { text: string }; callout?: { text: string } };
+export type ChapterContent = {
+  book: string;
+  chapter: number;
+  dir: string; // e.g. content/ddia-1e/ch01
+  lessonMd?: string;
+  terms?: { term: string; definitionMd: string; ref: PageRef }[];
+  scenarios?: { id: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[] }[] }[];
+  diagrams?: Record<string, unknown>;
+  scenes?: { file: string; scene: { id: string; steps: StepLike[] } }[];
+};
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const toRef = (r: PageRef): Ref => ({ section: r.section, page: r.page });
+
+// "**Ref.** DDIA 1e, ch. 1, Describing Load." -> "Describing Load". A section that ends in "?" keeps it.
+export function parseRefLine(line: string): string | undefined {
+  const m = /^\*\*Ref\.\*\*\s*DDIA 1e, ch\. \d+, (.+?)\.?\s*$/.exec(line.trim());
+  return m?.[1].trim();
+}
+
+export function lessonClaims(c: ChapterContent): Claim[] {
+  if (!c.lessonMd) return [];
+  const out: Claim[] = [];
+  const steps = c.lessonMd.split(/^### Step /m).slice(1);
+  for (const block of steps) {
+    const head = /^([\d.]+):\s*(.*)$/m.exec(block);
+    if (!head) continue;
+    const field = (name: string) => new RegExp(`^\\*\\*${name}\\.\\*\\*\\s*([\\s\\S]*?)(?=\\n\\*\\*[A-Z][\\w ]*\\.\\*\\*|\\n---|\\n## |$)`, "m").exec(block)?.[1].trim();
+    const text = [head[2], field("Text"), field("Key idea"), field("Book example")].filter(Boolean).join("\n");
+    const refLine = block.split("\n").find((l) => l.startsWith("**Ref.**"));
+    out.push({ id: `lesson:${head[1]}`, file: `${c.dir}/lesson.md`, step: head[1], chapter: c.chapter, kind: "text", text, ref: refLine ? { section: parseRefLine(refLine) } : undefined });
+  }
+  return out;
+}
+
+// Lesson step id -> its Ref section, for scenes.
+const sectionsByStep = (lesson: Claim[]) => new Map(lesson.map((l) => [l.step!, l.ref?.section]));
+
+export function extractClaims(c: ChapterContent): Claim[] {
+  const lesson = lessonClaims(c);
+  const out: Claim[] = [...lesson];
+  for (const t of c.terms ?? []) {
+    out.push({ id: `term:${slug(t.term)}`, file: `${c.dir}/terms.json`, chapter: t.ref.chapter, kind: "text", text: `${t.term}: ${t.definitionMd}`, ref: toRef(t.ref) });
+  }
+  for (const s of c.scenarios ?? []) {
+    const file = `${c.dir}/scenarios/${s.id}/scenario.json`;
+    for (const k of s.concepts) out.push({ id: `scenario:${s.id}:concept:${slug(k.term)}`, file, chapter: k.ref.chapter, kind: "text", text: `The book discusses ${k.term}.`, ref: toRef(k.ref) });
+    for (const r of s.referenceSolutions) {
+      if (!r.refs.length) continue;
+      out.push({ id: `scenario:${s.id}:solution:${r.id}`, file, chapter: r.refs[0].chapter, kind: "text", text: `${r.title}: ${r.whyMd}`, ref: { section: r.refs[0].section, page: r.refs[0].page } });
+    }
+  }
+  const bySection = sectionsByStep(lesson);
+  for (const { file, scene } of c.scenes ?? []) {
+    for (const st of scene.steps) {
+      const words = [st.title, ...(st.body ?? []), st.card?.text, st.callout?.text].filter(Boolean).join("\n").replace(/\{[^}]+\}/g, "N");
+      if (!words.trim()) continue;
+      const section = st.lesson ? bySection.get(st.lesson) : undefined;
+      out.push({ id: `scene:${scene.id}:${st.id}`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: words, ref: section ? { section } : undefined });
+    }
+  }
+  for (const [name, d] of Object.entries(c.diagrams ?? {})) {
+    const figures = scalars(d);
+    if (figures.length) out.push({ id: `diagram:${name}`, file: `${c.dir}/diagrams.json`, chapter: c.chapter, kind: "number", text: `Figures in the "${name}" diagram: ${figures.join("; ")}` });
+  }
+  return out;
+}
+
+// "operations.0.name=timeline reads" style pairs, flattened to "timeline reads perSecond 300000".
+function scalars(v: unknown, label = ""): string[] {
+  if (Array.isArray(v)) {
+    // Arrays of objects are records ("operations"); arrays of bare numbers are series and skipped.
+    return v.every((x) => typeof x === "object" && x !== null) ? v.flatMap((x) => scalars(x, label)) : [];
+  }
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const name = typeof o.name === "string" ? o.name : "";
+    const inner = Object.entries(o).flatMap(([k, x]) => (k === "name" || k === "caption" || k === "unit" ? [] : scalars(x, [label, name, k].filter(Boolean).join(" "))));
+    return inner;
+  }
+  return typeof v === "number" ? [`${label} ${v}`.trim()] : [];
+}
