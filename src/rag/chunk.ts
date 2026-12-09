@@ -4,13 +4,21 @@ import type { Chunk } from "./types";
 
 export type OutlineItem = { title: string; page: number; depth: number }; // page is 1-based, a PDF page
 export type BookSource = { pages: string[]; outline: OutlineItem[] };
-export type ChunkOpts = { minWords?: number; maxWords?: number; onMissingHeading?: (title: string, page: number) => void };
+export type ChunkOpts = {
+  minWords?: number;
+  maxWords?: number;
+  onMissingHeading?: (title: string, page: number) => void;
+  onUnplacedFootnote?: (chapter: number, marker: string) => void;
+};
 
 // A numbered outline entry ("1. Reliable, Scalable, ...") is a chapter; the preface, parts, glossary
 // and index are not indexed.
 const CHAPTER = /^(\d+)\.\s+(.+)$/;
-// The end matter of each chapter: notes and the reference list are not the book's prose.
+// The end matter of each chapter. The reference list is not indexed. Footnotes are the book's own
+// words, so each one joins the chunk holding its marker: a claim taken from a footnote is then
+// checked against the section it belongs to (GH-40).
 const END_MATTER = new Set(["footnotes", "references"]);
+const FOOTNOTES = "footnotes";
 // A page's last line when it is only a number. Taken as a printed page label only when the pages
 // either side end in the numbers before and after it: a lone "1000" or "2014" is text. Roman
 // numerals are not read at all ("civil", "mid" and "I" are words). Calibre PDFs have no labels.
@@ -47,10 +55,12 @@ export function chunkBook(book: string, src: BookSource, opts: ChunkOpts = {}): 
       return at;
     });
     const next = src.outline[end];
-    let stop = next ? findHeading(lines, cursor, next.page, next.title).from : lines.length;
+    const chapterEnd = next ? findHeading(lines, cursor, next.page, next.title).from : lines.length;
+    let stop = chapterEnd;
     const endMatter = lines.findIndex((l, j) => j >= starts[0].from && j < stop && END_MATTER.has(norm(l.text)));
     if (endMatter >= 0) stop = endMatter;
 
+    const chapterChunks: Omit<Chunk, "context">[] = [];
     let seq = 0;
     sections.forEach((s, k) => {
       const from = Math.min(starts[k].body, stop);
@@ -58,7 +68,7 @@ export function chunkBook(book: string, src: BookSource, opts: ChunkOpts = {}): 
       const section = k === 0 ? m[2].trim() : s.title.trim();
       for (const piece of pack(units(lines.slice(from, to)), minWords, maxWords)) {
         const label = labels.get(piece.pageStart);
-        out.push({
+        chapterChunks.push({
           id: `${book}.ch${chapter}.${String(++seq).padStart(3, "0")}`,
           book,
           chapter,
@@ -70,8 +80,71 @@ export function chunkBook(book: string, src: BookSource, opts: ChunkOpts = {}): 
         });
       }
     });
+    if (endMatter >= 0 && norm(lines[endMatter].text) === FOOTNOTES) {
+      const refs = lines.findIndex((l, j) => j > endMatter && j < chapterEnd && norm(l.text) === "references");
+      const block = lines.slice(endMatter + 1, refs >= 0 ? refs : chapterEnd);
+      placeFootnotes(chapterChunks, footnotes(block), (marker) => opts.onUnplacedFootnote?.(chapter, marker));
+    }
+    out.push(...chapterChunks);
   });
   return out;
+}
+
+// Footnote markers are lowercase roman numerals, numbered from i in each chapter.
+const ROMAN: [number, string][] = [[10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+export function roman(n: number): string {
+  let out = "";
+  for (const [v, r] of ROMAN) while (n >= v) { out += r; n -= v; }
+  return out;
+}
+
+// The chapter's footnotes block, as marker and text. A footnote starts on a line opening with the
+// next marker in sequence ("iv Foreign key constraints..."); counting in order means a line that
+// happens to open with "i" or "v" inside a footnote is not taken for a new one.
+export function footnotes(block: Line[]): { marker: string; text: string }[] {
+  const out: { marker: string; text: string }[] = [];
+  for (const line of block) {
+    if (!line.text) continue;
+    const want = roman(out.length + 1);
+    if (line.text.startsWith(`${want} `)) out.push({ marker: want, text: line.text.slice(want.length + 1) });
+    else if (out.length) out[out.length - 1].text += ` ${line.text}`;
+  }
+  return out;
+}
+
+// In the prose a marker is glued to the end of a word or its punctuation: "mismatch.i", "Hadoop.viii",
+// "fan-outii—each", "Linuxv". A word's trailing run of i, v and x letters holds the longest of the
+// chapter's markers it ends with, so "tables.iv" is note iv, not v, and "Linuxv" is v when the chapter
+// has no note xv. Glued to punctuation is the usual form and is tried first; glued to a letter is the
+// fallback, since a word such as "wiki" also ends in a letter and "i". Markers come in order, so
+// each search starts at the chunk of the one before. The chunk keeps its pages: the citation is to
+// the section, and the marker sits on those pages.
+const TRAILING_RUN = /(^|[^ivx\s])([ivx]+)(?=[\s—–]|$)/g;
+function markersIn(text: string, all: Set<string>): { marker: string; afterLetter: boolean }[] {
+  const out: { marker: string; afterLetter: boolean }[] = [];
+  for (const m of text.matchAll(TRAILING_RUN)) {
+    if (!m[1]) continue; // a word that is only i, v and x letters, such as "vi" or "xiv", is not a marker
+    for (let k = 0; k < m[2].length; k++) {
+      if (!all.has(m[2].slice(k))) continue;
+      // The run's letters before the marker belong to the word: "Linux" + "v".
+      out.push({ marker: m[2].slice(k), afterLetter: k > 0 || /\p{L}/u.test(m[1]) });
+      break;
+    }
+  }
+  return out;
+}
+function placeFootnotes(chunks: Omit<Chunk, "context">[], notes: { marker: string; text: string }[], unplaced: (marker: string) => void) {
+  const all = new Set(notes.map((n) => n.marker));
+  const found = chunks.map((c) => markersIn(c.text, all));
+  let from = 0;
+  for (const n of notes) {
+    const find = (afterLetter: boolean) => found.findIndex((ms, i) => i >= from && ms.some((m) => m.marker === n.marker && m.afterLetter === afterLetter));
+    let at = find(false);
+    if (at < 0) at = find(true);
+    if (at < 0) { unplaced(n.marker); continue; }
+    chunks[at].text += `\n\nFootnote ${n.marker}: ${n.text}`;
+    from = at;
+  }
 }
 
 // Every line of the book with its page, printed page numbers removed (and kept by page).
