@@ -141,7 +141,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       />
       <style>{".sdm-style-closed .App-menu__left{display:none}"}</style>
       {!locked && (
-        <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="absolute bottom-3 start-[148px] z-10 hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] sm:block">
+        <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="absolute bottom-3 start-[236px] z-10 hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] sm:block">
           {styleOpen ? "Hide style" : "Style"}
         </button>
       )}
