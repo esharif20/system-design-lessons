@@ -25,6 +25,28 @@ import "./scene.css";
 const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Solution and recap" } as const;
 const CALLOUT_LABEL = { key: "Key idea", good: "Good to know", watch: "Watch out" } as const;
 
+const SPEED_KEY = "sdm.scene.speed";
+type Speed = 0.5 | 1 | 2;
+const speedListeners = new Set<() => void>();
+const readSpeed = (): Speed => {
+  try {
+    const raw = Number(window.localStorage.getItem(SPEED_KEY));
+    return raw === 0.5 || raw === 2 ? raw : 1;
+  } catch {
+    return 1;
+  }
+};
+const writeSpeed = (next: Speed) => {
+  try { window.localStorage.setItem(SPEED_KEY, String(next)); } catch { /* ignore private-mode quota */ }
+  for (const cb of speedListeners) cb();
+};
+const subscribeSpeed = (cb: () => void) => {
+  speedListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === SPEED_KEY) cb(); };
+  window.addEventListener("storage", onStorage);
+  return () => { speedListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+};
+
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (cb) => { const m = matchMedia(query); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
@@ -93,7 +115,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const [sliders, setSliders] = useState<number[]>(() => outline.blocks.map((b) => b.slider ?? 1));
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
-  const [speed, setSpeed] = useState<0.5 | 1 | 2>(1);
+  const speed = useSyncExternalStore<Speed>(subscribeSpeed, readSpeed, () => 1);
+  const cycleSpeed = () => writeSpeed(speed === 0.5 ? 1 : speed === 1 ? 2 : 0.5);
   const [whole, setWhole] = useState(false);
   const [pane, setPane] = useState(0);
   const [treeOpen, setTreeOpen] = useState(false);
@@ -248,7 +271,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 <button
                   type="button"
                   className="scn-btn num"
-                  onClick={() => setSpeed((s) => (s === 0.5 ? 1 : s === 1 ? 2 : 0.5))}
+                  onClick={cycleSpeed}
                   disabled={reduced}
                   aria-label={`Animation speed ${speed}×`}
                 >

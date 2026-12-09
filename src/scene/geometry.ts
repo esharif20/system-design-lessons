@@ -118,10 +118,14 @@ function ellipsePoints(cx: number, cy: number, r: number, z: number, count = 16)
 
 // Exact 2D screen-space convex silhouette of the entity's drawn 3D body (matching primitives/entity.tsx
 // and primitives/people.tsx), used to clip link endpoints cleanly to every visible face and rim.
-export function bodySilhouette(e: Entity): Pt[] {
+export function bodySilhouette(e: Entity, ghost = false): Pt[] {
   const s = sizeOf(e);
   const [x, y] = e.at;
   const cx = x + s.w / 2, cy = y + s.d / 2;
+
+  if (ghost) {
+    return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, s.h)]);
+  }
 
   switch (e.kind) {
     case "queue":
@@ -223,10 +227,10 @@ function exitInflatedHull(a: Pt, b: Pt, edges: HullEdge[], margin: number): Pt {
 
 // Clip a projected 2D screen polyline so it leaves the source's exact visible silhouette and arrives
 // cleanly at the target's exact visible silhouette (never overlapping top edges or hiding behind blocks).
-function clipToSilhouettes(world: Pt[], src: Entity, dst: Entity): Track {
+function clipToSilhouettes(world: Pt[], src: Entity, dst: Entity, ghostSet: Set<string>): Track {
   let pts = world.map(([wx, wy]) => project(wx, wy, 0));
-  const srcEdges = hullEdges(bodySilhouette(src));
-  const dstEdges = hullEdges(bodySilhouette(dst));
+  const srcEdges = hullEdges(bodySilhouette(src, ghostSet.has(src.id)));
+  const dstEdges = hullEdges(bodySilhouette(dst, ghostSet.has(dst.id)));
 
   while (pts.length >= 2 && inInflatedHull(pts[0], srcEdges, SRC_FACE_GAP) && inInflatedHull(pts[1], srcEdges, SRC_FACE_GAP)) {
     pts.shift();
@@ -308,8 +312,9 @@ function countBlockCrossings(pts: Pt[], blockers: Rect2[]): number {
 
 // Orthogonal floor tracks for every link whose endpoints exist. Picks the L-bend that crosses
 // fewest intermediate visible blocks when two bends are possible.
-export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds?: string[]): Map<string, Track> {
+export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds?: string[], ghostIds?: string[]): Map<string, Track> {
   const out = new Map<string, Track>();
+  const ghostSet = new Set(ghostIds ?? []);
   const visible = visibleIds
     ? visibleIds.map((id) => byId.get(id)).filter((e): e is Entity => !!e)
     : [...byId.values()];
@@ -345,7 +350,7 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
       world = countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
     }
 
-    out.set(l.id, clipToSilhouettes(world, a, b));
+    out.set(l.id, clipToSilhouettes(world, a, b, ghostSet));
   }
   return out;
 }

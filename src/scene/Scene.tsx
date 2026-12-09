@@ -150,7 +150,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const cameraKey = `${focus.join(",")}|${view.show.join(",")}`;
 
   // ---- geometry for this view ---------------------------------------------------------------
-  const tracks = useMemo(() => buildTracks(byId, links, view.show), [links, byId, view.show]);
+  const tracks = useMemo(() => buildTracks(byId, links, view.show, view.ghost), [links, byId, view.show, view.ghost]);
 
   const floorBox = useMemo(() => {
     const xs = entities.flatMap((e) => [e.at[0], e.at[0] + sizeOf(e).w]);

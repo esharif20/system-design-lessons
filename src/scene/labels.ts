@@ -329,7 +329,7 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   const { entities, links, view, vb, stage, reduced = false, gap = LABEL_GAP, edge = STAGE_EDGE, allowOverflow = false, measured, obstacles = [] } = input;
   const focusSet = new Set(input.focus?.length ? input.focus : view.show);
   const byId = new Map(entities.map((e) => [e.id, e]));
-  const tracks = input.tracks ?? buildTracks(byId, links, view.show);
+  const tracks = input.tracks ?? buildTracks(byId, links, view.show, view.ghost);
   const shown = view.show.map((id) => byId.get(id)).filter((e): e is Entity => !!e);
   const stageRect: Box = { x: 0, y: 0, w: stage.w, h: stage.h };
 
@@ -626,7 +626,7 @@ export function frameAndPlace(input: FrameInput): FramedScene {
   } = input;
 
   const byId = new Map(entities.map((e) => [e.id, e]));
-  const tracks = input.tracks ?? buildTracks(byId, links, view.show);
+  const tracks = input.tracks ?? buildTracks(byId, links, view.show, view.ghost);
   const focusIds = focus.length ? focus : view.show;
   const focusEntities = focusIds.map((id) => byId.get(id)).filter((e): e is Entity => !!e);
   const framed = focusEntities.length ? focusEntities : entities;
