@@ -1,5 +1,6 @@
 "use client";
 
+import { CoverImage } from "@/src/ui/CoverImage";
 import Link from "next/link";
 import CountUp from "@/src/ui/bits/CountUp";
 import SplitText from "@/src/ui/bits/SplitText";
@@ -86,9 +87,12 @@ export function BookSidebar({
           <span>{edition}</span>
           <span className="h-1 w-8 shrink-0 bg-accent" aria-hidden="true" />
         </div>
-        <div className="mt-3 sm:mt-8">
-          <BookTitle title={title} />
-          {author && <p className="mt-2 text-sm text-muted">{author}</p>}
+        <div className="mt-3 flex items-end gap-4 sm:mt-8 sm:block">
+          <CoverImage bookId={bookId} title={title} className="w-16 shrink-0 sm:mb-6 sm:w-full sm:max-w-[190px] lg:max-w-[220px]" />
+          <div>
+            <BookTitle title={title} />
+            {author && <p className="mt-2 text-sm text-muted">{author}</p>}
+          </div>
         </div>
       </div>
 

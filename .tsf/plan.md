@@ -7,10 +7,11 @@ lane f: GH-22
 lane g: GH-23
 lane h: GH-24 GH-27 GH-30 GH-35
 lane i: GH-25 GH-27(parts 3-4)
-lane j: GH-26 GH-29
+lane j: GH-26 GH-29 GH-36
 lane k: GH-28
-lane r: GH-31 GH-34
-lane s: GH-32 GH-33
+lane r: GH-31 GH-34 GH-32 GH-33
+lane s: (moved to lane r)
+lane t: GH-37
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
@@ -22,6 +23,7 @@ skills k: frontend motion landing
 seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
+seat t: lane-builder (simulator semantics for six new components)
 seat j: Neon (agy, Gemini 4 Neon) at the owner's request
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
@@ -168,7 +170,7 @@ prose:
 ## M4: RAG before chapter 2 (issues/M4/)
 
 - lane r owns `src/rag/**`, `src/budget/**` (purpose and price additions for M4), `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
-- lane s owns `evals/**`, `src/rag/eval/**`, `src/rag/cite/**`, `.github/workflows/*` (the citation step).
+- lane r (from lane s) also owns `evals/**`, `src/rag/eval/**`, `src/rag/cite/**`, `.github/workflows/*` (the citation step).
 
 ### M4 contract (src/rag/types.ts, lane r writes it first)
 
@@ -183,3 +185,17 @@ export const RRF_K = 60;
 Table `book_chunk(id text pk, book text, chapter int, section text, page_start int, page_end int, printed_page text,
 text text, context text, embedding halfvec(768), tsv tsvector generated from context || ' ' || text)`.
 Book text lives only in the database and in /private/tmp/sdm-book; never in files, logs, CI or traces.
+
+### Grounding chapter 2+ in the book (search_book, for every content lane)
+
+Before writing a chapter, ground every claim in retrieved passages through the `sdm-book` MCP server:
+
+- Register it once from the repo root: `claude mcp add sdm-book -- pnpm -s --dir <repo root> rag:mcp`
+  (`-s` keeps pnpm's banner off stdout, which carries the protocol).
+- Tool: `search_book(query, book, chapter?, k?)`, hybrid search, returns passages with chunk id,
+  chapter, section and PDF pages.
+- It reads `.pglite-rag/` at the repo root (`RAG_PGLITE_DIR`), or Neon when `DATABASE_URL` is set.
+  Index a book once with `pnpm rag:ingest <book> --yes` (prints an estimate first; resumable).
+  `pnpm rag:ask "<q>"` does the same search in the terminal.
+- Public content cites by chapter and section only (ADR 0008 amendment). Never cite a PDF page, and
+  never copy passages into content, fixtures, logs or commits.

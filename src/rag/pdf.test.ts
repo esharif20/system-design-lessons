@@ -34,3 +34,21 @@ describe("parseOutline", () => {
     expect(parseOutline("<pdf2xml><page number='1'></page></pdf2xml>")).toEqual([]);
   });
 });
+
+describe("readBookPdf", () => {
+  it("fails with the tool and exit code only, never the tool's output", async () => {
+    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "sdm-book-test-"));
+    const bad = `${dir}/not-a.pdf`;
+    await writeFile(bad, "SECRET-PASSAGE this is not a PDF");
+    const { readBookPdf } = await import("./pdf");
+    const err = await readBookPdf(bad).then(() => null, (e: unknown) => e as Error & Record<string, unknown>);
+    await rm(dir, { recursive: true });
+    expect(err).toBeInstanceOf(Error);
+    expect(err!.message).toMatch(/^(pdftotext|pdftohtml) failed \(exit \d+\)$/);
+    expect(JSON.stringify(err, Object.getOwnPropertyNames(err))).not.toMatch(/SECRET-PASSAGE|stdout|stderr/);
+    expect(err!.cause).toBeUndefined();
+  });
+});
