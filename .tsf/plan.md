@@ -11,6 +11,7 @@ lane j: GH-26 GH-29 GH-36
 lane k: GH-28
 lane r: GH-31 GH-34
 lane s: GH-32 GH-33
+lane t: GH-37
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
@@ -22,6 +23,7 @@ skills k: frontend motion landing
 seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
+seat t: lane-builder (simulator semantics for six new components)
 seat j: Neon (agy, Gemini 4 Neon) at the owner's request
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
