@@ -24,6 +24,7 @@ describe("GET /api/me", () => {
 
   it("says signedIn and owner for the dev user under next dev, and not with DEV_AUTO_SIGNIN=off", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("DATABASE_URL", "postgres://unused.invalid/db"); // getDb is mocked; open no local database
     vi.stubEnv("OWNER_GITHUB_ID", "123");
     const { GET } = await import("./route");
     try {
@@ -35,6 +36,7 @@ describe("GET /api/me", () => {
     } finally {
       vi.stubEnv("NODE_ENV", "test");
       vi.stubEnv("DEV_AUTO_SIGNIN", undefined);
+      vi.stubEnv("DATABASE_URL", undefined);
     }
   });
 

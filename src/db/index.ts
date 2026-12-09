@@ -1,6 +1,6 @@
 // The one database client. Production uses Neon's WebSocket driver, which supports the interactive
 // transactions the ledger needs (the HTTP driver does not). Tests build their own PGlite database
-// with createTestDb() and pass it in. Outside `next dev` nothing here runs at import time.
+// with createTestDb() and pass it in. Nothing here runs at import time.
 import path from "node:path";
 import { Pool } from "@neondatabase/serverless";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -10,27 +10,45 @@ import * as schema from "./schema";
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 export { schema };
 
-// `next dev` with no DATABASE_URL opens a PGlite database in .pglite/ (git-ignored) once the module
-// is first imported. Next inlines NODE_ENV, so a production build drops this branch and its import.
-// The promise lives on globalThis because hot reloads re-run this module, and two PGlite instances
-// on one data directory would corrupt it.
+// `next dev` with no DATABASE_URL uses a PGlite database in .pglite/ (git-ignored), opened and
+// migrated on first use. Opening is async, so callers await dbReady() once per request before
+// getDb(); getSessionUser does. Next inlines NODE_ENV, so a production build drops this branch and
+// its import. The state lives on globalThis because hot reloads re-run this module, and two PGlite
+// instances on one data directory would corrupt it.
 type LocalDb = Awaited<ReturnType<typeof import("./local").openLocalDb>>;
-const g = globalThis as { __sdlLocalDb?: Promise<LocalDb> };
-const localDb: Db | undefined =
-  process.env.NODE_ENV === "development" && !process.env.DATABASE_URL
-    ? (
-        await (g.__sdlLocalDb ??= import("./local")
-          .then((m) => m.openLocalDb(path.join(process.cwd(), ".pglite")))
-          .catch((e) => {
-            g.__sdlLocalDb = undefined;
-            throw e;
-          }))
-      ).db
-    : undefined;
+type LocalState = { opening: Promise<LocalDb>; open?: LocalDb };
+const g = globalThis as { __sdlLocalDb?: LocalState };
+const usesLocalDb = () => process.env.NODE_ENV === "development" && !process.env.DATABASE_URL;
+
+function openLocal(): LocalState {
+  if (g.__sdlLocalDb) return g.__sdlLocalDb;
+  const state: LocalState = {
+    // The check is repeated here, in a form bundlers evaluate, so the import leaves production builds.
+    opening: (process.env.NODE_ENV === "development" ? import("./local") : Promise.reject(new Error("dev only")))
+      .then((m) => m.openLocalDb(path.join(process.cwd(), ".pglite")))
+      .then(
+        (local) => (state.open = local),
+        (e) => {
+          g.__sdlLocalDb = undefined; // let the next request try again
+          throw e;
+        },
+      ),
+  };
+  return (g.__sdlLocalDb = state);
+}
+
+// Resolves once getDb() can take queries: at once outside `next dev`.
+export async function dbReady(): Promise<void> {
+  if (usesLocalDb()) await openLocal().opening;
+}
 
 let db: Db | undefined;
 export function getDb(): Db {
-  if (localDb) return localDb;
+  if (usesLocalDb()) {
+    const local = openLocal().open;
+    if (!local) throw new Error("The local database is still opening: await dbReady() first");
+    return local.db;
+  }
   if (!db) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");

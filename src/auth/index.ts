@@ -2,7 +2,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { and, eq } from "drizzle-orm";
-import { getDb, schema, type Db } from "@/src/db";
+import { dbReady, getDb, schema, type Db } from "@/src/db";
 import { ApiFailure } from "./errors";
 
 // githubId comes from the GitHub account row, never from a user-editable column.
@@ -72,7 +72,8 @@ export async function devOwner(db: Db, ownerGithubId = process.env.OWNER_GITHUB_
     row = db
       .insert(schema.user)
       .values({ id: DEV_OWNER_ID, name: "Dev owner", email: "dev-owner@localhost.invalid", login: "dev-owner" })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .execute();
     row.catch(() => devOwnerRows.delete(db));
     devOwnerRows.set(db, row);
   }
@@ -81,8 +82,15 @@ export async function devOwner(db: Db, ownerGithubId = process.env.OWNER_GITHUB_
 }
 
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
-  if (devAutoSignIn()) return devOwner(getDb());
-  return hasSessionCookie(headers) ? getSessionUserWith(getAuth(), getDb(), headers) : null;
+  if (devAutoSignIn()) {
+    await dbReady();
+    return devOwner(getDb());
+  }
+  if (!hasSessionCookie(headers)) return null;
+  // Every route asks who the user is before it queries, so in `next dev` this is where a request
+  // waits for the local database to finish opening.
+  await dbReady();
+  return getSessionUserWith(getAuth(), getDb(), headers);
 }
 
 export async function requireUser(headers: Headers): Promise<SessionUser> {
