@@ -24,7 +24,7 @@ seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
 seat t: lane-builder (simulator semantics for six new components)
-seat j: Neon (agy, Gemini 4 Neon) at the owner's request
+seat j: Neon (agy, Gemini 4 Neon) at the owner's request; GH-36 continued by lane-builder (Opus) after Neon hit its 5-hour quota
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
