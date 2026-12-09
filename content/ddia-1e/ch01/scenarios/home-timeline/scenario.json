@@ -293,7 +293,7 @@
           }
         ]
       },
-      "whyMd": "Posting is one insert, which is cheap. Reading is the problem: every timeline request fans out into a lookup per account followed, and reads outnumber posts by dozens to one. This design batches the lookups into about ten store calls per read (one per batch of followed accounts, not one per account), and the store still saturates first and the p99 climbs well before the app servers notice. Fine for a prototype; it loses once reads dominate.",
+      "whyMd": "Posting is one insert, which is cheap. Reading is the problem: every timeline request fans out into a lookup per account followed, and reads outnumber posts by dozens to one. This design batches the lookups into about ten store calls per read (one per batch of followed accounts, not one per account), and the store still saturates first and the p99 climbs well before the app servers notice. Fine for a prototype; it loses once reads dominate. The test cases use this scenario's own mix, 97 reads to 3 posts; it is not the book's. Twitter's 2012 figures in the book come to about one post for every 65 timeline reads.",
       "refs": [
         {
           "book": "ddia-1e",
