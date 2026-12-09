@@ -16,3 +16,10 @@
 - **Ledger**: the table of AI spend. A **reservation** holds the worst-case cost before a call; **settlement** records the exact cost after it.
 - **Cap**: a spend or usage limit from `src/budget/budget.config.ts`.
 - **Owner**: the one GitHub account (by numeric id) allowed past caps and into owner-only features.
+- **Component types**: the ids in `COMPONENT_TYPES` (`src/contracts/components.ts`). The palette groups them as Compute, Storage, Messaging, Edge and AI. The ones whose behaviour is less obvious:
+  - **CDN** (`cdn`): an edge cache near users. Hits answer at edge latency; misses pay a miss penalty and go on to the next arrow (the origin).
+  - **Object store** (`object_store`): blob storage such as S3. It has a fixed per-request latency and no practical throughput ceiling, and is priced per request and per GB stored.
+  - **Search index** (`search_index`): an inverted index for full-text queries. Writes become searchable only after an **index lag**, which the run reports as a warning.
+  - **API gateway** (`api_gateway`): auth, routing and checks at the edge, with a small service time and a per-request price.
+  - **Worker** (`worker`): a pool of queue consumers. It drains a queue's backlog at instances × concurrency jobs at a time.
+  - **Rate limiter** (`rate_limiter`): a token bucket. Requests over its rate fail at once and count as errors (HTTP 429), so overload shows in the error rate, not in latency.

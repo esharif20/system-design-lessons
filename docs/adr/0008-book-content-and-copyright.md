@@ -35,3 +35,6 @@ The owner's PDF has no printed page numbers (a calibre conversion), so PDF page 
 readers of the printed book. Public content cites by chapter and section only, for example
 "DDIA 1e, ch. 1, Describing Load". PDF pages stay internal: in the RAG index, the owner-only Ask the book
 and the hidden audit reports.
+
+## Amendment, 9 December 2026: "Ask the book" stays local
+The owner decided that `/ask` and `/api/ask` are off in production (404). Book passages never pass through hosted functions; the feature runs only on the owner's Mac (`next dev`). Revisit only if the owner asks.

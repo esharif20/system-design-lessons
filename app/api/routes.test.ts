@@ -1,8 +1,12 @@
 // The AI routes' HTTP behaviour: status codes, auth and the daily limit, with test dependencies.
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { alice, makeDeps } from "@/src/review/__fixtures__/deps";
 import { graph, scenarioHidden } from "@/src/review/__fixtures__/scenario";
 import { estimateRoute, sessionRoute, submitRoute, type RouteCtx } from "@/src/review/routes";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 const post = (body: unknown) => new Request("http://test/api", { method: "POST", body: JSON.stringify(body) });

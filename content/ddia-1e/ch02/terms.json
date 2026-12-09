@@ -1,0 +1,312 @@
+[
+  {
+    "term": "data model",
+    "definitionMd": "The general shape an application stores its data in, such as documents, tables or a graph. It decides which operations come easily.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 50,
+      "section": "Data Models and Query Languages"
+    }
+  },
+  {
+    "term": "relational model",
+    "definitionMd": "Data held as tables of unordered rows, proposed by Edgar Codd in 1970. SQL is built on it.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 51,
+      "section": "Relational Model Versus Document Model"
+    }
+  },
+  {
+    "term": "NoSQL",
+    "definitionMd": "A loose label for non-relational databases. It began as a 2009 meetup hashtag and names no single technology.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 52,
+      "section": "The Birth of NoSQL"
+    }
+  },
+  {
+    "term": "polyglot persistence",
+    "definitionMd": "Using several kinds of data store side by side, each picked for the job it does best.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 53,
+      "section": "The Birth of NoSQL"
+    }
+  },
+  {
+    "term": "impedance mismatch",
+    "definitionMd": "The awkward gap between objects in application code and the tables, rows and columns a relational database stores.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 53,
+      "section": "The Object-Relational Mismatch"
+    }
+  },
+  {
+    "term": "one-to-many relationship",
+    "definitionMd": "One record owning a list of others, such as one person's several jobs. Together they form a tree.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 54,
+      "section": "The Object-Relational Mismatch"
+    }
+  },
+  {
+    "term": "document model",
+    "definitionMd": "Data stored as self-contained documents, often JSON, with nested data kept inside its parent. Suits tree-shaped data.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 56,
+      "section": "The Object-Relational Mismatch"
+    }
+  },
+  {
+    "term": "normalisation",
+    "definitionMd": "Storing each human-meaningful fact once and referring to it by ID, so a change is one write rather than many.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 58,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    }
+  },
+  {
+    "term": "join",
+    "definitionMd": "Combining records that refer to each other by ID. Relational databases do it routinely; many document stores leave it to the app.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 58,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    }
+  },
+  {
+    "term": "many-to-one relationship",
+    "definitionMd": "Many records pointing at one shared record, such as many people living in one region.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 58,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    }
+  },
+  {
+    "term": "many-to-many",
+    "definitionMd": "Links where each side can have many partners, such as users recommending other users. These need references and joins.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 60,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    }
+  },
+  {
+    "term": "hierarchical model",
+    "definitionMd": "The tree model of IBM's IMS: every record sits inside exactly one parent. Good at one-to-many, poor at many-to-many.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 60,
+      "section": "Are Document Databases Repeating History?"
+    }
+  },
+  {
+    "term": "network model",
+    "definitionMd": "The CODASYL model: records may have several parents, linked by stored pointers that queries walk by hand.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 61,
+      "section": "Are Document Databases Repeating History?"
+    }
+  },
+  {
+    "term": "access path",
+    "definitionMd": "The route of links a query follows to reach a record. In CODASYL the programmer chose it; in SQL the optimiser does.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 61,
+      "section": "Are Document Databases Repeating History?"
+    }
+  },
+  {
+    "term": "query optimiser",
+    "definitionMd": "The part of a database that decides how to run a query: in which order, and with which indexes and join methods.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 62,
+      "section": "Are Document Databases Repeating History?"
+    }
+  },
+  {
+    "term": "shredding",
+    "definitionMd": "The relational habit of splitting a document-like structure, such as a résumé's positions, education and contact info, across several tables. For a tree loaded whole, it means clumsy schemas and needlessly complicated application code.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 64,
+      "section": "Relational Versus Document Databases Today"
+    }
+  },
+  {
+    "term": "schema-on-read",
+    "definitionMd": "Structure that is implicit and only interpreted when data is read. Its opposite is schema-on-write, where the database checks every write against an explicit schema.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 65,
+      "section": "Relational Versus Document Databases Today"
+    }
+  },
+  {
+    "term": "data locality",
+    "definitionMd": "Keeping related data together so one read fetches it all. It helps only when most of the stored unit is needed.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 67,
+      "section": "Relational Versus Document Databases Today"
+    }
+  },
+  {
+    "term": "imperative",
+    "definitionMd": "Code that spells out the steps and their order. Hard for a database to optimise or run in parallel.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 69,
+      "section": "Query Languages for Data"
+    }
+  },
+  {
+    "term": "declarative query language",
+    "definitionMd": "A language, such as SQL, that states what results you want and leaves how to find them to the database.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 69,
+      "section": "Query Languages for Data"
+    }
+  },
+  {
+    "term": "MapReduce",
+    "definitionMd": "A model for processing data in bulk across many machines using two pure functions, map and reduce.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 73,
+      "section": "MapReduce Querying"
+    }
+  },
+  {
+    "term": "aggregation pipeline",
+    "definitionMd": "MongoDB's declarative query language, written as JSON stages such as $match and $group.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 76,
+      "section": "MapReduce Querying"
+    }
+  },
+  {
+    "term": "vertex",
+    "definitionMd": "A thing in a graph, such as a person or place. Also called a node or entity.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 77,
+      "section": "Graph-Like Data Models"
+    }
+  },
+  {
+    "term": "edge",
+    "definitionMd": "A relationship between two vertices in a graph. Also called a relationship or arc.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 77,
+      "section": "Graph-Like Data Models"
+    }
+  },
+  {
+    "term": "property graph",
+    "definitionMd": "A graph whose vertices and edges each have an ID and key-value properties; edges also have a label and two ends.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 78,
+      "section": "Property Graphs"
+    }
+  },
+  {
+    "term": "Cypher",
+    "definitionMd": "Neo4j's declarative query language for property graphs, which describes path patterns with arrows.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 81,
+      "section": "The Cypher Query Language"
+    }
+  },
+  {
+    "term": "recursive common table expression",
+    "definitionMd": "SQL's WITH RECURSIVE feature, added in SQL:1999, for following paths of varying length.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 83,
+      "section": "Graph Queries in SQL"
+    }
+  },
+  {
+    "term": "triple-store",
+    "definitionMd": "A store holding every fact as a (subject, predicate, object) statement. Mostly another way of writing a graph.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 85,
+      "section": "Triple-Stores and SPARQL"
+    }
+  },
+  {
+    "term": "RDF",
+    "definitionMd": "The Resource Description Framework: the semantic web's format for publishing triples, often with URIs as names.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 87,
+      "section": "Triple-Stores and SPARQL"
+    }
+  },
+  {
+    "term": "SPARQL",
+    "definitionMd": "The query language for RDF triple-stores. It came before Cypher, which borrowed its pattern matching.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 89,
+      "section": "Triple-Stores and SPARQL"
+    }
+  },
+  {
+    "term": "Datalog",
+    "definitionMd": "An older logic language that builds queries from rules. Later graph query languages build on its ideas.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 92,
+      "section": "The Foundation: Datalog"
+    }
+  }
+]

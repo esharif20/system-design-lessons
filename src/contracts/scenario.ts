@@ -24,6 +24,9 @@ export const ReferenceSolution = z.object({
   graph: DesignGraph,
   whyMd: z.string(), // original writing: why it wins or loses
   refs: z.array(PageRef).default([]),
+  // Our own reasoning beyond the book (e.g. an AI-native design): the citation check (rag:cite)
+  // reports it as "ours" instead of judging it against the book.
+  ours: z.boolean().optional(),
 });
 
 export const ScenarioPublic = z.object({

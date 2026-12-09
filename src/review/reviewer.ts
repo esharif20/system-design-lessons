@@ -3,6 +3,7 @@
 import { createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, tool, type ModelMessage } from "ai";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
+import { componentTypesPrompt } from "@/src/contracts/components";
 import { DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase } from "@/src/contracts";
 import { aiSession } from "@/src/db/schema";
 import { ApiFailure } from "@/src/auth/errors";
@@ -27,7 +28,8 @@ Ground what you say in evidence: read_canvas for their design, run_simulation to
 get_fact for the scenario's facts. Quote numbers from tool results, not from memory.
 You can run at most ${MAX_SIMULATIONS_PER_TURN} simulations and look up at most ${MAX_FACTS_PER_TURN} facts per reply, so choose them well.
 Never claim to know a correct answer, a reference solution or a marking scheme.
-Use UK spelling and plain words. Keep each reply under 150 words.`;
+Use UK spelling and plain words. Keep each reply under 150 words.
+${componentTypesPrompt()}`;
 
 // A compact view of a run for the model: no histograms or samples, which cost tokens and add nothing.
 export function summariseRun(r: SimResult) {

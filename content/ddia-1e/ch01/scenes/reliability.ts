@@ -132,7 +132,7 @@ export const reliability: SceneSpec = {
       util: { s2: "util.one", s3: "util.one" },
       flags: [{ at: "s1", text: "Fault: this server is down", level: "bad" }],
       chips: [
-        { id: "up", label: "Servers up (of 3)", metric: "up.one", format: "int", level: "warn" },
+        { id: "up", label: "Servers up (of 3, example)", metric: "up.one", format: "int", level: "warn" },
         { id: "served", label: "Users served", metric: "served.all", format: "pct" },
       ],
       camera: { focus: ["users", "lb", "s1", "s2", "s3"], phoneFocus: ["lb", "s1", "s2"] },
@@ -162,7 +162,7 @@ export const reliability: SceneSpec = {
         { at: "s3", text: "Down", level: "bad" },
       ],
       chips: [
-        { id: "up", label: "Servers up (of 3)", metric: "up.none", format: "int", level: "bad" },
+        { id: "up", label: "Servers up (of 3, example)", metric: "up.none", format: "int", level: "bad" },
         { id: "served", label: "Users served", metric: "served.none", format: "pct", level: "bad" },
       ],
       camera: { focus: ["users", "lb", "s1", "s2", "s3"], phoneFocus: ["lb", "s2"] },
@@ -199,7 +199,7 @@ export const reliability: SceneSpec = {
         "Error handling that never runs cannot be trusted. Running it daily makes a real fault ordinary.",
       ],
       callout: { kind: "key", text: "Deliberate faults keep fault-tolerance machinery honest." },
-      changed: [{ sign: "+", text: "Chaos Monkey kills one server at random" }, { sign: "~", text: "The service keeps answering" }],
+      changed: [{ sign: "+", text: "A chaos tool (here Chaos Monkey) kills one process at random" }, { sign: "~", text: "The service keeps answering" }],
     },
     {
       id: "disks",
@@ -275,7 +275,7 @@ export const reliability: SceneSpec = {
         { at: "s2", text: "Same bug", level: "bad" },
         { at: "s3", text: "Same bug", level: "bad" },
       ],
-      chips: [{ id: "down", label: "Servers down at once (of 3)", metric: "bug.down", format: "int", level: "bad" }],
+      chips: [{ id: "down", label: "Servers down at once (of 3, example)", metric: "bug.down", format: "int", level: "bad" }],
       camera: { focus: ["input", "lb", "s1", "s2", "s3"], phoneFocus: ["input", "lb", "s2"] },
       body: [
         "Disks fail one at a time. Software does not: every copy runs the same code.",
@@ -364,9 +364,9 @@ export const reliability: SceneSpec = {
         { link: "lb-s2", op: "read", rate: "rps" },
         { link: "lb-s3", op: "read", rate: "rps" },
       ],
-      util: { s1: "util.all", s2: "util.all", s3: "util.all" },
-      tags: { operator: "rolled back" },
-      chips: [{ id: "up", label: "Servers up (of 3)", metric: "up.all", format: "int" }],
+      util: {},
+      tags: { s1: "rolled back", s2: "rolled back", s3: "rolled back" },
+      chips: [{ id: "up", label: "Servers up (of 3, example)", metric: "up.all", format: "int" }],
       camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["operator", "s2"] },
       body: [
         "One click rolls the change back, and all three servers recover.",

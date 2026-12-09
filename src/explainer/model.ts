@@ -142,7 +142,7 @@ export const PCT_GRAPH: DesignGraph = {
 };
 const PCT_RPS = 60;
 
-// One slow backend call in about thirty: the backend runs 12 times slower for 3% of the window.
+// A slow spell: the backend runs 4 times slower for 0.4 s of the 20 s window.
 export function percentilesRun(slowCall: boolean, seed = 1): SimResult {
   const tc = caseOf("pct", PCT_RPS, [{ name: "read", share: 1, kind: "read" }], {
     failures: slowCall ? [{ nodeId: "backend", atS: 6, durationS: 0.4, kind: "slow", factor: 4 }] : [],

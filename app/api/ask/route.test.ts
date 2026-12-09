@@ -1,13 +1,16 @@
 // POST /api/ask: owner only, answers cite retrieved passages, weak retrieval says "not in the book",
 // and passages never reach a non-owner or the logs.
 import { MockLanguageModelV4 } from "ai/test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
-import { createTestDb, insertUser } from "@/src/db/testing";
+import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { askRoute, type AskCtx } from "@/src/rag/ask";
 import { fakeEmbed } from "@/src/rag/fixture";
 import { replaceBook } from "@/src/rag/store";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const OWNER = { id: "owner", githubId: "9999" };
 const STRANGER = { id: "someone", githubId: "1234" };
@@ -38,6 +41,7 @@ const ctx = (user: typeof OWNER | null): AskCtx => ({
     ragDb: db,
     mailer: { send: async () => {} },
     embedQuery: async (q) => ({ vector: fakeEmbed(q), tokens: 10 }),
+    minCosine: 0.3, // the fixture's bag-of-words vectors score lower than real ones
     model: new MockLanguageModelV4({
       doGenerate: async () => {
         modelCalls++;
@@ -81,6 +85,13 @@ describe("POST /api/ask", () => {
 
   it("says not in the book without calling the model when retrieval is weak", async () => {
     const body = await (await ask({ question: "zebra crossings in penguin colonies", book: "demo" })).json();
+    expect(body).toEqual({ notInBook: true, sentences: [], hits: [] });
+    expect(modelCalls).toBe(0);
+  });
+
+  it("says not in the book without calling the model when an off-topic question shares only a common word", async () => {
+    // "second" matches the keyword index; the question is still nowhere near the book.
+    const body = await (await ask({ question: "which football team won the cup in the second half", book: "demo" })).json();
     expect(body).toEqual({ notInBook: true, sentences: [], hits: [] });
     expect(modelCalls).toBe(0);
   });

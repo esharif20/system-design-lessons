@@ -1,15 +1,20 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { BUDGET } from "@/src/budget/budget.config";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import type { SimEngine, TestCase } from "@/src/contracts";
 import { SIM_LIMITS } from "@/src/contracts";
 import { aiSession, ledger } from "@/src/db/schema";
-import { alice, makeDeps, streamModel, uiEvents } from "./__fixtures__/deps";
+import { alice, makeDeps, streamModel, uiEvents, NOW } from "./__fixtures__/deps";
 import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
 import { reviewerTools } from "./reviewer";
 import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
 import { engine as simEngine } from "@/src/sim";
 import { submit } from "./submit";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 const post = (body: unknown) => new Request("http://test/api/review", { method: "POST", body: JSON.stringify(body) });
@@ -149,6 +154,19 @@ describe("each turn", () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: "budget_exhausted" });
     expect(model.doStreamCalls).toHaveLength(0);
+  });
+
+  // GH-39: the production caps (BUDGET, not test limits) against spend already in the ledger. A signed-in
+  // non-owner is refused once today's settled spend fills the daily cap, and nothing is reserved.
+  it("refuses a signed-in non-owner once real spend fills the daily cap, before the model runs", async () => {
+    const model = streamModel({ text: "hi" });
+    const { deps, ctx, sessionId } = await setup(model);
+    await deps.db.insert(ledger).values({ id: "earlier", userId: "bob", purpose: "review", model: "claude-haiku-5-5", reservedMicros: BUDGET.dailyCapMicros, costMicros: BUDGET.dailyCapMicros, status: "settled", createdAt: NOW });
+    const res = await reviewRoute(post({ sessionId, message: "hi" }), ctx);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: "global_cap" });
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(await deps.db.select().from(ledger)).toHaveLength(1);
   });
 
   it("passes the earlier turns back to the model", async () => {

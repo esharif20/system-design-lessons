@@ -1,11 +1,14 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
-import { createTestDb, insertUser } from "@/src/db/testing";
+import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import type { LedgerDeps } from "@/src/budget/ledger";
 import { buildPrompt, gradeRubric, shuffled, type GraderInput } from "./grader";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const rubric = [
   { id: "r1", check: "Says reads dominate.", guide: "States a ratio." },
@@ -158,4 +161,14 @@ describe("gradeRubric", () => {
       expect(out.find((r) => r.id === "r2")!.component).toBe("db"); // one database
     });
   });
+});
+
+it("the grader and reviewer prompts name every component type from the contract", async () => {
+  const { COMPONENT_TYPES } = await import("@/src/contracts/components");
+  const { REVIEWER_INSTRUCTIONS } = await import("./reviewer");
+  const { GRADER_SYSTEM } = await import("./grader");
+  for (const t of COMPONENT_TYPES) {
+    expect(REVIEWER_INSTRUCTIONS).toContain(`- ${t}: `);
+    expect(GRADER_SYSTEM).toContain(`- ${t}: `);
+  }
 });

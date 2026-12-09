@@ -56,10 +56,12 @@ export const hasSessionCookie = (headers: Headers) =>
   /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(headers.get("cookie") ?? "");
 
 // `next dev` only: every visitor is the owner, so the AI features work on localhost without a GitHub
-// app. Next inlines NODE_ENV, so production builds drop this; tests run with NODE_ENV "test".
-// DEV_AUTO_SIGNIN=off in .env turns it off to try the signed-out path.
-export function devAutoSignIn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NODE_ENV === "development" && env.DEV_AUTO_SIGNIN !== "off";
+// app. DEV_AUTO_SIGNIN=off in .env turns it off to try the signed-out path. NODE_ENV alone is not
+// trusted: it is also off on Vercel (VERCEL or VERCEL_ENV set), and only a request to the loopback
+// host (localhost, 127.0.0.1, [::1]) counts.
+const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+export function devAutoSignIn(env: Record<string, string | undefined>, host: string | null | undefined): boolean {
+  return env.NODE_ENV === "development" && env.DEV_AUTO_SIGNIN !== "off" && !env.VERCEL && !env.VERCEL_ENV && LOOPBACK.test(host ?? "");
 }
 
 export const DEV_OWNER_ID = "dev-owner";
@@ -82,7 +84,7 @@ export async function devOwner(db: Db, ownerGithubId = process.env.OWNER_GITHUB_
 }
 
 export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
-  if (devAutoSignIn()) {
+  if (devAutoSignIn(process.env, headers.get("host"))) {
     await dbReady();
     return devOwner(getDb());
   }

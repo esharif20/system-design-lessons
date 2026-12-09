@@ -24,12 +24,20 @@ export type ResolvedNode = {
   readMs: number;
   writeMs: number;
   cv: number;
-  hitRate: number; // caches only
+  hitRate: number; // caches and CDNs
+  missPenaltyMs: number; // CDNs: the origin round trip a miss adds; 0 elsewhere
   consumers: number; // queues only
   maxQueue?: number;
-  usdPerMonth: number; // all units
+  limitRps: number; // rate limiters: requests a second let through; Infinity elsewhere
+  pass: number; // rate limiters: share of arrivals let through at this load (set by computeFlows); 1 elsewhere
+  indexLagMs?: number; // search indexes: time until a write is searchable
+  usdPerMonth: number; // all units, plus storage for object stores
   usdPerCall: number;
+  usdPerWriteCall: number;
 };
+
+// A hit answers here; only a miss (or any write) takes the node's outgoing arrows.
+export const isCacheLike = (type: string): boolean => type === "cache" || type === "cdn";
 
 export type ResolvedEdge = GraphEdge & { rttMs: number };
 
@@ -67,7 +75,7 @@ export function buildModel(graph: DesignGraph, pick: Pick = typical): Model {
       if (!ref || ref.from !== e.from || ref.order >= e.order) {
         warnings.push(`ignored missOf on edge ${e.id}: ${missOf} is not an earlier edge from ${e.from}`);
         missOf = undefined;
-      } else if (nodes.get(ref.to)?.type !== "cache") {
+      } else if (!isCacheLike(nodes.get(ref.to)?.type ?? "")) {
         warnings.push(`edge ${e.id}: missOf ${missOf} does not lead to a cache, so it never misses`);
       }
     }
@@ -116,7 +124,8 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
   let classes: UnitClass[] = [{ first: 0, count: units, readShare: 1, writeShare: 1 }];
   if (n.type === "client") units = 0;
   if (n.type === "queue") units = prm.partitions ?? p.defaults.instances;
-  if (n.type === "llm_call") units = 1;
+  if (n.type === "llm_call" || n.type === "cdn" || n.type === "object_store" || n.type === "rate_limiter") units = 1;
+  if (n.type === "search_index") units = prm.shards ?? p.defaults.instances; // load spread over shards
   if (n.type === "database") {
     // Writes go to the leader of a shard; reads spread over every copy (leader included).
     const replicas = prm.replicas ?? 1;
@@ -137,11 +146,18 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     readMs,
     writeMs,
     cv: p.serviceCv,
-    hitRate: n.type === "cache" ? (prm.hitRate ?? (p.hitRate ? pick(p.hitRate, key("hitRate")) : 0)) : 0,
+    hitRate: isCacheLike(n.type) ? (prm.hitRate ?? (p.hitRate ? pick(p.hitRate, key("hitRate")) : 0)) : 0,
+    missPenaltyMs: p.missPenaltyMs ? pick(p.missPenaltyMs, key("missPenaltyMs")) : 0,
     consumers: n.type === "queue" ? (prm.consumers ?? p.defaults.consumers) : 0,
     maxQueue: prm.maxQueue,
-    usdPerMonth: units * pick(p.usdPerInstanceMonth, key("usdPerMonth")),
+    limitRps: n.type === "rate_limiter" ? (prm.rps ?? p.limitRps ?? Infinity) : Infinity,
+    pass: 1,
+    ...(p.indexLagMs ? { indexLagMs: pick(p.indexLagMs, key("indexLagMs")) } : {}),
+    usdPerMonth:
+      units * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
+      (p.usdPerGbMonth ? (prm.storedGb ?? p.storedGb ?? 0) * pick(p.usdPerGbMonth, key("usdPerGb")) : 0),
     usdPerCall,
+    usdPerWriteCall: p.usdPerWriteCall ? pick(p.usdPerWriteCall, key("usdPerWriteCall")) : usdPerCall,
   };
 }
 
@@ -167,7 +183,7 @@ export function groupsFor(model: Model, nodeId: string, op: string): ResolvedEdg
 // nodes that are not caches never miss.
 export function missProbability(model: Model, to: string, kind: "read" | "write", fanout: number): number {
   const n = model.nodes.get(to)!;
-  if (n.type !== "cache") return 0;
+  if (!isCacheLike(n.type)) return 0;
   return kind === "write" ? 1 : 1 - Math.pow(n.hitRate, fanout);
 }
 
@@ -187,7 +203,29 @@ export type Flows = {
 };
 
 // Expected call rates from the open-loop arrivals: Little's law and the utilisation law need these.
+// A rate limiter lets through at most its limit across all operations, so its pass share depends on
+// the total it is offered: flows are recomputed until every limiter's share settles (a chain of
+// limiters settles in as many rounds as it is long).
 export function computeFlows(model: Model, ops: OpLoad[]): Flows {
+  const limiters = [...model.nodes.values()].filter((n) => Number.isFinite(n.limitRps));
+  for (const n of limiters) n.pass = 1;
+  let flows = flowsOnce(model, ops);
+  for (let round = 0; round < limiters.length + 1 && limiters.length; round++) {
+    let moved = false;
+    for (const n of limiters) {
+      const c = flows.calls.get(n.id)!;
+      const offered = c.read + c.write;
+      const pass = offered > n.limitRps ? n.limitRps / offered : 1;
+      if (Math.abs(pass - n.pass) > 1e-12) moved = true;
+      n.pass = pass;
+    }
+    if (!moved) break;
+    flows = flowsOnce(model, ops);
+  }
+  return flows;
+}
+
+function flowsOnce(model: Model, ops: OpLoad[]): Flows {
   const calls = new Map<string, { read: number; write: number }>();
   const consumed = new Map<string, number>();
   const visited = new Map<string, Set<string>>();
@@ -218,8 +256,10 @@ export function computeFlows(model: Model, ops: OpLoad[]): Flows {
     if (n.type === "queue") {
       consumed.set(nodeId, (consumed.get(nodeId) ?? 0) + rate);
       seq(nodeId, op, rate, depth, false, vis); // consumers run later, outside the request
-    } else if (n.type === "cache") {
+    } else if (isCacheLike(n.type)) {
       seq(nodeId, op, op.kind === "read" ? rate * (1 - n.hitRate) : rate, depth, sync, vis);
+    } else if (n.type === "rate_limiter") {
+      seq(nodeId, op, rate * n.pass, depth, sync, vis);
     } else {
       seq(nodeId, op, rate, depth, sync, vis);
     }
@@ -237,7 +277,7 @@ export function monthlyCost(model: Model, flows: Flows): number {
   let usd = 0;
   for (const n of model.nodes.values()) {
     const c = flows.calls.get(n.id)!;
-    usd += n.usdPerMonth + (c.read + c.write) * n.usdPerCall * SECONDS_PER_MONTH;
+    usd += n.usdPerMonth + (c.read * n.usdPerCall + c.write * n.usdPerWriteCall) * SECONDS_PER_MONTH;
   }
   return usd;
 }

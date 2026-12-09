@@ -28,10 +28,13 @@ export function queryEmbedder(model: EmbeddingModel, onTokens?: (tokens: number)
       providerOptions: { google: { outputDimensionality: EMBED_DIMS } },
       maxRetries: 1,
     });
-    onTokens?.(r.usage?.tokens ?? 0);
+    onTokens?.(Number.isFinite(r.usage?.tokens) ? r.usage!.tokens : 0);
     return normalise(r.embedding);
   };
 }
+
+// The batch was never accepted, so nothing was billed and nothing should be recorded.
+export class BatchRefused extends Error {}
 
 export type DocEmbedder = (texts: string[]) => Promise<{ vectors: number[][]; tokens: number | undefined }>;
 
@@ -68,8 +71,14 @@ export function geminiBatchEmbedder(deps: BatchDeps): DocEmbedder {
         },
       },
     };
-    const created = await f(`${BASE}/models/${EMBED_MODEL}:asyncBatchEmbedContent`, { method: "POST", headers, body: JSON.stringify(body) });
-    if (!created.ok) throw new Error(`embedding batch was refused: HTTP ${created.status}`);
+    // A rate limit (429) or overload (503) on enqueue is retried with a growing wait.
+    let created = await f(`${BASE}/models/${EMBED_MODEL}:asyncBatchEmbedContent`, { method: "POST", headers, body: JSON.stringify(body) });
+    for (let attempt = 1; !created.ok && (created.status === 429 || created.status === 503) && attempt <= 3; attempt++) {
+      deps.log?.(`embedding batch refused (HTTP ${created.status}); retrying in ${attempt * 30} s`);
+      await sleep(attempt * 30_000);
+      created = await f(`${BASE}/models/${EMBED_MODEL}:asyncBatchEmbedContent`, { method: "POST", headers, body: JSON.stringify(body) });
+    }
+    if (!created.ok) throw new BatchRefused(`embedding batch was refused: HTTP ${created.status}`);
     const name = ((await created.json()) as { name?: string }).name;
     if (!name) throw new Error("embedding batch returned no name");
     deps.log?.(`embedding batch ${name} enqueued (${texts.length} requests)`);

@@ -119,7 +119,7 @@ export const latency: SceneSpec = {
       camera: { focus: ["client", "app", "bqueue", "backendq"], phoneFocus: ["app", "bqueue", "backendq"] },
       body: [
         "On average the app and backend spend {svc.total|ms} actually working on a request. That is the **service time**.",
-        "Yet the slowest 1% of clients wait {run.p99|ms} or more. The difference is time spent queued behind other requests, plus the network.",
+        "Yet the slowest 1% wait {run.p99|ms} or more. At this light load almost none of that is queueing: some requests just take longer to serve. When the backend is busy, queueing takes over the tail, as the slow-spell step shows.",
         "**Latency**, strictly, is that waiting part. It is not another word for response time.",
       ],
       callout: { kind: "key", text: "Response time is service time plus queueing plus the network." },
@@ -167,8 +167,8 @@ export const latency: SceneSpec = {
       camera: { focus: [] },
       body: [
         "Sorted from fastest to slowest, the bars tell a clearer story.",
-        "Half the requests finish within {book.p50|ms}: that is the **median**. One in twenty takes {book.p95|ms} or longer.",
-        "The mean, {book.mean|ms}, matches no one's experience. It is pulled up by a few slow requests and still hides how slow they are.",
+        "Half the requests finish within {book.p50|ms}: that is the **median**. Only one in twenty is slower than {book.p95|ms}.",
+        "The mean, {book.mean|ms}, does not tell you how many requests were that slow. A few slow ones pull it up and still hide how slow they were.",
       ],
       callout: { kind: "key", text: "Report the median and high percentiles, not the mean." },
       changed: [{ sign: "~", text: "Bars sorted from fastest to slowest" }, { sign: "+", text: "p50, p95 and p99 lines" }],

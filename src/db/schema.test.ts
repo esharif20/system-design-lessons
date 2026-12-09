@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { createTestDb, insertUser } from "./testing";
 import { aiSession, ledger } from "./schema";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 describe("schema", () => {
   it("migrates into a fresh Postgres and creates every table", async () => {

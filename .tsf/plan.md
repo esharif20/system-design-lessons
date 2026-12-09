@@ -5,9 +5,9 @@ lane d: GH-13 GH-14 GH-15 GH-16
 lane e: GH-17 GH-18 GH-19 GH-20
 lane f: GH-22
 lane g: GH-23
-lane h: GH-24 GH-27 GH-30 GH-35
+lane h: GH-24 GH-27 GH-30 GH-35 GH-39 GH-40 GH-42 GH-43
 lane i: GH-25 GH-27(parts 3-4)
-lane j: GH-26 GH-29 GH-36
+lane j: GH-26 GH-29 GH-36 GH-41
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -24,7 +24,7 @@ seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
 seat t: lane-builder (simulator semantics for six new components)
-seat j: Neon (agy, Gemini 4 Neon) at the owner's request
+seat j: Neon (agy, Gemini 4 Neon) at the owner's request; GH-36 continued by lane-builder (Opus) after Neon hit its 5-hour quota
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
@@ -199,3 +199,9 @@ Before writing a chapter, ground every claim in retrieved passages through the `
   `pnpm rag:ask "<q>"` does the same search in the terminal.
 - Public content cites by chapter and section only (ADR 0008 amendment). Never cite a PDF page, and
   never copy passages into content, fixtures, logs or commits.
+
+## M6: chapter 2, Data Models and Query Languages (issues/M6/)
+Owner decision 9 Dec 2026: practice graded by cost counts + requirements + AI reviewer (GH-42, ADR 0009), not the queue simulator.
+Lane h owns content/ddia-1e/ch02/{lesson.md,chapter.ts,terms.json,scenarios/**}, src/contracts/scenario.ts, src/sim/counts.ts, docs/adr/0009*.
+Lane j owns content/ddia-1e/ch02/scenes/** and src/scene/** (kit additions).
+Checklist for both: ~/dev/projects/system_design_maxing.hidden/ch02-outline.md (outside the repo; never copy it in).

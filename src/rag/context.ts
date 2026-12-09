@@ -4,6 +4,7 @@
 // Haiku's long-context price step at 100K tokens.
 import { generateText, type LanguageModel } from "ai";
 import type { Usage } from "@/src/budget/prices";
+import { escapeXml, passageXml, UNTRUSTED_RULE } from "./passage";
 import type { Chunk } from "./types";
 
 export const CONTEXT_MODEL = "claude-haiku-5-5";
@@ -11,10 +12,12 @@ export const CONTEXT_MAX_OUTPUT = 80;
 export const CONTEXT_INSTRUCTIONS =
   "You place passages of a technical book in context for a search index. Given the chapter below and one passage from it, " +
   "reply with a single short sentence (under 30 words) saying what the passage covers and where it sits in the chapter. " +
-  "Reply with the sentence only.";
+  "Reply with the sentence only. " +
+  UNTRUSTED_RULE;
 
-export const chapterPrompt = (title: string, chunks: Pick<Chunk, "text">[]) => `<chapter title="${title}">\n${chunks.map((c) => c.text).join("\n\n")}\n</chapter>`;
-export const passagePrompt = (c: Pick<Chunk, "section" | "text">) => `<passage section="${c.section}">\n${c.text}\n</passage>`;
+export const chapterPrompt = (title: string, chunks: Pick<Chunk, "text">[]) =>
+  `<chapter title="${escapeXml(title)}">\n${chunks.map((c) => escapeXml(c.text)).join("\n\n")}\n</chapter>`;
+export const passagePrompt = (c: Pick<Chunk, "section" | "text">) => passageXml(c);
 
 export type ContextDeps = {
   model: LanguageModel;

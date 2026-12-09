@@ -6,8 +6,8 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 
 | Service | Plan | Monthly | Notes |
 |---|---|---|---|
-| Vercel | Hobby | £0 | Personal, non-commercial use only. Pauses at its limits instead of billing. The terms allow AI training on deployed content. 1M invocations, 4 CPU-hours and 100 GB transfer included. |
-| Neon Postgres | Free | £0 | 100 CU-hours a month, 1 GB storage, scales to zero after 5 minutes idle. pgvector is included. No usage API on Free. |
+| Vercel | Hobby | £0 | Production at https://system-design-lessons.vercel.app (GH-39). Personal, non-commercial use only. Pauses at its limits instead of billing. The terms allow AI training on deployed content. 1M invocations, 4 CPU-hours and 100 GB transfer included. |
+| Neon Postgres | Free | £0 | Holds the app's tables and the book index (one book is well under the 1 GB). 100 CU-hours a month, 1 GB storage, scales to zero after 5 minutes idle. pgvector is included. No usage API on Free. |
 | Gemini API | Paid Tier 1 | £0 (a $5 one-off prepay) | Paid tier, so prompts are not used for training. The key lives in the Wavelength Google Cloud project (project limit reached), so Google billing alerts cover both apps; this app's ledger tracks its own share. |
 | Resend | Free | £0 | 100 emails a day, 3,000 a month. Used only for alerts. |
 | Langfuse | Hosted free | £0 | Free-tier limits not yet checked. |
@@ -22,7 +22,9 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 | Clarifying-question answers | Claude Haiku 5.5 | under $0.002 | Short prompts against the fact sheet |
 | **One full AI session** | | **about $0.03 (2p)** | To be replaced by measured `usage` data in week one |
 | Ask the book, one question | Haiku plus embedding | about $0.002 | 5 to 10 retrieved chunks |
-| Book indexing, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate) |
+| Book indexing with `--context`, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate). Context sentences are off by default now; the default run is the re-ingest row below |
+| Neon re-ingest, one book (GH-39) | gemini-embedding-2 batch | about 4p ($0.05) upper | No context sentences now (ADR 0006 amendment), so embeddings only: about 1.5M characters of text, at most 500K tokens at the estimator's 3 characters a token, at $0.10 per 1M. Run with `--max-gbp 0.2` |
+| CI citation check, one run | Claude Haiku judge plus online query embeddings | 0p to 20p | The verdict cache means only changed claims are judged; chapter 1 from an empty cache is at most about 20p (118 claims, 3 votes each). Capped by `--max-gbp 0.2`, and recorded in the ledger against the monthly cap |
 | Chapter content build | Claude Code subscription | £0 API | Written in Claude Code sessions, not through the API |
 
 ## Caps

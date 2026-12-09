@@ -1,0 +1,445 @@
+{
+  "book": "ddia-1e",
+  "note": "Our own questions. pages are 1-based PDF pages of the calibre PDF (as Chunk.pageStart). A retrieved hit counts as relevant when its page range overlaps any answer page. No book text here (ADR 0008).",
+  "questions": [
+    {
+      "id": "q01",
+      "chapter": 1,
+      "question": "How did Twitter deliver each user's home timeline, and why did it change approach?",
+      "pages": [
+        29,
+        30,
+        31
+      ]
+    },
+    {
+      "id": "q02",
+      "chapter": 1,
+      "question": "What is the difference between a fault and a failure?",
+      "pages": [
+        23
+      ]
+    },
+    {
+      "id": "q03",
+      "chapter": 1,
+      "question": "Why do systems add redundancy to hardware components such as disks and power supplies?",
+      "pages": [
+        24
+      ]
+    },
+    {
+      "id": "q04",
+      "chapter": 1,
+      "question": "What example is given of a software bug that hit many machines at once because of how time is handled?",
+      "pages": [
+        26
+      ]
+    },
+    {
+      "id": "q05",
+      "chapter": 1,
+      "question": "How can engineers be given a safe place to experiment without affecting real users?",
+      "pages": [
+        27
+      ]
+    },
+    {
+      "id": "q06",
+      "chapter": 1,
+      "question": "What are load parameters and what are some examples of them?",
+      "pages": [
+        29
+      ]
+    },
+    {
+      "id": "q07",
+      "chapter": 1,
+      "question": "Why are percentiles a better way to describe response time than the average?",
+      "pages": [
+        33,
+        34
+      ]
+    },
+    {
+      "id": "q08",
+      "chapter": 1,
+      "question": "What is tail latency amplification?",
+      "pages": [
+        36
+      ]
+    },
+    {
+      "id": "q09",
+      "chapter": 1,
+      "question": "What is head-of-line blocking in a server's request queue?",
+      "pages": [
+        35
+      ]
+    },
+    {
+      "id": "q10",
+      "chapter": 1,
+      "question": "What does it mean to scale out rather than scale up?",
+      "pages": [
+        37,
+        38
+      ]
+    },
+    {
+      "id": "q11",
+      "chapter": 1,
+      "question": "Why would a company deliberately kill processes in production?",
+      "pages": [
+        24
+      ]
+    },
+    {
+      "id": "q12",
+      "chapter": 1,
+      "question": "What is accidental complexity and how does abstraction help remove it?",
+      "pages": [
+        42
+      ]
+    },
+    {
+      "id": "q13",
+      "chapter": 2,
+      "question": "What is the impedance mismatch between application objects and relational tables?",
+      "pages": [
+        53
+      ]
+    },
+    {
+      "id": "q14",
+      "chapter": 2,
+      "question": "How does schema-on-read differ from schema-on-write?",
+      "pages": [
+        65,
+        66
+      ]
+    },
+    {
+      "id": "q15",
+      "chapter": 2,
+      "question": "How does styling a web page show the difference between declarative and imperative approaches?",
+      "pages": [
+        71,
+        72
+      ]
+    },
+    {
+      "id": "q16",
+      "chapter": 2,
+      "question": "How does Datalog build up queries from rules?",
+      "pages": [
+        92,
+        93
+      ]
+    },
+    {
+      "id": "q17",
+      "chapter": 3,
+      "question": "How does a log-structured storage engine with an in-memory hash map of byte offsets work?",
+      "pages": [
+        107
+      ]
+    },
+    {
+      "id": "q18",
+      "chapter": 3,
+      "question": "Where does a log-structured merge tree put incoming writes before they reach disk?",
+      "pages": [
+        114,
+        115
+      ]
+    },
+    {
+      "id": "q19",
+      "chapter": 3,
+      "question": "How does a B-tree database survive a crash in the middle of updating pages?",
+      "pages": [
+        119
+      ]
+    },
+    {
+      "id": "q20",
+      "chapter": 3,
+      "question": "What is a star schema in a data warehouse?",
+      "pages": [
+        134,
+        135
+      ]
+    },
+    {
+      "id": "q21",
+      "chapter": 4,
+      "question": "How do Protocol Buffers use numbered fields to keep old and new code compatible?",
+      "pages": [
+        165,
+        166
+      ]
+    },
+    {
+      "id": "q22",
+      "chapter": 4,
+      "question": "In Avro, what is the role of the writer's schema versus the reader's schema?",
+      "pages": [
+        170,
+        171
+      ]
+    },
+    {
+      "id": "q23",
+      "chapter": 4,
+      "question": "How does the actor model pass messages between actors, possibly across nodes?",
+      "pages": [
+        189,
+        190
+      ]
+    },
+    {
+      "id": "q24",
+      "chapter": 5,
+      "question": "What can go wrong during failover when two nodes both believe they are the leader?",
+      "pages": [
+        213
+      ]
+    },
+    {
+      "id": "q25",
+      "chapter": 5,
+      "question": "How can a system guarantee that users always see the updates they made themselves?",
+      "pages": [
+        218,
+        219
+      ]
+    },
+    {
+      "id": "q26",
+      "chapter": 5,
+      "question": "Why does choosing w + r > n give quorum reads an up-to-date value?",
+      "pages": [
+        240,
+        241
+      ]
+    },
+    {
+      "id": "q27",
+      "chapter": 5,
+      "question": "What are sloppy quorums and hinted handoff?",
+      "pages": [
+        244,
+        245
+      ]
+    },
+    {
+      "id": "q28",
+      "chapter": 6,
+      "question": "What are the benefits and costs of partitioning data by a hash of the key?",
+      "pages": [
+        270,
+        271,
+        272
+      ]
+    },
+    {
+      "id": "q29",
+      "chapter": 6,
+      "question": "How can a hot spot from a celebrity's activity be relieved in a partitioned database?",
+      "pages": [
+        273
+      ]
+    },
+    {
+      "id": "q30",
+      "chapter": 6,
+      "question": "Why does a document-partitioned secondary index make reads scatter to every partition?",
+      "pages": [
+        275
+      ]
+    },
+    {
+      "id": "q31",
+      "chapter": 6,
+      "question": "How does a term-partitioned secondary index differ from a document-partitioned one?",
+      "pages": [
+        276,
+        277
+      ]
+    },
+    {
+      "id": "q32",
+      "chapter": 7,
+      "question": "What is a dirty read and how does read committed isolation prevent it?",
+      "pages": [
+        310,
+        311
+      ]
+    },
+    {
+      "id": "q33",
+      "chapter": 7,
+      "question": "How does multi-version concurrency control implement snapshot isolation?",
+      "pages": [
+        317
+      ]
+    },
+    {
+      "id": "q34",
+      "chapter": 7,
+      "question": "How can two on-call doctors both go off call at once, and what is this anomaly called?",
+      "pages": [
+        326,
+        327,
+        328
+      ]
+    },
+    {
+      "id": "q35",
+      "chapter": 7,
+      "question": "How does serializable snapshot isolation detect conflicts between transactions?",
+      "pages": [
+        344,
+        345,
+        346
+      ]
+    },
+    {
+      "id": "q36",
+      "chapter": 8,
+      "question": "Why should elapsed time be measured with a monotonic clock rather than the time-of-day clock?",
+      "pages": [
+        381,
+        382
+      ]
+    },
+    {
+      "id": "q37",
+      "chapter": 8,
+      "question": "How can a garbage collection pause make a node act on a lease it no longer holds?",
+      "pages": [
+        391,
+        392
+      ]
+    },
+    {
+      "id": "q38",
+      "chapter": 8,
+      "question": "What are fencing tokens and how do they protect a shared resource?",
+      "pages": [
+        400,
+        401
+      ]
+    },
+    {
+      "id": "q39",
+      "chapter": 8,
+      "question": "What is a Byzantine fault?",
+      "pages": [
+        402,
+        403
+      ]
+    },
+    {
+      "id": "q40",
+      "chapter": 9,
+      "question": "What does the CAP theorem actually say, and why is it often misunderstood?",
+      "pages": [
+        444,
+        445
+      ]
+    },
+    {
+      "id": "q41",
+      "chapter": 9,
+      "question": "How do Lamport timestamps give a total order consistent with causality?",
+      "pages": [
+        456,
+        457
+      ]
+    },
+    {
+      "id": "q42",
+      "chapter": 9,
+      "question": "What happens to participants in two-phase commit if the coordinator crashes after they vote yes?",
+      "pages": [
+        472,
+        473
+      ]
+    },
+    {
+      "id": "q43",
+      "chapter": 9,
+      "question": "What is total order broadcast and what two properties must it provide?",
+      "pages": [
+        459,
+        460
+      ]
+    },
+    {
+      "id": "q44",
+      "chapter": 10,
+      "question": "What ideas from the Unix philosophy carry over to batch processing systems?",
+      "pages": [
+        520,
+        521
+      ]
+    },
+    {
+      "id": "q45",
+      "chapter": 10,
+      "question": "How can a join handle a few keys that have far more records than the rest?",
+      "pages": [
+        537,
+        538
+      ]
+    },
+    {
+      "id": "q46",
+      "chapter": 10,
+      "question": "How does the Pregel model process graphs in iterations?",
+      "pages": [
+        560,
+        561
+      ]
+    },
+    {
+      "id": "q47",
+      "chapter": 11,
+      "question": "What is change data capture?",
+      "pages": [
+        597,
+        598
+      ]
+    },
+    {
+      "id": "q48",
+      "chapter": 11,
+      "question": "What is event sourcing and how does it differ from change data capture?",
+      "pages": [
+        601,
+        602
+      ]
+    },
+    {
+      "id": "q49",
+      "chapter": 12,
+      "question": "What is the lambda architecture and what are its drawbacks?",
+      "pages": [
+        654,
+        655
+      ]
+    },
+    {
+      "id": "q50",
+      "chapter": 12,
+      "question": "What does the end-to-end argument say about duplicate suppression in databases?",
+      "pages": [
+        679,
+        680,
+        681
+      ]
+    }
+  ]
+}

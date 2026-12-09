@@ -1,6 +1,7 @@
 // Book terms in our prose: **bold** spans matched to terms.json, and how a term's page is cited.
-import type { Terms as TermsSchema } from "@/src/contracts";
-export type Terms = import("zod").infer<typeof TermsSchema>;
+import type { PublicTerm } from "@/src/content/public";
+// The browser's view of terms.json: no PDF page (src/content/public.ts). Full entries still fit.
+export type Terms = PublicTerm[];
 
 export type Segment = { kind: "text"; text: string } | { kind: "term"; text: string; term: Terms[number] | null };
 

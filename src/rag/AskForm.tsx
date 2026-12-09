@@ -1,8 +1,9 @@
 "use client";
-// The Ask the book form: question in, a cited answer out. Citations are numbered by passage;
-// clicking one shows that passage with its section and PDF pages (owner only, so pages may show).
+// The Ask the book form: question in, a cited answer out. Each citation names its section and PDF
+// pages (owner only, so pages may show); clicking one shows that passage.
 import { useState } from "react";
 import type { AskResponse } from "./ask";
+import { pdfPages } from "./passage";
 
 type State = { status: "idle" | "asking" } | { status: "done"; answer: AskResponse } | { status: "error"; message: string };
 
@@ -26,7 +27,7 @@ export function AskForm({ book = "ddia-1e" }: { book?: string }) {
   }
 
   const answer = state.status === "done" ? state.answer : null;
-  const number = new Map(answer?.hits.map((h, i) => [h.id, i + 1]));
+  const byId = new Map(answer?.hits.map((h) => [h.id, h]));
   const hit = answer?.hits.find((h) => h.id === open);
 
   return (
@@ -69,9 +70,9 @@ export function AskForm({ book = "ddia-1e" }: { book?: string }) {
                     type="button"
                     onClick={() => setOpen(open === id ? null : id)}
                     aria-expanded={open === id}
-                    className="ml-0.5 align-super text-xs font-medium text-blue-700 hover:underline"
+                    className="ml-1 text-xs font-medium text-blue-700 hover:underline"
                   >
-                    [{number.get(id)}]
+                    {byId.get(id) ? `${byId.get(id)!.section}, PDF ${pdfPages(byId.get(id)!)}` : id}
                   </button>
                 ))}{" "}
               </span>
@@ -80,7 +81,7 @@ export function AskForm({ book = "ddia-1e" }: { book?: string }) {
           {hit && (
             <blockquote className="mt-4 border-l-2 border-neutral-300 pl-4">
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-                [{number.get(hit.id)}] Ch. {hit.chapter}, {hit.section}, PDF {hit.pageStart === hit.pageEnd ? `p. ${hit.pageStart}` : `pp. ${hit.pageStart}-${hit.pageEnd}`}
+                Ch. {hit.chapter}, {hit.section}, PDF {pdfPages(hit)}
               </p>
               <p className="mt-2 whitespace-pre-line text-sm leading-6 text-neutral-800">{hit.text}</p>
             </blockquote>

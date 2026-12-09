@@ -16,3 +16,33 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+  # GH-33: every content claim checked against the book index (Neon). Skips when the index secret is
+  # absent (forks, local runs). Verdicts are cached by claim hash, so unchanged content costs nothing.
+  # GH-39: pushes to main and same-repo PRs only. A fork's PR never runs it, so fork code never sees the
+  # secrets or spends. Logs are public, so no PDF page is printed (CI is set; --pages is ignored).
+  citations:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.RAG_DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # A new key per commit saves this run's verdicts; restore-keys loads the latest earlier save, so
+      # each run judges only the claims whose text changed.
+      - uses: actions/cache@v4
+        with:
+          path: .cite-cache
+          key: cite-${{ github.sha }}
+          restore-keys: cite-
+      - name: Citation check
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "RAG_DATABASE_URL is not set: citation check skipped"; exit 0; fi
+          pnpm rag:cite --yes --max-gbp 0.2 --cache .cite-cache/verdicts.json

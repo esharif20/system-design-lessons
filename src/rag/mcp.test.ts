@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { UNTRUSTED_RULE } from "./passage";
 import { handleMcp, serveStdio } from "./mcp";
 import type { Hit, RetrieveOpts, Retriever } from "./types";
 
@@ -28,7 +29,7 @@ describe("MCP search_book", () => {
       result: { content: { text: string }[]; structuredContent: { hits: Hit[] } };
     };
     expect(calls).toEqual([["fan-out", { book: "demo", chapter: 1, k: 20 }]]);
-    expect(res.result.content[0].text).toBe("[1] demo.ch1.010 | ch. 1, Describing Load | PDF pp. 29-30\nA synthetic passage.");
+    expect(res.result.content[0].text).toBe(`${UNTRUSTED_RULE}\n\n<passage id="demo.ch1.010" chapter="1" section="Describing Load" pdf_pages="29-30">\nA synthetic passage.\n</passage>`);
     expect(res.result.structuredContent.hits).toEqual([hit]);
   });
 

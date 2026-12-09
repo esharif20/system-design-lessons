@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { ApiFailure } from "@/src/auth/errors";
 import { ledger } from "@/src/db/schema";
 import { alice, makeDeps, textModel } from "./__fixtures__/deps";
 import { scenarioHidden } from "./__fixtures__/scenario";
 import { clarify } from "./clarify";
 import { getOwnSession, startSession } from "./sessions";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 
