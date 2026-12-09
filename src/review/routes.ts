@@ -3,10 +3,11 @@
 // to its status.
 import { isOwner, type SessionUser } from "@/src/auth";
 import { ApiFailure, errorResponse, parseBody } from "@/src/auth/errors";
-import { ClarifyRequest, EstimateRequest, SessionRequest, SubmitRequest } from "@/src/contracts";
+import { ClarifyRequest, EstimateRequest, ReviewRequest, SessionRequest, SubmitRequest } from "@/src/contracts";
 import { clarify } from "./clarify";
 import type { ReviewDeps } from "./deps";
 import { checkEstimates } from "./estimate";
+import { reviewTurn } from "./reviewer";
 import { startSession } from "./sessions";
 import { submit } from "./submit";
 
@@ -50,5 +51,15 @@ export const submitRoute = (req: Request, ctx: RouteCtx) =>
     const { user } = await signedIn(req, ctx);
     return submit(ctx.deps.db, user.id, await parseBody(req, SubmitRequest), ctx.deps.now?.());
   });
+
+// Streams on success; errors before the stream starts are JSON like every other route.
+export async function reviewRoute(req: Request, ctx: RouteCtx): Promise<Response> {
+  try {
+    const { user, owner } = await signedIn(req, ctx);
+    return await reviewTurn(ctx.deps, user.id, owner, await parseBody(req, ReviewRequest));
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
 
 export { signedIn, run };
