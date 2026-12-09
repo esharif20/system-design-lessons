@@ -9,3 +9,4 @@ next-env.d.ts
 .tsf/lanes/
 .tsf/research/shots/
 .tsf/review/shots/
+.pglite/

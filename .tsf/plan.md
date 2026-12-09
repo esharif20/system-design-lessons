@@ -3,10 +3,13 @@ lane b: GH-4 GH-5 GH-6 GH-7 GH-12
 lane c: GH-8 GH-9 GH-10 GH-11 GH-21
 lane d: GH-13 GH-14 GH-15 GH-16
 lane e: GH-17 GH-18 GH-19 GH-20
+lane f: GH-22
+lane g: GH-23
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
 skills e: frontend motion polish
+seat f: lane-builder (auth: an owner bypass that must never reach production)
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
 seat c: lane-builder (money and auth: ledger, caps, owner gate)
 review: GH-9 GH-8 GH-11
@@ -23,6 +26,12 @@ scenario screen). Issues: `issues/M1/GH-n.md`. Repo: https://github.com/esharif2
   with a body of exactly `## Why`, `## What`, `## Verification` (real check status, plain prose).
 - Push each green issue commit; send the Lead `lane <l> ready <sha>` when an issue is done. The Lead merges.
 - Force-push only your own lane branch, with `--force-with-lease`. CI logs must never contain book text.
+
+## M3: redesign, full chapter, dev sign-in (issues/M3/)
+
+- lane f owns `src/auth/**`, `src/db/**`, `app/api/me/**`, `README.md`.
+- lane g owns `content/ddia-1e/ch01/lesson.md` (new) and nothing else; the explainer.mdx stays until scenes replace it.
+- The redesign lanes start after the owner approves the prototype (.tsf/research/redesign.md).
 
 ## M2: chapter 1 UI (issues/M2/)
 
