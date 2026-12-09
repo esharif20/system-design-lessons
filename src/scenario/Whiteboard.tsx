@@ -78,6 +78,10 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         const sk = createComponentGroup(t, x, y);
         const made = convertToExcalidrawElements(sk as never);
         api().updateScene({ elements: [...api().getSceneElements(), ...made] });
+        // A shape that landed below the visible board is brought into view, never left off screen.
+        if (!at && y + size.h > (app.height - 72) / app.zoom.value - app.scrollY) {
+          api().scrollToContent(made, { fitToViewport: false, animate: !reducedMotion, duration: 300 });
+        }
       },
       patch(id, fn) {
         api().updateScene({ elements: api().getSceneElements().map((e) => (e.id === id ? (fn(e as unknown as BoardElement) as never) : e)) });
@@ -142,7 +146,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];
-          if (!u) return null;
+          if (!u || u.u <= 0) return null; // an idle component has no load to show
           const left = (b.x + view.scrollX) * view.zoom;
           const top = (b.y + view.scrollY) * view.zoom;
           const over = u.u > 1;

@@ -29,15 +29,14 @@ export function Markdown({ md }: { md: string }) {
   );
 }
 
-export function BriefPanel({ scenario, onNext }: { scenario: ScenarioView; onNext: () => void }) {
+export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
   return (
     <div>
-      <p className="font-mono text-xs uppercase tracking-wide text-neutral-500">
-        {scenario.kind === "classic" ? "Classic" : "AI-native"} · {scenario.timeLimitMin} min
+      <p className="text-[13px] font-semibold text-neutral-600">
+        {scenario.kind === "classic" ? "Classic" : "AI-native"} · {scenario.timeLimitMin} minutes
       </p>
-      <h1 className="mt-1 text-3xl font-semibold tracking-tight">{scenario.title}</h1>
-      <div className="mt-4 leading-relaxed"><Markdown md={scenario.briefMd} /></div>
-      <button type="button" onClick={onNext} className="mt-4 bg-[#004add] px-4 py-2 text-white">Start the clock</button>
+      <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance">{scenario.title}</h1>
+      <div className="mt-3 max-w-[34rem] text-[17px] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
     </div>
   );
 }

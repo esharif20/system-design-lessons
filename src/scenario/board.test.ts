@@ -62,7 +62,7 @@ describe("param fields", () => {
     const size = { w: 168, h: 96 };
     const first = pickSpawn(desk, [], size);
     expect(first.x).toBeGreaterThanOrEqual(232); // right of the style sidebar
-    expect(first.y).toBeGreaterThanOrEqual(76); // below the toolbar
+    expect(first.y).toBeGreaterThanOrEqual(100); // below the toolbar and its hint
     const second = pickSpawn(desk, [{ ...first, ...{ w: size.w, h: size.h } }], size);
     expect(second).not.toEqual(first);
     expect(second.x + size.w).toBeLessThanOrEqual(1000);
@@ -78,10 +78,20 @@ describe("param fields", () => {
     }
     expect(b.y).toBeGreaterThan(a.y); // stacked, not pushed off the right edge
   });
+  it("when the visible board is full it carries on below, never on top of another shape", () => {
+    const phone = { scrollX: 0, scrollY: 0, zoom: 1, width: 390, height: 500 };
+    const size = { w: 168, h: 96 };
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (let i = 0; i < 8; i++) {
+      const p = pickSpawn(phone, placed, size);
+      expect(placed.every((q) => p.y >= q.y + q.h || q.y >= p.y + size.h || p.x >= q.x + q.w || q.x >= p.x + size.w)).toBe(true);
+      placed.push({ ...p, ...size });
+    }
+  });
   it("follows the scroll and zoom of the board", () => {
     const p = pickSpawn({ scrollX: -1000, scrollY: -500, zoom: 2, width: 1000, height: 700 }, [], { w: 100, h: 60 });
     expect(p.x).toBeCloseTo(232 / 2 + 1000);
-    expect(p.y).toBeCloseTo(76 / 2 + 500);
+    expect(p.y).toBeCloseTo(100 / 2 + 500);
   });
 });
 

@@ -96,7 +96,9 @@ function main(type: "rectangle" | "diamond", x: number, y: number, w: number, h:
     y,
     width: w,
     height: h,
-    backgroundColor: o.transparent ? "transparent" : fill,
+    // Excalidraw hit-tests only the edge of a shape with a fully transparent fill, so an arrow could not
+    // land on the middle of the cylinder. One part in 255 of white is invisible but counts as filled.
+    backgroundColor: o.transparent ? "#ffffff01" : fill,
     strokeColor: o.transparent ? "transparent" : INK,
     roundness: type === "rectangle" && !o.transparent ? { type: 3 } : null,
     vertical: o.vertical ?? "middle",

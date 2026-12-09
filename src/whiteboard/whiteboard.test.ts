@@ -99,6 +99,13 @@ describe("whiteboard", () => {
     }
   });
 
+  it("every outline has a fill Excalidraw hit-tests, so an arrow can land anywhere on it", () => {
+    for (const type of COMPONENT_TYPES) {
+      const o = createComponentGroup(type, 0, 0, "n").find((g) => g.id === mainId("n"))!;
+      expect(["transparent", "#fff0", "#ffffff00"]).not.toContain(o.backgroundColor);
+    }
+  });
+
   it("a kit board survives save and reload", () => {
     const els = toCanvas(COMPONENT_TYPES.flatMap((t, i) => createComponentGroup(t, i * 220, 0, `n${i}`)));
     const json = JSON.parse(serializeAsJSON(els, {} as never, {}, "local"));

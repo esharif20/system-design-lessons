@@ -97,27 +97,27 @@ export type ViewState = { scrollX: number; scrollY: number; zoom: number; width:
 
 // Where a new component goes: the first free slot inside the visible board, clear of Excalidraw's
 // own panels (style sidebar on the left on wide screens, tool column on the right on phones, the
-// top toolbar and the bottom zoom bar). Falls back to a stagger around the centre when it is full.
+// top toolbar and hint). When the visible board is full the scan carries on below it, and the
+// caller scrolls the new shape into view, so shapes never land on top of each other.
 export function pickSpawn(view: ViewState, existing: readonly Box[], size: { w: number; h: number }): { x: number; y: number } {
   const wide = view.width >= 640;
-  const inset = { left: wide ? 232 : 16, right: wide ? 16 : 64, top: 76, bottom: 72 };
+  const inset = { left: wide ? 232 : 16, right: wide ? 16 : 64, top: wide ? 100 : 76 };
   const z = view.zoom || 1;
-  const toScene = (px: number, py: number) => ({ x: px / z - view.scrollX, y: py / z - view.scrollY });
-  const tl = toScene(inset.left, inset.top);
-  const br = toScene(view.width - inset.right, view.height - inset.bottom);
+  const left = inset.left / z - view.scrollX;
+  const top = inset.top / z - view.scrollY;
+  const right = (view.width - inset.right) / z - view.scrollX;
   const gap = 24;
   const free = (x: number, y: number) => existing.every((b) => x + size.w + gap <= b.x || b.x + b.w + gap <= x || y + size.h + gap <= b.y || b.y + b.h + gap <= y);
-  for (let y = tl.y; y + size.h <= br.y; y += size.h + gap) {
-    for (let x = tl.x; x + size.w <= br.x; x += size.w + gap) if (free(x, y)) return { x, y };
+  const cols = Math.max(1, Math.floor((right - left + gap) / (size.w + gap)));
+  for (let row = 0; ; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = left + col * (size.w + gap);
+      const y = top + row * (size.h + gap);
+      if (free(x, y)) return { x, y };
+    }
   }
-  const n = existing.length % 6;
-  const cx = (tl.x + br.x) / 2 - size.w / 2;
-  const cy = (tl.y + br.y) / 2 - size.h / 2;
-  return { x: cx + n * 20, y: cy + n * 20 };
 }
 
-// What the person has selected, as the inspector sees it. Clicking a kit shape selects its whole
-// group (outline plus marks), so many element ids can still mean one component.
 export type Selected = { elementId: string; kind: "node" | "edge"; sdmId: string } | null;
 export function resolveSelection(elements: readonly BoardElement[], selectedIds: readonly string[]): Selected {
   const byId = new Map(elements.map((e) => [e.id, e]));
