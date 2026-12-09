@@ -1,0 +1,1 @@
+ALTER TABLE "ai_session" ADD COLUMN "component_notes" jsonb DEFAULT '{}'::jsonb NOT NULL;

@@ -83,6 +83,7 @@ export const aiSession = pgTable(
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
     graph: jsonb("graph"), // DesignGraph, set on submit
     notesMd: text("notes_md"),
+    componentNotes: jsonb("component_notes").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`), // by graph node id
     estimates: jsonb("estimates").$type<Record<string, number>>(),
     factsAsked: jsonb("facts_asked").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     transcript: jsonb("transcript").$type<{ role: "user" | "assistant"; text: string }[]>().notNull().default(sql`'[]'::jsonb`),
