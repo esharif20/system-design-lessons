@@ -8,6 +8,7 @@ import { main } from "./cli";
 import { closeRagDb, ragDb } from "./db";
 import { CONTEXT_MODEL } from "./context";
 import { EMBED_MODEL, geminiBatchEmbedder, queryEmbedder } from "./embed";
+import { serveStdio } from "./mcp";
 import { readBookPdf } from "./pdf";
 import { createRetriever } from "./store";
 
@@ -21,8 +22,21 @@ function need(name: string): string {
 // Budget alerts go by email when Resend is configured, else to the terminal.
 const mailer: Mailer = process.env.RESEND_API_KEY ? resendMailer() : { send: async ({ subject }) => console.log(`budget alert: ${subject}`) };
 
+const retrieverFor = (db: Awaited<ReturnType<typeof ragDb>>) =>
+  // The query embedder is built on first use, so keyword mode runs without a Gemini key.
+  createRetriever(db, (q) => queryEmbedder(createGoogle({ apiKey: need("GEMINI_API_KEY") }).embedding(EMBED_MODEL))(q));
+
 async function run(): Promise<number> {
   const db = await ragDb();
+  // rag:mcp: stdout is the protocol channel, so nothing else may print there.
+  if (process.argv[2] === "mcp") {
+    try {
+      await serveStdio(retrieverFor(db));
+      return 0;
+    } finally {
+      await closeRagDb();
+    }
+  }
   try {
     return await main(process.argv.slice(2), {
       db,
@@ -33,8 +47,7 @@ async function run(): Promise<number> {
         contextModel: createAnthropic({ apiKey: need("ANTHROPIC_API_KEY") })(CONTEXT_MODEL),
         embedDocs: geminiBatchEmbedder({ apiKey: need("GEMINI_API_KEY"), log: (l) => console.log(l) }),
       }),
-      // The query embedder is built on first use, so keyword mode runs without a Gemini key.
-      retriever: () => createRetriever(db, (q) => queryEmbedder(createGoogle({ apiKey: need("GEMINI_API_KEY") }).embedding(EMBED_MODEL))(q)),
+      retriever: () => retrieverFor(db),
     });
   } finally {
     await closeRagDb();

@@ -43,14 +43,57 @@ describe("chunkBook", () => {
 
   it("stops a chapter at its footnotes and references", () => {
     expect(chunks.some((c) => /note that is not prose|Someone: a paper/.test(c.text))).toBe(false);
-    expect(words(chunks.find((c) => c.section === "Timelines")!.text)).toBe(150);
+    expect(words(chunks.find((c) => c.section === "Timelines")!.text)).toBe(151); // 15 sentences and the widow line "ii"
   });
 
-  it("keeps the printed page label when the page has one, and leaves it out of the text", () => {
-    const timeline = chunks.find((c) => c.section === "Timelines")!;
-    expect(timeline.printedPage).toBe("ii");
-    expect(timeline.text).not.toMatch(/\bii\b/);
-    expect(chunks.find((c) => c.section === "Hash Indexes")!.printedPage).toBeUndefined();
+  it("invents no printed page from a page's last line, and keeps that line in the text", () => {
+    // The fixture's page 4 ends with a widow line "ii", and this book has no page labels.
+    expect(chunks.every((c) => c.printedPage === undefined)).toBe(true);
+    expect(chunks.find((c) => c.section === "Timelines")!.text).toMatch(/\bii\b/);
+    const ends = book(
+      [["Chapter 1. Ends", "", ...paragraph("a", 2), "", "1000"], [...paragraph("b", 2), "", "civil"], [...paragraph("c", 2)]],
+      [{ title: "1. Ends", page: 1, depth: 0 }],
+    );
+    const [only] = chunkBook("x", ends);
+    expect(only.printedPage).toBeUndefined();
+    expect(only.text).toMatch(/\b1000\b[\s\S]*\bcivil\b/);
+  });
+
+  it("takes printed page numbers only when they run in sequence across neighbouring pages", () => {
+    const pages = [41, 42, 43].map((n, i) => [...(i === 0 ? ["Chapter 1. Numbered", ""] : []), ...paragraph(`p${n}`, 2), "", String(n)]);
+    const numbered = chunkBook("x", book(pages, [{ title: "1. Numbered", page: 1, depth: 0 }]));
+    expect(numbered[0].printedPage).toBe("41");
+    expect(numbered[0].text).not.toMatch(/\b4[123]\b/);
+  });
+
+  it("finds a section heading wrapped over two lines, on the same page as the one before", () => {
+    const wrapped = book(
+      [["Chapter 1. Wrap", "", "First Part", ...paragraph("first", 3), "", "Operability: Making Life", "Easy for Operations", ...paragraph("second", 3)]],
+      [
+        { title: "1. Wrap", page: 1, depth: 0 },
+        { title: "First Part", page: 1, depth: 1 },
+        { title: "Operability: Making Life Easy for Operations", page: 1, depth: 1 },
+      ],
+    );
+    const cs = chunkBook("x", wrapped);
+    expect(cs.map((c) => [c.section, c.text.split(" ")[1]])).toEqual([
+      ["First Part", "first"],
+      ["Operability: Making Life Easy for Operations", "second"],
+    ]);
+  });
+
+  it("keeps the earlier section's text when a heading cannot be found on its page", () => {
+    const missing = book(
+      [["Chapter 1. Miss", "", "Found", ...paragraph("found", 3), "", ...paragraph("more", 2)], [...paragraph("later", 2)]],
+      [
+        { title: "1. Miss", page: 1, depth: 0 },
+        { title: "Found", page: 1, depth: 1 },
+        { title: "Not Printed Anywhere", page: 1, depth: 1 },
+      ],
+    );
+    const cs = chunkBook("x", missing);
+    const found = cs.find((c) => c.section === "Found")!;
+    expect(found.text).toMatch(/found[\s\S]*more/);
   });
 
   it("gives stable ids, numbered within each chapter", () => {

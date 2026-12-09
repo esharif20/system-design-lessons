@@ -3,7 +3,7 @@
 // as purpose "ingest". Prints counts and pounds only, never book text (ADR 0008).
 import type { LanguageModel } from "ai";
 import { gbpToMicros } from "@/src/budget/budget.config";
-import { reserve, settle, type LedgerDeps } from "@/src/budget/ledger";
+import { admitIngest, recordIngest, type LedgerDeps } from "@/src/budget/ledger";
 import { approxTokens, costMicros, priceOf, type Usage } from "@/src/budget/prices";
 import { formatGbp } from "@/src/contracts";
 import { chunkBook, type BookSource } from "./chunk";
@@ -13,6 +13,7 @@ import { replaceBook } from "./store";
 import type { Chunk } from "./types";
 
 export const DEFAULT_MAX_GBP = 3;
+const RECORD_EVERY = 10; // context replies between ledger updates
 
 export type IngestDeps = LedgerDeps & {
   readBook: (book: string) => Promise<BookSource>;
@@ -56,7 +57,8 @@ const pounds = (micros: number) => formatGbp(micros / 1_000_000);
 
 export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<IngestResult> {
   const source = await deps.readBook(opts.book);
-  const drafts = chunkBook(opts.book, source);
+  const missing: string[] = [];
+  const drafts = chunkBook(opts.book, source, { onMissingHeading: (title, page) => missing.push(`"${title}" (PDF p. ${page})`) });
   if (drafts.length === 0) throw new Error(`no chapters found in ${opts.book}: does the PDF have an outline?`);
   const titles = new Map(drafts.filter((d) => d.id.endsWith(".001")).map((d) => [d.chapter, d.section]));
   const chapters = byChapter(drafts, titles);
@@ -66,6 +68,7 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
   const result = (status: IngestResult["status"], spentMicros = 0): IngestResult => ({ status, chunks: drafts.length, estimateMicros: estimate, spentMicros });
 
   deps.print(`${opts.book}: ${drafts.length} chunks in ${chapters.length} chapters, about ${est.embedTokens.toLocaleString("en-GB")} tokens to embed`);
+  if (missing.length) deps.print(`headings not found on their page, so split at a page start: ${missing.join(", ")}`);
   deps.print(`estimate (upper): ${pounds(estimate)} = context sentences ${pounds(est.contextMicros)} (${CONTEXT_MODEL}) + embeddings ${pounds(est.embedMicros)} (${EMBED_MODEL}, batch); cap ${pounds(cap)}`);
   if (estimate > cap) {
     deps.print(`refused: the estimate is over --max-gbp ${opts.maxGbp}`);
@@ -76,11 +79,23 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
     return result("estimated");
   }
 
-  // Context sentences, under one reservation at their estimate. Each reply's cost is counted as it
-  // arrives; the run stops once spend so far plus the embedding estimate would pass the cap.
+  // Admitted once against the monthly cap; spend then goes into one settled ledger row per model,
+  // raised every few replies, so a killed run leaves its spend recorded and nothing reserved.
+  await admitIngest(deps, { userId: null, worstCaseMicros: estimate });
   const usages: Usage[] = [];
   let spent = 0;
-  const ctxRes = await reserve(deps, { userId: null, owner: true, purpose: "ingest", model: CONTEXT_MODEL, worstCaseMicros: est.contextMicros });
+  let ctxRow: string | undefined;
+  let recording = Promise.resolve();
+  const recordContext = () => {
+    const snapshot = [...usages];
+    recording = recording.then(async () => {
+      ctxRow = (await recordIngest(deps, { id: ctxRow, userId: null, model: CONTEXT_MODEL, usage: snapshot })).id;
+    });
+    return recording;
+  };
+
+  // Each reply's cost counts as it arrives; the run stops once spend so far plus the embedding
+  // estimate would pass the cap.
   const contexts = new Map<string, string>();
   try {
     for (const ch of chapters) {
@@ -90,6 +105,8 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
           onUsage: (u) => {
             usages.push(u);
             spent += costMicros(CONTEXT_MODEL, u);
+            // A failed update surfaces at the final await of the same chain.
+            if (usages.length % RECORD_EVERY === 0) recordContext().catch(() => {});
             if (spent + est.embedMicros > cap) throw new SpendCapReached(`stopped at the --max-gbp cap after ${pounds(spent)} on context sentences`);
           },
         },
@@ -100,26 +117,26 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
       deps.print(`context sentences: chapter ${ch.chapter} done (${ch.chunks.length}), ${pounds(spent)} so far`);
     }
   } catch (e) {
-    await settle(deps, ctxRes.id, usages.length ? usages : null);
+    if (usages.length) await recordContext();
     if (e instanceof SpendCapReached) {
       deps.print(`${e.message}; nothing written to the index`);
       return result("stopped", spent);
     }
     throw e;
   }
-  spent = (await settle(deps, ctxRes.id, usages.length ? usages : null)).costMicros;
+  if (usages.length) await recordContext();
 
   const chunks: Chunk[] = drafts.map((d) => ({ ...d, context: contexts.get(d.id) ?? "" }));
-  const embRes = await reserve(deps, { userId: null, owner: true, purpose: "ingest", model: EMBED_MODEL, worstCaseMicros: est.embedMicros });
   let embedded: Awaited<ReturnType<DocEmbedder>>;
   try {
     embedded = await deps.embedDocs(chunks.map(documentText));
   } catch (e) {
-    await settle(deps, embRes.id, "reserved"); // a batch may have run before it failed
+    // The batch may have run before the failure: record its estimate.
+    await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
     throw e;
   }
-  const embedUsage = embedded.tokens === undefined ? "reserved" : { inputTokens: embedded.tokens, outputTokens: 0 };
-  spent += (await settle(deps, embRes.id, embedUsage)).costMicros;
+  const embedSpend = await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: embedded.tokens ?? est.embedTokens, outputTokens: 0 }] });
+  spent += embedSpend.costMicros;
 
   await replaceBook(
     deps.db,

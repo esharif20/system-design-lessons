@@ -1,6 +1,6 @@
 // The spend ledger: reserve the worst case before a model call, settle the exact cost after it.
 import { randomUUID } from "node:crypto";
-import { and, eq, lt, ne, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
@@ -14,9 +14,7 @@ export { dayKey, monthKey, spendMicros } from "./spend";
 export type ReserveInput = {
   userId: string | null;
   owner: boolean;
-  // "ingest" is the owner's book-index CLI (src/rag): exempt from the daily cap (it has its own
-  // --max-gbp), held to the monthly cap even for the owner, never swept as an orphan.
-  purpose: "clarify" | "review" | "grade" | "ask" | "ingest";
+  purpose: "clarify" | "review" | "grade" | "ask"; // a book ingest uses admitIngest and recordIngest
   model: string;
   worstCaseMicros: number;
 };
@@ -29,13 +27,11 @@ export type LedgerDeps = { db: Db; mailer: Mailer; now?: () => Date; limits?: Bu
 const LEDGER_LOCK = 7_007_001;
 
 // Longer than any function can run on Vercel Hobby (300 s), so a reservation this old belongs to a
-// call that was killed before it could settle. Ingest rows are exempt: a batch job can run for hours,
-// and an ingest killed before settling keeps counting at its reserved amount, which is its cap.
+// call that was killed before it could settle.
 const ORPHAN_AFTER_MS = 10 * 60_000;
 
 // Admits the call or throws ApiFailure: budget_exhausted at the monthly cap, global_cap at the daily
-// cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone
-// except a book ingest, which is held to the monthly cap instead.
+// cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone.
 export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ id: string }> {
   const now = deps.now?.() ?? new Date();
   const limits = deps.limits ?? BUDGET;
@@ -49,11 +45,10 @@ export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ 
       await tx
         .update(ledger)
         .set({ status: "settled", costMicros: sql`${ledger.reservedMicros}`, usage: { orphaned: true }, settledAt: now })
-        .where(and(eq(ledger.status, "reserved"), ne(ledger.purpose, "ingest"), lt(ledger.createdAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
+        .where(and(eq(ledger.status, "reserved"), lt(ledger.createdAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
       const spent = await spendMicros(tx, now);
-      const ingest = input.purpose === "ingest";
-      if ((ingest || !input.owner) && spent.month + worst > limits.monthlyCapMicros) return { refused: "budget_exhausted" as const };
-      if (!ingest && spent.day + worst > limits.dailyCapMicros) return { refused: "global_cap" as const };
+      if (!input.owner && spent.month + worst > limits.monthlyCapMicros) return { refused: "budget_exhausted" as const };
+      if (spent.day + worst > limits.dailyCapMicros) return { refused: "global_cap" as const };
       const id = randomUUID();
       await tx.insert(ledger).values({ id, userId: input.userId, purpose: input.purpose, model: input.model, reservedMicros: worst, createdAt: now });
       return { id };
@@ -115,4 +110,48 @@ export async function withBudget<T>(
     closed = true;
     await settle(deps, id, usage ?? "reserved");
   }
+}
+
+// A book ingest (src/rag, the owner's local CLI) spends for minutes to hours across two models, so it
+// does not hold a reservation: a killed run would leave one open. Instead it is admitted once against
+// the monthly cap (the owner included, ADR 0007 rule for ingests; the daily cap does not apply, its
+// own --max-gbp does), then writes one settled row per model and raises it as spend arrives. A killed
+// run leaves its spend up to the last update and nothing reserved. Admission and spend are not one
+// transaction: an app call in between can take the last of the month, which the owner accepts for a
+// one-off CLI run.
+export const INGEST = "ingest";
+
+export async function admitIngest(deps: LedgerDeps, input: { userId: string | null; worstCaseMicros: number }): Promise<void> {
+  const now = deps.now?.() ?? new Date();
+  const limits = deps.limits ?? BUDGET;
+  const worst = Math.ceil(input.worstCaseMicros);
+  if (!Number.isFinite(worst) || worst < 0) throw new Error(`bad worst case: ${input.worstCaseMicros}`);
+  const spent = await deps.db.transaction(
+    async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${LEDGER_LOCK})`);
+      return spendMicros(tx, now);
+    },
+    { isolationLevel: "read committed" },
+  );
+  if (spent.month + worst > limits.monthlyCapMicros) {
+    await checkAlerts(deps.db, deps.mailer, limits, now, true, deps.alertTimeoutMs);
+    throw new ApiFailure("budget_exhausted", "This month's AI budget has no room for this ingest.");
+  }
+}
+
+// Writes or raises the settled row for one model's spend in an ingest. Pass every usage so far for
+// that model and the id returned by the first call.
+export async function recordIngest(
+  deps: LedgerDeps,
+  input: { id?: string; userId: string | null; model: string; usage: Usage[] },
+): Promise<{ id: string; costMicros: number }> {
+  const now = deps.now?.() ?? new Date();
+  const cost = input.usage.length ? costMicros(input.model, input.usage) : 0;
+  const id = input.id ?? randomUUID();
+  await deps.db
+    .insert(ledger)
+    .values({ id, userId: input.userId, purpose: INGEST, model: input.model, reservedMicros: cost, costMicros: cost, status: "settled", usage: { calls: input.usage.length }, createdAt: now, settledAt: now })
+    .onConflictDoUpdate({ target: ledger.id, set: { reservedMicros: cost, costMicros: cost, usage: { calls: input.usage.length }, settledAt: now } });
+  await checkAlerts(deps.db, deps.mailer, deps.limits ?? BUDGET, now, false, deps.alertTimeoutMs);
+  return { id, costMicros: cost };
 }

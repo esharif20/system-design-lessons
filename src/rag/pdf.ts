@@ -6,7 +6,19 @@ import { mkdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { BookSource, OutlineItem } from "./chunk";
 
-const run = promisify(execFile);
+const exec = promisify(execFile);
+
+// A failed run's error carries the tool's stdout and stderr, which hold book text, so it is replaced
+// by one that names the tool and exit code only (ADR 0008).
+async function run(tool: string, args: string[], opts: Parameters<typeof exec>[2] & { encoding: "utf8" }): Promise<{ stdout: string }> {
+  try {
+    const { stdout } = await exec(tool, args, opts);
+    return { stdout: String(stdout) };
+  } catch (e) {
+    const code = (e as { code?: unknown }).code;
+    throw new Error(`${tool} failed (exit ${typeof code === "number" ? code : 1})`);
+  }
+}
 export const SCRATCH_DIR = "/private/tmp/sdm-book";
 
 export async function readBookPdf(pdfPath: string): Promise<BookSource> {

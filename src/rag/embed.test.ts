@@ -24,20 +24,18 @@ describe("geminiBatchEmbedder", () => {
       if (url.endsWith(":asyncBatchEmbedContent")) return Response.json({ name: "batches/b1" });
       polls++;
       if (polls === 1) return Response.json({ name: "batches/b1", metadata: { state: "BATCH_STATE_RUNNING" } });
+      // The shape Gemini returned for the real ddia-1e batch on 9 December 2026 (values masked).
+      const inlinedResponses = {
+        inlinedResponses: [
+          { metadata: { key: "1" }, response: { embedding: { values: vec(2) }, usageMetadata: { promptTokenCount: 7 } } },
+          { metadata: { key: "0" }, response: { embedding: { values: vec(1) }, usageMetadata: { promptTokenCount: 5 } } },
+        ],
+      };
       return Response.json({
         name: "batches/b1",
+        metadata: { "@type": "type.googleapis.com/google.ai.generativelanguage.v1main.EmbedContentBatch", state: "BATCH_STATE_SUCCEEDED", output: { inlinedResponses } },
         done: true,
-        response: {
-          state: "BATCH_STATE_SUCCEEDED",
-          output: {
-            inlinedResponses: {
-              inlinedResponses: [
-                { metadata: { key: "1" }, response: { embedding: { values: vec(2) }, usageMetadata: { promptTokenCount: 7 } } },
-                { metadata: { key: "0" }, response: { embedding: { values: vec(1) }, usageMetadata: { promptTokenCount: 5 } } },
-              ],
-            },
-          },
-        },
+        response: { "@type": "type.googleapis.com/google.ai.generativelanguage.v1main.EmbedContentBatchOutput", inlinedResponses },
       });
     }) as typeof fetch;
     const embedDocs = geminiBatchEmbedder({ apiKey: "k", fetch: fakeFetch, sleep: async () => {} });
@@ -56,7 +54,7 @@ describe("geminiBatchEmbedder", () => {
       geminiBatchEmbedder({
         apiKey: "k",
         sleep: async () => {},
-        fetch: (async (url: string) => (url.includes(":async") ? Response.json({ name: "batches/b2" }) : Response.json({ done: true, response: job }))) as typeof fetch,
+        fetch: (async (url: string) => (url.includes(":async") ? Response.json({ name: "batches/b2" }) : Response.json({ done: true, metadata: job, response: (job as { output?: object }).output ?? {} }))) as typeof fetch,
       });
     await expect(failing({ state: "BATCH_STATE_FAILED" })(["secret passage"])).rejects.toThrow(/^embedding batch batches\/b2 ended BATCH_STATE_FAILED$/);
     await expect(failing({ state: "BATCH_STATE_SUCCEEDED", output: { inlinedResponses: { inlinedResponses: [{ error: { code: 400 } }] } } })(["secret passage"])).rejects.toThrow(/^embedding 0 failed: error 400$/);

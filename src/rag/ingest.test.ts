@@ -76,6 +76,7 @@ describe("runIngest", () => {
       { purpose: "ingest", model: "claude-haiku-5-5", status: "settled", cost: 6 * 245 },
       { purpose: "ingest", model: "gemini-embedding-2", status: "settled", cost: 100 }, // 1,000 tokens at $0.10/1M
     ]);
+    expect((await db.select().from(ledger)).some((r) => r.status === "reserved")).toBe(false);
     expect(r.spentMicros).toBe(6 * 245 + 100);
   });
 
@@ -93,6 +94,43 @@ describe("runIngest", () => {
     const [row] = await db.select().from(ledger);
     expect(row).toMatchObject({ purpose: "ingest", status: "settled", costMicros: calls * 1_230 });
     expect(printed.at(-1)).toMatch(/stopped at the --max-gbp cap/);
+  });
+});
+
+describe("runIngest spend", () => {
+  it("is refused when the month has no room for the estimate, before any call", async () => {
+    await db.insert(ledger).values({ id: "seed", userId: null, purpose: "review", model: "m", reservedMicros: 49_999_000, costMicros: 49_999_000, status: "settled", createdAt: new Date() });
+    await expect(runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 })).rejects.toMatchObject({ code: "budget_exhausted" });
+    expect(calls).toBe(0);
+  });
+
+  it("leaves no reserved row when the run fails part way, and records what was spent", async () => {
+    const failing = deps({ embedDocs: async () => Promise.reject(new Error("batch failed")) });
+    await expect(runIngest(failing, { book: "demo", yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
+    const rows = await db.select().from(ledger);
+    expect(rows.map((r) => [r.model, r.status])).toEqual([
+      ["claude-haiku-5-5", "settled"],
+      ["gemini-embedding-2", "settled"],
+    ]);
+    expect(rows[0].costMicros).toBe(6 * 245);
+    expect(rows[1].costMicros).toBeGreaterThan(0); // the batch's estimate: it may have run
+  });
+
+  it("raises the context row as replies arrive, so a killed run keeps its spend", async () => {
+    let rowsSeenMidRun: { status: string; cost: number | null }[] = [];
+    const big = deps({
+      readBook: async () => {
+        const src = fixtureBook();
+        return { ...src, pages: src.pages.map((p) => p + "\n" + "Extra sentence here. ".repeat(400)) };
+      },
+      embedDocs: async (texts) => {
+        rowsSeenMidRun = await db.select({ status: ledger.status, cost: ledger.costMicros }).from(ledger);
+        return { vectors: texts.map(fakeEmbed), tokens: 1 };
+      },
+    });
+    await runIngest(big, { book: "demo", yes: true, maxGbp: 3 });
+    expect(calls).toBeGreaterThan(10);
+    expect(rowsSeenMidRun).toEqual([{ status: "settled", cost: calls * 245 }]);
   });
 });
 

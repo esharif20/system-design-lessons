@@ -41,7 +41,10 @@ const BASE = "https://generativelanguage.googleapis.com/v1beta";
 const DONE = new Set(["JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED", "BATCH_STATE_SUCCEEDED", "BATCH_STATE_FAILED", "BATCH_STATE_CANCELLED", "BATCH_STATE_EXPIRED"]);
 
 type InlinedResponse = { response?: { embedding?: { values?: number[] }; usageMetadata?: { promptTokenCount?: number } }; error?: { code?: number }; metadata?: { key?: string } };
-type BatchBody = { state?: string; output?: { inlinedResponses?: { inlinedResponses?: InlinedResponse[] } } };
+type Inlined = { inlinedResponses?: InlinedResponse[] };
+// The batch is a long-running operation: `metadata` is the EmbedContentBatch (state, and output once
+// done), and when done `response` is the EmbedContentBatchOutput itself.
+type Operation = { done?: boolean; metadata?: { state?: string; output?: { inlinedResponses?: Inlined } }; response?: { inlinedResponses?: Inlined } };
 
 // Enqueues one inline embeddings batch (asyncBatchEmbedContent), polls it, and returns the vectors in
 // input order. Errors carry the job state and HTTP status only, never request text.
@@ -72,20 +75,20 @@ export function geminiBatchEmbedder(deps: BatchDeps): DocEmbedder {
     deps.log?.(`embedding batch ${name} enqueued (${texts.length} requests)`);
 
     const deadline = Date.now() + (deps.timeoutMs ?? 6 * 3_600_000);
-    let job: BatchBody;
+    let op: Operation;
     for (;;) {
       const res = await f(`${BASE}/${name}`, { headers });
       if (!res.ok) throw new Error(`embedding batch ${name}: HTTP ${res.status}`);
-      const op = (await res.json()) as { done?: boolean; response?: BatchBody; metadata?: BatchBody } & BatchBody;
-      job = op.response ?? op.metadata ?? op;
-      if (op.done || DONE.has(job.state ?? "")) break;
-      if (Date.now() > deadline) throw new Error(`embedding batch ${name} still ${job.state} at the timeout`);
-      deps.log?.(`embedding batch ${job.state ?? "pending"}`);
+      op = (await res.json()) as Operation;
+      if (op.done || DONE.has(op.metadata?.state ?? "")) break;
+      if (Date.now() > deadline) throw new Error(`embedding batch ${name} still ${op.metadata?.state} at the timeout`);
+      deps.log?.(`embedding batch ${op.metadata?.state ?? "pending"}`);
       await sleep(deps.pollMs ?? 15_000);
     }
-    if (job.state && !/SUCCEEDED$/.test(job.state)) throw new Error(`embedding batch ${name} ended ${job.state}`);
+    const state = op.metadata?.state;
+    if (state && !/SUCCEEDED$/.test(state)) throw new Error(`embedding batch ${name} ended ${state}`);
 
-    const out = job.output?.inlinedResponses?.inlinedResponses ?? [];
+    const out = (op.response?.inlinedResponses ?? op.metadata?.output?.inlinedResponses)?.inlinedResponses ?? [];
     if (out.length !== texts.length) throw new Error(`embedding batch returned ${out.length} of ${texts.length} embeddings`);
     const vectors: number[][] = new Array(texts.length);
     let tokens: number | undefined = 0;
