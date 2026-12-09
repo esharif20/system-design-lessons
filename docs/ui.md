@@ -63,3 +63,16 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
 - "Admeon": which site or person.
 - Which "deck components" the owner means, and which parts of the alternatives.
 - Stats strip: kept on the assumption that "wrapped up" meant keep it; confirm.
+
+## Redesign decisions (owner, 9 December 2026)
+
+After the first build ("plain, centred, empty on phone; I learn visually"), the owner approved the
+spec in .tsf/research/redesign.md and these changes to the decisions above:
+
+1. Pages run full width up to 1,600px on a 12-column grid; no narrow centred column.
+2. Diagrams are our own isometric scene kit (designed-to-scale style, our art), numbers from the simulator.
+3. The celebrity audience slider runs 1 to 1,000,000 on a log scale, so the write fan-out overload is real.
+4. The book page drops MagicBento and DotGrid; chapter 1 gets a SpotlightCard tile.
+5. A 2px ink offset "pop" shadow on the primary action and the current step only; everything else flat.
+6. JetBrains Mono for numbers and units only; labels and text in Inter; no tiny all-caps labels.
+7. The blueprint grid stays only as the diagram floor and the home hero ground.
