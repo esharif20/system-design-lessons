@@ -1,6 +1,6 @@
 lane a: GH-1 GH-2 GH-3
-lane b: GH-4 GH-5 GH-6 GH-7
-lane c: GH-8 GH-9 GH-10 GH-11 GH-12
+lane b: GH-4 GH-5 GH-6 GH-7 GH-12
+lane c: GH-8 GH-9 GH-10 GH-11
 skills a: backend
 skills c: ai
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
@@ -56,8 +56,10 @@ client (browser) -> app_server (generic, instances 1, concurrency 1 or 4) over a
 ## Files each lane owns
 
 - lane a: `src/sim/**`
-- lane b: `src/whiteboard/**`, `src/content/**`, `content/**`, `docs/spikes/**`
-- lane c: `src/db/**`, `src/auth/**`, `src/budget/**`, `src/review/**`, `app/api/**`, `drizzle/**`,
+- lane b: `src/whiteboard/**`, `src/content/**`, `content/**`, `docs/spikes/**`, and for GH-12
+  `src/review/grader*.ts`, `app/api/grade/**` (moved from lane c)
+- lane c: `src/db/**`, `src/auth/**`, `src/budget/**`, `src/review/**` (except grader), `app/api/**`
+  (except grade), `drizzle/**`,
   `drizzle.config.ts`, `docs/costs.md`
 - Lead: `src/contracts/**`, `package.json`, `pnpm-lock.yaml`, configs, `app/layout.tsx`, `docs/` except
   spikes and costs, `issues/**`, `.tsf/**`

@@ -7,7 +7,15 @@ import { ComponentType } from "./components";
 import { DesignGraph } from "./graph";
 import { TestCase } from "./sim";
 
-export const PageRef = z.object({ book: z.string(), chapter: z.number().int(), page: z.number().int().positive() });
+// `page` is the page in our PDF (books/<book>.pdf, a calibre ebook without print page numbers), used
+// by the citation check against the index. People see the chapter and `section` heading instead,
+// e.g. "DDIA 1e, ch. 1, Describing Load", which holds for every printing.
+export const PageRef = z.object({
+  book: z.string(),
+  chapter: z.number().int(),
+  page: z.number().int().positive(),
+  section: z.string().optional(), // required for new content; optional only until chapter 1 is updated
+});
 
 export const ReferenceSolution = z.object({
   id: z.string(),
