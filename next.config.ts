@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // src/content reads content/ from disk with computed paths, which file tracing cannot follow, so
+  // ship the folder with every server route.
+  outputFileTracingIncludes: { "/**": ["./content/**/*"] },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
