@@ -283,8 +283,10 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     }
     anchors.current.clear();
     for (const e of shown) {
+      // Centred on the block, at the height of its back corner (the top face's highest point), so a
+      // label never covers the block's back half.
       const [x, y, z] = topAnchor(e);
-      anchors.current.set(e.id, project(x, y, z));
+      anchors.current.set(e.id, [project(x, y, z)[0], project(e.at[0], e.at[1], z)[1]]);
     }
     for (const f of view.flows) {
       const t = tracks.get(f.link);

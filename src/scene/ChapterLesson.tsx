@@ -73,7 +73,7 @@ const Arrow = ({ dir }: { dir: "left" | "right" }) => (
   </svg>
 );
 
-const compact = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 0 });
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 }); // "30M", not en-GB's "30m"
 
 export function ChapterLesson({ chapter, sections, terms, title, classicHref, startAt }: {
   chapter: string; // "ddia-1e/1"
