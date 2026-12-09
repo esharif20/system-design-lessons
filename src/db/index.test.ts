@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type Local = { client: { close(): Promise<void> } };
-const g = globalThis as { __sdlLocalDb?: { opening: Promise<Local> } };
+const g = globalThis as { __sdlLocalDbState?: { opening: Promise<Local> } };
 
 async function freshDbModule() {
   vi.resetModules();
@@ -13,9 +13,9 @@ async function freshDbModule() {
 }
 
 async function closeLocal() {
-  const local = await g.__sdlLocalDb?.opening.catch(() => undefined);
+  const local = await g.__sdlLocalDbState?.opening.catch(() => undefined);
   await local?.client.close();
-  g.__sdlLocalDb = undefined;
+  g.__sdlLocalDbState = undefined;
 }
 
 afterEach(async () => {
@@ -35,7 +35,7 @@ describe("getDb", () => {
       vi.stubEnv("DATABASE_URL", "");
 
       const m1 = await freshDbModule();
-      expect(g.__sdlLocalDb).toBeUndefined(); // importing opens nothing
+      expect(g.__sdlLocalDbState).toBeUndefined(); // importing opens nothing
       const ready = m1.dbReady();
       expect(() => m1.getDb()).toThrow("still opening");
       await ready;
@@ -60,7 +60,7 @@ describe("getDb", () => {
       vi.stubEnv("DATABASE_URL", "");
       const { dbReady, getDb } = await freshDbModule();
       await dbReady();
-      expect(g.__sdlLocalDb).toBeUndefined();
+      expect(g.__sdlLocalDbState).toBeUndefined();
       expect(() => getDb()).toThrow("DATABASE_URL is not set");
     }
   });
