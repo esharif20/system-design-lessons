@@ -155,7 +155,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       // The wrapper is a 0x0 anchor; its first child is the visible card.
       const rects = [...labelEls.current.entries()].map(([id, el]) => {
         const r = (el.firstElementChild ?? el).getBoundingClientRect();
-        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority: id.startsWith("flow:") ? 2.5 : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0) };
+        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority: id.startsWith("flow:") ? ((view.flows.find((f) => `flow:${f.link}` === id)?.fanout ?? 1) > 1 ? 3 : 2.5) : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0) };
       });
       setCollapsed(collide(rects.filter((r) => r.w > 0)));
     }, reduced ? 250 : CAMERA_S * 1000 + 50);
