@@ -48,6 +48,16 @@ function assertNoCollisions(
   const stageRect: Box = { x: 0, y: 0, w: stage.w, h: stage.h };
   const visibleBlocks = [...placed.blockBoxes.entries()].filter(([, b]) => boxesOverlap(b, stageRect, 0));
 
+  // 0. No two visible blocks ever overlap each other's footprint.
+  for (let i = 0; i < visibleBlocks.length; i++) {
+    for (let j = i + 1; j < visibleBlocks.length; j++) {
+      expect(
+        boxesOverlap(visibleBlocks[i][1], visibleBlocks[j][1], 0),
+        `${context}: block "${visibleBlocks[i][0]}" overlaps block "${visibleBlocks[j][0]}"`,
+      ).toBe(false);
+    }
+  }
+
   for (const label of visibleLabels) {
     // 1. Inside stage bounds.
     expect(label.box.x, `${context} ${label.id} left edge`).toBeGreaterThanOrEqual(STAGE_EDGE - EPS);
@@ -189,7 +199,7 @@ describe("label placement primitives", () => {
   it("moves a label off its default above slot when another block sits overhead", () => {
     const entities: Entity[] = [
       { id: "top", kind: "app_server", at: [2, 0], label: "Top" },
-      { id: "low", kind: "database", at: [4.2, 2.2], label: "Lower" },
+      { id: "low", kind: "database", at: [5.8, 3.8], label: "Lower" },
     ];
     const view: View = { show: ["top", "low"], ghost: [], links: {}, flows: [], util: {}, flags: [], held: {}, tags: {} };
     const { placed } = frameAndPlace({ entities, links: [], view, focus: ["top", "low"], stage: DESKTOP_STAGE });
@@ -252,12 +262,12 @@ describe("label placement primitives", () => {
       const wy = end[1] / 28 - end[0] / 56;
       const s = sizeOf(dst);
       const pad = footprintPad(dst);
-      // Distance outside the target's footprint rectangle (0 means inside, ~0.14 means right at the edge).
+      // Distance outside the target's footprint rectangle (back-face entry clears tall block height).
       const dx = Math.max(dst.at[0] - pad - wx, 0, wx - (dst.at[0] + s.w + pad));
       const dy = Math.max(dst.at[1] - pad - wy, 0, wy - (dst.at[1] + s.d + pad));
       const dist = Math.hypot(dx, dy);
       expect(dist, `${linkId} arrowhead does not hide inside target`).toBeGreaterThan(0.05);
-      expect(dist, `${linkId} arrowhead does not float far from target`).toBeLessThan(0.35);
+      expect(dist, `${linkId} arrowhead does not float far from target`).toBeLessThan(Math.max(0.35, s.h * 0.85));
       // Confirm projected end matches track endpoint.
       expect(project(wx, wy)[0]).toBeCloseTo(end[0], 1);
     }

@@ -105,7 +105,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const [expanded, setExpanded] = useState<string | null>(null);
 
   // ---- geometry for this view ---------------------------------------------------------------
-  const tracks = useMemo(() => buildTracks(byId, links), [links, byId]);
+  const tracks = useMemo(() => buildTracks(byId, links, view.show), [links, byId, view.show]);
 
   const floorBox = useMemo(() => {
     const xs = entities.flatMap((e) => [e.at[0], e.at[0] + sizeOf(e).w]);
@@ -441,7 +441,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                   )}
                   <span
                     className="scn-name"
-                    style={parts.stacked ? { flexDirection: "column", alignItems: "center", gap: 1, whiteSpace: "normal", textAlign: "center", maxWidth: MAX_TAG_WIDTH + 16 } : undefined}
+                    style={parts.stacked ? { flexDirection: "column", alignItems: "center", gap: 1, whiteSpace: "normal", textAlign: "center", maxWidth: MAX_TAG_WIDTH } : undefined}
                   >
                     {parts.stacked ? (
                       <>

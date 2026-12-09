@@ -53,20 +53,20 @@ const SLOTS: { name: SlotName; cost: number }[] = [
 
 export type LinkSpot = { frac: number; dx: number; dy: number; cost: number };
 
-// Midpoint candidates along a link track: centred and off-centre along the link, then stepped
-// slightly away from the line so link tags stay close to their link while clearing blocks and labels.
+// Midpoint candidates beside a link track: always try offset beside the line first so tags never
+// sit on top of packets, held queues or the link stroke itself.
 const LINK_SPOTS: LinkSpot[] = [
-  { dx: 0, dy: 0 },
-  { dx: 0, dy: -20 },
-  { dx: 0, dy: 20 },
-  { dx: -24, dy: -16 },
-  { dx: 24, dy: 16 },
-  { dx: 24, dy: -16 },
-  { dx: -24, dy: 16 },
+  { dx: -18, dy: -18 },
+  { dx: 18, dy: 18 },
+  { dx: 0, dy: -22 },
+  { dx: 0, dy: 22 },
+  { dx: 22, dy: -16 },
+  { dx: -22, dy: 16 },
   { dx: 0, dy: -36 },
   { dx: 0, dy: 36 },
   { dx: -36, dy: 0 },
   { dx: 36, dy: 0 },
+  { dx: 0, dy: 0 },
 ].flatMap((off, ri) =>
   [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((frac, ci) => ({ frac, dx: off.dx, dy: off.dy, cost: ri * 3 + ci })),
 );
@@ -327,11 +327,11 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   const { entities, links, view, vb, stage, reduced = false, gap = LABEL_GAP, edge = STAGE_EDGE, allowOverflow = false, measured, obstacles = [] } = input;
   const focusSet = new Set(input.focus?.length ? input.focus : view.show);
   const byId = new Map(entities.map((e) => [e.id, e]));
-  const tracks = input.tracks ?? buildTracks(byId, links);
+  const tracks = input.tracks ?? buildTracks(byId, links, view.show);
   const shown = view.show.map((id) => byId.get(id)).filter((e): e is Entity => !!e);
   const stageRect: Box = { x: 0, y: 0, w: stage.w, h: stage.h };
 
-  // 1. Project every shown entity's block (footprint + top face) into stage CSS pixels.
+  // 1. Project every shown entity's block (footprint + top face) and any queued held squares into stage CSS pixels.
   const blockBoxes = new Map<string, Box>();
   const visibleBlocks: Box[] = [];
   for (const e of shown) {
@@ -339,7 +339,22 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     blockBoxes.set(e.id, b);
     if (allowOverflow || boxesOverlap(b, stageRect, 0)) visibleBlocks.push(b);
   }
-  const fixedObstacles = allowOverflow ? visibleBlocks : [...visibleBlocks, ...obstacles];
+  const heldObstacles: Box[] = [];
+  for (const [id, n] of Object.entries(view.held)) {
+    if (n <= 0) continue;
+    const inLink = links.find((l) => l.to === id && view.show.includes(l.from) && view.links[l.id] && view.links[l.id] !== "off");
+    const t = inLink && tracks.get(inLink.id);
+    if (!t) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < n; k++) {
+      const [sx, sy] = pointAt(t, t.length - 6 - k * 9);
+      const [px, py] = projectAnchor(vb, stage.w, stage.h, [sx, sy - 0.12 * 28]);
+      x0 = Math.min(x0, px - 5); y0 = Math.min(y0, py - 5); x1 = Math.max(x1, px + 5); y1 = Math.max(y1, py + 5);
+    }
+    const hb: Box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    if (allowOverflow || boxesOverlap(hb, stageRect, 0)) heldObstacles.push(hb);
+  }
+  const fixedObstacles = allowOverflow ? [...visibleBlocks, ...heldObstacles] : [...visibleBlocks, ...heldObstacles, ...obstacles];
 
   // 2. Build candidate lists for every in-frame entity label and active link midpoint tag.
   type Candidate = {
@@ -609,10 +624,21 @@ export function frameAndPlace(input: FrameInput): FramedScene {
   } = input;
 
   const byId = new Map(entities.map((e) => [e.id, e]));
-  const tracks = input.tracks ?? buildTracks(byId, links);
+  const tracks = input.tracks ?? buildTracks(byId, links, view.show);
   const focusIds = focus.length ? focus : view.show;
   const focusEntities = focusIds.map((id) => byId.get(id)).filter((e): e is Entity => !!e);
   const framed = focusEntities.length ? focusEntities : entities;
+
+  // Active link intermediate elbows between focus entities so elbows never clip against a pane edge.
+  const linkElbowExtents: AnchoredExtent[] = [];
+  for (const l of links) {
+    if (!view.links[l.id] || !focusIds.includes(l.from) || !focusIds.includes(l.to)) continue;
+    const t = tracks.get(l.id);
+    if (!t) continue;
+    for (const [sx, sy] of t.pts) {
+      linkElbowExtents.push({ sx, sy, left: 0, right: 0, top: 0, bottom: 0 });
+    }
+  }
 
   const basePad: EdgePad = typeof pad === "number" ? { top: pad, right: pad, bottom: pad, left: pad } : { ...pad };
   // Reserve clearance for top-edge captions (split panes) and bottom-edge toggles (phone "Whole system").
@@ -623,7 +649,7 @@ export function frameAndPlace(input: FrameInput): FramedScene {
   }
 
   // Compute an initial viewBox that already reserves room for each focus entity's measured card above it.
-  const initExtents: AnchoredExtent[] = [];
+  const initExtents: AnchoredExtent[] = [...linkElbowExtents];
   for (const e of framed) {
     const sb = screenBox(e);
     const card = measured?.get(e.id) ?? measureEntityCard(e, view);
@@ -653,7 +679,7 @@ export function frameAndPlace(input: FrameInput): FramedScene {
       ? placeLabels({ entities, links, view, vb, stage, focus: focusIds, reduced, gap, edge, allowOverflow: true, measured, obstacles, tracks })
       : placed;
 
-    const extents: AnchoredExtent[] = [];
+    const extents: AnchoredExtent[] = [...linkElbowExtents];
     for (const e of framed) {
       const sb = screenBox(e);
       extents.push(

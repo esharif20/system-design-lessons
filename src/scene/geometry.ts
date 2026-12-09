@@ -1,6 +1,6 @@
 // Size and anchor points of each entity kind, in cells. Primitives draw to these sizes and the
 // camera, links and labels read them, so one table keeps them in step.
-import { boundsOf, route, tile, track, type Box, type P3, type Pt, type Track } from "./iso";
+import { boundsOf, tile, track, type Box, type P3, type Pt, type Track } from "./iso";
 import type { Entity, EntityKind, Link, Tone } from "./types";
 
 export type Size = { w: number; d: number; h: number };
@@ -74,10 +74,14 @@ export const trim = (e: Entity, alongX: boolean): number => (alongX ? sizeOf(e).
 
 type Rect2 = { x0: number; y0: number; x1: number; y1: number };
 
-function paddedFootprint(e: Entity, extra = 0.14): Rect2 {
+function paddedFootprint(e: Entity, extra = 0.14, accountHeight = false): Rect2 {
   const s = sizeOf(e);
   const pad = footprintPad(e) + extra;
-  return { x0: e.at[0] - pad, y0: e.at[1] - pad, x1: e.at[0] + s.w + pad, y1: e.at[1] + s.d + pad };
+  // In 2:1 dimetric projection, a block of height h visually covers the floor behind its back edges
+  // (x0, y0) by up to h cells. Expanding back edges for destination clipping keeps arrowheads visible
+  // at the top-back silhouette of tall stacks (e.g. 4-slab app_server) instead of hiding behind them.
+  const backPad = accountHeight ? Math.max(pad, s.h * 0.72) : pad;
+  return { x0: e.at[0] - backPad, y0: e.at[1] - backPad, x1: e.at[0] + s.w + pad, y1: e.at[1] + s.d + pad };
 }
 
 const inRect = ([x, y]: Pt, r: Rect2) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
@@ -96,10 +100,10 @@ function exitRect(a: Pt, b: Pt, r: Rect2): Pt {
 }
 
 // Clip a world polyline so it starts at the source footprint edge and ends cleanly at the target
-// footprint edge (arrowheads never float in empty grid or hide underneath a block).
+// visible edge (arrowheads never float in empty grid or hide underneath/behind a block).
 function clipToFootprints(pts: Pt[], src: Entity, dst: Entity): Pt[] {
-  const srcR = paddedFootprint(src);
-  const dstR = paddedFootprint(dst);
+  const srcR = paddedFootprint(src, 0.14, false);
+  const dstR = paddedFootprint(dst, 0.14, true);
   let out = [...pts];
 
   // Trim start: advance until outside srcR.
@@ -120,9 +124,31 @@ function clipToFootprints(pts: Pt[], src: Entity, dst: Entity): Pt[] {
   return out.length >= 2 ? out : pts;
 }
 
-// Orthogonal floor tracks for every link whose endpoints exist. Shared by Scene and label placement.
-export function buildTracks(byId: Map<string, Entity>, links: Link[]): Map<string, Track> {
+// Does an axis-aligned segment a -> b pass through rectangle r?
+function segmentHitsRect(a: Pt, b: Pt, r: Rect2): boolean {
+  const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]);
+  const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]);
+  return maxX > r.x0 && minX < r.x1 && maxY > r.y0 && minY < r.y1;
+}
+
+function countBlockCrossings(pts: Pt[], blockers: Rect2[]): number {
+  let hits = 0;
+  for (const r of blockers) {
+    for (let i = 1; i < pts.length; i++) {
+      if (segmentHitsRect(pts[i - 1], pts[i], r)) { hits++; break; }
+    }
+  }
+  return hits;
+}
+
+// Orthogonal floor tracks for every link whose endpoints exist. Picks the L-bend that crosses
+// fewest intermediate visible blocks when two bends are possible.
+export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds?: string[]): Map<string, Track> {
   const out = new Map<string, Track>();
+  const visible = visibleIds
+    ? visibleIds.map((id) => byId.get(id)).filter((e): e is Entity => !!e)
+    : [...byId.values()];
+
   for (const l of links) {
     const a = byId.get(l.from), b = byId.get(l.to);
     if (!a || !b) continue;
@@ -142,7 +168,16 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[]): Map<strin
       const my = (ca[1] + cb[1]) / 2 + o;
       world = [[ca[0], my], [cb[0], my]];
     } else {
-      world = route(ca, cb, 0, 0, o);
+      const blockers = visible
+        .filter((e) => e.id !== a.id && e.id !== b.id)
+        .map((e) => paddedFootprint(e, 0.1, false));
+      const xFirst: Pt[] = [[ca[0], ca[1] + o], [cb[0] + o, ca[1] + o], [cb[0] + o, cb[1]]];
+      const yFirst: Pt[] = [[ca[0] + o, ca[1]], [ca[0] + o, cb[1] + o], [cb[0], cb[1] + o]];
+      const defaultFirst = dx >= dy ? xFirst : yFirst;
+      const altFirst = dx >= dy ? yFirst : xFirst;
+      const cDefault = clipToFootprints(defaultFirst, a, b);
+      const cAlt = clipToFootprints(altFirst, a, b);
+      world = countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
     }
 
     out.set(l.id, track(clipToFootprints(world, a, b)));
