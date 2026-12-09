@@ -26,6 +26,9 @@ const TOP = 5; // best hybrid hits in the chapter
 const POOL = 20; // hybrid hits searched for passages of the cited section
 const FROM_SECTION = 3;
 const MAX_OUTPUT = 400;
+// Answers for a borderline claim. Haiku 5.5 takes no temperature, so stability comes from this
+// majority and from the cache, which keeps every answer for the next run.
+const VOTES = 3;
 // Haiku otherwise spends the whole output budget reasoning and never answers (finish "length").
 const NO_THINKING = { anthropic: { thinking: { type: "disabled" as const } } };
 const PROMPT_VERSION = "2"; // 2: the cache holds judgements, not verdicts
@@ -47,7 +50,7 @@ export type CiteDeps = LedgerDeps & {
   print: (line: string) => void;
   embedQuery: (q: string) => Promise<{ vector: number[]; tokens?: number }>;
   model: LanguageModel;
-  cache?: { load: () => Promise<Record<string, Judgement>>; save: (c: Record<string, Judgement>) => Promise<void> };
+  cache?: { load: () => Promise<Record<string, Judgement | Judgement[]>>; save: (c: Record<string, Judgement | Judgement[]>) => Promise<void> };
 };
 export type CiteOpts = { book: string; claims: Claim[]; yes: boolean; maxGbp: number };
 export type CiteRow = { claim: Claim; verdict: Verdict; pages: number[]; cached: boolean; why?: string };
@@ -96,7 +99,7 @@ export async function runCite(deps: CiteDeps, opts: CiteOpts): Promise<CiteResul
   const perClaim = (c: Claim) =>
     costMicros(JUDGE_MODEL, [{ inputTokens: approxTokens(JUDGE_INSTRUCTIONS + c.text) + (TOP + FROM_SECTION) * 600, outputTokens: MAX_OUTPUT }]) +
     costMicros(QUERY_EMBED_MODEL, [{ inputTokens: approxTokens(c.text) + 20, outputTokens: 0 }]);
-  const estimate = opts.claims.reduce((s, c) => s + perClaim(c), 0);
+  const estimate = opts.claims.filter((c) => !c.ours).reduce((s, c) => s + perClaim(c) * VOTES, 0);
   const capMicros = Math.floor(opts.maxGbp * GBP_TO_USD * 1_000_000);
   deps.print(`${opts.book}: ${opts.claims.length} claims; estimate (upper, before the cache) ${(estimate / GBP_TO_USD / 10_000).toFixed(1)}p; cap ${(capMicros / GBP_TO_USD / 10_000).toFixed(0)}p`);
   if (!opts.yes) {
@@ -143,20 +146,37 @@ export async function runCite(deps: CiteDeps, opts: CiteOpts): Promise<CiteResul
   let spent = 0;
   try {
     for (const claim of opts.claims) {
+      if (claim.ours) {
+        rows.push({ claim, verdict: "ours", pages: [], cached: false });
+        continue;
+      }
       const pool = await retriever.retrieve(claim.text, { book: opts.book, chapter: claim.chapter, k: POOL });
       const cited = claim.ref?.section ? sectionKey(claim.ref.section) : undefined;
       let fromSection = cited ? pool.filter((h) => sameSection(sectionKey(h.section), cited)).slice(0, FROM_SECTION) : [];
       if (cited && fromSection.length === 0) fromSection = await sectionPassages(deps.db, opts.book, claim.chapter, claim.ref!.section!);
       const evidence = [...new Map([...pool.slice(0, TOP), ...fromSection].map((h) => [h.id, h])).values()];
       const key = cacheKey(claim, evidence.map((h) => h.id));
+      const sections = ranges.get(claim.chapter) ?? new Map();
       const hit = cache[key];
-      const judgement = hit ?? (await judge(claim, evidence));
-      if (typeof judgement === "string") {
-        rows.push({ claim, verdict: "unjudged", pages: [], cached: false, why: judgement }); // not cached: try again next run
-        continue;
+      const votes: Judgement[] = hit === undefined ? [] : Array.isArray(hit) ? [...hit] : [hit]; // a single answer is the old format
+      const fresh = votes.length === 0;
+      if (fresh) {
+        const first = await judge(claim, evidence);
+        if (typeof first === "string") {
+          rows.push({ claim, verdict: "unjudged", pages: [], cached: false, why: first }); // not cached: try again next run
+          continue;
+        }
+        votes.push(first);
       }
-      cache[key] = judgement;
-      rows.push({ claim, ...decide(claim, judgement, evidence, ranges.get(claim.chapter) ?? new Map()), cached: Boolean(hit) });
+      // A failing first answer is borderline: two more answers, and the majority decides.
+      let extra = 0; // at most VOTES extra calls, so one unusable answer can be replaced
+      while (FAILING.includes(decide(claim, votes[0], evidence, sections).verdict) && votes.length < VOTES && extra < VOTES) {
+        extra++;
+        const more = await judge(claim, evidence);
+        if (typeof more !== "string") votes.push(more);
+      }
+      cache[key] = votes;
+      rows.push({ claim, ...majority(votes.map((v) => decide(claim, v, evidence, sections))), cached: !fresh && extra === 0 });
     }
   } finally {
     // Whatever was spent is recorded, even when a call fails part way.
@@ -169,6 +189,12 @@ export async function runCite(deps: CiteDeps, opts: CiteOpts): Promise<CiteResul
   const failures = rows.filter((x) => FAILING.includes(x.verdict));
   deps.print(`${rows.length} claims: ${failures.length} failing`);
   return { status: "done", rows, failures, estimateMicros: estimate, spentMicros: spent };
+}
+
+// The most common verdict; a tie goes to the first answer's.
+export function majority(decided: { verdict: Verdict; pages: number[] }[]): { verdict: Verdict; pages: number[] } {
+  const count = (v: Verdict) => decided.filter((d) => d.verdict === v).length;
+  return decided.reduce((best, d) => (count(d.verdict) > count(best.verdict) ? d : best), decided[0]);
 }
 
 export function citeLine({ claim, verdict, pages, why }: CiteRow): string {

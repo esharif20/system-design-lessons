@@ -19,6 +19,7 @@
     }
   },
   "percentiles": {
+    "ours": true,
     "unit": "ms",
     "responseTimesMs": [
       100,

@@ -254,7 +254,8 @@
           "page": 36,
           "section": "Describing Performance"
         }
-      ]
+      ],
+      "ours": true
     },
     {
       "id": "parallel",
@@ -488,7 +489,8 @@
           "page": 36,
           "section": "Describing Performance"
         }
-      ]
+      ],
+      "ours": true
     }
   ],
   "concepts": [

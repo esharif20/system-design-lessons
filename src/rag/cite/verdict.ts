@@ -4,7 +4,8 @@
 import type { Claim } from "./extract";
 
 // unjudged: the judge gave no usable answer, so the claim is unchecked; it fails the run.
-export type Verdict = "supported" | "not_a_claim" | "unsupported" | "wrong_section" | "wrong_page" | "unjudged";
+// ours: content flagged as our own; reported, never judged, never failing.
+export type Verdict = "supported" | "not_a_claim" | "ours" | "unsupported" | "wrong_section" | "wrong_page" | "unjudged";
 export const FAILING: Verdict[] = ["unsupported", "wrong_section", "wrong_page", "unjudged"];
 // factual: false when the text only narrates the diagram or speaks to the learner.
 export type Judgement = { factual?: boolean; supported: boolean; supportingIds: string[]; numbersMatch: boolean | null };

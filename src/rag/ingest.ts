@@ -26,7 +26,9 @@ export type IngestDeps = LedgerDeps & {
   print: (line: string) => void;
   recordEvery?: number; // context replies between ledger updates (default RECORD_EVERY)
 };
-export type IngestOpts = { book: string; yes: boolean; maxGbp: number };
+// context: write a Haiku context sentence per chunk. Off by default: on the GH-32 eval it made no
+// measurable difference (ADR 0006 amendment, 2026-12-09); kept for later books to re-test.
+export type IngestOpts = { book: string; yes: boolean; maxGbp: number; context?: boolean };
 export type IngestResult = { status: "estimated" | "refused" | "indexed" | "stopped"; chunks: number; estimateMicros: number; spentMicros: number };
 
 type Draft = Omit<Chunk, "context">;
@@ -80,8 +82,12 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
     if (s && s.text === d.text && s.section === d.section && s.context) contexts.set(d.id, s.context);
   }
   const reused = new Set(contexts.keys());
-  const needsContext = (d: Draft) => !reused.has(d.id);
-  const needsEmbed = (d: Draft) => needsContext(d) || !stored.get(d.id)?.embedded;
+  const unchanged = (d: Draft) => {
+    const s = stored.get(d.id);
+    return Boolean(s && s.text === d.text && s.section === d.section);
+  };
+  const needsContext = (d: Draft) => Boolean(opts.context) && !reused.has(d.id);
+  const needsEmbed = (d: Draft) => needsContext(d) || !unchanged(d) || !stored.get(d.id)?.embedded;
   const est = estimateIngest(chapters, { context: needsContext, embed: needsEmbed });
   const estimate = est.contextMicros + est.embedMicros;
   const cap = gbpToMicros(opts.maxGbp);
@@ -103,7 +109,9 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
   // Rows for chunks the chunker no longer makes go; reused rows take any new page data.
   const dropped = await pruneBook(deps.db, opts.book, drafts.map((d) => d.id));
   if (dropped) deps.print(`dropped ${dropped} stored chunks the chunker no longer makes`);
-  await savePages(deps.db, drafts.filter((d) => reused.has(d.id)));
+  await savePages(deps.db, drafts.filter(unchanged));
+  // Without --context, new and changed chunks are stored with no sentence; earlier ones are kept.
+  if (!opts.context) for (const d of drafts.filter((x) => !unchanged(x))) await saveChunk(deps.db, { ...d, context: "" });
   if (estimate === 0) {
     deps.print(`${opts.book} is fully indexed; nothing spent`);
     return result("indexed");

@@ -29,3 +29,14 @@ Access: book passages are for the owner only. The public site never returns them
 - "Pipeline compared with Google's managed RAG, measured" becomes an eval table in the report.
 - The index serves three uses: Ask the book, an MCP server, and a CI check of every page reference in the public content.
 - The book text sits in a cloud database. This replaces the brief's "book text never leaves my laptop" rule, with the owner's agreement.
+
+## Amendment, 9 December 2026: context sentences off by default
+
+The GH-32 eval (evals/REPORT.md, 50 questions over ddia-1e) found no measurable gain from context
+sentences: hybrid search scored recall@5 100% and MRR 0.920 with them, and 100% and 0.925 without.
+By this ADR's rule a step stays only if it improves recall@k, so `pnpm rag:ingest` no longer writes
+them. The code stays behind `--context`, so a later book can be tested again. The ddia-1e sentences
+were already paid for and are kept in its index.
+
+Hybrid fusion stays (recall@5 100% against 98% for vector or keyword alone). Our pipeline also beat
+Gemini File Search on recall@5 (100% against 92%). No reranker was tried.

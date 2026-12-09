@@ -39,10 +39,11 @@ const content: ChapterContent = {
       referenceSolutions: [
         { id: "write", title: "Fan-out on write", whyMd: "Cheap reads.", refs: [{ book: "ddia-1e", chapter: 1, page: 31, section: "Describing Load" }] },
         { id: "none", title: "No refs", whyMd: "x", refs: [] },
+        { id: "own", title: "Our extension", whyMd: "Beyond the book.", refs: [{ book: "ddia-1e", chapter: 1, page: 32, section: "Describing Performance" }], ours: true },
       ],
     },
   ],
-  diagrams: { "load-parameters": { caption: "c", operations: [{ name: "timeline reads", perSecond: 300000 }], fanout: { averageFollowers: 75 } }, percentiles: { unit: "ms", responseTimesMs: [1, 2, 3] } },
+  diagrams: { "load-parameters": { caption: "c", operations: [{ name: "timeline reads", perSecond: 300000 }], fanout: { averageFollowers: 75 } }, percentiles: { unit: "ms", responseTimesMs: [1, 2, 3] }, sample: { ours: true, p50: 90, p99: 400 } },
   scenes: [{ file: "content/ddia-1e/ch01/scenes/fanout.ts", scene: { id: "fanout", steps: [{ id: "load", lesson: "3.3", title: "Two operations", body: ["Readers open timelines {reads} times a second."], callout: { text: "Reads win." } }] } }],
 };
 
@@ -69,6 +70,12 @@ describe("extractClaims", () => {
     expect(byId.get("scenario:home-timeline:concept:load-parameters")).toMatchObject({ ref: { section: "Describing Load", page: 29 } });
     expect(byId.get("scenario:home-timeline:solution:write")).toMatchObject({ ref: { section: "Describing Load", page: 31 } });
     expect(byId.has("scenario:home-timeline:solution:none")).toBe(false);
+  });
+
+  it("marks content flagged as our own", () => {
+    expect(byId.get("scenario:home-timeline:solution:own")!.ours).toBe(true);
+    expect(byId.get("scenario:home-timeline:solution:write")!.ours).toBeUndefined();
+    expect(byId.get("diagram:sample")).toMatchObject({ ours: true, text: 'Figures in the "sample" diagram: p50 90; p99 400' });
   });
 
   it("checks scene words under their lesson step's section, with placeholders blanked", () => {
@@ -104,5 +111,11 @@ describe("loadChapters on the real content", () => {
     expect([...new Set(claims.map((c) => c.file))].filter((f) => !existsSync(f))).toEqual([]);
     expect(claims.filter((c) => c.id.startsWith("scene:")).length).toBeGreaterThan(10);
     expect(claims.some((c) => c.id === "diagram:load-parameters")).toBe(true);
+    // Flagged as our own in content (sample data; AI-native reasoning beyond the book).
+    expect(claims.filter((c) => c.ours).map((c) => c.id).sort()).toEqual([
+      "diagram:percentiles",
+      "scenario:ddia-1e.1.llm-latency-budget:solution:sequential",
+      "scenario:ddia-1e.1.llm-latency-budget:solution:stream-and-shrink",
+    ]);
   });
 });

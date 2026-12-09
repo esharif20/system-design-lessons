@@ -153,7 +153,7 @@ describe("decisions", () => {
     const { decisions } = await import("./report");
     const s = (recall5: number, mrr: number) => ({ recall1: 0, recall5, recall10: 1, mrr, ranks: {} });
     const out = decisions({ hybrid: s(1, 0.92), "hybrid-no-context": s(1, 0.925) });
-    expect(out[0]).toBe("Context sentences: no measurable gain on this set (recall@5 100% vs 100%, MRR 0.920 vs 0.925). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for.");
+    expect(out[0]).toBe("Context sentences: no measurable gain on this set (recall@5 100% vs 100%, MRR 0.920 vs 0.925). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for. Decided 9 December 2026: `rag:ingest` writes them only with `--context` (ADR 0006 amendment).");
     expect(decisions({ hybrid: s(0.9, 0.8), "hybrid-no-context": s(1, 0.9) })[0]).toMatch(/^Context sentences: drop or rework/);
   });
 });
