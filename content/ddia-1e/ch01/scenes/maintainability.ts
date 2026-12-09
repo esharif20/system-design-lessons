@@ -13,7 +13,7 @@ export const maintainabilityMetrics: Metrics = {
   rps: 600, // example request rate: it sets how many packets are drawn and is never shown as a number
   "work.kinds": 7, // the book's list: bugs, keeping it running, failures, platforms, use cases, debt, features
   principles: 3, // operability, simplicity, evolvability
-  duties: 6, // the book's list of what operations teams do
+  duties: 10, // the book's list of ten things an operations team does, "and more"
   "mesh.links": MESH,
   "star.links": STAR,
   "touched.tangled": BOXES, // a change to the index ripples through every box it touches
@@ -81,8 +81,9 @@ export const maintainability: SceneSpec = {
       chips: [{ id: "duties", label: "Duties of an operations team", metric: "duties", format: "int" }],
       camera: { focus: all, phoneFocus: ["api", "db", "cache"] },
       body: [
-        "Operations watch health, trace problems, apply patches, plan capacity, run deployments and keep what they learn.",
-        "Visible dashboards, safe defaults and a node that can be drained make those {duties} duties routine.",
+        "Operations watch health, trace problems, apply patches, plan capacity and run deployments.",
+        "They also keep it secure, track how systems interact, move platforms, write down processes and keep what they learn.",
+        "Visible dashboards, safe defaults and a node that can be drained make those duties routine.",
         "Routine work stays easy, so people have time for the hard problems.",
       ],
       callout: { kind: "good", text: "Make routine tasks easy so people can do the hard ones." },
@@ -99,20 +100,20 @@ export const maintainability: SceneSpec = {
       flows: [],
       util: {},
       chips: [
-        { id: "mesh", label: "Links to understand: tangled", metric: "mesh.links", format: "int", level: "bad" },
-        { id: "star", label: "Links to understand: behind one API", metric: "star.links", format: "int" },
+        { id: "mesh", label: "Links to understand: tangled (illustration)", metric: "mesh.links", format: "int", level: "bad" },
+        { id: "star", label: "Links to understand: behind one API (illustration)", metric: "star.links", format: "int" },
       ],
       camera: { focus: all, phoneFocus: ["api", "db", "cache"] },
       body: [
         "Complexity slows everyone down, raises cost and hides bugs.",
         "On the left every box talks to every other: {mesh.links} links. On the right each talks only to the API: {star.links}.",
-        "A good abstraction hides the mess. It is the same feature set with less to hold in your head.",
+        "The two panes are our illustration, not the book's. Its examples are SQL and high-level languages: one interface hiding storage, concurrency and crash recovery.",
       ],
       callout: { kind: "key", text: "Simplicity comes from removing accidental complexity, mainly through good abstractions." },
       changed: [{ sign: "−", text: "{mesh.links} direct links" }, { sign: "+", text: "One API in front of the four tools" }],
       panes: [
         {
-          label: "Tangled",
+          label: "Tangled (illustration)",
           show: all,
           links: { ...starActive, ...tangled },
           flows: [],
@@ -120,7 +121,7 @@ export const maintainability: SceneSpec = {
           flags: [{ at: "api", text: "Big ball of mud", level: "bad" }],
         },
         {
-          label: "Behind one API",
+          label: "Behind one API (illustration)",
           show: all,
           links: { ...starActive },
           flows: [{ link: "c-api", op: "read", rate: "rps" }],
@@ -141,20 +142,20 @@ export const maintainability: SceneSpec = {
       flows: [],
       util: {},
       chips: [
-        { id: "tangled", label: "Boxes a change touches: tangled", metric: "touched.tangled", format: "int", level: "bad" },
-        { id: "clean", label: "Boxes a change touches: behind one API", metric: "touched.clean", format: "int" },
+        { id: "tangled", label: "Boxes a change touches: tangled (illustration)", metric: "touched.tangled", format: "int", level: "bad" },
+        { id: "clean", label: "Boxes a change touches: behind one API (illustration)", metric: "touched.clean", format: "int" },
       ],
       camera: { focus: all, phoneFocus: ["api", "index", "queue"] },
       body: [
         "A new requirement arrives: change how search works.",
         "In the tangled system the change ripples through every box that talks to the index. Behind one API it touches one box.",
-        "Evolvability follows from simplicity. Agile habits such as tests and refactoring work at the scale of a whole data system too.",
+        "Agile habits such as tests and refactoring usually work on a few files. The book looks for that same agility across a whole data system.",
       ],
       callout: { kind: "key", text: "Simple systems with clean abstractions are easier to change." },
       changed: [{ sign: "+", text: "A new requirement for the index" }, { sign: "~", text: "The change touches {touched.clean} box, not {touched.tangled}" }],
       panes: [
         {
-          label: "Tangled",
+          label: "Tangled (illustration)",
           show: all,
           links: { ...starActive, ...tangled },
           flows: [{ link: "api-index", op: "fanout", rate: "rps", fanout: "touched.tangled" }, { link: "cache-index", op: "fanout", rate: "rps", fanout: "touched.tangled" }],
@@ -168,7 +169,7 @@ export const maintainability: SceneSpec = {
           ],
         },
         {
-          label: "Behind one API",
+          label: "Behind one API (illustration)",
           show: all,
           links: { ...starActive },
           flows: [],
