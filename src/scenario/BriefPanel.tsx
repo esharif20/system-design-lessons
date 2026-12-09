@@ -16,6 +16,13 @@ export function Markdown({ md }: { md: string }) {
             </ul>
           );
         }
+        if (lines.every((l) => /^\d+\. /.test(l))) {
+          return (
+            <ol key={i} className="my-3 list-decimal pl-5">
+              {lines.map((l, j) => <li key={j}>{inline(l.replace(/^\d+\. /, ""))}</li>)}
+            </ol>
+          );
+        }
         return <p key={i} className="my-3">{inline(block)}</p>;
       })}
     </>
