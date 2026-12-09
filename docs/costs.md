@@ -1,0 +1,47 @@
+# Running costs
+
+Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each new service or model call gets a line here before it ships.
+
+## Fixed
+
+| Service | Plan | Monthly | Notes |
+|---|---|---|---|
+| Vercel | Hobby | £0 | Personal, non-commercial use only. Pauses at its limits instead of billing. The terms allow AI training on deployed content. 1M invocations, 4 CPU-hours and 100 GB transfer included. |
+| Neon Postgres | Free | £0 | 100 CU-hours a month, 1 GB storage, scales to zero after 5 minutes idle. pgvector is included. No usage API on Free. |
+| Gemini API | Paid Tier 1 | £0 (a $5 one-off prepay) | Paid tier, so prompts are not used for training. |
+| Resend | Free | £0 | 100 emails a day, 3,000 a month. Used only for alerts. |
+| Langfuse | Hosted free | £0 | Free-tier limits not yet checked. |
+| GitHub Actions | Free | £0 | Free for a public repo. |
+
+## Variable, per use
+
+| Call | Model | Estimate | Basis |
+|---|---|---|---|
+| Reviewer turns, one session | Claude Haiku 5.5 | about $0.02 | 25 turns, about 12K context, 60% cached, 300 output tokens each |
+| Reasoning grade, one session | Gemini Flash-Lite | about $0.008 | 20K in, 2K out at $0.25/$1.50 per 1M |
+| Clarifying-question answers | Claude Haiku 5.5 | under $0.002 | Short prompts against the fact sheet |
+| **One full AI session** | | **about $0.03 (2p)** | To be replaced by measured `usage` data in week one |
+| Ask the book, one question | Haiku plus embedding | about $0.002 | 5 to 10 retrieved chunks |
+| Book indexing, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate) |
+| Chapter content build | Claude Code subscription | £0 API | Written in Claude Code sessions, not through the API |
+
+## Caps
+
+These are set in `src/budget/budget.config.ts`. Change a number and push, and it redeploys.
+
+| Limit | Value |
+|---|---|
+| Monthly worst case | £30 |
+| Global daily AI spend | £1 |
+| AI sessions per signed-in person | 3 a day |
+| Alert thresholds (email) | 50%, 80% and 100% of the monthly budget |
+| At 100% | AI features switch off for everyone except the owner |
+| Provider backstops | Anthropic Console monthly spend limit, plus Google Cloud Billing budget emails (these lag by hours) |
+
+## Expected spend
+
+| Use | Month |
+|---|---|
+| Me alone: 30 sessions, 100 Ask the book questions, 2 books indexed | about $1.60 (£1.25) |
+| Me plus 30 visitors × 3 sessions | about $4.30 (£3.30) |
+| Worst case, held by the caps | £30 |

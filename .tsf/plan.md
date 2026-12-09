@@ -1,0 +1,111 @@
+lane a: GH-1 GH-2 GH-3
+lane b: GH-4 GH-5 GH-6 GH-7
+lane c: GH-8 GH-9 GH-10 GH-11 GH-12
+skills a: backend
+skills c: ai
+seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
+seat c: lane-builder (money and auth: ledger, caps, owner gate)
+review: GH-9 GH-8 GH-11
+
+# Plan: chapter 1 slice, core logic (M1)
+
+UI pages are not in M1. They start as lane d after the owner agrees the UI (book page, explainer,
+scenario screen). Issues: `issues/M1/GH-n.md` (no GitHub remote yet; lanes land locally).
+
+## Every builder, first
+
+- `pnpm install --offline` in your worktree. Next 16, React 19.3, AI SDK 7, zod 4, vitest 5 and
+  drizzle 0.45 are newer than you remember: read the docs in `node_modules/<pkg>` before using an API
+  (`node_modules/next/dist/docs/` for Next).
+- Run only your lane's verify command. Never `next build` or `next dev` (16 GB Mac, three builders).
+- `package.json`, `pnpm-lock.yaml`, `src/contracts/**`, `app/layout.tsx`, configs: Lead only. Need a
+  dependency or a contract change? `hc send` the Lead one line and build against your proposal.
+- No secrets anywhere. Tests run offline: mock models (`ai/test`), PGlite, mocked Resend.
+- UK spelling in prose, comments and content.
+
+## Issues
+
+| Issue | Acceptance (full text in issues/M1) | Verify |
+|---|---|---|
+| GH-1 | catalogue with cited ranges; `analyse()`; M/M/1 and M/M/c within 1% | `pnpm vitest run src/sim` |
+| GH-2 | seeded DES; edge semantics as in graph.ts; M/M/1 mean 5%, p99 10%; request budget | `pnpm vitest run src/sim` |
+| GH-3 | Monte Carlo bands and samples, compareDesigns, Worker wrapper, result cache | `pnpm vitest run src/sim` |
+| GH-4 | spike: customData on shapes and arrows and bindings survive save and reload; docs/spikes note | `pnpm vitest run src/whiteboard` |
+| GH-5 | `canvasToGraph`, `createComponent`, `graphToElements`; round trip by graphHash; cache-aside inference | `pnpm vitest run src/whiteboard` |
+| GH-6 | book.json, terms, home-timeline scenario (public + hidden), three references | `pnpm vitest run src/content` |
+| GH-7 | llm-latency-budget scenario, explainer.mdx with three Diagram placeholders, diagrams.json | `pnpm vitest run src/content` |
+| GH-8 | Drizzle schema, Neon/PGlite client, Better Auth GitHub, isOwner, /api/me | `pnpm vitest run src/db src/auth app/api/me` |
+| GH-9 | budget config, price table, atomic reserve/settle in microdollars, alerts once per threshold | `pnpm vitest run src/budget` |
+| GH-10 | estimate/session/clarify/submit routes, code grading, no band leaks | `pnpm vitest run src/review app/api` |
+| GH-11 | Haiku reviewer with read_canvas, run_simulation, get_fact; attempt first; streamed | `pnpm vitest run src/review app/api` |
+| GH-12 | Gemini grader, binary rubric checks, validated: false | `pnpm vitest run src/review app/api` |
+
+Lane A gate: the Lead holds hidden tests outside the repo, from the closed forms: M/M/1 lambda 80/s,
+serviceMs 10 (mean 50 ms, p99 230.3 ms); M/M/4 lambda 80/s, serviceMs 40 (Erlang C). DES: seed 1,
+200k requests, 10% warm-up, mean within 5%, p99 within 10%. Analytical within 1%. Test graphs:
+client (browser) -> app_server (generic, instances 1, concurrency 1 or 4) over an `inproc` edge.
+
+## Files each lane owns
+
+- lane a: `src/sim/**`
+- lane b: `src/whiteboard/**`, `src/content/**`, `content/**`, `docs/spikes/**`
+- lane c: `src/db/**`, `src/auth/**`, `src/budget/**`, `src/review/**`, `app/api/**`, `drizzle/**`,
+  `drizzle.config.ts`, `docs/costs.md`
+- Lead: `src/contracts/**`, `package.json`, `pnpm-lock.yaml`, configs, `app/layout.tsx`, `docs/` except
+  spikes and costs, `issues/**`, `.tsf/**`
+
+## Shared contract (src/contracts/, read it, don't copy it)
+
+- `components.ts`: `COMPONENT_TYPES` (client, load_balancer, app_server, cache, database, queue,
+  llm_call), `PROFILES` per type ("generic" = exponential with mean `serviceMs`), `ComponentParams`
+  zod per type, `PROTOCOLS` (inproc, http1_json, grpc).
+- `graph.ts`: `DesignGraph {version 1, nodes, edges}`; edge semantics in the comment above
+  `GraphEdge` (order groups, fanout, async, cache miss path, `missOf` for cache-aside, queue lag);
+  `graphHash(g)` (parses, ignores labels and order), `resultKey(g, testCase, seed)`, `cyrb53`.
+- `sim.ts`: `TestCase {id, label, load {rps, durationS, warmupS, operations (shares sum to 1), burst},
+  failures, invariants, seed}`; `SimResult` (ops metrics with histogram, nodes with utilisation and
+  bottleneck, monthlyCostUsd, queueLagMs, invariants, bands, samples, scaledDurationS, warnings);
+  `SIM_LIMITS` (browser 200k requests, server 50k); `SimEngine` (analyse, simulate, monteCarlo,
+  compareDesigns); `opts.seed` overrides `testCase.seed`; invariant without `op` = worst op.
+- `scenario.ts`: `ScenarioPublic` (scenario.json) and `ScenarioHidden` (hidden.json: facts, estimate
+  bands, rubric); `Book`, `Terms`, `PageRef`. Scenario id `<book>.<chapter>.<slug>`.
+- `api.ts`: routes and bodies; `ERROR_STATUS` codes (auth_required 401, owner_only 403, daily_limit
+  429, global_cap 429, budget_exhausted 503, upstream_error 502).
+- `money.ts`: `USD_PER_GBP` 1.305, `usdToGbp`, `formatGbp`. Ledger stores integer microdollars.
+
+## Code map
+
+| File | Role | Key exports |
+|---|---|---|
+| `src/contracts/graph.ts` | design graph | `GraphNode` :6, `GraphEdge` :29, `DesignGraph` :45, `graphHash` :83, `resultKey` :90 |
+| `src/contracts/sim.ts` | sim types | `TestCase`, `SimResult`, `SIM_LIMITS`, `SimEngine` |
+| `src/contracts/scenario.ts` | content schemas | `ScenarioPublic`, `ScenarioHidden`, `Book`, `Terms` |
+| `src/content/index.ts` | public loaders | `loadBook`, `loadTerms`, `loadScenario(id)`, `parseScenarioId` |
+| `src/content/hidden.ts` | server-only loader | `loadHidden(id)` |
+| `src/test/server-only-stub.ts` | vitest alias for `server-only` | — |
+| `vitest.config.ts` | tests in `src/**` and `app/**`, `.tsf` excluded | — |
+
+## Cross-lane seams
+
+- Lane C's `run_simulation` and code grading import `SimEngine` from `src/sim/index.ts`. Until lane A
+  lands, C uses a stub implementing `SimEngine` in `src/review/simStub.ts` and swaps the import after.
+- Lane C reads scenarios only through `src/content` loaders. Lane B's content lands before C needs
+  real data; C's tests use fixtures under `src/review/__fixtures__/`.
+- A reference design the contract can't express: tell the Lead; don't widen the schema yourself.
+
+structure:
+- Pure logic in `src/<area>/`, thin route handlers in `app/api/<route>/route.ts` that parse with the
+  contract's zod schema, call one service function and map `ApiError` to `ERROR_STATUS`.
+- Services take their dependencies as parameters (db, model, clock, mailer) so tests pass PGlite,
+  `MockLanguageModel` and a fake clock; no module-level singletons except `src/db/index.ts`.
+- `src/sim/` has no imports outside `src/contracts/` and itself.
+- One test file next to each module (`x.ts`, `x.test.ts`).
+
+prose:
+- UK spelling ("utilisation", "serialise", "colour"), plain words, no puffery.
+- Commit subject: `GH-n: <what changed>` in the imperative, then one line on why if not obvious.
+- Comments say why, not what; cite the source for every catalogue number (URL or "DDIA 1e p. N").
+- Content in `content/` is original writing in a teaching voice: short sentences, the book's terms
+  word for word, page citations, never a copied sentence.
+- docs/costs.md: one row per new service or model call before it ships, in pounds with the dollar
+  price beside it.

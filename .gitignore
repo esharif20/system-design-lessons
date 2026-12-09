@@ -1,0 +1,10 @@
+books/
+.env*
+!.env.example
+node_modules/
+.next/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
+.tsf/lanes/
+.tsf/research/shots/

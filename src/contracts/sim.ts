@@ -1,0 +1,113 @@
+// Test cases the simulator runs, and the result it returns. Results are plain JSON: they cross the
+// Web Worker boundary and are passed to the reviewer model.
+import { z } from "zod";
+import type { DesignGraph } from "./graph";
+
+export const Operation = z.object({
+  name: z.string().min(1), // matched by GraphEdge.ops
+  share: z.number().min(0).max(1), // fraction of arrivals; shares sum to 1
+  kind: z.enum(["read", "write"]), // picks the profile's read or write service time
+});
+
+export const LoadProfile = z.object({
+  rps: z.number().positive(), // open-loop Poisson arrivals at every client node, total
+  durationS: z.number().positive(),
+  warmupS: z.number().nonnegative().default(0), // excluded from metrics
+  operations: z
+    .array(Operation)
+    .min(1)
+    .refine((ops) => Math.abs(ops.reduce((t, o) => t + o.share, 0) - 1) < 1e-6, "operation shares must sum to 1"),
+  burst: z
+    .object({ atS: z.number().nonnegative(), durationS: z.number().positive(), multiplier: z.number().positive() })
+    .optional(),
+});
+
+export const Failure = z.object({
+  nodeId: z.string(),
+  atS: z.number().nonnegative(),
+  durationS: z.number().positive(),
+  kind: z.enum(["down", "slow"]),
+  factor: z.number().positive().optional(), // for "slow": service time multiplier
+});
+
+export const Invariant = z.discriminatedUnion("kind", [
+  // Without `op`, the check applies to the worst operation.
+  z.object({ id: z.string(), kind: z.literal("p99_below"), op: z.string().optional(), ms: z.number().positive() }),
+  z.object({ id: z.string(), kind: z.literal("error_rate_below"), max: z.number().min(0).max(1) }),
+  z.object({ id: z.string(), kind: z.literal("throughput_at_least"), rps: z.number().positive() }),
+  z.object({ id: z.string(), kind: z.literal("monthly_cost_below"), usd: z.number().positive() }),
+]);
+export type Invariant = z.infer<typeof Invariant>;
+
+export const TestCase = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  load: LoadProfile,
+  failures: z.array(Failure).default([]),
+  invariants: z.array(Invariant).default([]),
+  seed: z.number().int().nonnegative(),
+});
+export type TestCase = z.infer<typeof TestCase>;
+
+export type Histogram = { binEdgesMs: number[]; counts: number[] }; // counts.length = binEdgesMs.length - 1
+export type OpMetrics = {
+  count: number;
+  meanMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  throughputRps: number;
+  errorRate: number; // 0..1
+  histogram: Histogram;
+};
+export type NodeMetrics = {
+  id: string;
+  utilisation: number; // 0..1+ (above 1 means saturated)
+  throughputRps: number;
+  bottleneck: boolean; // highest utilisation in the graph
+};
+export type Band = { p5: number; p50: number; p95: number };
+export type InvariantResult = { id: string; pass: boolean; actual: number; threshold: number; label: string };
+
+export type SimResult = {
+  version: 1;
+  method: "analytical" | "des" | "monte_carlo";
+  graphHash: string;
+  testCaseId: string;
+  seed: number;
+  ops: Record<string, OpMetrics>; // keyed by Operation.name
+  nodes: NodeMetrics[];
+  monthlyCostUsd: number; // estimate: instance costs plus per-call costs (e.g. LLM tokens)
+  queueLagMs?: { p50Ms: number; p99Ms: number }; // only when the graph has a queue
+  invariants: InvariantResult[];
+  bands?: Record<string, Band>; // monte_carlo only; keys "<op>.p99Ms", "monthlyCostUsd", ...
+  samples?: Record<string, number[]>; // monte_carlo only; one value per run, same keys, for histograms
+  scaledDurationS?: number; // set when the run was shortened to fit the request budget
+  warnings: string[]; // unconnected nodes, saturated nodes, ignored edges, unstable analytical result
+};
+
+export type CompareResult = {
+  results: Record<string, SimResult>; // by design id
+  wins: { a: string; b: string; metric: string; aBetterShare: number }[]; // "A beats B in 92% of runs"
+};
+
+// Budgets. A run simulates at most maxRequests arrivals: when rps * durationS exceeds it, the
+// simulated window is shortened to maxRequests / rps (bursts and failures scale with it), the result
+// gets scaledDurationS and a warning. Deterministic for a given input.
+export const SIM_LIMITS = {
+  browser: { maxRequests: 200_000, monteCarloRuns: 50, monteCarloMaxRequests: 20_000 },
+  server: { maxRequests: 50_000, monteCarloRuns: 20, monteCarloMaxRequests: 10_000 }, // run_simulation on Vercel
+} as const;
+
+// Engine entry points (src/sim/index.ts). opts.seed, when given, overrides testCase.seed. Pure TypeScript: they run in the browser Worker and in
+// Node (the reviewer's run_simulation tool). Deterministic for a given graph, test case and seed.
+export interface SimEngine {
+  analyse(graph: DesignGraph, testCase: TestCase): SimResult;
+  simulate(graph: DesignGraph, testCase: TestCase, opts?: { seed?: number; maxRequests?: number }): SimResult;
+  monteCarlo(graph: DesignGraph, testCase: TestCase, opts: { seed?: number; runs: number; maxRequests?: number }): SimResult;
+  compareDesigns(
+    designs: { id: string; graph: DesignGraph }[],
+    testCase: TestCase,
+    opts: { seed?: number; runs: number },
+  ): CompareResult;
+}

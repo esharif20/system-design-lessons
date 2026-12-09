@@ -1,0 +1,54 @@
+// HTTP contract between the pages (UI lane) and app/api (lane C). JSON bodies; errors are
+// { error: ErrorCode, message } with the status below.
+import { z } from "zod";
+import { DesignGraph } from "./graph";
+
+export const ERROR_STATUS = {
+  bad_request: 400,
+  auth_required: 401,
+  owner_only: 403,
+  not_found: 404,
+  daily_limit: 429, // this person's AI sessions for today are used up
+  global_cap: 429, // the global daily AI spend cap is reached
+  budget_exhausted: 503, // 100% of the monthly budget: AI is off for everyone but the owner
+  upstream_error: 502,
+} as const;
+export type ErrorCode = keyof typeof ERROR_STATUS;
+export type ApiError = { error: ErrorCode; message: string };
+
+// Scenario ids are "<book>.<chapter>.<slug>", e.g. "ddia-1e.1.home-timeline".
+// POST /api/estimate (public, no model call)
+export const EstimateRequest = z.object({ scenarioId: z.string(), values: z.record(z.string(), z.number()) });
+// The bands stay hidden: only whether each figure is in its band, or too low or too high.
+export type EstimateResponse = { results: { id: string; verdict: "ok" | "too_low" | "too_high" }[] };
+
+// POST /api/session (signed in): starts an AI session, counted against the per-person daily limit
+export const SessionRequest = z.object({ scenarioId: z.string() });
+export type SessionResponse = { sessionId: string; remainingToday: number };
+
+// POST /api/clarify (signed in, session): answered only from the hidden fact sheet
+export const ClarifyRequest = z.object({ sessionId: z.string(), question: z.string().min(1).max(500) });
+export type ClarifyResponse = { answer: string; factIds: string[] };
+
+// POST /api/submit (signed in, session): the attempt; the reviewer gives no answers before this
+export const SubmitRequest = z.object({
+  sessionId: z.string(),
+  graph: DesignGraph,
+  notesMd: z.string().max(4000),
+  estimates: z.record(z.string(), z.number()),
+});
+
+// POST /api/review (signed in, submitted session): one reviewer turn, streamed as an AI SDK UI
+// message stream. Tools: read_canvas, run_simulation, get_fact.
+export const ReviewRequest = z.object({ sessionId: z.string(), message: z.string().min(1).max(2000) });
+
+// POST /api/grade (signed in, submitted session)
+export const GradeRequest = z.object({ sessionId: z.string() });
+export type GradeResponse = {
+  code: { estimates: { id: string; pass: boolean }[]; invariantsPassed: number; invariantsTotal: number; factsAsked: number; factsThatMatter: number };
+  rubric: { id: string; pass: boolean; critique: string }[];
+  validated: false; // grades are unvalidated until the first calibration run (ADR 0005)
+};
+
+// GET /api/me
+export type MeResponse = { signedIn: boolean; owner: boolean; login?: string; remainingToday?: number };
