@@ -4,10 +4,10 @@ import { chapterCards } from "@/src/book/chapters";
 import { loadBook, loadScenario } from "@/src/content";
 import { homeCounts, shelf } from "@/src/home/counts";
 import { HeroScene } from "@/src/home/HeroScene";
+import { HeroTitle } from "@/src/home/HeroTitle";
 import { HowItWorks } from "@/src/home/HowItWorks";
 import { Shelf, type ChapterRow } from "@/src/home/Shelf";
 import CountUp from "@/src/ui/bits/CountUp";
-import SplitText from "@/src/ui/bits/SplitText";
 
 export default function Home() {
   const counts = homeCounts();
@@ -22,7 +22,7 @@ export default function Home() {
       <section className="home-hero paper-grid">
         <div className="home-frame home-hero-grid">
           <div className="home-hero-copy">
-            <SplitText tag="h1" text="Design the system. Then run it." className="home-h1" trigger="load" textAlign="left" splitType="words" effect="rise" />
+            <HeroTitle />
             <p className="home-lede">Practise system design from the books. Draw a design, run it against a real simulator, then defend it.</p>
             <div className="home-cta">
               <Link href="/books/ddia-1e/ch01" className="home-primary">Start chapter 1</Link>
