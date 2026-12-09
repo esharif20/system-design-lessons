@@ -24,17 +24,19 @@ import type { ScenarioView } from "./view";
 import type { BoardHandle, Selection } from "./Whiteboard";
 import { WhiteboardLoader } from "./WhiteboardLoader";
 
-// True from 1024px up, where the side panels fit beside the board.
-function useDesktop(): boolean {
-  const [on, setOn] = useState(false);
+// Phone under 640px, tablet 640 to 1023, desktop from 1024, where the side panels fit beside the board.
+function useLayout(): "phone" | "tablet" | "desktop" {
+  const [mode, setMode] = useState<"phone" | "tablet" | "desktop">("phone");
   useEffect(() => {
-    const q = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setOn(q.matches);
+    const tablet = window.matchMedia("(min-width: 640px)");
+    const desk = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setMode(desk.matches ? "desktop" : tablet.matches ? "tablet" : "phone");
     sync();
-    q.addEventListener("change", sync);
-    return () => q.removeEventListener("change", sync);
+    tablet.addEventListener("change", sync);
+    desk.addEventListener("change", sync);
+    return () => { tablet.removeEventListener("change", sync); desk.removeEventListener("change", sync); };
   }, []);
-  return on;
+  return mode;
 }
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
@@ -61,7 +63,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "grade">("chat");
   const [sheet, setSheet] = useState<"add" | "details" | null>(null);
-  const desktop = useDesktop();
+  const layout = useLayout();
+  const desktop = layout === "desktop";
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
   const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
@@ -214,11 +217,14 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     );
   }
   const selected = drillNode ?? selNode ?? selEdge;
+  const tablet = layout === "tablet";
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`flex min-h-0 flex-1 ${tablet ? "flex-row" : "flex-col"}`}>
+      {tablet && <Palette rail palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {board}
       <div className="flex shrink-0 gap-2 border-t border-neutral-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <button type="button" onClick={() => setSheet(sheet === "add" ? null : "add")} aria-expanded={sheet === "add"} className="min-h-11 flex-1 rounded-xl border border-[#004add] bg-[#004add] px-3 text-base font-semibold text-white active:scale-[0.97]">+ Components</button>
+        {!tablet && <button type="button" onClick={() => setSheet(sheet === "add" ? null : "add")} aria-expanded={sheet === "add"} className="min-h-11 flex-1 rounded-xl border border-[#004add] bg-[#004add] px-3 text-base font-semibold text-white active:scale-[0.97]">+ Components</button>}
         <button type="button" onClick={() => setSheet(sheet === "details" ? null : "details")} aria-expanded={sheet === "details"} className="min-h-11 flex-1 rounded-xl border border-neutral-300 bg-white px-3 text-base font-semibold active:scale-[0.97]">
           {selected ? "Settings" : "Details"}
         </button>
@@ -237,6 +243,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 }
