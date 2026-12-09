@@ -6,7 +6,8 @@ import { RunResults } from "./RunResults";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
 
-const RUNS = 30;
+// 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
+const RUNS = 20;
 
 export function RunDrawer({ scenario, graph, onBottleneck }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
@@ -25,7 +26,7 @@ export function RunDrawer({ scenario, graph, onBottleneck }: { scenario: Scenari
     setBusy(true);
     setError(null);
     try {
-      const opts = { runs: RUNS, maxRequests: 10_000 };
+      const opts = { runs: RUNS, maxRequests: 4000 };
       const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts });
       const refs: SimResult[] = [];
       for (const r of scenario.references) refs.push(await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts }));
