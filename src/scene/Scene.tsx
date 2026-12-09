@@ -5,7 +5,7 @@
 // Packets and the overlay share one GSAP ticker; the camera is the viewBox, tweened with a motion value.
 import { gsap } from "gsap";
 import { AnimatePresence, animate, motion, motionValue } from "motion/react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COMPONENT_TYPES, type ComponentType } from "@/src/contracts/components";
 import { ComponentIcon } from "@/src/scenario/componentMeta";
 import { format, levelOf } from "./bind";
@@ -92,7 +92,6 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const [aspect, setAspect] = useState(1.6);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [fading, setFading] = useState(false);
 
   // ---- geometry for this view ---------------------------------------------------------------
   const tracks = useMemo(() => {
@@ -133,6 +132,29 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     return () => ro.disconnect();
   }, []);
 
+  // Put every label at its anchor, kept inside the stage (cards sit above the anchor, tags centred).
+  const cardSize = useRef(new Map<string, { w: number; h: number }>());
+  // Reads only refs and the DOM, so one stable function serves every render and the ticker.
+  const place = useCallback(() => {
+    if (!vb.current) return;
+    const { w: W, h: H } = size.current;
+    for (const [id, el] of labelEls.current) {
+      const a = anchors.current.get(id);
+      if (!a) continue;
+      let [px, py] = toScreen(vb.current, W, H, a);
+      py += tagAt.current.get(id)?.dy ?? 0;
+      // An entity outside the frame keeps no label: a clamped label would point at nothing.
+      const outside = px < -8 || px > W + 8 || py < -8 || py > H + 40;
+      el.style.visibility = outside ? "hidden" : "";
+      const c = cardSize.current.get(id);
+      if (c && W > c.w + 8) {
+        px = Math.min(W - c.w / 2 - 4, Math.max(c.w / 2 + 4, px));
+        py = id.startsWith("flow:") ? Math.min(H - c.h / 2 - 4, Math.max(c.h / 2 + 4, py)) : Math.min(H + 4, Math.max(c.h + 12, py));
+      }
+      el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+    }
+  }, []);
+
   // ---- camera ---------------------------------------------------------------------------------
   useEffect(() => {
     const set = (b: Box) => {
@@ -143,10 +165,12 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const from = vb.current;
     if (!from) { set(target); return; }
     if (reduced) {
-      // Cut with a 200ms cross-fade instead of travelling.
-      setFading(true);
-      const t = setTimeout(() => { set(target); setFading(false); }, 100);
-      return () => clearTimeout(t);
+      // Cut with a 200ms cross-fade instead of travelling. The fade is a DOM attribute, not state:
+      // it needs no re-render, and React leaves an attribute it does not render alone.
+      const el = wrap.current;
+      el?.setAttribute("data-fading", "");
+      const t = setTimeout(() => { set(target); el?.removeAttribute("data-fading"); }, 100);
+      return () => { clearTimeout(t); el?.removeAttribute("data-fading"); };
     }
     const mv = motionValue(0);
     const unsub = mv.on("change", (t) => set(lerpBox(from, target, t)));
@@ -166,7 +190,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         if (t) anchors.current.set(id, pointAt(t, t.length * TAG_SPOTS[0].t));
       }
       tagAt.current.clear();
-      placeRef.current();
+      place();
       const { w: W, h: H } = size.current;
       const rects = [...labelEls.current.entries()].map(([id, el]) => {
         const r = (el.firstElementChild ?? el).getBoundingClientRect();
@@ -193,7 +217,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       setCollapsed(layout.collapsed);
     }, reduced ? 250 : CAMERA_S * 1000 + 50);
     return () => clearTimeout(t);
-  }, [target, reduced, byId, view, focus, tracks]);
+  }, [target, reduced, byId, view, focus, tracks, place]);
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
@@ -246,34 +270,11 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const tick = (_time: number, deltaMs: number) => {
       if (!visible.current || document.hidden) return; // paused offscreen or in a hidden tab
       if (!pausedRef.current) field.current?.step(Math.min(deltaMs, 100) / 1000);
-      if (dirty.current) { dirty.current = false; placeRef.current(); }
+      if (dirty.current) { dirty.current = false; place(); }
     };
     gsap.ticker.add(tick);
     return () => { gsap.ticker.remove(tick); io.disconnect(); };
-  }, []);
-  // Put every label at its anchor, kept inside the stage (cards sit above the anchor, tags centred).
-  const cardSize = useRef(new Map<string, { w: number; h: number }>());
-  const place = () => {
-    if (!vb.current) return;
-    const { w: W, h: H } = size.current;
-    for (const [id, el] of labelEls.current) {
-      const a = anchors.current.get(id);
-      if (!a) continue;
-      let [px, py] = toScreen(vb.current, W, H, a);
-      py += tagAt.current.get(id)?.dy ?? 0;
-      // An entity outside the frame keeps no label: a clamped label would point at nothing.
-      const outside = px < -8 || px > W + 8 || py < -8 || py > H + 40;
-      el.style.visibility = outside ? "hidden" : "";
-      const c = cardSize.current.get(id);
-      if (c && W > c.w + 8) {
-        px = Math.min(W - c.w / 2 - 4, Math.max(c.w / 2 + 4, px));
-        py = id.startsWith("flow:") ? Math.min(H - c.h / 2 - 4, Math.max(c.h / 2 + 4, py)) : Math.min(H + 4, Math.max(c.h + 12, py));
-      }
-      el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-    }
-  };
-  const placeRef = useRef(place);
-  placeRef.current = place;
+  }, [place]); // place is stable: this runs once
 
   // Anchors change with the view; mark the overlay dirty so the ticker places new labels.
   useLayoutEffect(() => {
@@ -313,7 +314,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const order = [...shown].sort((a, b) => centre(a)[0] + centre(a)[1] - (centre(b)[0] + centre(b)[1]));
 
   return (
-    <div ref={wrap} className="scn-stage" data-fading={fading || undefined}>
+    <div ref={wrap} className="scn-stage">
       <svg ref={svg} className="scn-svg" viewBox={viewBoxOf(target)} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
         <PacketDefs prefix={prefix} />
         <Floor box={floorBox} />
