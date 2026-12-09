@@ -1,5 +1,7 @@
-// `pnpm rag:eval [--book ddia-1e] [--file-search] [--yes] [--max-gbp 0.5] [--pdf books/<book>.pdf]`.
+// `pnpm rag:eval [--book ddia-1e] [--file-search] [--yes] [--max-gbp 0.5] [--pdf books/<book>.pdf]`,
+// or `pnpm rag:eval --gate` to calibrate Ask the book's weak-retrieval gate.
 // Writes evals/REPORT.md (ids and numbers only) after a full run.
+import { safeError } from "../errors";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createGoogle } from "@ai-sdk/google";
@@ -9,7 +11,9 @@ import type { Db } from "@/src/db";
 import { EMBED_MODEL, geminiBatchEmbedder, normalise, queryText } from "../embed";
 import { SCRATCH_DIR } from "../pdf";
 import { EMBED_DIMS } from "../store";
+import { MIN_COSINE } from "../ask";
 import { fileSearchClient } from "./fileSearch";
+import { gateReport, runGate } from "./gate";
 import { renderReport } from "./report";
 import { runEval, type Question } from "./run";
 
@@ -37,16 +41,30 @@ export async function evalMain(argv: string[], db: Db): Promise<number> {
     const cacheFile = path.join(SCRATCH_DIR, `eval-text-only-vectors-${book}.json`); // vectors only, outside the repo
     const mailer: Mailer = process.env.RESEND_API_KEY ? resendMailer() : { send: async ({ subject }) => console.log(`budget alert: ${subject}`) };
     const pdf = value("pdf") ?? `books/${book}.pdf`;
+    const embedQuery = async (q: string) => {
+      const e = await embed({ model: google.embedding(EMBED_MODEL), value: queryText(q), providerOptions: { google: { outputDimensionality: EMBED_DIMS } }, maxRetries: 1 });
+      return { vector: normalise(e.embedding), tokens: e.usage?.tokens };
+    };
+
+    if (flag("gate")) {
+      // About 70 query embeddings: well under 1p, so no estimate step.
+      const off = JSON.parse(await readFile(path.join(process.cwd(), "evals/rag/off-topic.json"), "utf8")) as { questions: { id: string; question: string }[] };
+      const g = await runGate({ db, mailer, print: (l) => console.log(l), embedQuery }, { book, inBook: set.questions, offTopic: off.questions });
+      const reportFile = path.join(process.cwd(), "evals/REPORT.md");
+      const report = await readFile(reportFile, "utf8").catch(() => "# Retrieval evals\n");
+      const section = gateReport(g.result, MIN_COSINE, { inBook: set.questions.length, offTopic: off.questions.length });
+      const i = report.indexOf("## Weak-retrieval gate");
+      await writeFile(reportFile, (i >= 0 ? report.slice(0, i) : report.trimEnd() + "\n\n") + section);
+      console.log("wrote the gate section of evals/REPORT.md");
+      return 0;
+    }
 
     const r = await runEval(
       {
         db,
         mailer,
         print: (l) => console.log(l),
-        embedQuery: async (q) => {
-          const e = await embed({ model: google.embedding(EMBED_MODEL), value: queryText(q), providerOptions: { google: { outputDimensionality: EMBED_DIMS } }, maxRetries: 1 });
-          return { vector: normalise(e.embedding), tokens: e.usage?.tokens };
-        },
+        embedQuery,
         embedDocs: geminiBatchEmbedder({ apiKey, log: (l) => console.log(l) }),
         embedDocsOnline: async (texts) => {
           const r = await embedMany({ model: google.embedding(EMBED_MODEL), values: texts, providerOptions: { google: { outputDimensionality: EMBED_DIMS } }, maxRetries: 2 });
@@ -76,7 +94,7 @@ export async function evalMain(argv: string[], db: Db): Promise<number> {
     }
     return r.status === "refused" ? 1 : 0;
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(safeError(e));
     return 1;
   }
 }

@@ -34,13 +34,33 @@ describe("isOwner", () => {
 describe("dev auto sign-in", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  const local = "localhost:3000";
+
   it("is on only in development, and DEV_AUTO_SIGNIN=off turns it off", () => {
-    expect(devAutoSignIn({ NODE_ENV: "development" })).toBe(true);
-    expect(devAutoSignIn({ NODE_ENV: "development", DEV_AUTO_SIGNIN: "off" })).toBe(false);
+    expect(devAutoSignIn({ NODE_ENV: "development" }, local)).toBe(true);
+    expect(devAutoSignIn({ NODE_ENV: "development", DEV_AUTO_SIGNIN: "off" }, local)).toBe(false);
     for (const NODE_ENV of ["production", "test", undefined, "Development", "development "]) {
-      expect(devAutoSignIn({ NODE_ENV })).toBe(false);
-      expect(devAutoSignIn({ NODE_ENV, DEV_AUTO_SIGNIN: "on" })).toBe(false);
+      expect(devAutoSignIn({ NODE_ENV }, local)).toBe(false);
+      expect(devAutoSignIn({ NODE_ENV, DEV_AUTO_SIGNIN: "on" }, local)).toBe(false);
     }
+  });
+
+  it("is off on Vercel even when NODE_ENV says development", () => {
+    for (const env of [{ VERCEL: "1" }, { VERCEL_ENV: "production" }, { VERCEL_ENV: "preview" }]) {
+      expect(devAutoSignIn({ NODE_ENV: "development", ...env }, local)).toBe(false);
+    }
+  });
+
+  it("is on only for a request to the loopback host", () => {
+    for (const host of ["localhost", "localhost:3000", "127.0.0.1:3000", "[::1]:3000"]) expect(devAutoSignIn({ NODE_ENV: "development" }, host)).toBe(true);
+    for (const host of [null, undefined, "", "example.com", "localhost.example.com", "127.0.0.1.nip.io", "10.0.0.5:3000"]) {
+      expect(devAutoSignIn({ NODE_ENV: "development" }, host)).toBe(false);
+    }
+  });
+
+  it("does not make a request to another host the owner", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(await getSessionUser(new Headers({ host: "sdm.example.com" }))).toBeNull();
   });
 
   it("never signs anyone in under production or test, even with the flag on", async () => {
@@ -48,7 +68,7 @@ describe("dev auto sign-in", () => {
     vi.stubEnv("DEV_AUTO_SIGNIN", "on");
     for (const env of ["production", "test"]) {
       vi.stubEnv("NODE_ENV", env);
-      expect(devAutoSignIn()).toBe(false);
+      expect(devAutoSignIn(process.env, "localhost:3000")).toBe(false);
       expect(await getSessionUser(new Headers())).toBeNull();
     }
   });

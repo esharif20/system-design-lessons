@@ -2,6 +2,7 @@
 // hybrid without context sentences, and Gemini File Search as the managed baseline (ADR 0006, GH-32).
 // Prints an estimate first and spends nothing without --yes; records spend in the ledger as "eval".
 // Output, to the terminal and evals/REPORT.md, is question ids, ranks and scores only: never text.
+import { safeError } from "../errors";
 import { sql } from "drizzle-orm";
 import { gbpToMicros } from "@/src/budget/budget.config";
 import { admitIngest, recordIngest, type LedgerDeps } from "@/src/budget/ledger";
@@ -213,13 +214,13 @@ async function fileSearchRun(
     if (file) {
       await fs.deleteFile(file).then(
         () => deps.print(`deleted the uploaded file ${file}`),
-        (e: Error) => deps.print(`could not delete the uploaded file ${file}: ${e.message}; delete it by hand`),
+        (e: Error) => deps.print(`could not delete the uploaded file ${file}: ${safeError(e)}; delete it by hand`),
       );
     }
     if (store) {
       await fs.deleteStore(store).then(
         () => deps.print(`deleted the File Search store ${store}`),
-        (e: Error) => deps.print(`could not delete the File Search store ${store}: ${e.message}; delete it by hand`),
+        (e: Error) => deps.print(`could not delete the File Search store ${store}: ${safeError(e)}; delete it by hand`),
       );
     }
   }

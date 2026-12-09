@@ -28,7 +28,7 @@ export function queryEmbedder(model: EmbeddingModel, onTokens?: (tokens: number)
       providerOptions: { google: { outputDimensionality: EMBED_DIMS } },
       maxRetries: 1,
     });
-    onTokens?.(r.usage?.tokens ?? 0);
+    onTokens?.(Number.isFinite(r.usage?.tokens) ? r.usage!.tokens : 0);
     return normalise(r.embedding);
   };
 }

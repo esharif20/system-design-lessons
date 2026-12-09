@@ -38,6 +38,7 @@ const ctx = (user: typeof OWNER | null): AskCtx => ({
     ragDb: db,
     mailer: { send: async () => {} },
     embedQuery: async (q) => ({ vector: fakeEmbed(q), tokens: 10 }),
+    minCosine: 0.3, // the fixture's bag-of-words vectors score lower than real ones
     model: new MockLanguageModelV4({
       doGenerate: async () => {
         modelCalls++;
@@ -81,6 +82,13 @@ describe("POST /api/ask", () => {
 
   it("says not in the book without calling the model when retrieval is weak", async () => {
     const body = await (await ask({ question: "zebra crossings in penguin colonies", book: "demo" })).json();
+    expect(body).toEqual({ notInBook: true, sentences: [], hits: [] });
+    expect(modelCalls).toBe(0);
+  });
+
+  it("says not in the book without calling the model when an off-topic question shares only a common word", async () => {
+    // "second" matches the keyword index; the question is still nowhere near the book.
+    const body = await (await ask({ question: "which football team won the cup in the second half", book: "demo" })).json();
     expect(body).toEqual({ notInBook: true, sentences: [], hits: [] });
     expect(modelCalls).toBe(0);
   });

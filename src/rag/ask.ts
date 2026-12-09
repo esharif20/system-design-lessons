@@ -10,6 +10,7 @@ import { withBudget, type LedgerDeps } from "@/src/budget/ledger";
 import { approxTokens, worstCaseMicros, type Usage } from "@/src/budget/prices";
 import type { Db } from "@/src/db";
 import { CONTEXT_MODEL } from "./context";
+import { passageXml, UNTRUSTED_RULE } from "./passage";
 import { createRetriever } from "./store";
 import type { Hit } from "./types";
 
@@ -17,9 +18,11 @@ export const ASK_MODEL = CONTEXT_MODEL; // Claude Haiku
 export const ASK_EMBED_MODEL = "gemini-embedding-2-online";
 export const ASK_K = 6;
 const MAX_OUTPUT = 700;
-// Below this cosine similarity, with no keyword match either, the book is taken not to cover the
-// question. A first guess for gemini-embedding-2; lane s's retrieval evals should tune it.
-export const MIN_COSINE = 0.55;
+// Below this top cosine similarity the book is taken not to cover the question, and no model is
+// called. The vector score alone decides: a plain question's keyword search ORs its words, so one
+// common word would let anything through (review F7). Calibrated on the eval set (GH-32): see
+// evals/REPORT.md, "Weak-retrieval gate".
+export const MIN_COSINE = 0.6;
 
 export const AskRequest = z.object({
   question: z.string().trim().min(1).max(500),
@@ -34,6 +37,7 @@ export type AskDeps = LedgerDeps & {
   ragDb: Db; // where book_chunk lives (src/rag/db.ts); the ledger uses `db`
   model: LanguageModel;
   embedQuery: (query: string) => Promise<{ vector: number[]; tokens: number | undefined }>;
+  minCosine?: number; // default MIN_COSINE
 };
 
 const Answer = z.object({
@@ -41,10 +45,13 @@ const Answer = z.object({
   sentences: z.array(z.object({ text: z.string(), cites: z.array(z.string()) })),
 });
 
-const INSTRUCTIONS =
+export const ASK_INSTRUCTIONS =
   "You answer questions about a technical book using only the passages given. " +
   "Write a short answer of one to six sentences. Every sentence must cite, in `cites`, the ids of the passages that support it. " +
-  "Do not use outside knowledge. If the passages do not answer the question, set notInBook to true and return no sentences.";
+  "Do not use outside knowledge. If the passages do not answer the question, set notInBook to true and return no sentences. " +
+  UNTRUSTED_RULE;
+
+export const askPrompt = (hits: Hit[], question: string) => `${hits.map((h) => passageXml(h)).join("\n\n")}\n\nQuestion: ${question}`;
 
 const NOT_IN_BOOK: AskResponse = { notInBook: true, sentences: [], hits: [] };
 
@@ -71,20 +78,18 @@ export async function askBook(deps: AskDeps, who: { userId: string; owner: boole
   );
   const retriever = createRetriever(deps.ragDb, async () => vector);
   const scope = { book: req.book, chapter: req.chapter };
-  const [kw, vec] = await Promise.all([retriever.retrieve(req.question, { ...scope, mode: "keyword", k: 1 }), retriever.retrieve(req.question, { ...scope, mode: "vector", k: 1 })]);
-  if (kw.length === 0 && (vec[0]?.score ?? 0) < MIN_COSINE) return NOT_IN_BOOK;
+  const [top] = await retriever.retrieve(req.question, { ...scope, mode: "vector", k: 1 });
+  if ((top?.score ?? 0) < (deps.minCosine ?? MIN_COSINE)) return NOT_IN_BOOK;
   const hits = await retriever.retrieve(req.question, { ...scope, k: ASK_K });
   if (hits.length === 0) return NOT_IN_BOOK;
 
-  const prompt =
-    hits.map((h) => `<passage id="${h.id}" section="${h.section}" chapter="${h.chapter}">\n${h.text}\n</passage>`).join("\n\n") +
-    `\n\nQuestion: ${req.question}`;
+  const prompt = askPrompt(hits, req.question);
   const answer = await withBudget(
     deps,
-    { userId: who.userId, owner: who.owner, purpose: "ask", model: ASK_MODEL, worstCaseMicros: worstCaseMicros(ASK_MODEL, { promptTokens: approxTokens(INSTRUCTIONS + prompt) + 500, maxOutputTokens: MAX_OUTPUT }) },
+    { userId: who.userId, owner: who.owner, purpose: "ask", model: ASK_MODEL, worstCaseMicros: worstCaseMicros(ASK_MODEL, { promptTokens: approxTokens(ASK_INSTRUCTIONS + prompt) + 500, maxOutputTokens: MAX_OUTPUT }) },
     async (track) => {
       try {
-        const r = await generateText({ model: deps.model, instructions: INSTRUCTIONS, prompt, output: Output.object({ schema: Answer }), maxOutputTokens: MAX_OUTPUT, maxRetries: 1 });
+        const r = await generateText({ model: deps.model, instructions: ASK_INSTRUCTIONS, prompt, output: Output.object({ schema: Answer }), maxOutputTokens: MAX_OUTPUT, maxRetries: 1 });
         track(r.usage as Usage);
         return r.output;
       } catch (e) {
