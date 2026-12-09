@@ -17,3 +17,18 @@ pnpm install
 pnpm test
 pnpm dev
 ```
+
+## Develop
+
+`pnpm dev` signs you in as the owner without GitHub and, with no `DATABASE_URL` set, keeps a local
+Postgres (PGlite) in `.pglite/`, which is git-ignored. The first request applies the migrations;
+delete the folder to start again.
+
+- Copy `.env.example` to `.env`. Set `OWNER_GITHUB_ID` (or the dev user is signed in but not the
+  owner) and the AI keys you want to use. Spending is real: calls go through the ledger and its caps
+  as in production.
+- Set `DEV_AUTO_SIGNIN=off` in `.env` to see the site signed out.
+- Set `DATABASE_URL` to use a real Postgres instead. The dev sign-in then adds a `dev-owner` user row
+  to that database, so don't point it at production.
+
+Both apply only when `NODE_ENV` is `development` (`next dev`). Builds and tests ignore them.
