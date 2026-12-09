@@ -8,7 +8,7 @@ import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
 import { reviewerTools } from "./reviewer";
 import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
-import { simEngine } from "./simStub";
+import { engine as simEngine } from "@/src/sim";
 import { submit } from "./submit";
 
 const ID = "test-book.1.counter";

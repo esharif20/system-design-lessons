@@ -15,6 +15,13 @@
       "when": 1796839222247,
       "tag": "0001_owner_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796840238199,
+      "tag": "0002_component_notes",
+      "breakpoints": true
     }
   ]
 }

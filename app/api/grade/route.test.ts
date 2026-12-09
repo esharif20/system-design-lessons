@@ -1,5 +1,5 @@
 // POST /api/grade end to end with test deps: session -> submit -> grade, real code grading on the
-// simulator stub, mock grader model.
+// real simulator, mock grader model.
 import { describe, expect, it } from "vitest";
 import { alice, bob, makeDeps, textModel } from "@/src/review/__fixtures__/deps";
 import { graph, scenarioHidden } from "@/src/review/__fixtures__/scenario";

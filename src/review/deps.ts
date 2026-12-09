@@ -1,5 +1,5 @@
 // What the review services need, passed in so tests can use PGlite, mock models, a fake clock and a
-// stub simulator. serverDeps() builds the real set for route handlers.
+// simulator. serverDeps() builds the real set for route handlers.
 import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
@@ -12,7 +12,7 @@ import { resendMailer } from "@/src/budget/alerts";
 import { MODELS } from "@/src/budget/budget.config";
 import type { LedgerDeps } from "@/src/budget/ledger";
 import { ApiFailure } from "@/src/auth/errors";
-import { simEngine } from "./simStub";
+import { engine as simEngine } from "@/src/sim";
 
 export type ContentSource = { scenario(id: string): ScenarioPublic; hidden(id: string): ScenarioHidden };
 

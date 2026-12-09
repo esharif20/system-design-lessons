@@ -1,10 +1,10 @@
-// Test dependencies: PGlite, a mailer that records, mock models and the simulator stub.
+// Test dependencies: PGlite, a mailer that records, mock models and the real simulator.
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Mailer } from "@/src/budget/alerts";
 import { createTestDb, insertUser } from "@/src/db/testing";
 import type { ReviewDeps } from "../deps";
-import { simEngine } from "../simStub";
+import { engine as simEngine } from "@/src/sim";
 import { content } from "./scenario";
 
 export const usage = (input = 100, output = 20) => ({
