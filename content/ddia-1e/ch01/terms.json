@@ -151,7 +151,7 @@
   },
   {
     "term": "tail latencies",
-    "definitionMd": "The high percentiles of response time (p95, p99, p999). They hit the users who ask for the most, so they matter.",
+    "definitionMd": "The high percentiles of response time (p95, p99, p999). They often land on the customers whose accounts hold the most data, which is why they matter.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 1,
@@ -221,7 +221,7 @@
   },
   {
     "term": "shared-nothing architecture",
-    "definitionMd": "Scaling out where each machine keeps its own CPU, memory and disk and machines talk only over the network.",
+    "definitionMd": "Spreading the load across several machines rather than one bigger one. The book returns to it in detail later: each machine keeps its own CPU, memory and disk.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 1,
@@ -265,8 +265,8 @@
     "ref": {
       "book": "ddia-1e",
       "chapter": 1,
-      "page": 40,
-      "section": "Evolvability"
+      "page": 43,
+      "section": "Evolvability: Making Change Easy"
     }
   }
 ]

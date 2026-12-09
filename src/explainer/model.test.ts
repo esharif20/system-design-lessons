@@ -107,6 +107,8 @@ describe("fan-out scene", () => {
     const write = m.fanoutScene("write", input(1));
     expect(write.nodes.cache.util).toBeCloseTo(0.504, 2);
     expect(Math.round(write.opsPerSecond)).toBe(645005); // 300k reads + 345k timeline writes
+    expect(write.nodes.db.rps).toBeCloseTo(4605, 0); // the post store keeps every post (Figure 1-3)
+    expect(write.nodes.db.util).toBeLessThan(0.05);
     const hybrid = m.fanoutScene("hybrid", input(1));
     expect(hybrid.overloaded).toBe(false);
   });

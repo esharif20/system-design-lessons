@@ -16,7 +16,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Combine tools behind an API and you become a data system designer.
 
-**Book example.** A key-value store can double as a queue (Redis does), and a queue can promise database-like durability (Kafka does). A typical app keeps a cache and a search index beside the main database. The application code must keep both in step with it.
+**Book example.** For most applications today the limit is not processor speed but the data: how much of it there is, how complex it is and how quickly it changes. The book's standard building blocks are five: databases, caches, search indexes, stream processing and batch processing. Products blur the categories: a key-value store can double as a queue (Redis does), and a queue can promise database-like durability (Kafka does). A typical app keeps a cache such as Memcached and a search index such as Elasticsearch beside its main database, and its own code keeps both in step. Behind one API, the combination makes promises of its own, for example that the cache is updated or cleared on every write, which makes you a data system designer.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -28,7 +28,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Reliability, scalability and maintainability are the three lenses for judging a data system.
 
-**Book example.** The chapter warns that these words get used loosely. It spends its time pinning each one down so that later chapters can say which technique buys which.
+**Book example.** A designer faces hard questions: does the data stay correct when parts fail inside, does performance hold up when parts are degraded, how does it take more load, and what should its API look like? People and circumstances shape the answer too: the team's skills, older systems it must live with, the deadline, how much risk the organisation accepts, and regulation. The chapter warns that these words get used loosely. It spends its time pinning each one down so that later chapters can say which technique buys which.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -68,7 +68,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Deliberate faults keep fault-tolerance machinery honest.
 
-**Book example.** Netflix built Chaos Monkey to kill individual processes at random without warning. The book notes that many serious bugs come from poor error handling, which this practice flushes out. Security is the exception: a leaked secret cannot be undone, so prevention beats cure there.
+**Book example.** Killing processes at random, without warning, keeps the fault-handling code in use; Netflix's Chaos Monkey is one example of this approach. The book notes that many serious bugs come from poor error handling, which this practice flushes out. Security is the exception: a leaked secret cannot be undone, so prevention beats cure there.
 
 **Ref.** DDIA 1e, ch. 1, Reliability.
 
@@ -80,7 +80,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** At scale, hardware faults are routine, so plan to lose machines.
 
-**Book example.** With 10,000 disks and a 10 to 50 year lifetime each, expect roughly one disk to die per day. Cloud virtual machines can vanish without warning. A system that survives losing a node can also be patched one node at a time, with no downtime (a rolling upgrade).
+**Book example.** Disks crash, memory goes bad, the power fails, someone pulls out the wrong cable. Disks have a reported mean time to failure of 10 to 50 years, an average over a fleet rather than how long one disk lasts; across 10,000 disks that comes to about one failure a day. For years, spare parts inside one machine plus a quick restore from backup were enough. With many more machines, and cloud virtual machines that can vanish without warning, systems now aim to survive losing a whole machine. A system that survives losing a node can also be patched one node at a time, with no downtime (a rolling upgrade).
 
 **Ref.** DDIA 1e, ch. 1, Hardware Faults.
 
@@ -92,7 +92,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Software faults are correlated, so they cause more failures than random hardware faults.
 
-**Book example.** On 30 June 2012 a leap second tripped a Linux kernel bug and many applications hung at the same moment. Other examples: a runaway process eating CPU, memory, disk or bandwidth; a dependency that slows or returns corrupt data; and cascading failures. Helpful habits are testing, process isolation, letting processes crash and restart, monitoring, and self-checks that raise an alert when, say, messages in and out do not match.
+**Book example.** Software bugs can sleep for a long time until some assumption about the environment stops being true. On 30 June 2012 a leap second tripped a Linux kernel bug and many applications hung at the same moment. Other examples: a runaway process eating CPU, memory, disk or bandwidth; a dependency that slows or returns corrupt data; and cascading failures. Helpful habits are testing, process isolation, letting processes crash and restart, monitoring, and self-checks that raise an alert when, say, messages in and out do not match.
 
 **Ref.** DDIA 1e, ch. 1, Software Errors.
 
@@ -104,7 +104,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Design for human error with sandboxes, tests, quick rollback and monitoring.
 
-**Book example.** A study of big online services put operator configuration mistakes at the top of the outage causes. Hardware was involved in just 10 to 25% of outages. The book's remedies: well-shaped interfaces (not so strict that people work around them), non-production sandboxes with real data, thorough testing, fast rollback and gradual rollout, recomputing data when a calculation was wrong, and telemetry such as error rates.
+**Book example.** Good management and training matter too, though the book leaves them aside. A study of big online services put operator configuration mistakes at the top of the outage causes. Hardware was involved in just 10 to 25% of outages. The book's remedies: well-shaped interfaces (not so strict that people work around them), non-production sandboxes with real data, thorough testing, fast rollback and gradual rollout, recomputing data when a calculation was wrong, and telemetry such as error rates.
 
 **Ref.** DDIA 1e, ch. 1, Human Errors.
 
@@ -116,7 +116,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Cut reliability corners only knowingly.
 
-**Book example.** The book pictures a parent who keeps every photo and video of their children in your app, then asks how they would feel if the database were corrupted and whether they could restore it. It also names lost revenue and reputation for shops, and legal risk when business figures are wrong.
+**Book example.** The book pictures a parent who keeps every photo and video of their children in your app, then asks how they would feel if the database were corrupted and whether they could restore it. It also names lost revenue and reputation for shops, and legal risk when business figures are wrong. Cutting reliability on purpose can be fine, for a prototype or a service with thin margins, as long as you know you are doing it.
 
 **Ref.** DDIA 1e, ch. 1, How Important Is Reliability?
 
@@ -156,7 +156,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** The hard part is not raw volume. It is how one post fans out.
 
-**Book example.** Posting averaged 4.6k requests per second, peaking above 12k. Home timeline reads ran at 300k per second. The scaling pain came from **fan-out**: each user follows many accounts and is followed by many.
+**Book example.** Twitter's figures from November 2012: posting averaged 4.6k requests per second, peaking above 12k. Home timeline reads ran at 300k per second. The scaling pain came from **fan-out**: each user follows many accounts and is followed by many.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -168,7 +168,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Move work to the less frequent operation.
 
-**Book example.** Twitter's first version merged at read time and struggled with timeline queries. It switched to per-user timeline caches, one inbox per reader, filled in advance.
+**Book example.** Twitter's first version merged at read time, which in SQL is a join of tweets, users and follows filtered to the people you follow, and it struggled to keep up with timeline queries. It switched to per-user timeline caches, one inbox per reader, filled in advance.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -204,7 +204,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Match the metric to the kind of system.
 
-**Book example.** The book contrasts a Hadoop-style job, measured by records per second or total job time on a given dataset, with an online service, measured by time from request to response.
+**Book example.** The book contrasts a Hadoop-style job, measured by records per second or total job time on a given dataset, with an online service, measured by time from request to response. A footnote adds that a batch job's run time is roughly the data size divided by throughput, stretched in practice by skew (work spread unevenly across workers) and by waiting for the slowest task. Both measures answer the two growth questions: keep the machines fixed and see what happens to performance, or keep performance fixed and ask how many more machines you need.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -228,13 +228,13 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Treat response time as a distribution you measure.
 
-**Book example.** The book plots 100 requests as bars. Reasons for outliers include a switch to a background process, a lost network packet and TCP resend, a garbage collection pause, a page fault that forces a disk read, and even vibration in the rack.
+**Book example.** The book plots 100 requests as bars. Some slow requests simply do more work; even identical ones vary. Reasons for that variation include a switch to a background process, a lost network packet and TCP resend, a garbage collection pause, a page fault that forces a disk read, and even vibration in the rack.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
 ### Step 3.10: Median and percentiles beat the mean
 
-**Scene.** The 100 bars sort themselves from fastest to slowest. A line drops at the middle: **median** (p50), say 200 ms. Further lines drop at 95, 99 and 99.9. A mean marker sits near the middle, but when one tall bar is dragged taller the mean barely moves, while p99 jumps.
+**Scene.** The 100 bars sort themselves from fastest to slowest. A line drops at the middle: **median** (p50). Further lines drop at 95, 99 and 99.9. Dragging a slow bar (not the slowest) past the tallest moves p99 a lot and the mean by only a hundredth of the change; the takeaway is the book's point that the mean hides how many users waited that long.
 
 **Text.** The mean says nothing about how many users waited how long. Sort the times instead. The median shows a typical wait. The high **percentiles** show how bad the slow ones are.
 
@@ -294,13 +294,13 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 3.15: Many calls make a slow one likely
 
-**Scene.** One user request fans out to ten parallel backend calls. Nine finish near 50 ms; one takes 900 ms, and the user's reply waits for it. A probability tile reads "1 in 100 calls slow → about 1 in 10 user requests slow". The learner raises the call count to 100 and the tile climbs to about 63%.
+**Scene.** One user request fans out to seven parallel backend calls, as in the book's Figure 1-5: six finish between 76 and 143 ms, one takes 487 ms, and the user's reply waits for it. A probability tile reads "1 in 100 calls slow → about 1 in 10 user requests slow". The learner raises the call count to 100 and the tile climbs to about 63%.
 
 **Text.** The user waits for the slowest call, even when calls run in parallel. So a rare slow call becomes a common slow request as the number of calls grows. This is **tail latency amplification**.
 
 **Key idea.** The more backend calls per request, the more the tail shows up.
 
-**Book example.** Even if only a small share of backend calls are slow, a request needing many of them is more likely to include a slow one. Percentile dashboards need care: keep a rolling window (say ten minutes), compute approximations such as t-digest or HdrHistogram if sorting is too costly, and never average percentiles across machines. Add the histograms instead.
+**Book example.** Even if only a small share of backend calls are slow, a request needing many of them is more likely to include a slow one. Percentile dashboards need care: keep a rolling window (say ten minutes, recomputed every minute), compute approximations such as t-digest or HdrHistogram if sorting is too costly, and never average percentiles across machines. Add the histograms instead.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -312,7 +312,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Scaling up is simpler, scaling out goes further, and most designs blend them.
 
-**Book example.** Spreading load over machines is called a **shared-nothing architecture**. Stateless services spread easily; stateful databases are much harder, so the usual advice was to keep the database on one node until cost or availability forced otherwise. A few powerful machines can be simpler and cheaper than lots of small virtual ones.
+**Book example.** Spreading load over machines is called a **shared-nothing architecture**. Stateless services spread easily; stateful databases are much harder, so the usual advice was to keep the database on one node until cost or availability forced otherwise. A few powerful machines can be simpler and cheaper than lots of small virtual ones. An architecture that suits one load rarely copes with ten times that load, so expect to rethink it at each tenfold rise. Elastic systems add machines by themselves when load rises, which helps when load is hard to predict; manually scaled ones are simpler and spring fewer surprises. The book also expects distributed data systems may become the default as their tools improve.
 
 **Ref.** DDIA 1e, ch. 1, Approaches for Coping with Load.
 
@@ -324,7 +324,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Design around your load parameters, and do not scale for a load you may never have.
 
-**Book example.** 100,000 requests per second at 1 kB each versus 3 requests per minute at 2 GB each: same throughput, nothing alike. The book adds that an early startup is usually better off iterating on features than preparing for a hypothetical future load. Scalable designs still use common building blocks in familiar patterns.
+**Book example.** 100,000 requests per second at 1 kB each versus 3 requests per minute at 2 GB each: same throughput, nothing alike. What dominates differs from system to system: reads, writes, the volume or complexity of the data, response-time targets, access patterns, and usually several at once. The book adds that an early startup is usually better off iterating on features than preparing for a hypothetical future load. Scalable designs still use common building blocks in familiar patterns.
 
 **Ref.** DDIA 1e, ch. 1, Approaches for Coping with Load.
 
@@ -340,7 +340,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Design now to cut the pain of maintenance later.
 
-**Book example.** The book lists maintenance work as fixing bugs, keeping systems running, investigating failures, adapting to new platforms, adding use cases, repaying technical debt and adding features. It names three principles to guard against legacy pain: operability, simplicity and evolvability.
+**Book example.** The book lists maintenance work as fixing bugs, keeping systems running, investigating failures, adapting to new platforms, adding use cases, repaying technical debt and adding features. It names three principles to guard against legacy pain: operability, simplicity and evolvability. Simplicity means a system that is easy to understand, not a simple user interface; evolvability also goes by extensibility, modifiability or plasticity.
 
 **Ref.** DDIA 1e, ch. 1, Maintainability.
 
@@ -352,7 +352,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Make routine tasks easy so people can do the hard ones.
 
-**Book example.** Operations teams watch health, trace problems, keep software patched, anticipate capacity needs, run deployments and preserve knowledge as staff change. Helpful system traits include monitoring, automation support, no dependence on single machines, clear documentation ("if I do X, Y happens"), good defaults with the freedom to override, self-healing with manual control, and no surprises.
+**Book example.** The book quotes the view that good operations can make up for weak software, but good software cannot survive bad operations; and automation still needs people to set it up and check it. It lists ten duties of an operations team, and says there are more: watch health and restore service, trace the causes of failures and slowdowns, keep software and platforms patched, track how systems affect each other, plan for problems such as capacity before they arrive, set up deployment and configuration practice, carry out big moves such as a platform migration, keep the system secure as its configuration changes, define processes that keep production predictable, and keep what the organisation knows as people come and go. Helpful system traits include monitoring, automation support, no dependence on single machines, clear documentation ("if I do X, Y happens"), good defaults with the freedom to override, self-healing with manual control, and no surprises.
 
 **Ref.** DDIA 1e, ch. 1, Operability: Making Life Easy for Operations.
 
@@ -364,7 +364,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** **Simplicity** comes from removing accidental complexity, mainly through good abstractions.
 
-**Book example.** Symptoms: an exploding state space, tightly coupled modules, tangled dependencies, inconsistent naming, performance hacks and special cases. A high-level language hides machine code and registers. SQL hides on-disk structures, other clients' concurrent requests and crash recovery. The book admits that finding good abstractions for distributed systems is hard.
+**Book example.** Symptoms: an exploding state space, tightly coupled modules, tangled dependencies, inconsistent naming, performance hacks and special cases. A good abstraction can be reused, so each improvement to it helps everything built on top. A high-level language hides machine code and registers. SQL hides on-disk structures, other clients' concurrent requests and crash recovery. The book admits that finding good abstractions for distributed systems is hard.
 
 **Ref.** DDIA 1e, ch. 1, Simplicity: Managing Complexity.
 
@@ -376,7 +376,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Simple systems with clean abstractions are easier to change.
 
-**Book example.** The book asks how you would "refactor" Twitter's home timeline from approach 1 (merge at read) to approach 2 (mailboxes). It points to agile working, test-driven development and refactoring, usually applied to a few files, and asks for the same agility at the scale of a whole data system.
+**Book example.** The book asks how you would "refactor" Twitter's home timeline from approach 1 (merge at read) to approach 2 (mailboxes). Requirements keep moving: you learn new facts, unexpected uses appear, priorities and regulations change, users ask for features, platforms are replaced and growth forces new architecture. It points to agile working, test-driven development and refactoring, usually applied to a few files, and looks for ways to get the same agility at the scale of a whole data system.
 
 **Ref.** DDIA 1e, ch. 1, Evolvability: Making Change Easy.
 
