@@ -1,0 +1,165 @@
+// Scene "Thinking about data systems" (DDIA 1e, ch. 1, Thinking About Data Systems and Summary;
+// lesson.md steps 1.1, 1.2 and 5.1). One composite system (database, cache, search index and queue
+// behind one API) that maintainability.ts reuses. Steps hold metric names; the numbers are in
+// `datasystemsMetrics`: book facts, counts of the book's own lists, or examples marked in their label.
+import type { Entity, Link, Metrics, SceneSpec } from "@/src/scene/types";
+
+// The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
+export const compositeEntities: Entity[] = [
+  { id: "client", kind: "client", at: [0, 3.8], label: "A user", priority: 2 },
+  { id: "api", kind: "app_server", at: [5.5, 2.5], label: "API", priority: 4 },
+  { id: "db", kind: "database", at: [14.5, -0.5], label: "Database", priority: 3 },
+  { id: "cache", kind: "cache", at: [11, 3], label: "Cache", priority: 3 },
+  { id: "index", kind: "database", tone: "async", at: [7.8, 6.2], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [3.2, 9.4], label: "Message queue", priority: 3 },
+];
+
+export const compositeLinks: Link[] = [
+  { id: "c-api", from: "client", to: "api", ops: ["read"] },
+  { id: "api-db", from: "api", to: "db", ops: ["read"] },
+  { id: "api-cache", from: "api", to: "cache", ops: ["read"] },
+  { id: "api-index", from: "api", to: "index", ops: ["read"] },
+  { id: "api-queue", from: "api", to: "queue", ops: ["write"] },
+];
+
+export const datasystemsMetrics: Metrics = {
+  rps: 600, // example request rate: it sets how many packets are drawn and is never shown as a number
+  tools: 4, // database, cache, search index, message queue (the book's own list)
+  lenses: 3, // reliability, scalability, maintainability
+  "util.normal": 0.45, // examples for the scalability pane: traffic doubles, the API runs twice as busy
+  "util.doubled": 0.9,
+  "hardware.kinds": 3, // hardware, software and human faults
+  "load.parts": 3, // load, performance, coping
+  "care.parts": 3, // operability, simplicity, evolvability
+};
+
+export const datasystems: SceneSpec = {
+  id: "datasystems",
+  title: "Thinking about data systems",
+  entities: compositeEntities,
+  links: compositeLinks,
+  legend: ["read", "write", "reply"],
+  steps: [
+    {
+      id: "api",
+      name: "One request",
+      title: "One request, one API",
+      tag: "setup",
+      show: ["client", "api"],
+      ghost: ["api"],
+      links: { "c-api": "active" },
+      flows: [{ link: "c-api", op: "read", rate: "rps" }],
+      util: {},
+      chips: [],
+      camera: { focus: ["client", "api"], phoneFocus: ["client", "api"] },
+      body: [
+        "A user sends one request to your application.",
+        "Behind that single arrow sits a service you have not built yet. What is it made of?",
+      ],
+      callout: { kind: "key", text: "Whoever stitches tools together behind an API has built a data system." },
+      changed: [{ sign: "+", text: "A user and an API, to be designed" }],
+    },
+    {
+      id: "stitched",
+      name: "Four tools",
+      title: "Tools used to be separate. Now one service needs several",
+      tag: "problem",
+      show: ["client", "api", "db", "cache", "index", "queue"],
+      links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "active" },
+      flows: [
+        { link: "c-api", op: "read", rate: "rps" },
+        { link: "api-db", op: "read", rate: "rps" },
+        { link: "api-cache", op: "read", rate: "rps" },
+        { link: "api-index", op: "read", rate: "rps" },
+        { link: "api-queue", op: "write", rate: "rps" },
+      ],
+      util: {},
+      chips: [{ id: "tools", label: "Tools behind one API", metric: "tools", format: "int" }],
+      camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
+      body: [
+        "Databases, caches, search servers and queues were separate kinds of tool. The lines between them blur now.",
+        "A key-value store can act as a queue, and a queue can promise database-like durability.",
+        "One request touches all {tools} tools. The application code has to keep the cache and the index in step with the database.",
+      ],
+      callout: { kind: "key", text: "Combine tools behind an API and you become a data system designer." },
+      changed: [{ sign: "+", text: "Database, cache, search index and queue" }, { sign: "~", text: "One request reaches all four" }],
+    },
+    {
+      id: "lenses",
+      name: "Three questions",
+      title: "Three questions we keep asking",
+      tag: "insight",
+      show: ["client", "api", "db", "cache", "index", "queue"],
+      links: {},
+      flows: [],
+      util: {},
+      chips: [{ id: "lenses", label: "Questions the book keeps asking", metric: "lenses", format: "int" }],
+      camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
+      body: [
+        "Three worries run through the whole book. Does it keep working when things go wrong? Does it cope when it grows?",
+        "Can many people change it over the years? Each pane shows one worry acting on the same system.",
+      ],
+      callout: { kind: "key", text: "Reliability, scalability and maintainability are the three lenses for judging a data system." },
+      changed: [{ sign: "+", text: "Three lenses on one system" }],
+      panes: [
+        {
+          label: "Reliability",
+          show: ["client", "api", "db", "cache"],
+          links: { "c-api": "active", "api-db": "active", "api-cache": "cut" },
+          flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps" }, { link: "api-cache", op: "fail", rate: "rps" }],
+          util: {},
+          flags: [{ at: "cache", text: "A part fails; the service carries on", level: "warn" }],
+        },
+        {
+          label: "Scalability",
+          show: ["client", "api", "db"],
+          links: { "c-api": "active", "api-db": "active" },
+          flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps" }],
+          util: { api: "util.doubled" },
+          flags: [],
+          tags: { client: "traffic doubles" },
+        },
+        {
+          label: "Maintainability",
+          show: ["client", "api", "db", "cache", "index"],
+          links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active" },
+          flows: [{ link: "c-api", op: "read", rate: "rps" }],
+          util: {},
+          flags: [],
+          tags: { index: "new box, added later" },
+        },
+      ],
+    },
+    {
+      id: "page",
+      name: "On one page",
+      title: "The chapter on one page",
+      tag: "recap",
+      show: ["client", "api", "db", "cache", "index", "queue"],
+      links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "active" },
+      flows: [{ link: "c-api", op: "read", rate: "rps" }],
+      util: {},
+      tags: { db: "{hardware.kinds} kinds of fault", cache: "load, performance, coping", api: "operable, simple, evolvable" },
+      chips: [
+        { id: "reliability", label: "Reliability: kinds of fault", metric: "hardware.kinds", format: "int" },
+        { id: "scalability", label: "Scalability: things to describe", metric: "load.parts", format: "int" },
+        { id: "maintainability", label: "Maintainability: habits", metric: "care.parts", format: "int" },
+      ],
+      camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
+      body: [
+        "Reliability copes with faults: hardware, software and human.",
+        "Scalability copes with growth, once you can describe load and performance in numbers.",
+        "Maintainability keeps people productive over the years: operability, simplicity and evolvability.",
+      ],
+      callout: { kind: "key", text: "First name the numbers, then ask how the system copes." },
+      changed: [{ sign: "~", text: "Three lenses, nine ideas" }],
+    },
+  ],
+};
+
+export const datasystemsBlock = {
+  scene: datasystems,
+  title: "Thinking about data systems",
+  covers: ["1.1", "1.2", "5.1"],
+  metrics: (): Metrics => datasystemsMetrics,
+};
