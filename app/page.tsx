@@ -3,6 +3,7 @@ import "@/src/home/home.css";
 import { chapterCards } from "@/src/book/chapters";
 import { loadBook, loadScenario } from "@/src/content";
 import { homeCounts, shelf } from "@/src/home/counts";
+import { HeroDots } from "@/src/home/HeroDots";
 import { HeroScene } from "@/src/home/HeroScene";
 import { HeroTitle } from "@/src/home/HeroTitle";
 import { HowItWorks } from "@/src/home/HowItWorks";
@@ -20,6 +21,7 @@ export default function Home() {
   return (
     <main className="home">
       <section className="home-hero paper-grid">
+        <HeroDots />
         <div className="home-frame home-hero-grid">
           <div className="home-hero-copy">
             <HeroTitle />
