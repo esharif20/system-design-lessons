@@ -101,8 +101,8 @@ export const scaling: SceneSpec = {
       ],
       camera: { focus: ["users", "app", "dbup"] },
       body: [
-        "Scaling up swaps in a machine twice as fast: the database drops to {up.util|pct} busy and p99 to {up.p99|ms}.",
-        "Scaling out splits the data across two shards that share nothing: each is {out.util|pct} busy, and p99 is {out.p99|ms}.",
+        "**Scaling up** swaps in a machine twice as fast: the database drops to {up.util|pct} busy and p99 to {up.p99|ms}.",
+        "**Scaling out** splits the data across two shards that share nothing: each is {out.util|pct} busy, and p99 is {out.p99|ms}.",
         "Here both work. Out goes further, but a database split across machines is much harder to run than one big box. Most real systems mix the two.",
       ],
       callout: { kind: "good", text: "Machines that share nothing can be added without limit; one machine can only grow so far." },

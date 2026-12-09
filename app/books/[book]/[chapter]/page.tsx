@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { loadBook } from "@/src/content";
+import { loadBook, loadTerms } from "@/src/content";
 import { bookIds } from "@/src/home/counts";
-import { chapterNumber, chapterScenarios, loadExplainer } from "@/src/explainer/data";
-import { Explainer } from "@/src/explainer/Explainer";
+import { chapterNumber, chapterScenarios } from "@/src/explainer/data";
 import { ChapterLesson } from "@/src/scene/ChapterLesson";
 import { CHAPTERS } from "@/src/scene/chapters";
 import { loadLesson } from "@/src/scene/load";
@@ -21,24 +20,21 @@ async function ChapterContent({ params, searchParams }: { params: Params; search
   const [{ book, chapter }, search] = await Promise.all([params, searchParams]);
   const n = chapterNumber(chapter);
   if (!bookIds().includes(book) || n === null || loadBook(book).chapters.find((c) => c.n === n)?.status !== "live") notFound();
-  const { explainer, diagrams, terms } = loadExplainer(book, n);
-  // The scene-led lesson is the chapter page (GH-27). ?view=classic keeps the previous explainer
-  // reachable until every section is ported; ?scene=fanout is the GH-24 prototype's old address.
+  // A live chapter is a scene-led lesson: lesson.md for the words, an outline of scenes for the stage.
   const lesson = loadLesson(book, n);
-  if (lesson && CHAPTERS[`${book}/${n}`] && search.view !== "classic") {
-    const step = typeof search.step === "string" ? search.step : search.scene === "fanout" ? "fanout-load" : undefined;
-    return (
-      <ChapterLesson
-        chapter={`${book}/${n}`}
-        sections={lesson}
-        terms={terms}
-        title={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`}
-        classicHref={`/books/${book}/${chapter}?view=classic`}
-        startAt={step}
-      />
-    );
-  }
-  return <Explainer explainer={explainer} diagrams={diagrams} terms={terms} scenarios={chapterScenarios(book, n)} />;
+  if (!lesson || !CHAPTERS[`${book}/${n}`]) notFound();
+  // ?scene=fanout was the GH-24 prototype's address; it still lands on the fan-out scene.
+  const step = typeof search.step === "string" ? search.step : search.scene === "fanout" ? "fanout-load" : undefined;
+  return (
+    <ChapterLesson
+      chapter={`${book}/${n}`}
+      sections={lesson}
+      terms={loadTerms(book, n)}
+      title={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`}
+      scenarios={chapterScenarios(book, n)}
+      startAt={step}
+    />
+  );
 }
 
 // params is read inside Suspense so the shell can be served instantly.

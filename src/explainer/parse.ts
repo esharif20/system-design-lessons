@@ -1,47 +1,6 @@
-// Reads content/<book>/chNN/explainer.mdx. The file uses a small subset of MDX: one `#` title, `##`
-// sections, paragraphs, **bold** for book terms and `<Diagram id="..." />` placeholders. A parser for
-// that subset is shorter than an MDX toolchain and cannot execute anything from the file.
+// Book terms in our prose: **bold** spans matched to terms.json, and how a term's page is cited.
 import type { Terms as TermsSchema } from "@/src/contracts";
 export type Terms = import("zod").infer<typeof TermsSchema>;
-
-export type Block = { type: "p"; text: string } | { type: "diagram"; id: string };
-export type Section = { id: string; title: string; blocks: Block[] };
-export type Explainer = { title: string; intro: Block[]; sections: Section[] };
-
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
-export function parseExplainer(mdx: string): Explainer {
-  const out: Explainer = { title: "", intro: [], sections: [] };
-  let target: Block[] = out.intro;
-  let para: string[] = [];
-  const flush = () => {
-    if (para.length) target.push({ type: "p", text: para.join(" ") });
-    para = [];
-  };
-  for (const raw of mdx.split("\n")) {
-    const line = raw.trim();
-    const diagram = /^<Diagram\s+id="([^"]+)"\s*\/>$/.exec(line);
-    if (line.startsWith("## ")) {
-      flush();
-      const title = line.slice(3).trim();
-      const section: Section = { id: slug(title), title, blocks: [] };
-      out.sections.push(section);
-      target = section.blocks;
-    } else if (line.startsWith("# ")) {
-      flush();
-      out.title = line.slice(2).trim();
-    } else if (diagram) {
-      flush();
-      target.push({ type: "diagram", id: diagram[1] });
-    } else if (line === "") {
-      flush();
-    } else {
-      para.push(line);
-    }
-  }
-  flush();
-  return out;
-}
 
 export type Segment = { kind: "text"; text: string } | { kind: "term"; text: string; term: Terms[number] | null };
 
