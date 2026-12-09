@@ -22,6 +22,22 @@ describe("GET /api/me", () => {
     expect(await res.json()).toEqual({ signedIn: false, owner: false });
   });
 
+  it("says signedIn and owner for the dev user under next dev, and not with DEV_AUTO_SIGNIN=off", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("OWNER_GITHUB_ID", "123");
+    const { GET } = await import("./route");
+    try {
+      const res = await GET(new Request("http://localhost:3000/api/me"));
+      expect(await res.json()).toEqual({ signedIn: true, owner: true, login: "dev-owner" });
+      vi.stubEnv("DEV_AUTO_SIGNIN", "off");
+      const off = await GET(new Request("http://localhost:3000/api/me"));
+      expect(await off.json()).toEqual({ signedIn: false, owner: false });
+    } finally {
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("DEV_AUTO_SIGNIN", undefined);
+    }
+  });
+
   it("answers an unexpected failure with 500, a contract error code and no details", async () => {
     const auth = await import("@/src/auth");
     vi.spyOn(auth, "getSessionUser").mockRejectedValue(new Error("connection to db-secret-host failed"));

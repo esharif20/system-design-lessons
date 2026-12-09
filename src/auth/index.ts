@@ -55,8 +55,35 @@ export async function getSessionUserWith(a: Auth, db: Db, headers: Headers): Pro
 export const hasSessionCookie = (headers: Headers) =>
   /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(headers.get("cookie") ?? "");
 
-export const getSessionUser = async (headers: Headers) =>
-  hasSessionCookie(headers) ? getSessionUserWith(getAuth(), getDb(), headers) : null;
+// `next dev` only: every visitor is the owner, so the AI features work on localhost without a GitHub
+// app. Next inlines NODE_ENV, so production builds drop this; tests run with NODE_ENV "test".
+// DEV_AUTO_SIGNIN=off in .env turns it off to try the signed-out path.
+export function devAutoSignIn(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NODE_ENV === "development" && env.DEV_AUTO_SIGNIN !== "off";
+}
+
+export const DEV_OWNER_ID = "dev-owner";
+
+// The user row exists so sessions and ledger rows that point at it satisfy their foreign keys.
+const devOwnerRows = new WeakMap<Db, Promise<unknown>>();
+export async function devOwner(db: Db, ownerGithubId = process.env.OWNER_GITHUB_ID): Promise<SessionUser> {
+  let row = devOwnerRows.get(db);
+  if (!row) {
+    row = db
+      .insert(schema.user)
+      .values({ id: DEV_OWNER_ID, name: "Dev owner", email: "dev-owner@localhost.invalid", login: "dev-owner" })
+      .onConflictDoNothing();
+    row.catch(() => devOwnerRows.delete(db));
+    devOwnerRows.set(db, row);
+  }
+  await row;
+  return { id: DEV_OWNER_ID, githubId: ownerGithubId || null, login: "dev-owner" };
+}
+
+export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
+  if (devAutoSignIn()) return devOwner(getDb());
+  return hasSessionCookie(headers) ? getSessionUserWith(getAuth(), getDb(), headers) : null;
+}
 
 export async function requireUser(headers: Headers): Promise<SessionUser> {
   const user = await getSessionUser(headers);
