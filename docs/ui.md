@@ -16,9 +16,18 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
 - **Skills for the UI lane:** frontend group, motion group, better-typography, better-motion;
   jury to score the result.
 
+- **Site structure:** a general homepage (NeetCode-style) that opens into each book; each book page
+  lists its chapters.
+- **Book page:** chapters in a React Bits `MagicBento` grid (spotlight and border glow on hover),
+  chapter 1 as the large tile, 2 to 12 dimmed as "coming"; subtle `DotGrid` background reacting to
+  the cursor (this page only); `SplitText` entrance on the book title, `DecryptedText` on a coming
+  chapter's title when hovered; stats strip in the header (stars, scenarios done, chapters live)
+  with `CountUp` mono numbers.
+
 ## Open
 
 - Progress: stars or scores.
 - "Admeon": which site or person.
 - Which "deck components" the owner means, and which parts of the alternatives.
-- Book page, chapter explainer, scenario screen (rounds 2 to 4).
+- Homepage, chapter explainer, scenario screen (rounds 3 and 4).
+- Stats strip: kept on the assumption that "wrapped up" meant keep it; confirm.
