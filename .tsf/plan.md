@@ -11,7 +11,7 @@ lane j: GH-26 GH-29 GH-36
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
-lane t: GH-37
+lane t: GH-37 (carried by builder h, t1hn)
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
