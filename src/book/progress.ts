@@ -44,3 +44,9 @@ export function useProgress(bookId: string) {
   const raw = useSyncExternalStore(subscribe, read, () => null);
   return summarise(parseProgress(raw), bookId);
 }
+
+// Stars earned on one scenario: null until it has been finished.
+export function useScenarioStars(scenarioId: string): number | null {
+  const raw = useSyncExternalStore(subscribe, read, () => null);
+  return parseProgress(raw)[scenarioId]?.stars ?? null;
+}
