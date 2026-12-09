@@ -81,7 +81,7 @@
   },
   {
     "term": "join",
-    "definitionMd": "Combining records that refer to each other by ID. Relational databases do it routinely; many document stores leave it to the app.",
+    "definitionMd": "Combining records that refer to each other by ID. Relational databases do it routinely; in the book's time, many document stores left it to the app.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 2,
@@ -281,7 +281,7 @@
   },
   {
     "term": "RDF",
-    "definitionMd": "The Resource Description Framework: the semantic web's format for publishing triples, often with URIs as names.",
+    "definitionMd": "The Resource Description Framework: the semantic web's data model for publishing triples. Turtle and RDF/XML are two ways to write it.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 2,
@@ -291,7 +291,7 @@
   },
   {
     "term": "SPARQL",
-    "definitionMd": "The query language for RDF triple-stores. It came before Cypher, which borrowed its pattern matching.",
+    "definitionMd": "A language for querying triple-stores built on the RDF data model. It came before Cypher, which borrowed its pattern matching.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 2,
@@ -301,7 +301,7 @@
   },
   {
     "term": "Datalog",
-    "definitionMd": "An older logic language that builds queries from rules. Later graph query languages build on its ideas.",
+    "definitionMd": "An older logic language that builds queries from rules. Later query languages build on its ideas.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 2,
