@@ -242,7 +242,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
                 {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
-                <li className="scn-legend-note">{block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator."}</li>
+                <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
               </ul>
               <div className="scn-buttons">
                 <button

@@ -71,9 +71,10 @@ describe("chapter 1 page", () => {
     expect(current()).toBe(before);
   });
 
-  it("underlines book terms with our definition and the page", () => {
+  it("underlines book terms with our definition and the section, never a page", () => {
     mount("growth-parameters");
-    expect(screen.getAllByRole("tooltip").some((t) => t.textContent!.includes("DDIA 1e, ch. 1, Describing Load, p. 29"))).toBe(true);
+    expect(screen.getAllByRole("tooltip").some((t) => t.textContent!.includes("DDIA 1e, ch. 1, Describing Load"))).toBe(true);
+    expect(document.body.textContent).not.toMatch(/\bp\. ?\d/);
   });
 
   it("ends with the chapter's scenarios, with their time limits", () => {

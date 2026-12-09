@@ -20,7 +20,7 @@ export function Footer() {
           Source
         </a>
         <span className="ms-auto">
-          Original explanations of ideas from the books, with page references.
+          Original explanations of ideas from the books, cited by chapter and section.
         </span>
       </div>
     </footer>
