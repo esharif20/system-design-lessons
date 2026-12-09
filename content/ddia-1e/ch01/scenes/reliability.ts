@@ -44,8 +44,8 @@ export const reliability: SceneSpec = {
   entities: [
     { id: "users", kind: "crowd", at: [-2, 3], label: "Users", priority: 3 },
     { id: "svc", kind: "app_server", at: [5, 3.5], label: "Your service", priority: 4 },
-    { id: "svc1", kind: "app_server", scale: 0.85, at: [10.8, 0.8], label: "Replica A", priority: 3 },
-    { id: "svc2", kind: "app_server", scale: 0.85, at: [10.8, 6.2], label: "Replica B", priority: 3 },
+    { id: "svc1", kind: "app_server", scale: 0.85, at: [5.15, -2.4], label: "Replica A", priority: 3 },
+    { id: "svc2", kind: "app_server", scale: 0.85, at: [11, 3.65], label: "Replica B", priority: 3 },
     { id: "lb", kind: "load_balancer", at: [4.5, 3.5], label: "Load balancer", priority: 3 },
     { id: "s1", kind: "app_server", at: [11, -1.5], label: "Server 1", instances: 2, priority: 3 },
     { id: "s2", kind: "app_server", at: [11, 3.5], label: "Server 2", instances: 2, priority: 3 },
@@ -192,7 +192,7 @@ export const reliability: SceneSpec = {
       util: { s1: "util.one", s3: "util.one" },
       flags: [{ at: "s2", text: "Killed, restarting", level: "warn" }],
       chips: [{ id: "restart", label: "Restart time (example)", metric: "restart.ms", format: "ms" }],
-      camera: { focus: ["lb", "s1", "s2", "s3", "monkey"], phoneFocus: ["monkey", "s2"] },
+      camera: { focus: ["users", "lb", "s1", "s2", "s3", "monkey"], phoneFocus: ["monkey", "s2"] },
       body: [
         "A chaos tool picks one process at random and kills it, with no warning.",
         "The orchestrator restarts it in about {restart.ms|ms}. Meanwhile the other servers carry the load.",
