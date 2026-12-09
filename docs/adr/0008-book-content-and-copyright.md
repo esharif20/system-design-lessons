@@ -28,3 +28,10 @@ Where book text may and may not appear, now that it is indexed in Neon:
 Our PDF is a calibre ebook without print page numbers. Public content cites chapter and section
 ("DDIA 1e, ch. 1, Describing Load"), which holds for every printing. The PDF page is kept in each
 reference for the citation check against the index, and is not shown.
+
+## Amendment, 9 December 2026: cite by section
+
+The owner's PDF has no printed page numbers (a calibre conversion), so PDF page numbers would mislead
+readers of the printed book. Public content cites by chapter and section only, for example
+"DDIA 1e, ch. 1, Describing Load". PDF pages stay internal: in the RAG index, the owner-only Ask the book
+and the hidden audit reports.
