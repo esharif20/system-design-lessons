@@ -157,7 +157,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Key idea.** Build the optimiser once and every application benefits. The general solution beats hand-coded paths in the long run.
 
-**Book example.** The optimiser settles the order in which a query's parts run and the indexes it uses. That is the old access path, but chosen by the database, not the developer. Optimisers took years of research to build, yet once built they serve every app. A footnote notes that foreign-key constraints are optional in the relational model, and that relational joins happen when you query, whereas in CODASYL the join was effectively made when you inserted.
+**Book example.** The optimiser settles the order in which a query's parts run and the indexes it uses. That is the old access path, but chosen by the database, not the developer. Optimisers took years of research to build, yet once built they serve every app. Adding a row never means first tending to foreign-key links to or from other tables.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
@@ -333,9 +333,9 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). The chapter's example graph, Figure 2-5: Lucy (born in Idaho), Alain (born in Beaune, France), married to each other and living in London. Location vertices nest upwards through WITHIN edges, for example Idaho within the United States within North America.
 
-**Text.** The rest of the chapter uses one small graph: Lucy, born in Idaho, and Alain, born in Beaune in France. They are married and live in London. Each graph language below stores this graph and asks the same question of it.
+**Text.** The graph sections share one small example graph. It shows two people, Lucy, who comes from Idaho, and Alain, who comes from Beaune in France. They are married and live in London.
 
-**Key idea.** One example graph, several models and languages: compare them on the same data.
+**Key idea.** One example graph serves every graph model and language that follows, so they can be compared like for like.
 
 **Book example.** The graph could come from a social network or a family-history database. The book covers two kinds of graph model: the **property graph** (Neo4j, Titan, InfiniteGraph) and the **triple-store** (Datomic, AllegroGraph and others). It covers three declarative graph languages: Cypher, SPARQL and Datalog. Imperative options exist too, such as the Gremlin language and Pregel-style processing frameworks (chapter 10).
 
@@ -445,7 +445,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Key idea.** Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data.
 
-**Book example.** Academics studied Datalog in the 1980s. Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog; a footnote says Datomic and Cascalog write it as Clojure S-expressions, while the book uses Prolog syntax for readability. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
+**Book example.** Academics studied Datalog in the 1980s. Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
 
 **Ref.** DDIA 1e, ch. 2, The Foundation: Datalog.
 
@@ -469,9 +469,9 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), closing frame. The model floor lights up with each language seen in this chapter, then dims to hand over to the bytes floor below, which is chapter 3.
 
-**Text.** Each model brings its own query language: SQL and MapReduce, MongoDB's aggregation pipeline, then Cypher, SPARQL and Datalog for graphs, plus CSS and XSL/XPath as parallels outside databases. Many other models exist. The next chapter turns to how these models are actually stored.
+**Text.** Each model brings its own query language: SQL and MapReduce, MongoDB's aggregation pipeline, then Cypher, SPARQL and Datalog for graphs, plus CSS and XSL/XPath as parallels outside databases. Many other models exist. The next chapter looks at the trade-offs of implementing these models.
 
-**Key idea.** Choose the model and language for the job; next comes the cost of implementing them.
+**Key idea.** Choose the model and language for the job; chapter 3 turns to the trade-offs of implementing them.
 
 **Book example.** The book names three models it leaves out. Genome researchers run sequence-similarity searches, matching one very long DNA string against a large database of similar strings, which none of these databases handle, hence specialist software such as GenBank. Particle physicists at projects like the Large Hadron Collider work with hundreds of petabytes and need custom solutions to keep hardware costs in check. And full-text search is arguably a model of its own, often used beside databases. Search indexes come up briefly in chapter 3 and again in Part III.
 
@@ -495,7 +495,7 @@ Outline items (T-numbers in the review outline) to steps. Footnotes appear in th
 | T25–T26 | 2.7 |
 | T27–T29 | 3.1 |
 | T30–T32 | 3.2 |
-| T33–T34 (footnote iv) | 3.3 |
+| T33–T34 (footnote iv pending: footnotes are not indexed yet) | 3.3 |
 | T35 | 3.4 |
 | T36–T40 | 4.1 |
 | T41 | 4.2 |
@@ -518,6 +518,6 @@ Outline items (T-numbers in the review outline) to steps. Footnotes appear in th
 | T78–T80 | 6.8 |
 | T81 | 6.9 |
 | T82 | 6.10 |
-| T83 (footnote viii) | 6.11 |
+| T83 (footnote viii pending: footnotes are not indexed yet) | 6.11 |
 | T84–T86 | 7.1 |
 | T87–T89 | 7.2 |
