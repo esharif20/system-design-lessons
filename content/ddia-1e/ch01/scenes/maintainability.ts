@@ -1,7 +1,7 @@
 // Scene "Maintainability" (DDIA 1e, ch. 1, Maintainability; lesson.md steps 4.1 to 4.4). It reuses the
 // composite system from datasystems.ts. Steps hold metric names; the numbers are in
 // `maintainabilityMetrics`: counts of the book's own lists, or sums over the drawn links.
-import type { Metrics, SceneSpec } from "@/src/scene/types";
+import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { compositeEntities, compositeLinks } from "./datasystems";
 
 const BOXES = 5; // API, database, cache, search index, queue
@@ -41,6 +41,7 @@ export const maintainability: SceneSpec = {
   steps: [
     {
       id: "after",
+      lesson: "4.1",
       name: "After launch",
       title: "Most of the cost comes after launch",
       tag: "problem",
@@ -68,6 +69,7 @@ export const maintainability: SceneSpec = {
     },
     {
       id: "operability",
+      lesson: "4.2",
       name: "Operability",
       title: "Make routine work easy for operations",
       tag: "solution",
@@ -88,6 +90,7 @@ export const maintainability: SceneSpec = {
     },
     {
       id: "simplicity",
+      lesson: "4.3",
       name: "Simplicity",
       title: "Remove complexity that is not the problem's",
       tag: "insight",
@@ -129,6 +132,7 @@ export const maintainability: SceneSpec = {
     },
     {
       id: "evolve",
+      lesson: "4.4",
       name: "Evolvability",
       title: "Requirements change. Can the system?",
       tag: "recap",
@@ -176,7 +180,7 @@ export const maintainability: SceneSpec = {
   ],
 };
 
-export const maintainabilityBlock = {
+export const maintainabilityBlock: SceneBlock = {
   scene: maintainability,
   title: "Maintainability",
   covers: ["4.1", "4.2", "4.3", "4.4"],

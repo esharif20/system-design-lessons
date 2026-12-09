@@ -2,7 +2,7 @@
 // lesson.md steps 1.1, 1.2 and 5.1). One composite system (database, cache, search index and queue
 // behind one API) that maintainability.ts reuses. Steps hold metric names; the numbers are in
 // `datasystemsMetrics`: book facts, counts of the book's own lists, or examples marked in their label.
-import type { Entity, Link, Metrics, SceneSpec } from "@/src/scene/types";
+import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
 export const compositeEntities: Entity[] = [
@@ -42,6 +42,7 @@ export const datasystems: SceneSpec = {
   steps: [
     {
       id: "api",
+      lesson: "1.1",
       name: "One request",
       title: "One request, one API",
       tag: "setup",
@@ -61,6 +62,7 @@ export const datasystems: SceneSpec = {
     },
     {
       id: "stitched",
+      lesson: "1.1",
       name: "Four tools",
       title: "Tools used to be separate. Now one service needs several",
       tag: "problem",
@@ -86,6 +88,7 @@ export const datasystems: SceneSpec = {
     },
     {
       id: "lenses",
+      lesson: "1.2",
       name: "Three questions",
       title: "Three questions we keep asking",
       tag: "insight",
@@ -132,6 +135,7 @@ export const datasystems: SceneSpec = {
     },
     {
       id: "page",
+      lesson: "5.1",
       name: "On one page",
       title: "The chapter on one page",
       tag: "recap",
@@ -157,7 +161,7 @@ export const datasystems: SceneSpec = {
   ],
 };
 
-export const datasystemsBlock = {
+export const datasystemsBlock: SceneBlock = {
   scene: datasystems,
   title: "Thinking about data systems",
   covers: ["1.1", "1.2", "5.1"],

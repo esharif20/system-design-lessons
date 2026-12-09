@@ -2,7 +2,7 @@
 // Steps hold names of metrics, never numbers. The numbers are in `reliabilityMetrics` below, each one
 // a fact from the book (cited) or plain arithmetic on one, or an example marked as such in its label.
 // Nothing here is simulated: faults are not load, so there is no queueing result to bind.
-import type { Metrics, SceneSpec } from "@/src/scene/types";
+import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
 // Book facts: 10,000 disks with a mean time to failure of 10 to 50 years each (DDIA 1e, ch. 1,
 // Hardware Faults); hardware is involved in 10 to 25% of outages (Human Errors).
@@ -83,6 +83,7 @@ export const reliability: SceneSpec = {
   steps: [
     {
       id: "working",
+      lesson: "2.1",
       name: "Working correctly",
       title: "Reliable means correct while things go wrong",
       tag: "setup",
@@ -104,6 +105,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "fault",
+      lesson: "2.2",
       name: "A fault",
       title: "A fault is one part straying from its spec",
       tag: "problem",
@@ -131,6 +133,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "failure",
+      lesson: "2.2",
       name: "A failure",
       title: "A failure is the whole service letting users down",
       tag: "problem",
@@ -159,6 +162,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "chaos",
+      lesson: "2.3",
       name: "Break things",
       title: "Trigger faults on purpose",
       tag: "solution",
@@ -184,6 +188,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "disks",
+      lesson: "2.4",
       name: "Disks fail daily",
       title: "At scale, hardware faults are routine",
       tag: "problem",
@@ -208,6 +213,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "machine",
+      lesson: "2.4",
       name: "Survive a machine",
       title: "Redundancy inside a box, and software across boxes",
       tag: "solution",
@@ -233,6 +239,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "bug",
+      lesson: "2.5",
       name: "One bug, many nodes",
       title: "Software errors travel together",
       tag: "problem",
@@ -261,6 +268,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "cascade",
+      lesson: "2.5",
       name: "A cascade",
       title: "One slow service drags down the next",
       tag: "problem",
@@ -290,6 +298,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "push",
+      lesson: "2.6",
       name: "A config push",
       title: "People are the leading cause of outages",
       tag: "problem",
@@ -318,6 +327,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "rollback",
+      lesson: "2.6",
       name: "Make it cheap to undo",
       title: "Design for human error",
       tag: "solution",
@@ -342,6 +352,7 @@ export const reliability: SceneSpec = {
     },
     {
       id: "photos",
+      lesson: "2.7",
       name: "Why it matters",
       title: "Even boring apps owe users reliability",
       tag: "recap",
@@ -368,7 +379,7 @@ export const reliability: SceneSpec = {
 };
 
 // The block the chapter tree takes (lane h wires it into chapter.ts). `covers` are lesson.md steps.
-export const reliabilityBlock = {
+export const reliabilityBlock: SceneBlock = {
   scene: reliability,
   title: "Reliability",
   covers: ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"],
