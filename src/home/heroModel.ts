@@ -30,7 +30,7 @@ export function heroView(rps: number, stats: LiveStats = liveStats(rps)): View {
     util: { lb: stats.util.lb ?? 0, app: stats.util.app ?? 0, db: stats.util.db ?? 0 },
     flags: hot ? [{ at: "db", text: "Over capacity", level: "bad" as const }] : [],
     held: {},
-    tags: { client: `${rps}/s` },
+    tags: {},
   };
 }
 

@@ -17,7 +17,7 @@
 .home-hero { border-bottom: 1px solid var(--grid-major); }
 .home-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 40px 48px; align-items: center; }
 .home-hero-copy { max-inline-size: 34rem; }
-.home-h1 { font-size: clamp(36px, 4.4vw, 64px); line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; text-wrap: balance; }
+.home-h1 { font-size: clamp(34px, 3.7vw, 56px); line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; text-wrap: balance; }
 .home-lede { margin-top: 20px; font-size: 18px; line-height: 1.55; color: var(--muted); text-wrap: pretty; max-inline-size: 30rem; }
 .home-cta { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
 .home-primary {
@@ -68,6 +68,7 @@
 .bk-list { display: grid; gap: 40px; }
 .bk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .bk[data-coming] { opacity: 0.8; }
+.bk[data-coming] .bk-cover { max-inline-size: 140px; }
 .bk-cover { max-inline-size: 240px; }
 .bk-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bk-head h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
@@ -93,6 +94,7 @@
 .bk-chapters li[data-live] a:hover { background: #e6ebf3; transform: translateX(2px); }
 
 @media (min-width: 640px) {
+  .bk { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 24px; }
   .bk-chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bk-chapters li[data-live] { grid-column: 1 / -1; }
 }
@@ -115,10 +117,10 @@
 /* ---- how it works ------------------------------------------------------------------------------ */
 .hiw-track, .hiw-pin { display: none; }
 .hiw-cards { display: grid; gap: 16px; }
-.hiw-cards li { background: var(--tint); border-radius: 10px; padding: 20px; display: grid; gap: 8px; }
-.hiw-cards h3 { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
-.hiw-cards p { color: var(--muted); font-size: 16px; line-height: 1.5; max-inline-size: 34rem; text-wrap: pretty; }
-.hiw-cards li > div { margin-top: 8px; }
+.hiw-cards > li { background: var(--tint); border-radius: 10px; padding: 20px; display: grid; gap: 8px; }
+.hiw-cards > li > h3 { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+.hiw-cards > li > p { color: var(--muted); font-size: 16px; line-height: 1.5; max-inline-size: 34rem; text-wrap: pretty; }
+.hiw-cards > li > div { margin-top: 8px; }
 
 @media (min-width: 640px) {
   .hiw-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

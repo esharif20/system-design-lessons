@@ -22,7 +22,7 @@ export default function Home() {
       <section className="home-hero paper-grid">
         <div className="home-frame home-hero-grid">
           <div className="home-hero-copy">
-            <SplitText tag="h1" text="Design the system. Then run it." className="home-h1" trigger="load" splitType="words" effect="rise" />
+            <SplitText tag="h1" text="Design the system. Then run it." className="home-h1" trigger="load" textAlign="left" splitType="words" effect="rise" />
             <p className="home-lede">Practise system design from the books. Draw a design, run it against a real simulator, then defend it.</p>
             <div className="home-cta">
               <Link href="/books/ddia-1e/ch01" className="home-primary">Start chapter 1</Link>
