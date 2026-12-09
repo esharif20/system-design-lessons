@@ -1,9 +1,9 @@
 // The reviewer: Claude Haiku questions a submitted design, with three tools. It never sees the
 // rubric, the estimate bands or the reference solutions, so it cannot leak them.
 import { createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, tool, type ModelMessage } from "ai";
-import { sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult } from "@/src/contracts";
+import { DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase } from "@/src/contracts";
 import { aiSession } from "@/src/db/schema";
 import { ApiFailure } from "@/src/auth/errors";
 import { reserve, settle, type Outcome } from "@/src/budget/ledger";
@@ -11,8 +11,11 @@ import { approxTokens, worstCaseMicros, type Usage } from "@/src/budget/prices";
 import type { ReviewDeps } from "./deps";
 import { getSubmittedSession } from "./sessions";
 
-export const MAX_STEPS = 4; // up to three tool rounds and a reply; each step reserves separately
+export const MAX_STEPS = 4; // up to three tool rounds, then a reply with tools off; each step reserves separately
 export const MAX_OUTPUT_TOKENS = 400;
+export const MAX_TURNS_PER_SESSION = 25; // the docs/costs.md basis for one session
+export const MAX_SIMULATIONS_PER_TURN = 3; // each is a synchronous run of up to 50,000 requests
+export const MAX_FACTS_PER_TURN = 2;
 const TOOL_SPEC_TOKENS = 800; // the three tools' descriptions and schemas, generously
 const HISTORY_MESSAGES = 20; // earlier turns drop off so the prompt stays well under Haiku's 100K step
 
@@ -20,6 +23,7 @@ export const REVIEWER_INSTRUCTIONS = `You review a system design that a learner 
 Ask one or two pointed questions at a time and let them reason; don't hand them a finished design.
 Ground what you say in evidence: read_canvas for their design, run_simulation to test it under more load,
 get_fact for the scenario's facts. Quote numbers from tool results, not from memory.
+You can run at most ${MAX_SIMULATIONS_PER_TURN} simulations and look up at most ${MAX_FACTS_PER_TURN} facts per reply, so choose them well.
 Never claim to know a correct answer, a reference solution or a marking scheme.
 Use UK spelling and plain words. Keep each reply under 150 words.`;
 
@@ -39,34 +43,45 @@ export function summariseRun(r: SimResult) {
   };
 }
 
-export function reviewerTools(ctx: { graph: DesignGraph; scenario: ScenarioPublic; hidden: ScenarioHidden; sim: SimEngine }) {
-  const caseIds = ctx.scenario.testCases.map((t) => t.id) as [string, ...string[]];
-  const factIds = ctx.hidden.facts.map((f) => f.id) as [string, ...string[]];
-  return {
+// Per-turn limits live in the closure: a fresh set of tools is built for every turn. A call over a
+// limit gets an error result the model can read, rather than failing the turn.
+export function reviewerTools(ctx: { graph: DesignGraph; testCases: TestCase[]; facts: ScenarioHidden["facts"]; sim: SimEngine }) {
+  const caseIds = ctx.testCases.map((t) => t.id);
+  const factIds = ctx.facts.map((f) => f.id);
+  let simulations = 0;
+  let facts = 0;
+  const tools = {
     read_canvas: tool({
       description: "The learner's submitted design: components with their parameters, and the connections between them.",
       inputSchema: z.object({}),
       execute: async () => ctx.graph,
     }),
-    run_simulation: tool({
-      description: `Run the simulator on the submitted design. testCaseId is one of: ${caseIds.join(", ")}. rpsMultiplier scales the arrival rate, e.g. 10 for ten times the load.`,
-      inputSchema: z.object({ testCaseId: z.enum(caseIds), rpsMultiplier: z.number().min(0.1).max(100).default(1) }),
-      execute: async ({ testCaseId, rpsMultiplier }) => {
-        const base = ctx.scenario.testCases.find((t) => t.id === testCaseId)!;
-        const variant = rpsMultiplier === 1 ? base : { ...base, id: `${base.id}@x${rpsMultiplier}`, load: { ...base.load, rps: base.load.rps * rpsMultiplier } };
-        return summariseRun(ctx.sim.simulate(ctx.graph, variant, { seed: base.seed, maxRequests: SIM_LIMITS.server.maxRequests }));
-      },
+    ...(caseIds.length && {
+      run_simulation: tool({
+        description: `Run the simulator on the submitted design. testCaseId is one of: ${caseIds.join(", ")}. rpsMultiplier scales the arrival rate, e.g. 10 for ten times the load. At most ${MAX_SIMULATIONS_PER_TURN} runs per reply.`,
+        inputSchema: z.object({ testCaseId: z.enum(caseIds as [string, ...string[]]), rpsMultiplier: z.number().min(0.1).max(100).default(1) }),
+        execute: async ({ testCaseId, rpsMultiplier }) => {
+          if (++simulations > MAX_SIMULATIONS_PER_TURN) return { error: `Simulation limit reached: ${MAX_SIMULATIONS_PER_TURN} runs per reply.` };
+          const base = ctx.testCases.find((t) => t.id === testCaseId)!;
+          const variant = rpsMultiplier === 1 ? base : { ...base, id: `${base.id}@x${rpsMultiplier}`, load: { ...base.load, rps: base.load.rps * rpsMultiplier } };
+          return summariseRun(ctx.sim.simulate(ctx.graph, variant, { seed: base.seed, maxRequests: SIM_LIMITS.server.maxRequests }));
+        },
+      }),
     }),
-    get_fact: tool({
-      description: `A fact from the scenario's fact sheet, by id: ${factIds.join(", ")}.`,
-      inputSchema: z.object({ id: z.enum(factIds) }),
-      // The answer only: not whether the fact counts for marks.
-      execute: async ({ id }) => {
-        const f = ctx.hidden.facts.find((x) => x.id === id)!;
-        return { id: f.id, answer: f.answer };
-      },
+    ...(factIds.length && {
+      get_fact: tool({
+        description: `A fact from the scenario's fact sheet, by id: ${factIds.join(", ")}. At most ${MAX_FACTS_PER_TURN} per reply.`,
+        inputSchema: z.object({ id: z.enum(factIds as [string, ...string[]]) }),
+        // The answer only: not whether the fact counts for marks.
+        execute: async ({ id }) => {
+          if (++facts > MAX_FACTS_PER_TURN) return { error: `Fact limit reached: ${MAX_FACTS_PER_TURN} per reply.` };
+          const f = ctx.facts.find((x) => x.id === id)!;
+          return { id: f.id, answer: f.answer };
+        },
+      }),
     }),
   };
+  return tools;
 }
 
 function contextMessage(scenario: ScenarioPublic, notesMd: string | null, estimates: Record<string, number> | null): string {
@@ -74,15 +89,36 @@ function contextMessage(scenario: ScenarioPublic, notesMd: string | null, estima
   return `Scenario: ${scenario.title}\n\n${scenario.briefMd}\n\nTheir estimates:\n${est}\n\nTheir notes:\n${notesMd || "(none)"}`;
 }
 
+// Counts the turn against the session's limit, atomically so two tabs cannot both take the last one.
+async function takeTurn(deps: ReviewDeps, sessionId: string): Promise<() => Promise<void>> {
+  const took = await deps.db
+    .update(aiSession)
+    .set({ reviewTurns: sql`${aiSession.reviewTurns} + 1` })
+    .where(and(eq(aiSession.id, sessionId), lt(aiSession.reviewTurns, MAX_TURNS_PER_SESSION)))
+    .returning({ id: aiSession.id });
+  if (took.length === 0) throw new ApiFailure("daily_limit", `This attempt has had its ${MAX_TURNS_PER_SESSION} review turns. Start a new session to go again.`);
+  // Gives the turn back when it never reached the model (the budget refused it).
+  return async () => {
+    await deps.db.update(aiSession).set({ reviewTurns: sql`${aiSession.reviewTurns} - 1` }).where(eq(aiSession.id, sessionId));
+  };
+}
+
 // One reviewer turn, streamed as an AI SDK UI message stream. Throws ApiFailure before streaming
-// (not submitted, budget refused); after that, failures end the stream and still settle the ledger.
-export async function reviewTurn(deps: ReviewDeps, userId: string, owner: boolean, body: { sessionId: string; message: string }): Promise<Response> {
+// (not submitted, turn limit, budget refused); after that, failures end the stream and still
+// settle the ledger. `signal` is the request's: a client disconnect aborts the model call.
+export async function reviewTurn(
+  deps: ReviewDeps,
+  userId: string,
+  owner: boolean,
+  body: { sessionId: string; message: string },
+  signal?: AbortSignal,
+): Promise<Response> {
   const session = await getSubmittedSession(deps.db, userId, body.sessionId);
   const scenario = deps.content.scenario(session.scenarioId);
-  const hidden = deps.content.hidden(session.scenarioId);
   const graph = DesignGraph.parse(session.graph);
+  // Only the facts reach the tools: the rubric and bands stay out of reach by construction.
+  const tools = reviewerTools({ graph, testCases: scenario.testCases, facts: deps.content.hidden(session.scenarioId).facts, sim: deps.sim });
 
-  const tools = reviewerTools({ graph, scenario, hidden, sim: deps.sim });
   const history: ModelMessage[] = session.transcript.slice(-HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
   const messages: ModelMessage[] = [
     { role: "user", content: contextMessage(scenario, session.notesMd, session.estimates) },
@@ -105,15 +141,43 @@ export async function reviewTurn(deps: ReviewDeps, userId: string, owner: boolea
       }),
     });
 
-  // The first step reserves before streaming, so a refusal is a plain JSON error.
-  const open: string[] = [(await reserveStep(messages)).id];
+  const giveBack = await takeTurn(deps, session.id);
+  const open: string[] = [];
+  try {
+    open.push((await reserveStep(messages)).id); // before streaming, so a refusal is a plain JSON error
+  } catch (e) {
+    await giveBack();
+    throw e;
+  }
   const settleNext = (outcome: Outcome) => {
     const id = open.shift();
     return id ? settle(deps, id, outcome).catch((e) => console.error("settle failed", e)) : undefined;
   };
-  // Whatever is still open when the stream stops was sent with unknown usage: settle at worst case.
+  // A step that was sent but whose usage is unknown settles at its worst case: it may be billed.
   const settleRest = async () => {
     while (open.length) await settleNext("reserved");
+  };
+
+  // The learner saw every step's text, so the transcript keeps all of it. Saved once, never empty.
+  const texts: string[] = [];
+  let saved = false;
+  const saveTurn = async () => {
+    const text = texts.join("\n\n").trim();
+    if (saved || !text) return;
+    saved = true;
+    const turn = [
+      { role: "user" as const, text: body.message },
+      { role: "assistant" as const, text },
+    ];
+    await deps.db
+      .update(aiSession)
+      .set({ transcript: sql`${aiSession.transcript} || ${JSON.stringify(turn)}::jsonb` })
+      .where(eq(aiSession.id, session.id))
+      .catch((e) => console.error("saving the review turn failed", e));
+  };
+  const finish = async () => {
+    await saveTurn();
+    await settleRest();
   };
 
   const result = streamText({
@@ -124,35 +188,37 @@ export async function reviewTurn(deps: ReviewDeps, userId: string, owner: boolea
     stopWhen: isStepCount(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     maxRetries: 1,
+    abortSignal: signal,
+    // One tool call at a time, so the per-turn limits bite in order.
+    toolCallConcurrency: 1,
+    providerOptions: { anthropic: { disableParallelToolUse: true } },
     prepareStep: async ({ stepNumber, messages: stepMessages }) => {
       // A refusal here ends the stream; the steps already run are settled from their usage.
       if (stepNumber > 0) open.push((await reserveStep(stepMessages)).id);
-      return {};
+      // The last step must answer in words: a turn that ends on a tool call says nothing.
+      return stepNumber === MAX_STEPS - 1 ? { toolChoice: "none" as const } : {};
     },
     onStepEnd: async (step) => {
-      await settleNext(step.usage as Usage);
+      if (step.text) texts.push(step.text);
+      const usage: Usage = step.usage;
+      await settleNext(step.finishReason === "error" || usage.inputTokens === undefined ? "reserved" : usage);
     },
-    onEnd: async ({ text }) => {
-      const turn = [
-        { role: "user" as const, text: body.message },
-        { role: "assistant" as const, text },
-      ];
-      await deps.db
-        .update(aiSession)
-        .set({ transcript: sql`${aiSession.transcript} || ${JSON.stringify(turn)}::jsonb` })
-        .where(sql`${aiSession.id} = ${session.id}`);
-      await settleRest();
+    onStepError: async () => {
+      await settleNext("reserved");
     },
+    onEnd: finish,
     onError: async ({ error }) => {
       if (!(error instanceof ApiFailure)) console.error("reviewer stream failed", error);
-      await settleRest();
+      await finish();
     },
-    onAbort: async () => {
-      await settleRest();
-    },
+    onAbort: finish,
   });
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream, onError: () => "The reviewer stopped unexpectedly. Try again." }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      // A budget refusal mid-turn says so; anything else stays generic.
+      onError: (e) => (e instanceof ApiFailure ? e.message : "The reviewer stopped unexpectedly. Try again."),
+    }),
   });
 }
