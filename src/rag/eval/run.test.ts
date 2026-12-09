@@ -100,6 +100,12 @@ describe("runEval", () => {
     expect(fsCalls.slice(-2)).toEqual(["delete file", "delete store"]);
   });
 
+  it("falls back to its token estimate when the provider's count is not a number", async () => {
+    const r = await runEval(deps({ embedQuery: async (q) => ({ vector: fakeEmbed(q), tokens: Number.NaN }) }), { ...opts, fileSearch: false });
+    expect(r.status).toBe("done");
+    expect((await db.select().from(ledger)).every((x) => Number.isFinite(x.costMicros))).toBe(true);
+  });
+
   it("reuses cached text-only embeddings on the next run", async () => {
     await runEval(deps(), { ...opts, fileSearch: false });
     await runEval(deps(), { ...opts, fileSearch: false });

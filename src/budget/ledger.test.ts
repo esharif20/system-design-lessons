@@ -113,6 +113,11 @@ describe("book ingest spend", () => {
     ]);
   });
 
+  it("refuses to record a cost that is not a number", async () => {
+    await expect(recordIngest(deps, { ...who, model: "gemini-embedding-2", usage: [{ inputTokens: Number.NaN, outputTokens: 0 }] })).rejects.toThrow(/not a number/);
+    expect(await db.select().from(ledger)).toEqual([]);
+  });
+
   it("records an eval run the same way, under its own purpose, outside today's total", async () => {
     await recordIngest(deps, { ...who, purpose: "eval", model: "gemini-3.1-flash-lite", usage: [{ inputTokens: 1_000_000, outputTokens: 0 }] });
     const [row] = await db.select().from(ledger);

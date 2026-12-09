@@ -61,7 +61,7 @@ export async function askBook(deps: AskDeps, who: { userId: string; owner: boole
     async (track) => {
       try {
         const r = await deps.embedQuery(req.question);
-        if (r.tokens !== undefined) track({ inputTokens: r.tokens, outputTokens: 0 });
+        if (Number.isFinite(r.tokens)) track({ inputTokens: r.tokens!, outputTokens: 0 });
         return r.vector;
       } catch (e) {
         safeLog("query embedding", e);

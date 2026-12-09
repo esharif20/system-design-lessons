@@ -168,7 +168,7 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
       await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
       throw e;
     }
-    spent += (await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: embedded.tokens ?? est.embedTokens, outputTokens: 0 }] })).costMicros;
+    spent += (await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : est.embedTokens, outputTokens: 0 }] })).costMicros;
     await saveEmbeddings(
       deps.db,
       toEmbed.map((c, i) => ({ id: c.id, embedding: embedded.vectors[i] })),

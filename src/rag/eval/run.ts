@@ -97,7 +97,7 @@ export async function runEval(deps: EvalDeps, opts: EvalOpts): Promise<EvalResul
     for (const q of opts.questions) {
       const r = await deps.embedQuery(q.question);
       qvec.set(q.question, r.vector);
-      qUsage.push({ inputTokens: r.tokens ?? approxTokens(q.question) + 20, outputTokens: 0 });
+      qUsage.push({ inputTokens: Number.isFinite(r.tokens) ? r.tokens! : approxTokens(q.question) + 20, outputTokens: 0 });
     }
   } finally {
     await record(QUERY_EMBED_MODEL, qUsage);
@@ -116,7 +116,7 @@ export async function runEval(deps: EvalDeps, opts: EvalOpts): Promise<EvalResul
       await record(EMBED_MODEL, [{ inputTokens: docTokens, outputTokens: 0 }]);
       throw e;
     }
-    await record(EMBED_MODEL, [{ inputTokens: embedded.tokens ?? docTokens, outputTokens: 0 }]);
+    await record(EMBED_MODEL, [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : docTokens, outputTokens: 0 }]);
     uncached.forEach((r, i) => cache.set(r.id, { key: fingerprint(r), vector: embedded.vectors[i] }));
     await deps.vectorCache.save(cache);
   }

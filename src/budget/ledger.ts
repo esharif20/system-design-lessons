@@ -149,6 +149,7 @@ export async function recordIngest(
 ): Promise<{ id: string; costMicros: number }> {
   const now = deps.now?.() ?? new Date();
   const cost = input.usage.length ? costMicros(input.model, input.usage) : 0;
+  if (!Number.isFinite(cost)) throw new Error(`the ${input.model} cost is not a number: check the usage counts`);
   const id = input.id ?? randomUUID();
   await deps.db
     .insert(ledger)
