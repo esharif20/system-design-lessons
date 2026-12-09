@@ -43,4 +43,7 @@ export const PRICES: Record<string, ModelPrice> = {
   // Cache reads and writes were not on the checked page; they are billed here at the full input
   // rate, which can only overstate the cost. We send no explicit cache requests to Gemini.
   "gemini-3.1-flash-lite": { input: 0.25, output: 1.5, cacheRead: 0.25, cacheWrite: 0.25 },
+  // Embeddings through the batch API, $0.10 per 1M input tokens (ADR 0006, docs/costs.md). There is
+  // no output to bill and no cache.
+  "gemini-embedding-2": { input: 0.1, output: 0, cacheRead: 0.1, cacheWrite: 0.1 },
 };

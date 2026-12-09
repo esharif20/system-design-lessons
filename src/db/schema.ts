@@ -1,7 +1,7 @@
 // Postgres schema. The first four tables are Better Auth's core tables (user, session, account,
 // verification) with the column names its Drizzle adapter expects; the rest are ours.
 import { sql } from "drizzle-orm";
-import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, halfvec, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -100,7 +100,7 @@ export const ledger = pgTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    purpose: text("purpose").notNull(), // clarify | review | grade
+    purpose: text("purpose").notNull(), // clarify | review | grade | ask | ingest
     model: text("model").notNull(),
     reservedMicros: bigint("reserved_micros", { mode: "number" }).notNull(),
     costMicros: bigint("cost_micros", { mode: "number" }), // null until settled
@@ -121,4 +121,30 @@ export const alertLog = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.month, t.threshold] })],
+);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+// The book index (ADR 0006): one row per section-sized chunk. Passages are owner-only (ADR 0008):
+// only owner routes and local CLIs read `text`. Pages are PDF pages, as PageRef.page.
+export const bookChunk = pgTable(
+  "book_chunk",
+  {
+    id: text("id").primaryKey(),
+    book: text("book").notNull(),
+    chapter: integer("chapter").notNull(),
+    section: text("section").notNull(),
+    pageStart: integer("page_start").notNull(),
+    pageEnd: integer("page_end").notNull(),
+    printedPage: text("printed_page"),
+    text: text("text").notNull(),
+    context: text("context").notNull(),
+    embedding: halfvec("embedding", { dimensions: 768 }),
+    tsv: tsvector("tsv").generatedAlwaysAs(sql`to_tsvector('english', context || ' ' || text)`),
+  },
+  (t) => [
+    index("book_chunk_book_chapter_idx").on(t.book, t.chapter),
+    index("book_chunk_embedding_idx").using("hnsw", t.embedding.op("halfvec_cosine_ops")),
+    index("book_chunk_tsv_idx").using("gin", t.tsv),
+  ],
 );

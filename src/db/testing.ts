@@ -1,6 +1,7 @@
-// Tests only: an in-memory Postgres (PGlite) with the real migrations applied.
+// Tests only: an in-memory Postgres (PGlite, with pgvector) with the real migrations applied.
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { Db } from "./index";
@@ -10,7 +11,7 @@ import * as schema from "./schema";
 // of that data directory.
 let template: Promise<Blob> | undefined;
 async function migratedTemplate(): Promise<Blob> {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { vector } });
   await migrate(drizzle({ client, schema }), { migrationsFolder: path.join(process.cwd(), "drizzle") });
   const dump = await client.dumpDataDir("none");
   await client.close();
@@ -20,7 +21,7 @@ async function migratedTemplate(): Promise<Blob> {
 // Pass a logger to see the SQL a service sends (PGlite has one connection, so tests that need to
 // show locking check the statements rather than a race).
 export async function createTestDb(logger?: { logQuery(query: string, params: unknown[]): void }): Promise<{ db: Db; client: PGlite }> {
-  const client = new PGlite({ loadDataDir: await (template ??= migratedTemplate()) });
+  const client = new PGlite({ loadDataDir: await (template ??= migratedTemplate()), extensions: { vector } });
   return { db: drizzle({ client, schema, ...(logger ? { logger } : {}) }) as unknown as Db, client };
 }
 
