@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { createScenarioApi } from "./api";
+import { BoardScreen } from "./BoardScreen";
 import { BriefPanel } from "./BriefPanel";
 import { ClarifyPanel } from "./ClarifyPanel";
 import { Countdown } from "./Countdown";
@@ -33,7 +34,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const next = () => go(nextStep(step));
 
   return (
-    <div className="flex min-h-screen flex-col" style={PAPER}>
+    <div className="flex h-screen flex-col" style={PAPER}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-300 bg-white/90 px-4 py-3">
         <StepRail current={step} submitted={submitted} onGo={go} />
         <div className="flex items-center gap-4">
@@ -42,12 +43,9 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
         </div>
       </header>
       {showsBoard(step) ? (
-        <main className="flex flex-1 items-center justify-center p-8 text-neutral-600">
-          {/* The whiteboard (GH-18) and the run, reveal and review panels (GH-19) land here. */}
-          <p>{STEP_LABEL[step]} opens with the whiteboard.</p>
-        </main>
+        <div className="flex min-h-0 flex-1"><BoardScreen scenario={scenario} /></div>
       ) : (
-        <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10">
+        <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-10">
           <section className="border border-neutral-300 bg-white p-6 shadow-[0_1px_0_rgba(0,0,0,0.04)]">
             {step === "brief" && <BriefPanel scenario={scenario} onNext={next} />}
             {step === "clarify" && (

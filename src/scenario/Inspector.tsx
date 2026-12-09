@@ -1,0 +1,93 @@
+"use client";
+import { PROTOCOLS, type ComponentType } from "@/src/contracts/components";
+import type { GraphEdge, GraphNode } from "@/src/contracts/graph";
+import { CACHE_ASIDE_OFF, PARAM_FIELDS, profilesFor } from "./board";
+import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
+import { ParamControl } from "./ParamControl";
+
+const sel = "w-full border border-neutral-300 bg-white px-2 py-1.5 text-sm";
+
+export function NodeSettings({ node, onProfile, onParam }: { node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
+  return (
+    <div className="space-y-4">
+      <label className="block text-sm">
+        <span className="mb-1 block">Profile</span>
+        <select className={sel} value={node.profile} onChange={(e) => onProfile(e.target.value)}>
+          {profilesFor(node.type).map((p) => <option key={p}>{p}</option>)}
+        </select>
+      </label>
+      {PARAM_FIELDS[node.type].map((f) => (
+        <ParamControl key={f.key} field={f} value={node.params[f.key]} onChange={(v) => onParam(f.key, v)} />
+      ))}
+      {PARAM_FIELDS[node.type].length === 0 && <p className="text-sm text-neutral-600">Nothing to tune here: the client is the source of the load.</p>}
+    </div>
+  );
+}
+
+export function NodeInspector({ node, util, onProfile, onParam, onDrill }: { node: GraphNode; util?: number; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void; onDrill: () => void }) {
+  return (
+    <div>
+      <Header type={node.type} title={TYPE_LABEL[node.type]} sub={node.id} />
+      {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
+      <div className="mt-4"><NodeSettings node={node} onProfile={onProfile} onParam={onParam} /></div>
+      <button type="button" onClick={onDrill} className="mt-5 w-full border border-[#004add] px-3 py-2 text-sm text-[#004add]">Zoom in and add a note</button>
+    </div>
+  );
+}
+
+export function EdgeInspector({
+  edge, fromLabel, toLabel, inferred, onPatch,
+}: {
+  edge: GraphEdge; fromLabel: string; toLabel: string;
+  inferred?: { on: boolean };
+  onPatch: (patch: Record<string, unknown>) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">Arrow</p>
+        <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
+      </div>
+      <label className="block text-sm">
+        <span className="mb-1 block">Protocol</span>
+        <select className={sel} value={edge.protocol} onChange={(e) => onPatch({ protocol: e.target.value })}>
+          {PROTOCOLS.map((p) => <option key={p}>{p}</option>)}
+        </select>
+      </label>
+      <ParamControl field={{ key: "fanout", label: "Parallel calls per request", min: 1, max: 100, step: 1 }} value={edge.fanout} onChange={(v) => onPatch({ fanout: v ?? 1 })} />
+      <ParamControl field={{ key: "order", label: "Order group (same number = in parallel)", min: 0, max: 8, step: 1 }} value={edge.order} onChange={(v) => onPatch({ order: v ?? 0 })} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={edge.async} onChange={(e) => onPatch({ async: e.target.checked })} />
+        Fire and forget (async)
+      </label>
+      <label className="block text-sm">
+        <span className="mb-1 block">Operations that take this arrow</span>
+        <input className={sel} placeholder="all (or e.g. read, write)" defaultValue={edge.ops?.join(", ") ?? ""} onBlur={(e) => {
+          const ops = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+          onPatch({ ops: ops.length ? ops : undefined });
+        }} />
+      </label>
+      {inferred && (
+        <label className="flex items-start gap-2 border border-[#004add]/40 bg-[#004add]/5 p-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={inferred.on} onChange={(e) => onPatch({ [CACHE_ASIDE_OFF]: e.target.checked ? undefined : true })} />
+          <span>
+            <span className="block font-medium">Read through the cache first</span>
+            <span className="text-neutral-700">Inferred: this call only runs when the cache misses. Untick to call it every time.</span>
+          </span>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function Header({ type, title, sub }: { type: ComponentType; title: string; sub: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[#004add]"><ComponentIcon type={type} size={24} /></span>
+      <div>
+        <p className="font-medium leading-tight">{title}</p>
+        <p className="font-mono text-[11px] text-neutral-500">{sub}</p>
+      </div>
+    </div>
+  );
+}
