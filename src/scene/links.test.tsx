@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+// Link drawing checks across every chapter 1 step and pane: arrows into dashed ghost blocks land on
+// the outline, and every link draws one arrowhead on a leg long enough to hold it.
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { bindStep } from "./bind";
+import { bodySilhouette, buildTracks, distToSilhouette, finalLeg } from "./geometry";
+import { LinkPath } from "./primitives/link";
+import type { Entity, Link, StepState, View } from "./types";
+
+type Case = { name: string; entities: Entity[]; links: Link[]; view: View; focus: string[] };
+
+function cases(): Case[] {
+  const out: Case[] = [];
+  for (const block of ch01.blocks) {
+    const plain = block.metrics(block.base ?? 1);
+    const slid = block.metrics(block.slider ?? 1);
+    const series = block.series?.() ?? {};
+    const bound: StepState[] = [];
+    block.scene.steps.forEach((s, k) => bound.push(bindStep(s, s.control ? slid : plain, bound[k - 1], series)));
+    for (const step of bound) {
+      if (step.chart) continue;
+      const base = { entities: block.scene.entities, links: block.scene.links };
+      if (step.panes?.length) {
+        for (const p of step.panes) out.push({ ...base, name: `${block.scene.id}/${step.id} [${p.label}]`, view: p, focus: p.show });
+      } else {
+        out.push({ ...base, name: `${block.scene.id}/${step.id}`, view: step, focus: step.camera.focus });
+      }
+    }
+  }
+  return out;
+}
+
+const all = cases();
+// Every link the stage draws, "off" ones included (they render faint).
+const drawn = (c: Case) =>
+  c.links.filter((l) => c.view.links[l.id] && c.view.show.includes(l.from) && c.view.show.includes(l.to));
+
+describe("links into ghost blocks", () => {
+  const ghostCases = all.filter((c) => c.view.ghost.length && drawn(c).some((l) => c.view.ghost.includes(l.to)));
+
+  it("covers every ghost block the chapter draws", () => {
+    const ghosts = new Set(ghostCases.flatMap((c) => c.view.ghost));
+    expect([...ghosts].sort()).toEqual(expect.arrayContaining(["api", "backup"]));
+  });
+
+  it.each(ghostCases)("$name: the tip lies on the ghost outline and points into it", (c) => {
+    const byId = new Map(c.entities.map((e) => [e.id, e]));
+    const tracks = buildTracks(byId, c.links, c.view.show, c.view.ghost);
+    for (const l of drawn(c).filter((x) => c.view.ghost.includes(x.to))) {
+      const t = tracks.get(l.id)!;
+      const hull = bodySilhouette(byId.get(l.to)!, true);
+      const tip = t.pts[t.pts.length - 1], prev = t.pts[t.pts.length - 2];
+      expect(Math.abs(distToSilhouette(tip, hull)), `${l.id} tip on outline`).toBeLessThanOrEqual(2);
+      const len = Math.hypot(tip[0] - prev[0], tip[1] - prev[1]);
+      const ahead: [number, number] = [tip[0] + ((tip[0] - prev[0]) / len) * 4, tip[1] + ((tip[1] - prev[1]) / len) * 4];
+      expect(distToSilhouette(ahead, hull), `${l.id} points into the ghost`).toBeLessThan(0);
+    }
+  });
+});
+
+describe("arrowheads", () => {
+  it.each(all)("$name: every drawn link ends on a leg longer than its arrowhead", (c) => {
+    const byId = new Map(c.entities.map((e) => [e.id, e]));
+    const tracks = buildTracks(byId, c.links, c.view.show, c.view.ghost);
+    for (const l of drawn(c)) expect(finalLeg(tracks.get(l.id)!), `${l.id} final leg`).toBeGreaterThanOrEqual(14);
+  });
+
+  it("draws exactly one arrowhead path per link", () => {
+    const t = { pts: [[0, 0], [40, 20], [40, 60]] as [number, number][], cum: [0, 44.7, 84.7], length: 84.7 };
+    for (const style of ["active", "idle", "async", "warn", "cut"] as const) {
+      const { container, unmount } = render(<svg><LinkPath track={t} style={style} /></svg>);
+      const filled = [...container.querySelectorAll("path")].filter((p) => p.getAttribute("fill") && p.getAttribute("fill") !== "none");
+      expect(filled, style).toHaveLength(1);
+      unmount();
+    }
+  });
+});

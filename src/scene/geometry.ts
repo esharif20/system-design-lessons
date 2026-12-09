@@ -80,7 +80,7 @@ type Rect2 = { x0: number; y0: number; x1: number; y1: number };
 type HullEdge = { p: Pt; n: Pt };
 
 const SRC_FACE_GAP = 4; // scene units outside source visible silhouette
-const DST_FACE_GAP = 5; // scene units outside destination visible silhouette (arrowhead tip)
+const DST_GAP = 5; // scene units outside destination visible silhouette (arrowhead tip)
 
 function paddedFootprint(e: Entity, extra = 0.14): Rect2 {
   const s = sizeOf(e);
@@ -236,6 +236,8 @@ function clipToSilhouettes(world: Pt[], src: Entity, dst: Entity, ghostSet: Set<
   let pts = world.map(([wx, wy]) => project(wx, wy, 0));
   const srcEdges = hullEdges(bodySilhouette(src, ghostSet.has(src.id)));
   const dstEdges = hullEdges(bodySilhouette(dst, ghostSet.has(dst.id)));
+  // A dashed ghost has no faces to stand off from: the tip lands on its outline.
+  const DST_FACE_GAP = ghostSet.has(dst.id) ? 0 : DST_GAP;
 
   while (pts.length >= 2 && inInflatedHull(pts[0], srcEdges, SRC_FACE_GAP) && inInflatedHull(pts[1], srcEdges, SRC_FACE_GAP)) {
     pts.shift();
@@ -315,6 +317,13 @@ function countBlockCrossings(pts: Pt[], blockers: Rect2[]): number {
   return hits;
 }
 
+// Screen length of a track's last leg; the arrowhead (link.tsx) is about 11 units long.
+export const MIN_FINAL_LEG = 24;
+export const finalLeg = (t: Track): number => {
+  const n = t.pts.length - 1;
+  return n < 1 ? 0 : Math.hypot(t.pts[n][0] - t.pts[n - 1][0], t.pts[n][1] - t.pts[n - 1][1]);
+};
+
 // Orthogonal floor tracks for every link whose endpoints exist. Picks the L-bend that crosses
 // fewest intermediate visible blocks when two bends are possible, and fans distinct links entering
 // the same face of a target block so two links never merge or share a final segment.
@@ -380,9 +389,20 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
       const altFirst = dx >= dy ? yFirst : xFirst;
       const cDefault = clipWorldForCrossings(defaultFirst, a, b);
       const cAlt = clipWorldForCrossings(altFirst, a, b);
-      world = l.bend
-        ? (l.bend === "x" ? xFirst : yFirst)
-        : countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
+      if (l.bend) world = l.bend === "x" ? xFirst : yFirst;
+      else {
+        const [nDefault, nAlt] = [countBlockCrossings(cDefault, blockers), countBlockCrossings(cAlt, blockers)];
+        world = nAlt < nDefault ? altFirst : defaultFirst;
+        // An elbow next to the target leaves a final leg shorter than the arrowhead, which then sits on
+        // the bend; take the other elbow when it crosses no more blocks and arrives on a full leg.
+        const other = world === altFirst ? defaultFirst : altFirst;
+        const otherCrossings = world === altFirst ? nDefault : nAlt;
+        const t = clipToSilhouettes(world, a, b, ghostSet);
+        if (finalLeg(t) < MIN_FINAL_LEG && otherCrossings <= Math.min(nDefault, nAlt)) {
+          const t2 = clipToSilhouettes(other, a, b, ghostSet);
+          if (finalLeg(t2) >= MIN_FINAL_LEG) world = other;
+        }
+      }
     }
 
     out.set(l.id, clipToSilhouettes(world, a, b, ghostSet));

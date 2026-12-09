@@ -6,7 +6,7 @@ import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/t
 
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
 export const compositeEntities: Entity[] = [
-  { id: "client", kind: "client", at: [-3.2, 3.2], label: "A user", priority: 2 },
+  { id: "client", kind: "client", at: [-3.6, 5.2], label: "A user", priority: 2 },
   { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4 },
   { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3 },
   { id: "cache", kind: "cache", at: [11, 2.8], label: "Cache", priority: 3 },

@@ -15,6 +15,7 @@ import { bindStep, format, sliderPosition, sliderValue } from "./bind";
 import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
+import { offStageTags } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
@@ -134,6 +135,11 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const step = item.scene ? bound[item.scene.block][item.scene.step] : undefined;
   const prevStep = item.scene && item.scene.step > 0 ? bound[item.scene.block][item.scene.step - 1] : undefined;
   const section = sections[item.section];
+  // Tags too long for a one-line stage caption are shown as chips instead (labels.ts TAG_MAX).
+  const notes = useMemo(
+    () => (step && block && !step.chart ? offStageTags(step.panes?.length ? step.panes : [step], block.scene.entities) : []),
+    [step, block],
+  );
   const inSection = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === item.section);
 
   const go = useCallback((n: number) => {
@@ -255,9 +261,15 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <button type="button" className="scn-tree-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((o) => !o)}>Chapter</button>
             <h1 className="scn-title">{block ? block.title : section.title}</h1>
           </div>
-          {step && step.chips.length > 0 && (
+          {step && (step.chips.length > 0 || notes.length > 0) && (
             <ul className="scn-chips" aria-label="Numbers for this step">
               {step.chips.map((c, k) => <ChipView key={`${step.id}-${c.id}`} chip={c} reduced={reduced} lead={k === 0} />)}
+              {notes.map((n) => (
+                <li key={`${step.id}-note-${n.id}-${n.text}`} className="scn-chip" data-note>
+                  <span className="scn-chip-label">{n.label}</span>
+                  <span className="scn-chip-value">{n.text}</span>
+                </li>
+              ))}
             </ul>
           )}
           <div className="scn-stagebox">{stage}</div>

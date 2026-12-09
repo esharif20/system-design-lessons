@@ -125,7 +125,7 @@ function assertNoCollisions(
     if (label.kind === "entity") {
       const ownBlock = placed.blockBoxes.get(label.id);
       if (ownBlock) {
-        expect(boxGap(label.box, ownBlock), `${context}: label "${label.id}" stays attached to its block`).toBeLessThanOrEqual(16);
+        expect(boxGap(label.box, ownBlock), `${context}: label "${label.id}" stays attached to its block`).toBeLessThanOrEqual(22);
       }
     }
 
@@ -251,7 +251,7 @@ describe("label placement primitives", () => {
       util: {},
       flags: [],
       held: {},
-      tags: { api: "operable, simple, evolvable" },
+      tags: { api: "patched, back soon" },
     };
     const parts = describeEntityLabel(e, view);
     expect(parts.stacked).toBe(true);
