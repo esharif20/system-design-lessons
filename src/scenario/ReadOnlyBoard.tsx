@@ -11,7 +11,7 @@ export type ReadOnlySource = { kind: "graph"; graph: DesignGraph } | { kind: "el
 export default function ReadOnlyBoard({ source }: { source: ReadOnlySource }) {
   const elements = useMemo(() => {
     if (source.kind === "elements") return source.elements;
-    const shapes = graphToElements(source.graph);
+    const shapes = graphToElements(source.graph, { labels: true });
     const arrows = source.graph.edges.map((e) => ({ type: "arrow", x: 0, y: 0, start: { id: `el_${e.from}` }, end: { id: `el_${e.to}` }, roughness: 1, strokeColor: "#14181f" }));
     return convertToExcalidrawElements([...shapes, ...arrows] as never);
   }, [source]);

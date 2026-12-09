@@ -1,6 +1,6 @@
 import type { DesignGraph } from "@/src/contracts/graph";
 
-import { createComponent, createComponentGroup, mainId, type Skeleton } from "./kit";
+import { createComponent, createComponentGroup, mainId, TYPE_LABEL, type Skeleton } from "./kit";
 
 export { createComponent, createComponentGroup, type Skeleton };
 
@@ -11,7 +11,8 @@ const GAP_X = 96;
 const GAP_Y = 40;
 
 // Left-to-right layout by depth from the nodes nothing points at; for reference solutions.
-export function graphToElements(graph: DesignGraph): Skeleton[] {
+// Labels are bound text, which needs a browser to build; they are on for drawing and off for pure logic and tests.
+export function graphToElements(graph: DesignGraph, opts: { labels?: boolean } = {}): Skeleton[] {
   const depth = new Map<string, number>();
   const incoming = new Set(graph.edges.map((e) => e.to));
   const roots = graph.nodes.filter((n) => !incoming.has(n.id)).map((n) => n.id);
@@ -32,7 +33,7 @@ export function graphToElements(graph: DesignGraph): Skeleton[] {
     const d = depth.get(n.id) ?? 0;
     const row = rowsUsed.get(d) ?? 0;
     rowsUsed.set(d, row + 1);
-    const group = createComponentGroup(n.type, d * (W + GAP_X), row * (H + GAP_Y), n.id);
+    const group = createComponentGroup(n.type, d * (W + GAP_X), row * (H + GAP_Y), n.id, opts.labels ? (n.label ?? TYPE_LABEL[n.type]) : null);
     // The reference's own profile, params and label replace the defaults on the outline.
     const m = group.find((g) => g.id === mainId(n.id))!;
     m.customData = { sdm: { id: n.id, type: n.type, profile: n.profile, params: n.params, ...(n.label ? { label: n.label } : {}) } };

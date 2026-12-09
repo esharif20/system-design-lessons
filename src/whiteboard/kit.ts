@@ -157,7 +157,7 @@ function sdmFor(type: ComponentType, id: string) {
 
 // The whole component as a group of skeletons, top-left at (x, y). The outline is last in its
 // layer order so its bound label draws over the marks behind it.
-export function createComponentGroup(type: ComponentType, x: number, y: number, id: string = freshId(type), label: string = TYPE_LABEL[type]): Skeleton[] {
+export function createComponentGroup(type: ComponentType, x: number, y: number, id: string = freshId(type), label: string | null = TYPE_LABEL[type]): Skeleton[] {
   const group = `grp_${id}`;
   return draft(type).map((d, i) => {
     const { main: isMain, vertical, ...rest } = d as Draft & { vertical?: string };
@@ -169,7 +169,7 @@ export function createComponentGroup(type: ComponentType, x: number, y: number, 
       groupIds: [group],
       customData: isMain ? { sdm: sdmFor(type, id) } : { sdmPart: { of: id } },
     };
-    if (isMain) el.label = { text: label, fontSize: 16, fontFamily: 1, verticalAlign: vertical ?? "middle", textAlign: "center" };
+    if (isMain && label !== null) el.label = { text: label, fontSize: 16, fontFamily: 1, verticalAlign: vertical ?? "middle", textAlign: "center" };
     return el;
   });
 }
