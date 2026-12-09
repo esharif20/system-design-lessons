@@ -33,7 +33,7 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
     Percentiles: histogram with p50/p95/p99 markers, one slow backend call drags the tail.
     Fan-out: one tweet fanning out to followers' caches against reading on demand, with a
     celebrity-account slider.
-  - Book terms underlined; hover shows our own definition and the page ("DDIA 1e, p. 13").
+  - Book terms underlined; hover shows our own definition and the page ("DDIA 1e, ch. 1, Describing Load").
   - Ends with two scenario cards (classic, AI-native) as React Bits `SpotlightCard`, with time limit
     and stars.
 - **Homepage (NeetCode-style, light blueprint paper like the rest):** floating nav (Books, Practice,

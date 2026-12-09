@@ -22,3 +22,9 @@ Where book text may and may not appear, now that it is indexed in Neon:
 ## Consequences
 - Chapter text passes through Anthropic and Google APIs for processing. The content-build sessions read it locally, and indexing uses only paid tiers that don't train on it.
 - A CI check confirms that every page reference matches the index.
+
+## Amendment, 9 December 2026
+
+Our PDF is a calibre ebook without print page numbers. Public content cites chapter and section
+("DDIA 1e, ch. 1, Describing Load"), which holds for every printing. The PDF page is kept in each
+reference for the citation check against the index, and is not shown.

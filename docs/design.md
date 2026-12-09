@@ -92,7 +92,7 @@ For each chapter, Claude Code reads that chapter from the local PDF and writes o
 - two scenarios, each with a fact sheet
 - the reference solutions
 - the rubric
-- key terms with page references
+- key terms with chapter-and-section references (ADR 0008 amendment)
 
 I review each chapter before it goes live. Public content uses the book's terms word for word, but never its paragraphs. PDFs stay in `books/`, which git ignores. See ADR 0008.
 

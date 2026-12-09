@@ -13,7 +13,7 @@ const verdicts = JSON.stringify({ checks: scenarioHidden.rubric.map((r, i) => ({
 
 async function setup(user: typeof alice | null = alice, grader = textModel(verdicts)) {
   const { deps } = await makeDeps({ models: { reviewer: { model: textModel("{}"), id: "claude-haiku-5-5" }, grader: { model: grader, id: "gemini-3.1-flash-lite" } } });
-  const ctx: RouteCtx = { deps, getUser: async () => user, ownerGithubId: "9999" };
+  const ctx: RouteCtx = { deps, getUser: async () => user, ownerGithubId: "9999", aiAccess: "signed_in" };
   return ctx;
 }
 async function submitted(ctx: RouteCtx) {

@@ -19,7 +19,7 @@ async function setup(model: ReturnType<typeof streamModel>, opts: { submitted?: 
   deps.models.reviewer = { model, id: "claude-haiku-5-5" };
   const { sessionId } = await startSession(deps, alice, false, ID);
   if (opts.submitted !== false) await submit(deps.db, "alice", { sessionId, graph, notesMd: "One app server.", componentNotes: {}, estimates: { peak_rps: 900 } });
-  const ctx: RouteCtx = { deps, getUser: async () => alice, ownerGithubId: "9999" };
+  const ctx: RouteCtx = { deps, getUser: async () => alice, ownerGithubId: "9999", aiAccess: "signed_in" };
   return { deps, ctx, sessionId };
 }
 

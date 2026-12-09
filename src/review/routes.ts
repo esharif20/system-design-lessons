@@ -2,6 +2,7 @@
 // user lookup. Each handler parses with the contract schema, calls one service, and maps ApiFailure
 // to its status.
 import { isOwner, type SessionUser } from "@/src/auth";
+import { AI_ACCESS } from "@/src/budget/budget.config";
 import { ApiFailure, errorResponse, parseBody } from "@/src/auth/errors";
 import { ClarifyRequest, EstimateRequest, ReviewRequest, SessionRequest, SubmitRequest } from "@/src/contracts";
 import { clarify } from "./clarify";
@@ -11,7 +12,7 @@ import { reviewTurn } from "./reviewer";
 import { startSession } from "./sessions";
 import { submit } from "./submit";
 
-export type RouteCtx = { deps: ReviewDeps; getUser: (h: Headers) => Promise<SessionUser | null>; ownerGithubId?: string };
+export type RouteCtx = { deps: ReviewDeps; getUser: (h: Headers) => Promise<SessionUser | null>; ownerGithubId?: string; aiAccess?: typeof AI_ACCESS };
 
 async function signedIn(req: Request, ctx: RouteCtx) {
   const user = await ctx.getUser(req.headers);
@@ -36,6 +37,8 @@ export const estimateRoute = (req: Request, ctx: RouteCtx) =>
 export const sessionRoute = (req: Request, ctx: RouteCtx) =>
   run(async () => {
     const { user, owner } = await signedIn(req, ctx);
+    // Every AI call needs a session, so this is the one place the owner-only switch is checked.
+    if ((ctx.aiAccess ?? AI_ACCESS) === "owner" && !owner) throw new ApiFailure("owner_only", "AI review is open to the site owner only for now.");
     const body = await parseBody(req, SessionRequest);
     return startSession(ctx.deps, user, owner, body.scenarioId);
   });

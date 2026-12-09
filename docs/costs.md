@@ -36,6 +36,9 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 | AI sessions per signed-in person | 3 a day |
 | Alert thresholds (email) | 50%, 80% and 100% of the monthly budget |
 | At 100% | AI features switch off for everyone except the owner |
+| Who may use AI (`AI_ACCESS`) | Owner only for the first deploy, then everyone signed in |
+| Reviewer turns per session | 25 |
+| Simulations and fact lookups per reviewer reply | 3 and 2 |
 | Provider backstops | Anthropic Console monthly spend limit, plus Google Cloud Billing budget emails (these lag by hours) |
 
 ## Expected spend

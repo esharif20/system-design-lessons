@@ -9,6 +9,13 @@ export const BUDGET = {
   sessionsPerPersonPerDay: 3,
   alertThresholds: [50, 80, 100], // percent of the monthly cap, one email each per month
 } as const;
+// Who may start an AI session. "owner" for the first deploy (docs/design.md); switch to "signed_in"
+// once the ledger, caps and alert emails are live in production.
+export const AI_ACCESS: "owner" | "signed_in" = "owner";
+
+// Reviewer limits per session and per reply (docs/costs.md assumes 25 turns a session).
+export const REVIEW_LIMITS = { turnsPerSession: 25, simulationsPerTurn: 3, factsPerTurn: 2 } as const;
+
 export type BudgetLimits = { [K in Exclude<keyof typeof BUDGET, "sessionsPerPersonPerDay">]: K extends "alertThresholds" ? readonly number[] : number };
 
 export const MODELS = {

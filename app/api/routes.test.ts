@@ -9,7 +9,7 @@ const post = (body: unknown) => new Request("http://test/api", { method: "POST",
 
 async function ctx(user = alice as typeof alice | null): Promise<RouteCtx> {
   const { deps } = await makeDeps();
-  return { deps, getUser: async () => user, ownerGithubId: "9999" };
+  return { deps, getUser: async () => user, ownerGithubId: "9999", aiAccess: "signed_in" as const };
 }
 
 describe("POST /api/estimate", () => {
@@ -34,6 +34,13 @@ describe("POST /api/session", () => {
     const res = await sessionRoute(post({ scenarioId: ID }), await ctx(null));
     expect(res.status).toBe(401);
     expect(await res.json()).toMatchObject({ error: "auth_required" });
+  });
+
+  it("refuses anyone but the owner while AI access is owner only", async () => {
+    const c = { ...(await ctx()), aiAccess: "owner" as const };
+    const res = await sessionRoute(post({ scenarioId: ID }), c);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "owner_only" });
   });
 
   it("gives the 4th session in a day 429 daily_limit", async () => {

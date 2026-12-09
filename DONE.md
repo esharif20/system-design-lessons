@@ -30,6 +30,10 @@
 
 - `pnpm typecheck && pnpm test` on main; CI on every PR.
 - `pnpm next build` passes with no errors; `content/` is traced into every server route.
+- AI is owner only (`AI_ACCESS` in `src/budget/budget.config.ts`); the owner gate is tested through
+  the real GitHub sign-up path (`src/auth/github-flow.test.ts`).
+- An 8-word overlap check of every text file in `content/`, `src/` and `app/` against the book found
+  nothing copied.
 - Reviews (`.tsf/review/`): GH-8 owner gate (blocker fixed), GH-9 ledger (3 majors fixed), GH-11 reviewer
   (budget and limit majors fixed), UI proof pass at 1440 and 390 wide (all defects fixed).
 
@@ -39,6 +43,13 @@
 - **Owner review of chapter 1 content** before it goes live (ADR 0008).
 - **Reveal, review and grade screens** were checked by tests only, not in a browser with a real sign-in
   and database.
+- **Not built though agreed in the ADRs** (no issue covered them): the public spend page and the daily
+  Vercel usage check (ADR 0007), Langfuse traces and promptfoo in CI (ADR 0005).
+- **Jury score** of the finished pages (docs/ui.md) was not run; the UI proof pass covered layout,
+  type, motion, overflow and keyboard instead.
+- **Owner questions never answered**, so the UI was built without them: who "Admeon" is, which "deck
+  components" were meant, which parts of the other references to borrow, and whether "wrapped up" meant
+  keep the stats strip (it was kept).
 - **Grader** is unvalidated until the hand-labelled calibration run (ADR 0005); the UI says so.
 - **Alert claim-then-send** (GH-9 review S5) can lose or double-send an alert in a crash; listed, not fixed.
 - Deferred as agreed: seeded scenario variants and moving hidden files out of the public repo

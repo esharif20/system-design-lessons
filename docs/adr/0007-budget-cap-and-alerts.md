@@ -25,3 +25,12 @@ Anyone can try the AI features, so spending has to be capped in code and tracked
 ## Consequences
 - Each call reserves its worst case, worked out from `max_tokens`, before it runs, so concurrent public requests can't push spending past a cap. The owner is exempt at 100%, so the owner's own use can go over. The provider spend limits cap that.
 - There's no automatic reconciliation against Anthropic unless an organisation account is set up later.
+
+## Amendment, 9 December 2026
+
+- A call that fails after the request was sent, or whose client disconnects, settles at its reserved
+  amount, because the provider may already have billed it. Each model step reserves separately.
+- `AI_ACCESS` in `src/budget/budget.config.ts` is "owner" for the first deploy and becomes "signed_in"
+  once the alert emails are live. The reviewer limits (25 turns a session, 3 simulations and 2 fact
+  lookups a reply) live in the same file.
+- The owner is exempt only at 100% of the monthly budget; the £1 daily cap applies to the owner too.

@@ -10,12 +10,14 @@ import { reserve, settle, type Outcome } from "@/src/budget/ledger";
 import { approxTokens, worstCaseMicros, type Usage } from "@/src/budget/prices";
 import type { ReviewDeps } from "./deps";
 import { getSubmittedSession } from "./sessions";
+import { REVIEW_LIMITS } from "@/src/budget/budget.config";
 
 export const MAX_STEPS = 4; // up to three tool rounds, then a reply with tools off; each step reserves separately
 export const MAX_OUTPUT_TOKENS = 400;
-export const MAX_TURNS_PER_SESSION = 25; // the docs/costs.md basis for one session
-export const MAX_SIMULATIONS_PER_TURN = 3; // each is a synchronous run of up to 50,000 requests
-export const MAX_FACTS_PER_TURN = 2;
+// Set in src/budget/budget.config.ts with the other limits.
+export const MAX_TURNS_PER_SESSION = REVIEW_LIMITS.turnsPerSession;
+export const MAX_SIMULATIONS_PER_TURN = REVIEW_LIMITS.simulationsPerTurn; // each run is up to 50,000 requests
+export const MAX_FACTS_PER_TURN = REVIEW_LIMITS.factsPerTurn;
 const TOOL_SPEC_TOKENS = 800; // the three tools' descriptions and schemas, generously
 const HISTORY_MESSAGES = 20; // earlier turns drop off so the prompt stays well under Haiku's 100K step
 

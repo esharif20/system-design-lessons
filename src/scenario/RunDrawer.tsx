@@ -51,6 +51,7 @@ export function RunDrawer({ scenario, graph, onBottleneck }: { scenario: Scenari
       </div>
       {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
       {state && <div className="mt-3"><RunResults mine={state.mine} refs={state.refs} testCaseLabel={scenario.testCases.find((t) => t.id === caseId)!.label} /></div>}
+      {state && <p className="mt-2 text-xs text-neutral-600">Rankings between designs are reliable; absolute numbers are within roughly 20 to 50% (ADR 0004).</p>}
       {error !== null && !(error instanceof Error) && <ErrorNotice error={error} />}
     </section>
   );
