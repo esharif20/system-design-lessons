@@ -1,10 +1,11 @@
 "use client";
+import type { PublicReference } from "@/src/content/public";
 import { formatGbp } from "@/src/contracts/money";
-import type { CompareResult, DesignGraph, ScenarioPublic, SimResult } from "@/src/contracts";
+import type { CompareResult, DesignGraph, SimResult } from "@/src/contracts";
 import { median, ms, opOf, pct, worstP99 } from "./runs";
 import { ReadOnlyLoader } from "./ReadOnlyLoader";
 
-type Ref = ScenarioPublic["referenceSolutions"][number];
+type Ref = PublicReference; // no PDF pages in the browser (src/content/public.ts)
 
 // "<reference> beats yours on p99 in N% of runs": from compareDesigns, where wins are a-better shares.
 export function beatShare(cmp: CompareResult, refId: string, mineId: string, key: string): number | null {

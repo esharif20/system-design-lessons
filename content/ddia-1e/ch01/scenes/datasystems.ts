@@ -30,7 +30,7 @@ export const datasystemsMetrics: Metrics = {
   "util.normal": 0.45, // examples for the scalability pane: traffic doubles, the API runs twice as busy
   "util.doubled": 0.9,
   "hardware.kinds": 3, // hardware, software and human faults
-  "load.parts": 3, // load, performance, coping
+  "load.parts": 3, // ideas: describe load, describe performance, ways of coping
   "care.parts": 3, // operability, simplicity, evolvability
 };
 
@@ -153,7 +153,7 @@ export const datasystems: SceneSpec = {
       tags: { db: "{hardware.kinds} kinds of fault", cache: "load, performance, coping", api: "operable, simple, evolvable" },
       chips: [
         { id: "reliability", label: "Reliability: kinds of fault", metric: "hardware.kinds", format: "int" },
-        { id: "scalability", label: "Scalability: things to describe", metric: "load.parts", format: "int" },
+        { id: "scalability", label: "Scalability: ideas (load, performance, coping)", metric: "load.parts", format: "int" },
         { id: "maintainability", label: "Maintainability: habits", metric: "care.parts", format: "int" },
       ],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },

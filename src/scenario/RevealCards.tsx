@@ -1,10 +1,10 @@
 "use client";
-import type { ScenarioPublic } from "@/src/contracts";
+import type { PublicReference } from "@/src/content/public";
 import DecryptedText from "@/src/ui/bits/DecryptedText";
 import Stack from "@/src/ui/bits/Stack";
 import { useReducedMotion } from "./useReducedMotion";
 
-type Ref = ScenarioPublic["referenceSolutions"][number];
+type Ref = PublicReference; // no PDF pages in the browser (src/content/public.ts)
 
 // References worst to best. Stack's own motion is skipped for people who ask for less movement.
 export function RevealCards({ refs, onOpen }: { refs: Ref[]; onOpen: (id: string) => void }) {

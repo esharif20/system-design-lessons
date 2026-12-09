@@ -38,6 +38,13 @@ const batches = sections.flatMap((sec, si) => {
 });
 const current = () => document.querySelector(".scn-step-title")!.textContent;
 
+// The first render pays for compiling React, the scene kit and label layout: 36 s with three suites
+// on one machine, past the 30 s test timeout. One throwaway mount here, under its own timeout, so the
+// tests below only time their own steps.
+beforeAll(() => {
+  mount(items[0].key).unmount();
+}, 180_000);
+
 describe("chapter 1 page", () => {
   // Batches of steps: no single test nears the timeout
   // when the whole suite shares the machine.
@@ -49,7 +56,9 @@ describe("chapter 1 page", () => {
       expect(container.querySelector(".scn-book")!.textContent, it.key).toContain(it.lesson.ref.replace(/\.$/, ""));
       unmount();
     }
-  });
+    // Six full renders are real work, not waiting: about 45 s with three suites on one machine, so the
+    // batches get their own timeout and only a hang fails them.
+  }, 120_000);
 
   it("arrow keys and the tree move between steps", () => {
     mount();

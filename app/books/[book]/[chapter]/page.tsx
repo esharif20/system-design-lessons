@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { loadBook, loadTerms } from "@/src/content";
+import { publicTerms } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
 import { chapterNumber, chapterScenarios } from "@/src/explainer/data";
 import { ChapterLesson } from "@/src/scene/ChapterLesson";
@@ -29,7 +30,7 @@ async function ChapterContent({ params, searchParams }: { params: Params; search
     <ChapterLesson
       chapter={`${book}/${n}`}
       sections={lesson}
-      terms={loadTerms(book, n)}
+      terms={publicTerms(loadTerms(book, n))}
       title={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`}
       scenarios={chapterScenarios(book, n)}
       startAt={step}

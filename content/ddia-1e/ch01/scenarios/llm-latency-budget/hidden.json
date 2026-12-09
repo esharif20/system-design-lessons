@@ -4,7 +4,7 @@
     {
       "id": "f_target",
       "topic": "latency target and what it measures",
-      "answer": "p99 under 8 seconds, measured from the user's question to the finished answer.",
+      "answer": "p99 under 8 seconds, measured from the user's question to the first words of the answer on screen. A design that streams the draft is measured to its first token; one that does not stream waits for the whole answer.",
       "matters": true
     },
     {
@@ -86,7 +86,7 @@
     {
       "id": "r_ttft",
       "check": "The answer uses streaming so the user sees output before the full answer is done.",
-      "guide": "A pass streams the draft and measures time to first token."
+      "guide": "A pass streams the draft and measures the target to the first token, which is when the user starts to see the answer."
     },
     {
       "id": "r_smaller",

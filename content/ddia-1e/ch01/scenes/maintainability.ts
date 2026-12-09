@@ -107,7 +107,7 @@ export const maintainability: SceneSpec = {
       body: [
         "Complexity slows everyone down, raises cost and hides bugs.",
         "On the left every box talks to every other: {mesh.links} links. On the right each talks only to the API: {star.links}.",
-        "The two panes are our illustration, not the book's. Its examples are SQL and high-level languages: one interface hiding storage, concurrency and crash recovery.",
+        "Both panes are our illustration. The book's examples: a high-level language hides machine code and registers; SQL hides storage, concurrency and crash recovery.",
       ],
       callout: { kind: "key", text: "Simplicity comes from removing accidental complexity, mainly through good abstractions." },
       changed: [{ sign: "−", text: "{mesh.links} direct links" }, { sign: "+", text: "One API in front of the four tools" }],

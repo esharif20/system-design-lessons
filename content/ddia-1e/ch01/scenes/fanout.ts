@@ -42,7 +42,7 @@ export const fanout: SceneSpec = {
       chips: [
         { id: "reads", label: "Timeline reads/s", metric: "reads", format: "int" },
         { id: "posts", label: "Posts/s", metric: "posts", format: "int" },
-        { id: "followers", label: "Followers per author", metric: "followers", format: "int" },
+        { id: "followers", label: "Followers per post (average)", metric: "followers", format: "int" },
       ],
       camera: { focus: ["readers", "author", "api"], phoneFocus: ["readers", "author", "api"] },
       card: { label: "Requirement", text: "A timeline opens fast. A new post should reach followers within about five seconds." },
