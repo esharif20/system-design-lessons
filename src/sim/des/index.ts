@@ -1,0 +1,360 @@
+// Seeded discrete-event simulation. Open-loop Poisson arrivals (independent of responses, so no
+// coordinated omission), each unit a FIFO queue with c workers, edge semantics as in
+// src/contracts/graph.ts: order groups in sequence, parallel calls within a group, fanout, async
+// fire-and-forget, cache misses, missOf for cache-aside, queues replying after enqueue with
+// consumers draining later (queue lag), maxQueue rejections, bursts and failures.
+import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
+import { emptyOp, evaluateInvariants, histogramFromSorted, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
+import { buildModel, computeFlows, groupsFor, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
+import { exponential, serviceDraw, stream, type Rng } from "../rng";
+import { EventHeap, type Action } from "./heap";
+
+type Done = (ok: boolean, missed: boolean) => void;
+type Job = { svc: number; done: Action };
+type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
+type Msg = { t0: number; op: Op; depth: number };
+type Op = { name: string; kind: "read" | "write"; share: number; index: number };
+type NodeState = {
+  n: ResolvedNode;
+  units: Unit[];
+  svcRng: Rng;
+  routeRng: Rng;
+  hitRng: Rng;
+  work: number[]; // service ms offered to each unit class in the window
+  calls: number;
+  backlog: (Msg | undefined)[];
+  bh: number;
+  free: number;
+  consumerWork: number; // processing ms of messages enqueued in the window
+  windows: { from: number; to: number; down: boolean; factor: number }[];
+};
+
+export type SimulateOptions = { seed?: number; maxRequests?: number };
+
+export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
+  const graph = DesignGraph.parse(graphIn);
+  const tc = TestCase.parse(testCaseIn);
+  const seed = opts.seed ?? tc.seed;
+  const maxRequests = opts.maxRequests ?? SIM_LIMITS.browser.maxRequests;
+  const model = buildModel(graph, pick);
+  const warnings = [...model.warnings];
+  const load = tc.load;
+
+  // Request budget: shorten the window (and everything timed within it) to fit.
+  const burstExtra = load.burst ? load.rps * (load.burst.multiplier - 1) * Math.max(0, Math.min(load.burst.durationS, load.durationS - load.burst.atS)) : 0;
+  const expected = load.rps * load.durationS + burstExtra;
+  const f = expected > maxRequests ? maxRequests / expected : 1;
+  const durationMs = load.durationS * f * 1000;
+  const warmMs = load.warmupS * f * 1000;
+  let scaledDurationS: number | undefined;
+  if (f < 1) {
+    scaledDurationS = round(load.durationS * f, 3);
+    warnings.push(`scaled: simulated ${scaledDurationS} s of ${load.durationS} s to stay within ${maxRequests} requests`);
+  }
+  const burst = load.burst ? { from: load.burst.atS * f * 1000, to: (load.burst.atS + load.burst.durationS) * f * 1000, m: load.burst.multiplier } : undefined;
+
+  const heap = new EventHeap();
+  let now = 0;
+  let cycle = false;
+  const inWindow = (t: number) => t >= warmMs && t <= durationMs;
+
+  const state = new Map<string, NodeState>();
+  for (const n of model.nodes.values()) {
+    state.set(n.id, {
+      n,
+      units: Array.from({ length: n.units }, () => ({ busy: 0, q: [], qh: 0 })),
+      svcRng: stream(seed, `svc:${n.id}`),
+      routeRng: stream(seed, `route:${n.id}`),
+      hitRng: stream(seed, `hit:${n.id}`),
+      work: n.classes.map(() => 0),
+      calls: 0,
+      backlog: [],
+      bh: 0,
+      free: n.consumers,
+      consumerWork: 0,
+      windows: [],
+    });
+  }
+  for (const fl of tc.failures) {
+    const s = state.get(fl.nodeId);
+    if (!s) {
+      warnings.push(`ignored failure: unknown node ${fl.nodeId}`);
+      continue;
+    }
+    s.windows.push({ from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 });
+  }
+
+  const start = (u: Unit, svc: number, done: Action) => {
+    u.busy++;
+    heap.push(now + svc, () => {
+      u.busy--;
+      if (u.qh < u.q.length) {
+        const j = u.q[u.qh]!;
+        u.q[u.qh++] = undefined;
+        if (u.qh > 1024 && u.qh * 2 > u.q.length) {
+          u.q = u.q.slice(u.qh);
+          u.qh = 0;
+        }
+        start(u, j.svc, j.done);
+      }
+      done();
+    });
+  };
+
+  const callNode = (id: string, op: Op, depth: number, cb: Done) => {
+    const s = state.get(id)!;
+    const n = s.n;
+    if (depth > MAX_DEPTH) {
+      cycle = true;
+      cb(false, false);
+      return;
+    }
+    let factor = 1;
+    for (const w of s.windows) {
+      if (now >= w.from && now < w.to) {
+        if (w.down) {
+          cb(false, false);
+          return;
+        }
+        factor *= w.factor;
+      }
+    }
+    const after = () => afterService(s, op, depth, cb);
+    if (n.units === 0) {
+      after();
+      return;
+    }
+    // Route: pick a unit class by share, then a unit uniformly (random split keeps each unit Poisson).
+    let ci = 0;
+    if (n.classes.length > 1) {
+      const r = s.routeRng();
+      let acc = 0;
+      for (ci = 0; ci < n.classes.length - 1; ci++) {
+        acc += op.kind === "read" ? n.classes[ci].readShare : n.classes[ci].writeShare;
+        if (r < acc) break;
+      }
+    }
+    const cl = n.classes[ci];
+    const u = s.units[cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0)];
+    const svc = serviceDraw(s.svcRng, op.kind === "read" ? n.readMs : n.writeMs, n.cv) * factor;
+    if (inWindow(now)) {
+      s.work[ci] += svc;
+      s.calls++;
+    }
+    if (u.busy < n.servers) start(u, svc, after);
+    else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false);
+    else u.q.push({ svc, done: after });
+  };
+
+  const afterService = (s: NodeState, op: Op, depth: number, cb: Done) => {
+    const n = s.n;
+    if (n.type === "cache") {
+      if (op.kind === "read" && s.hitRng() < n.hitRate) cb(true, false);
+      else runSeq(n.id, op, depth, (ok) => cb(ok, true));
+    } else if (n.type === "queue") {
+      cb(true, false);
+      s.backlog.push({ t0: now, op, depth });
+      consume(s);
+    } else {
+      runSeq(n.id, op, depth, (ok) => cb(ok, false));
+    }
+  };
+
+  const lags: number[] = [];
+  const consume = (s: NodeState) => {
+    while (s.free > 0 && s.bh < s.backlog.length) {
+      const m = s.backlog[s.bh]!;
+      s.backlog[s.bh++] = undefined;
+      if (s.bh > 1024 && s.bh * 2 > s.backlog.length) {
+        s.backlog = s.backlog.slice(s.bh);
+        s.bh = 0;
+      }
+      s.free--;
+      const began = now;
+      runSeq(s.n.id, m.op, m.depth, () => {
+        if (inWindow(m.t0)) {
+          lags.push(now - m.t0);
+          s.consumerWork += now - began;
+        }
+        s.free++;
+        consume(s);
+      });
+    }
+  };
+
+  const callEdge = (e: ResolvedEdge, op: Op, depth: number, cb: Done) => {
+    const half = e.rttMs / 2;
+    let pending = e.fanout;
+    let allOk = true;
+    let anyMiss = false;
+    const one: Done = (ok, missed) => {
+      allOk &&= ok;
+      anyMiss ||= missed;
+      if (--pending === 0) cb(allOk, anyMiss);
+    };
+    for (let i = 0; i < e.fanout; i++) {
+      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed) => heap.push(now + half, () => one(ok, missed))));
+      else callNode(e.to, op, depth + 1, one);
+    }
+  };
+
+  const noop: Done = () => {};
+  const runSeq = (nodeId: string, op: Op, depth: number, cb: (ok: boolean) => void) => {
+    const groups = groupsFor(model, nodeId, op.name);
+    if (groups.length === 0) {
+      cb(true);
+      return;
+    }
+    let hits: Map<string, boolean> | undefined;
+    let gi = 0;
+    const next = () => {
+      if (gi >= groups.length) {
+        cb(true);
+        return;
+      }
+      const group = groups[gi++];
+      let pending = 1; // held until every call in the group is launched
+      let allOk = true;
+      const finish = () => {
+        if (--pending === 0) {
+          if (allOk) next();
+          else cb(false);
+        }
+      };
+      for (const e of group) {
+        if (e.missOf && hits?.get(e.missOf) === true) continue; // cache-aside: the cache hit
+        if (e.async) {
+          callEdge(e, op, depth, noop);
+          continue;
+        }
+        pending++;
+        callEdge(e, op, depth, (ok, missed) => {
+          allOk &&= ok;
+          (hits ??= new Map()).set(e.id, !missed);
+          finish();
+        });
+      }
+      finish();
+    };
+    next();
+  };
+
+  // Arrivals.
+  const ops: Op[] = load.operations.map((o, index) => ({ ...o, index }));
+  const latencies = ops.map(() => [] as number[]);
+  const errors = ops.map(() => 0);
+  const arrivalRng = stream(seed, "arrivals");
+  const mixRng = stream(seed, "mix");
+  const baseRate = load.rps / 1000; // per ms
+  let arrivals = 0;
+  let lastArrival = 0;
+  const nextArrival = (t: number): number => {
+    for (;;) {
+      const inBurst = burst && t >= burst.from && t < burst.to;
+      const rate = baseRate * (inBurst ? burst!.m : 1);
+      const boundary = burst ? (t < burst.from ? burst.from : t < burst.to ? burst.to : Infinity) : Infinity;
+      const dt = exponential(arrivalRng, 1 / rate);
+      if (t + dt < boundary) return t + dt;
+      t = boundary; // memoryless: restart the draw at the rate change
+    }
+  };
+  const arrive = () => {
+    arrivals++;
+    lastArrival = now;
+    let r = mixRng();
+    let op = ops[ops.length - 1];
+    for (const o of ops) {
+      if (r < o.share) {
+        op = o;
+        break;
+      }
+      r -= o.share;
+    }
+    const client = model.clients.length > 1 ? model.clients[Math.floor(mixRng() * model.clients.length)] : model.clients[0];
+    const t0 = now;
+    const measured = inWindow(t0);
+    runSeq(client, op, 0, (ok) => {
+      if (!measured) return;
+      if (ok) latencies[op.index].push(now - t0);
+      else errors[op.index]++;
+    });
+    const t = nextArrival(now);
+    if (t <= durationMs && arrivals < maxRequests) heap.push(t, arrive);
+  };
+  if (model.clients.length > 0) {
+    const t = nextArrival(0);
+    if (t <= durationMs) heap.push(t, arrive);
+  }
+
+  while (heap.size > 0) {
+    now = heap.pop();
+    heap.nextAction!();
+  }
+
+  if (cycle) warnings.push(`cycle: call chains deeper than ${MAX_DEPTH} failed`);
+  // If the budget cap stopped arrivals early, measure up to the last arrival.
+  const endMs = arrivals >= maxRequests ? Math.min(durationMs, lastArrival) : durationMs;
+  const windowMs = Math.max(1e-9, endMs - warmMs);
+  const windowS = windowMs / 1000;
+
+  const opsOut: Record<string, OpMetrics> = {};
+  for (const op of ops) {
+    const xs = Float64Array.from(latencies[op.index]).sort();
+    const count = xs.length + errors[op.index];
+    if (count === 0) {
+      opsOut[op.name] = emptyOp();
+      continue;
+    }
+    let sum = 0;
+    for (let i = 0; i < xs.length; i++) sum += xs[i];
+    const p99 = quantileSorted(xs, 0.99);
+    opsOut[op.name] = {
+      count,
+      meanMs: round(xs.length ? sum / xs.length : 0),
+      p50Ms: round(quantileSorted(xs, 0.5)),
+      p95Ms: round(quantileSorted(xs, 0.95)),
+      p99Ms: round(p99),
+      throughputRps: round(xs.length / windowS),
+      errorRate: round(errors[op.index] / count, 6),
+      histogram: histogramFromSorted(xs, p99),
+    };
+  }
+
+  const nClients = Math.max(1, model.clients.length);
+  const nodes = markBottlenecks(
+    graph.nodes.map((gn): NodeMetrics => {
+      const s = state.get(gn.id)!;
+      const n = s.n;
+      let util = 0;
+      n.classes.forEach((cl, i) => (util = Math.max(util, s.work[i] / (cl.count * n.servers * windowMs))));
+      if (n.type === "queue" && n.consumers > 0) util = Math.max(util, s.consumerWork / (n.consumers * windowMs));
+      const throughput = n.type === "client" ? arrivalsInWindow(latencies, errors) / windowS / nClients : s.calls / windowS;
+      return { id: gn.id, utilisation: round(util, 6), throughputRps: round(throughput), bottleneck: false };
+    }),
+  );
+  warnings.push(...saturationWarnings(nodes));
+
+  let queueLagMs: SimResult["queueLagMs"];
+  if (graph.nodes.some((n) => n.type === "queue")) {
+    const xs = Float64Array.from(lags).sort();
+    queueLagMs = { p50Ms: round(quantileSorted(xs, 0.5)), p99Ms: round(quantileSorted(xs, 0.99)) };
+  }
+
+  const monthlyCostUsd = round(monthlyCost(model, computeFlows(model, opLoads(tc))), 2);
+  return {
+    version: 1,
+    method: "des",
+    graphHash: graphHash(graph),
+    testCaseId: tc.id,
+    seed,
+    ops: opsOut,
+    nodes,
+    monthlyCostUsd,
+    ...(queueLagMs ? { queueLagMs } : {}),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd),
+    ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
+    warnings,
+  };
+}
+
+const arrivalsInWindow = (lat: number[][], err: number[]) => lat.reduce((s, l) => s + l.length, 0) + err.reduce((s, e) => s + e, 0);
