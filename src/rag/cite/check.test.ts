@@ -73,6 +73,13 @@ describe("runCite", () => {
       ["lesson:9.9", "unsupported"],
     ]);
     expect(r.failures.map((x) => x.claim.id)).toEqual(["term:percentile", "lesson:9.9"]);
+    // ADR 0008: no PDF page in the default output, which is what CI prints to public logs.
+    expect(printed).toContain('supported      lesson:3.3  content/demo/ch01/lesson.md step 3.3  cites "Describing Load"');
+    expect(printed.join("\n")).not.toMatch(/\bpp?\.? ?\d|\bp\d/);
+  });
+
+  it("prints PDF pages only when the owner's local run asks for them", async () => {
+    await runCite(deps(), { ...opts, pages: true });
     expect(printed).toContain('supported      lesson:3.3  content/demo/ch01/lesson.md step 3.3  cites "Describing Load"  support pp. 29');
   });
 

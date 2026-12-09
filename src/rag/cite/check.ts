@@ -52,7 +52,9 @@ export type CiteDeps = LedgerDeps & {
   model: LanguageModel;
   cache?: { load: () => Promise<Record<string, Judgement | Judgement[]>>; save: (c: Record<string, Judgement | Judgement[]>) => Promise<void> };
 };
-export type CiteOpts = { book: string; claims: Claim[]; yes: boolean; maxGbp: number };
+// `pages`: print PDF pages next to each verdict. Off by default and forced off in CI, whose logs are
+// public (ADR 0008: pages are an internal index, never shown); the owner's local run may ask for them.
+export type CiteOpts = { book: string; claims: Claim[]; yes: boolean; maxGbp: number; pages?: boolean };
 export type CiteRow = { claim: Claim; verdict: Verdict; pages: number[]; cached: boolean; why?: string };
 export type CiteResult = { status: "estimated" | "done"; rows: CiteRow[]; failures: CiteRow[]; estimateMicros: number; spentMicros: number };
 
@@ -185,7 +187,7 @@ export async function runCite(deps: CiteDeps, opts: CiteOpts): Promise<CiteResul
     await deps.cache?.save(cache);
     deps.print(`spent ${(spent / GBP_TO_USD / 10_000).toFixed(2)}p (${judgeUsage.length} judged, ${rows.filter((x) => x.cached).length} cached)`);
   }
-  for (const row of rows) deps.print(citeLine(row));
+  for (const row of rows) deps.print(citeLine(row, opts.pages === true));
   const failures = rows.filter((x) => FAILING.includes(x.verdict));
   deps.print(`${rows.length} claims: ${failures.length} failing`);
   return { status: "done", rows, failures, estimateMicros: estimate, spentMicros: spent };
@@ -197,9 +199,9 @@ export function majority(decided: { verdict: Verdict; pages: number[] }[]): { ve
   return decided.reduce((best, d) => (count(d.verdict) > count(best.verdict) ? d : best), decided[0]);
 }
 
-export function citeLine({ claim, verdict, pages, why }: CiteRow): string {
+export function citeLine({ claim, verdict, pages, why }: CiteRow, showPages = false): string {
   const where = [claim.file, claim.step ? `step ${claim.step}` : ""].filter(Boolean).join(" ");
-  const section = claim.ref?.section ? `cites "${claim.ref.section}"${claim.ref.page ? ` p${claim.ref.page}` : ""}` : "no section";
-  const found = pages.length ? `support pp. ${pages.join(",")}` : "";
+  const section = claim.ref?.section ? `cites "${claim.ref.section}"${showPages && claim.ref.page ? ` p${claim.ref.page}` : ""}` : "no section";
+  const found = showPages && pages.length ? `support pp. ${pages.join(",")}` : "";
   return [verdict.padEnd(13), claim.id, where, section, found, why ? `why: ${why}` : ""].filter(Boolean).join("  ");
 }

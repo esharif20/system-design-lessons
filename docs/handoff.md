@@ -12,7 +12,7 @@ Written 9 December 2026, at the end of the design session. A fresh lead session 
 ## Next, in order
 
 1. **UI discussion with the owner, before the build starts.** The owner will supply the design skills, the reference sites and the looks to use. Wait for them, and don't propose a direction before they arrive. Then agree the book page, the chapter explainer and the scenario screen.
-2. **Secrets.** The owner creates the keys and puts them straight into Vercel environment variables (dashboard or `vercel env add`), never into chat or the repo. Run `vercel env pull .env.local` for local development.
+2. **Secrets.** The owner creates the keys and puts them straight into Vercel environment variables (dashboard or `vercel env add`), never into chat or the repo. Never run `vercel env pull .env.local` in the main checkout: `next dev` loads `.env.local`, so the dev server would then write to the production database. Local development uses its own keys in `.env.local` and PGlite; production values go in `.vercel/prod.env` only when a command needs them (`docs/deploy.md`).
    - `ANTHROPIC_API_KEY`, with a $10 monthly spend limit in the Console.
    - `GEMINI_API_KEY`, on the paid tier (a $5 prepay).
    - The GitHub OAuth app's ID and secret, once the callback URL is known.
