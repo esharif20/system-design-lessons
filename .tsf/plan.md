@@ -6,7 +6,7 @@ lane e: GH-17 GH-18 GH-19 GH-20
 lane f: GH-22
 lane g: GH-23
 lane h: GH-24 GH-27
-lane i: GH-25
+lane i: GH-25 GH-27(parts 3-4)
 lane j: GH-26
 lane k: GH-28
 skills a: backend
@@ -45,6 +45,7 @@ scenario screen). Issues: `issues/M1/GH-n.md`. Repo: https://github.com/esharif2
 - lane i owns `src/scenario/**`, `src/whiteboard/**`, `app/books/[book]/[chapter]/[scenario]/**`; it reads scene-kit tones from the spec, not from src/scene.
 - lane j owns `src/ui/Nav.tsx`, `src/ui/Footer.tsx`, `src/ui/links.ts`, `src/ui/Nav.test.tsx`, `app/layout.tsx`, `src/book/**`, `app/books/[book]/page.tsx`.
 - GH-27 adds to lane h: `src/explainer/**`, `app/books/[book]/[chapter]/page.tsx`, `content/ddia-1e/ch01/**` except lesson.md.
+- GH-27 split: lane i builds parts 3-4 (reliability; thinking about data systems and maintainability) in `content/ddia-1e/ch01/scenes/{reliability,datasystems,maintainability}.ts` and new primitive files `src/scene/primitives/<new>.tsx` only; lane h keeps every existing src/scene file and the chapter tree wiring, and adds i's scenes to the tree.
 - lane k owns `app/page.tsx`, `src/home/**`; reads src/scene and src/ui/bits.
 
 ## M2: chapter 1 UI (issues/M2/)
