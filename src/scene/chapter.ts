@@ -17,13 +17,14 @@ export function chapterItems(sections: LessonSection[], blocks: SceneBlock[]): I
     for (const ls of sec.steps) {
       const b = blocks.findIndex((x) => x.covers.includes(ls.id));
       if (b < 0) { out.push({ key: ls.id, section: si, lesson: ls, name: ls.title }); continue; }
-      if (blocks[b].covers[0] !== ls.id) continue; // the block was emitted at its first covered step
+      // Each scene step sits at its own lesson step, so a block may span sections (a recap that
+      // returns to an earlier scene). Steps without a lesson id go with the block's first step.
+      const first = blocks[b].covers[0];
       blocks[b].scene.steps.forEach((st, k) => {
-        const lesson = sec.steps.find((x) => x.id === (st.lesson ?? ls.id)) ?? ls;
-        out.push({ key: `${blocks[b].scene.id}-${st.id}`, section: si, lesson, name: st.name, scene: { block: b, step: k } });
+        if ((st.lesson ?? first) !== ls.id) return;
+        out.push({ key: `${blocks[b].scene.id}-${st.id}`, section: si, lesson: ls, name: st.name, scene: { block: b, step: k } });
       });
     }
   });
   return out;
 }
-

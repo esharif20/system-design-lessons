@@ -32,7 +32,7 @@ export type ChipSpec = { id: string; label: string; metric: string; format: Form
 export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string };
 // Text may hold "{metric}" or "{metric|format}" placeholders, filled by bind.ts.
 export type FlagSpec = { at: string; text: string; level: "warn" | "bad"; when?: string /* shown when this metric is >= 1 */ };
-export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */ };
+export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */; unit?: string /* for screen readers: "followers" */ };
 export type CalloutKind = "key" | "good" | "watch";
 export type Tag = "setup" | "problem" | "solution" | "insight" | "recap";
 
@@ -48,6 +48,26 @@ export type ViewSpec = {
 };
 export type PaneSpec = ViewSpec & { label: string };
 
+// A flat chart beside (or instead of) the iso stage. Values come from series (arrays) and metrics.
+export type Series = Record<string, number[]>;
+export type ChartSpec = {
+  kind: "bars" | "histogram";
+  series: string; // bars: one value per request; histogram: counts, with edges in "<series>.edges"
+  sorted?: boolean; // bars: slide into ascending order
+  markers?: { label: string; metric: string }[]; // vertical lines: p50, p99...
+  limits?: { label: string; metric: string }[]; // dashed targets: "SLO: p99 under 1 s"
+  axis: string; // x-axis label (histogram) or y-axis label (bars)
+};
+export type Chart = {
+  kind: ChartSpec["kind"];
+  values: number[];
+  edges: number[];
+  sorted: boolean;
+  markers: { label: string; value: number }[];
+  limits: { label: string; value: number }[];
+  axis: string;
+};
+
 export type StepSpec = ViewSpec & {
   id: string;
   name: string; // short, for the stepper and "Next: <name>"
@@ -62,6 +82,7 @@ export type StepSpec = ViewSpec & {
   control?: SliderSpec;
   panes?: PaneSpec[]; // side-by-side compare
   lesson?: string; // lesson.md step this belongs to ("3.3"): the panel shows its book example
+  chart?: ChartSpec;
 };
 
 export type SceneSpec = {
@@ -105,6 +126,7 @@ export type StepState = View & {
   control?: SliderSpec;
   panes?: Pane[];
   lesson?: string;
+  chart?: Chart;
 };
 
 // A chapter: lesson.md gives the order and the text; scene blocks replace runs of lesson steps.
@@ -114,6 +136,8 @@ export type SceneBlock = {
   covers: string[]; // lesson step ids this scene teaches, in order
   featured?: boolean; // a book example worth finding from the tree
   metrics: (slider: number) => Metrics;
+  series?: () => Series; // arrays for charts (fixed runs: they do not follow the slider)
   slider?: number; // the slider's starting value
+  source?: "simulator" | "book"; // where the scene's numbers come from (default simulator)
 };
 export type ChapterOutline = { blocks: SceneBlock[] };

@@ -1,0 +1,292 @@
+// Scene "Measuring response time" (DDIA 1e, ch. 1, Describing Performance; lesson.md steps 3.7-3.15).
+// Steps hold names of metrics, never numbers. Simulator numbers come from a 20-second run of a client,
+// an app and a backend (model.ts percentilesRun); the 100 bars and the SLO are the book's example
+// figures from diagrams.json and lesson.md; the 1-in-100 slow share is an example, labelled as one.
+import { chanceAtLeastOneSlow, markersOf, PCT_GRAPH, percentilesRun } from "@/src/explainer/model";
+import type { Metrics, SceneBlock, SceneSpec, Series } from "@/src/scene/types";
+import diagrams from "../diagrams.json";
+
+const pct = diagrams.percentiles;
+const SLOW_SHARE = diagrams.fanout.slowShare; // example: 1 backend call in 100 is slow
+
+const runs = () => ({ normal: percentilesRun(false), slow: percentilesRun(true) });
+let cached: ReturnType<typeof runs> | undefined;
+const once = () => (cached ??= runs());
+
+export function latencyMetrics(calls: number): Metrics {
+  const { normal, slow } = once();
+  const a = markersOf(normal), b = markersOf(slow);
+  const svc = (id: string) => PCT_GRAPH.nodes.find((n) => n.id === id)!.params.serviceMs;
+  const util = (r: typeof normal, id: string) => r.nodes.find((n) => n.id === id)!.utilisation;
+  return {
+    "run.rps": normal.ops.read.throughputRps,
+    "run.mean": a.meanMs, "run.p50": a.p50Ms, "run.p95": a.p95Ms, "run.p99": a.p99Ms,
+    "run.util": util(normal, "backend"),
+    "slow.p50": b.p50Ms, "slow.p95": b.p95Ms, "slow.p99": b.p99Ms,
+    "slow.util": util(slow, "backend"),
+    "svc.app": svc("app"), "svc.backend": svc("backend"), "svc.total": svc("app") + svc("backend"),
+    "book.n": pct.responseTimesMs.length, "book.max": Math.max(...pct.responseTimesMs),
+    "book.mean": pct.mean, "book.p50": pct.p50, "book.p95": pct.p95, "book.p99": pct.p99,
+    // The book's example agreement (DDIA 1e, ch. 1, Describing Performance).
+    "slo.p50": 200, "slo.p99": 1000,
+    calls, "slow.share": SLOW_SHARE, chance: chanceAtLeastOneSlow(SLOW_SHARE, calls),
+  };
+}
+
+export function latencySeries(): Series {
+  const { normal, slow } = once();
+  return {
+    book: pct.responseTimesMs,
+    run: normal.ops.read.histogram.counts, "run.edges": normal.ops.read.histogram.binEdgesMs,
+    slow: slow.ops.read.histogram.counts, "slow.edges": slow.ops.read.histogram.binEdgesMs,
+  };
+}
+
+const chain = { req: "active", call: "active" } as const;
+const flow = [{ link: "req", op: "read", rate: "run.rps" }, { link: "call", op: "read", rate: "run.rps" }] as const;
+
+export const latency: SceneSpec = {
+  id: "latency",
+  title: "Measuring response time",
+  entities: [
+    { id: "client", kind: "client", at: [0, 3], label: "Client", priority: 3 },
+    { id: "app", kind: "app_server", at: [5, 3], label: "App", priority: 3 },
+    { id: "backend", kind: "database", at: [10, 3], label: "Backend", priority: 3 },
+    { id: "backends", kind: "database", at: [10, 3], label: "Backend services", shards: 8, priority: 3 },
+  ],
+  links: [
+    { id: "req", from: "client", to: "app", ops: ["read"] },
+    { id: "call", from: "app", to: "backend", ops: ["read"] },
+    { id: "calls", from: "app", to: "backends", ops: ["read"] },
+  ],
+  legend: ["read", "reply"],
+  steps: [
+    {
+      id: "throughput",
+      lesson: "3.7",
+      name: "Throughput or response time",
+      title: "Two ways to say fast",
+      tag: "setup",
+      show: ["client", "app", "backend"],
+      links: { ...chain },
+      flows: [...flow],
+      util: {},
+      chips: [
+        { id: "rps", label: "Throughput, requests/s", metric: "run.rps", format: "int" },
+        { id: "mean", label: "Mean response time", metric: "run.mean", format: "ms" },
+      ],
+      camera: { focus: ["client", "app", "backend"] },
+      body: [
+        "A batch job is judged by throughput: how many records it finishes each second.",
+        "An online service is judged by response time: how long one client waits for its reply.",
+        "This small service handles about {run.rps} requests a second. A client waits {run.mean|ms} on average.",
+      ],
+      callout: { kind: "key", text: "Pick the measure that matches the job." },
+      changed: [{ sign: "+", text: "A client, an app and a backend" }],
+    },
+    {
+      id: "parts",
+      lesson: "3.8",
+      name: "What the wait is made of",
+      title: "Response time is more than processing",
+      tag: "insight",
+      show: ["client", "app", "backend"],
+      links: { ...chain },
+      flows: [...flow],
+      util: { backend: "run.util" },
+      tags: { app: "{svc.app} ms work", backend: "{svc.backend} ms work" },
+      chips: [
+        { id: "svc", label: "Service time, average", metric: "svc.total", format: "ms" },
+        { id: "p99", label: "Slowest 1% wait at least", metric: "run.p99", format: "ms" },
+      ],
+      camera: { focus: ["client", "app", "backend"] },
+      body: [
+        "On average the app and backend spend {svc.total|ms} actually working on a request. That is the service time.",
+        "Yet the slowest 1% of clients wait {run.p99|ms} or more. The difference is time spent queued behind other requests, plus the network.",
+        "Latency, strictly, is that waiting part. It is not another word for response time.",
+      ],
+      callout: { kind: "key", text: "Response time is service time plus queueing plus the network." },
+      changed: [{ sign: "~", text: "Each box shows its own work time" }, { sign: "+", text: "Backend busy level" }],
+    },
+    {
+      id: "spread",
+      lesson: "3.9",
+      name: "A spread, not a number",
+      title: "The same request, many different times",
+      tag: "problem",
+      show: [], links: {}, flows: [], util: {},
+      chart: { kind: "bars", series: "book", axis: "response time, ms", markers: [{ label: "mean", metric: "book.mean" }] },
+      chips: [
+        { id: "n", label: "Requests (book example)", metric: "book.n", format: "int" },
+        { id: "mean", label: "Mean", metric: "book.mean", format: "ms" },
+        { id: "max", label: "Slowest", metric: "book.max", format: "ms", level: "warn" },
+      ],
+      camera: { focus: [] },
+      body: [
+        "Here are {book.n} requests from the book's example, one bar each, in the order they arrived.",
+        "Most finish in about a tenth of a second. A few take far longer, the slowest {book.max|ms}.",
+        "Nothing was different about those requests. A pause, a lost packet or a disk read can strike any of them.",
+      ],
+      callout: { kind: "key", text: "Response time is a distribution, so measure it as one." },
+      changed: [{ sign: "+", text: "One bar per request, from the book's example" }],
+    },
+    {
+      id: "percentiles",
+      lesson: "3.10",
+      name: "Sort, then read percentiles",
+      title: "Sort the times and read off percentiles",
+      tag: "solution",
+      show: [], links: {}, flows: [], util: {},
+      chart: {
+        kind: "bars", series: "book", sorted: true, axis: "response time, ms",
+        markers: [{ label: "p50", metric: "book.p50" }, { label: "p95", metric: "book.p95" }, { label: "p99", metric: "book.p99" }, { label: "mean", metric: "book.mean" }],
+      },
+      chips: [
+        { id: "p50", label: "Median, p50", metric: "book.p50", format: "ms" },
+        { id: "p95", label: "p95", metric: "book.p95", format: "ms" },
+        { id: "p99", label: "p99", metric: "book.p99", format: "ms", level: "warn" },
+        { id: "mean", label: "Mean", metric: "book.mean", format: "ms" },
+      ],
+      camera: { focus: [] },
+      body: [
+        "Sorted from fastest to slowest, the bars tell a clearer story.",
+        "Half the requests finish within {book.p50|ms}: that is the median. One in twenty takes {book.p95|ms} or longer.",
+        "The mean, {book.mean|ms}, matches no one's experience. It is pulled up by a few slow requests and still hides how slow they are.",
+      ],
+      callout: { kind: "key", text: "Report the median and high percentiles, not the mean." },
+      changed: [{ sign: "~", text: "Bars sorted from fastest to slowest" }, { sign: "+", text: "p50, p95 and p99 lines" }],
+    },
+    {
+      id: "tail",
+      lesson: "3.11",
+      name: "Why the tail matters",
+      title: "The slowest requests belong to real people",
+      tag: "insight",
+      show: [], links: {}, flows: [], util: {},
+      chart: {
+        kind: "histogram", series: "run", axis: "response time, ms (simulated)",
+        markers: [{ label: "p50", metric: "run.p50" }, { label: "p95", metric: "run.p95" }, { label: "p99", metric: "run.p99" }],
+      },
+      chips: [
+        { id: "p50", label: "Median", metric: "run.p50", format: "ms" },
+        { id: "p99", label: "p99", metric: "run.p99", format: "ms", level: "warn" },
+      ],
+      camera: { focus: [] },
+      body: [
+        "This is the simulated service from the first step, counted into a histogram. The long thin tail on the right is the slow 1%.",
+        "Those slow requests often come from your heaviest users, who make the most requests and have the most data.",
+        "Shrinking the tail pays, up to a point. Past it, each extra bit of tail costs more than it returns.",
+      ],
+      callout: { kind: "good", text: "Amazon set internal targets at p99.9, because its slowest requests came from its best customers." },
+      changed: [{ sign: "+", text: "A histogram of a simulated run" }],
+    },
+    {
+      id: "slo",
+      lesson: "3.12",
+      name: "Promises in numbers",
+      title: "A target turns percentiles into a promise",
+      tag: "solution",
+      show: [], links: {}, flows: [], util: {},
+      chart: {
+        kind: "bars", series: "book", sorted: true, axis: "response time, ms",
+        markers: [{ label: "p50", metric: "book.p50" }, { label: "p99", metric: "book.p99" }],
+        limits: [{ label: "target p50", metric: "slo.p50" }, { label: "target p99", metric: "slo.p99" }],
+      },
+      chips: [
+        { id: "p50", label: "Median", metric: "book.p50", format: "ms" },
+        { id: "slo50", label: "Target median", metric: "slo.p50", format: "ms" },
+        { id: "p99", label: "p99", metric: "book.p99", format: "ms" },
+        { id: "slo99", label: "Target p99", metric: "slo.p99", format: "ms" },
+      ],
+      camera: { focus: [] },
+      body: [
+        "The book's example agreement: a median under {slo.p50|ms} and a p99 under {slo.p99|ms}.",
+        "Against it, the example requests pass: a median of {book.p50|ms} and a p99 of {book.p99|ms}.",
+        "The target is a service level objective. Written into a contract with refunds, it becomes a service level agreement.",
+      ],
+      callout: { kind: "key", text: "A reply slower than the target counts as the service being down." },
+      changed: [{ sign: "+", text: "Dashed lines for the targets" }, { sign: "−", text: "p95 and mean lines" }],
+    },
+    {
+      id: "queue",
+      lesson: "3.13",
+      name: "Queues create the tail",
+      title: "One slow spell, and everyone behind it waits",
+      tag: "problem",
+      show: [], links: {}, flows: [], util: {},
+      chart: {
+        kind: "histogram", series: "slow", axis: "response time, ms (simulated)",
+        markers: [{ label: "p50", metric: "slow.p50" }, { label: "p95", metric: "slow.p95" }, { label: "p99", metric: "slow.p99" }],
+      },
+      chips: [
+        { id: "p50", label: "Median", metric: "slow.p50", format: "ms" },
+        { id: "p99", label: "p99", metric: "slow.p99", format: "ms", level: "bad" },
+        { id: "p99-before", label: "p99 without the slow spell", metric: "run.p99", format: "ms" },
+      ],
+      camera: { focus: [] },
+      body: [
+        "Same service, same load. This time the backend runs four times slower for 0.4 seconds.",
+        "The median barely moves, but p99 rises from {run.p99|ms} to {slow.p99|ms}. Quick requests that arrived during the slow spell sat in the queue behind slow ones.",
+        "The server's own timer shows them as quick. Only the client sees the wait, so measure there.",
+      ],
+      callout: { kind: "watch", text: "Head-of-line blocking: a few slow requests hold up everything queued behind them." },
+      changed: [{ sign: "~", text: "Backend slows down for 0.4 s" }, { sign: "~", text: "p99 grows; the median hardly moves" }],
+    },
+    {
+      id: "testing",
+      lesson: "3.14",
+      name: "Test without flattering",
+      title: "A load test must not wait its turn",
+      tag: "problem",
+      show: ["client", "app", "backend"],
+      links: { ...chain },
+      flows: [...flow],
+      util: {},
+      flags: [{ at: "client", text: "Sends on a clock, not after each reply", level: "warn" }],
+      chips: [],
+      camera: { focus: ["client", "app", "backend"] },
+      body: [
+        "A test client that waits for each reply before sending the next slows down whenever the server does.",
+        "Then the queue never builds, and the test reports a tail far better than real users get.",
+        "Send requests on a schedule, whatever the replies are doing. Real users do not wait for each other.",
+      ],
+      callout: { kind: "watch", text: "A load test must send independently of responses." },
+      changed: [{ sign: "+", text: "The client sends on a fixed schedule" }],
+    },
+    {
+      id: "amplify",
+      lesson: "3.15",
+      name: "Many calls, one slow",
+      title: "Tail latency amplification",
+      tag: "problem",
+      show: ["client", "app", "backends"],
+      links: { req: "active", calls: "active" },
+      flows: [{ link: "req", op: "read", rate: "run.rps" }, { link: "calls", op: "fanout", rate: "run.rps", fanout: "calls" }],
+      util: {},
+      tags: { backends: "{calls} calls per request" },
+      control: { id: "calls", label: "Backend calls per request", min: 1, max: 100, scale: "log", input: "calls", unit: "calls" },
+      chips: [
+        { id: "calls", label: "Calls per request", metric: "calls", format: "int" },
+        { id: "share", label: "Slow calls (example)", metric: "slow.share", format: "pct" },
+        { id: "chance", label: "Requests that wait on a slow call", metric: "chance", format: "pct", level: "warn" },
+      ],
+      camera: { focus: ["client", "app", "backends"] },
+      body: [
+        "One user request now calls the backends {calls} times in parallel, and the reply waits for the slowest call.",
+        "If one call in a hundred is slow, {chance|pct} of user requests include at least one slow call.",
+        "Drag the slider: at a hundred calls, most requests are slow even though most calls are fast.",
+      ],
+      callout: { kind: "watch", text: "To combine machines' percentiles, add their histograms; never average the percentiles." },
+      changed: [{ sign: "+", text: "Parallel calls to several backends" }, { sign: "+", text: "A slider for calls per request" }],
+    },
+  ],
+};
+
+export const latencyBlock: SceneBlock = {
+  scene: latency,
+  title: "Measuring response time",
+  covers: ["3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"],
+  metrics: latencyMetrics,
+  series: latencySeries,
+  slider: 10,
+};

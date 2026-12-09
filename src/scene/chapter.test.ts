@@ -16,12 +16,17 @@ describe("chapter 1 order", () => {
   });
 
   it("puts the Twitter scene under Scalability at Describing Load, where the book has it", () => {
-    const first = items.findIndex((x) => x.scene);
+    const first = items.findIndex((x) => x.scene?.block === ch01.blocks.findIndex((b) => b.scene.id === "fanout"));
     expect(items[first].key).toBe("fanout-load");
     expect(sections[items[first].section].title).toBe("Scalability");
     expect(items[first - 1].lesson.id).toBe("3.2");
-    expect(items.filter((x) => x.scene).length).toBe(6);
-    expect(ch01.blocks[0]).toMatchObject({ title: "Twitter's home timelines", featured: true });
+    expect(items.filter((x) => x.key.startsWith("fanout-")).length).toBe(6);
+    expect(ch01.blocks.find((b) => b.scene.id === "fanout")).toMatchObject({ title: "Twitter's home timelines", featured: true });
+  });
+
+  it("every scene step appears once", () => {
+    const total = ch01.blocks.reduce((n, b) => n + b.scene.steps.length, 0);
+    expect(items.filter((x) => x.scene).length).toBe(total);
   });
 
   it("keys are unique, so ?step= addresses one step", () => {

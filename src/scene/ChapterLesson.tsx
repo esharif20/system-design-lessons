@@ -16,6 +16,7 @@ import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
+import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
 import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, SceneBlock, StepState } from "./types";
@@ -98,9 +99,9 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
 
   // Bound steps per block. Steps without the slider show the plain load (slider at 1).
   const bound = useMemo(() => outline.blocks.map((b, bi) => {
-    const plain = b.metrics(1), slid = b.metrics(sliders[bi]);
+    const plain = b.metrics(1), slid = b.metrics(sliders[bi]), series = b.series?.() ?? {};
     const out: StepState[] = [];
-    b.scene.steps.forEach((s, k) => out.push(bindStep(s, s.control ? slid : plain, out[k - 1])));
+    b.scene.steps.forEach((s, k) => out.push(bindStep(s, s.control ? slid : plain, out[k - 1], series)));
     return out;
   }), [outline, sliders]);
 
@@ -143,7 +144,9 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
   const nextLabel = next ? (next.section !== item.section ? sections[next.section].title : next.name) : null;
 
   let stage: React.ReactNode;
-  if (block && step && item.scene) {
+  if (block && step?.chart) {
+    stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
+  } else if (block && step && item.scene) {
     const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, maxPackets };
     const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
     stage = step.panes ? (
@@ -203,7 +206,7 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
                   {open && (
                     <ol className="scn-tree-steps">
                       {own.map(({ x, k }, n) => {
-                        const startsBlock = x.scene && x.scene.step === 0;
+                        const startsBlock = x.scene && (n === 0 || own[n - 1].x.scene?.block !== x.scene.block);
                         const b = x.scene ? outline.blocks[x.scene.block] : undefined;
                         return (
                           <li key={x.key}>
@@ -235,11 +238,11 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
             </ul>
           )}
           <div className="scn-stagebox">{stage}</div>
-          {block && (
+          {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
                 {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
-                <li className="scn-legend-note">Packets illustrate; numbers come from the simulator.</li>
+                <li className="scn-legend-note">{block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator."}</li>
               </ul>
               <div className="scn-buttons">
                 <button type="button" className="scn-btn" onClick={() => setReplay((n) => n + 1)} disabled={reduced} aria-keyshortcuts="R">Replay</button>
@@ -247,7 +250,7 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
               </div>
             </div>
           )}
-          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`}>
+          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`} data-dense={inSection.length > 7 || undefined}>
             {inSection.map(({ x, k }, n) => (
               <li key={x.key}>
                 <button type="button" aria-current={k === i ? "step" : undefined} data-done={k < i || undefined} onClick={() => go(k)} title={x.name}>
@@ -280,7 +283,7 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
                   onChange={(v) => setSliders((s) => s.map((x, k) => (k === bi ? sliderValue(control, v / 1000) : x)))}
                   valuePosition="none"
                   ariaLabel={control.label}
-                  formatValue={(v) => `${format(sliderValue(control, v / 1000), "int")} followers`}
+                  formatValue={(v) => `${format(sliderValue(control, v / 1000), "int")} ${control.unit ?? ""}`.trim()}
                   rangeColor="var(--ink)"
                   thumb
                   style={{ width: "100%" }}

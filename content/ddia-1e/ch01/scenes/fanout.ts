@@ -193,7 +193,7 @@ export const fanout: SceneSpec = {
       util: { cache: "write.cache.util" },
       stacks: { cache: "write.cache.util" },
       flags: [{ at: "cache", text: "{write.over|times} over capacity", level: "bad", when: "write.util" }],
-      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience" },
+      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience", unit: "followers" },
       chips: [
         { id: "audience", label: "Celebrity's followers", metric: "audience", format: "int" },
         { id: "cache-ops", label: "Cache ops/s", metric: "write.ops", format: "int", levelFrom: "write.util" },
@@ -227,7 +227,7 @@ export const fanout: SceneSpec = {
         { link: "merge", op: "reply", rate: "reads" },
       ],
       util: { cache: "hybrid.cache.util", store: "hybrid.db.util" },
-      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience" },
+      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience", unit: "followers" },
       chips: [
         { id: "read-design", label: "Fan-out on read", metric: "read.util", format: "pct", levelFrom: "read.util" },
         { id: "write-design", label: "Fan-out on write", metric: "write.util", format: "pct", levelFrom: "write.util" },
