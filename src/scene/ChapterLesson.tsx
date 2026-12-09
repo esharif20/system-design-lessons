@@ -1,0 +1,338 @@
+"use client";
+
+// The chapter page: a tree of every section and step, the stage with its chips, legend, controls and
+// the current section's stepper, and the step panel with Back and Next. Layout per redesign spec §4;
+// step pattern per §6. lesson.md gives the order; scene blocks take over the steps they cover.
+import { MotionConfig } from "motion/react";
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { TermHover } from "@/src/explainer/TermHover";
+import { segments, type Terms } from "@/src/explainer/parse";
+import CountUp from "@/src/ui/bits/CountUp";
+import Counter from "@/src/ui/bits/Counter";
+import ElasticSlider from "@/src/ui/bits/ElasticSlider";
+import { bindStep, format, sliderPosition, sliderValue } from "./bind";
+import { CHAPTERS } from "./chapters";
+import { chapterItems } from "./chapter";
+import { sentences, type LessonSection } from "./lesson";
+import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
+import { Scene } from "./Scene";
+import { OP_COLOUR, OP_LABEL } from "./tones";
+import type { Chip, Op, SceneBlock, StepState } from "./types";
+import "./scene.css";
+
+const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Solution and recap" } as const;
+const CALLOUT_LABEL = { key: "Key idea", good: "Good to know", watch: "Watch out" } as const;
+
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (cb) => { const m = matchMedia(query); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => matchMedia(query).matches,
+    () => false,
+  );
+}
+
+function Rich({ text, terms }: { text: string; terms: Terms }) {
+  return <>{segments(text, terms).map((s, i) => (s.kind === "text" ? <Fragment key={i}>{s.text}</Fragment> : <TermHover key={i} text={s.text} term={s.term} />))}</>;
+}
+
+function LegendMark({ op }: { op: Op }) {
+  const s = { stroke: "#14181f", strokeWidth: 1 };
+  return (
+    <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden>
+      {op === "read" && <circle r={4} fill={OP_COLOUR.read} {...s} />}
+      {op === "write" && <rect x={-4} y={-4} width={8} height={8} fill={OP_COLOUR.write} {...s} />}
+      {op === "fanout" && <path d="M0 -5L5 0L0 5L-5 0Z" fill={OP_COLOUR.fanout} {...s} />}
+      {op === "reply" && <circle r={3.5} fill="#fff" stroke="#14181f" strokeWidth={2} />}
+      {op === "fail" && <path d="M-4 -4L4 4M4 -4L-4 4" stroke={OP_COLOUR.fail} strokeWidth={2.5} />}
+    </svg>
+  );
+}
+
+const Warn = ({ size = 13 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d="M12 3 2 21h20L12 3Z" /><path d="M12 10v5M12 18h.01" /></svg>
+);
+
+function ChipView({ chip, reduced, lead }: { chip: Chip; reduced: boolean; lead: boolean }) {
+  // Count up once when the value changes on a step change; never on first view or under reduced motion.
+  const countable = chip.changed && !reduced && Number.isFinite(chip.raw) && /^[\d,]+$/.test(chip.value);
+  return (
+    <li className="scn-chip" data-level={chip.level} data-changed={chip.changed || undefined} data-lead={lead || undefined}>
+      <span className="scn-chip-label">{chip.label}</span>
+      <span className="scn-chip-value num">
+        {chip.level === "bad" && <Warn />}
+        {countable ? <CountUp key={`${chip.id}-${chip.value}`} from={Number.isFinite(chip.before) ? Math.round(chip.before!) : 0} to={Math.round(chip.raw)} separator="," duration={0.6} trigger="load" /> : chip.value}
+      </span>
+    </li>
+  );
+}
+
+const Arrow = ({ dir }: { dir: "left" | "right" }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {dir === "left" ? <path d="M15 6l-6 6 6 6" /> : <path d="M9 6l6 6-6 6" />}
+  </svg>
+);
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 }); // "30M", not en-GB's "30m"
+
+export function ChapterLesson({ chapter, sections, terms, title, classicHref, startAt }: {
+  chapter: string; // "ddia-1e/1"
+  sections: LessonSection[];
+  terms: Terms;
+  title: string;
+  classicHref: string;
+  startAt?: string;
+}) {
+  const outline = CHAPTERS[chapter];
+  const items = useMemo(() => chapterItems(sections, outline.blocks), [sections, outline]);
+  const reduced = useMedia("(prefers-reduced-motion: reduce)");
+  const isPhone = useMedia("(max-width: 639px)");
+  const isWide = useMedia("(min-width: 1024px)");
+  const [i, setI] = useState(() => Math.max(0, items.findIndex((x) => x.key === startAt)));
+  const [sliders, setSliders] = useState<number[]>(() => outline.blocks.map((b) => b.slider ?? 1));
+  const [paused, setPaused] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [whole, setWhole] = useState(false);
+  const [pane, setPane] = useState(0);
+  const [treeOpen, setTreeOpen] = useState(false);
+
+  // Bound steps per block. Steps without the slider show the plain load (slider at 1).
+  const bound = useMemo(() => outline.blocks.map((b, bi) => {
+    const plain = b.metrics(1), slid = b.metrics(sliders[bi]);
+    const out: StepState[] = [];
+    b.scene.steps.forEach((s, k) => out.push(bindStep(s, s.control ? slid : plain, out[k - 1])));
+    return out;
+  }), [outline, sliders]);
+
+  const item = items[i];
+  const block = item.scene ? outline.blocks[item.scene.block] : undefined;
+  const step = item.scene ? bound[item.scene.block][item.scene.step] : undefined;
+  const prevStep = item.scene && item.scene.step > 0 ? bound[item.scene.block][item.scene.step - 1] : undefined;
+  const section = sections[item.section];
+  const inSection = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === item.section);
+
+  const go = useCallback((n: number) => {
+    setI(Math.max(0, Math.min(items.length - 1, n)));
+    setWhole(false);
+    setPane(0);
+  }, [items.length]);
+
+  // Keep the step in the URL, so a step can be shared and a reload returns to it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", item.key);
+    url.searchParams.delete("scene");
+    window.history.replaceState(null, "", url);
+  }, [item.key]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, [role=slider]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowRight") { go(i + 1); e.preventDefault(); }
+      else if (e.key === "ArrowLeft") { go(i - 1); e.preventDefault(); }
+      else if (e.key === "r" || e.key === "R") setReplay((n) => n + 1);
+      else if (e.key === " " && !t.closest("button, a")) { setPaused((p) => !p); e.preventDefault(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, i]);
+
+  const maxPackets = isPhone ? MAX_PACKETS_PHONE : MAX_PACKETS;
+  const next = items[i + 1];
+  const nextLabel = next ? (next.section !== item.section ? sections[next.section].title : next.name) : null;
+
+  let stage: React.ReactNode;
+  if (block && step && item.scene) {
+    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, maxPackets };
+    const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
+    stage = step.panes ? (
+      <div className="scn-panes" data-split={isWide || undefined}>
+        {!isWide && (
+          <div className="scn-tabs" role="tablist" aria-label="Design">
+            {step.panes.map((p, k) => <button key={p.label} type="button" role="tab" aria-selected={pane === k} className="scn-tab" onClick={() => setPane(k)}>{p.label}</button>)}
+          </div>
+        )}
+        {step.panes.map((p, k) => (isWide || pane === k) && (
+          <figure key={p.label} className="scn-pane">
+            {isWide && <figcaption className="scn-pane-label">{p.label}</figcaption>}
+            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={p} focus={p.show} label={`${block.title}: ${p.label}`} />
+          </figure>
+        ))}
+      </div>
+    ) : (
+      <>
+        <Scene {...common} view={step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        {isPhone && step.camera.phoneFocus && (
+          <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
+        )}
+      </>
+    );
+  } else {
+    stage = (
+      <div className="scn-pending">
+        <p className="scn-pending-label">Scene in progress</p>
+        <p className="scn-pending-text">{item.lesson.scene.replace(/\*\*/g, "")}</p>
+      </div>
+    );
+  }
+
+  const control = step?.control;
+  const bi = item.scene?.block ?? 0;
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="scn-shell">
+        <aside className="scn-tree" data-open={treeOpen || undefined} aria-label="Chapter">
+          <nav className="scn-tree-inner">
+            <p className="scn-tree-title">{title}</p>
+            {sections.map((sec, si) => {
+              const own = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === si);
+              const open = si === item.section;
+              return (
+                <div key={sec.n} className="scn-tree-group">
+                  <button type="button" className="scn-tree-section" aria-expanded={open} onClick={() => { go(own[0].k); }}>
+                    <span className="num">{sec.n}</span>{sec.title}
+                  </button>
+                  {/* Featured book examples stay findable when their section is closed. */}
+                  {!open && outline.blocks.map((b, bk) => b.featured && own.some(({ x }) => x.scene?.block === bk) && (
+                    <button key={b.scene.id} type="button" className="scn-tree-feature" onClick={() => { go(own.find(({ x }) => x.scene?.block === bk)!.k); setTreeOpen(false); }}>
+                      Book example: {b.title}
+                    </button>
+                  ))}
+                  {open && (
+                    <ol className="scn-tree-steps">
+                      {own.map(({ x, k }, n) => {
+                        const startsBlock = x.scene && x.scene.step === 0;
+                        const b = x.scene ? outline.blocks[x.scene.block] : undefined;
+                        return (
+                          <li key={x.key}>
+                            {startsBlock && b && <p className="scn-tree-block" data-featured={b.featured || undefined}>{b.featured && <span className="scn-tree-badge">Book example</span>}{b.title}</p>}
+                            <button type="button" aria-current={k === i ? "step" : undefined} data-done={k < i || undefined} data-scene={x.scene ? true : undefined} onClick={() => { go(k); setTreeOpen(false); }}>
+                              <span className="num">{n + 1}</span>{x.name}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
+            <Link href={classicHref} className="scn-tree-back">The previous version of this chapter</Link>
+          </nav>
+        </aside>
+        {treeOpen && <button type="button" className="scn-scrim" aria-label="Close chapter" onClick={() => setTreeOpen(false)} />}
+
+        <section className="scn-main" aria-label="Diagram">
+          <div className="scn-head">
+            <button type="button" className="scn-tree-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((o) => !o)}>Chapter</button>
+            <h1 className="scn-title">{block ? block.title : section.title}</h1>
+          </div>
+          {step && step.chips.length > 0 && (
+            <ul className="scn-chips" aria-label="Numbers for this step">
+              {step.chips.map((c, k) => <ChipView key={`${step.id}-${c.id}`} chip={c} reduced={reduced} lead={k === 0} />)}
+            </ul>
+          )}
+          <div className="scn-stagebox">{stage}</div>
+          {block && (
+            <div className="scn-controls">
+              <ul className="scn-legend" aria-label="Legend">
+                {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
+                <li className="scn-legend-note">Packets illustrate; numbers come from the simulator.</li>
+              </ul>
+              <div className="scn-buttons">
+                <button type="button" className="scn-btn" onClick={() => setReplay((n) => n + 1)} disabled={reduced} aria-keyshortcuts="R">Replay</button>
+                <button type="button" className="scn-btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused} disabled={reduced} aria-keyshortcuts="Space">{paused ? "Play" : "Pause"}</button>
+              </div>
+            </div>
+          )}
+          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`}>
+            {inSection.map(({ x, k }, n) => (
+              <li key={x.key}>
+                <button type="button" aria-current={k === i ? "step" : undefined} data-done={k < i || undefined} onClick={() => go(k)} title={x.name}>
+                  <span className="scn-stepper-n num">{n + 1}</span>
+                  <span className="scn-stepper-name">{x.name}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <aside className="scn-panel" aria-live="polite" aria-label="Step">
+          <div className="scn-panel-body">
+            <p className="scn-step-meta">
+              <span className="scn-step-count">{section.title} · step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span>
+              {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
+            </p>
+            <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
+            {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
+            {(step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
+            {control && (
+              <div className="scn-control">
+                <span className="scn-control-label">{control.label}: <span className="num">{format(sliders[bi], "int")}</span></span>
+                <ElasticSlider
+                  startingValue={0}
+                  maxValue={1000}
+                  isStepped
+                  stepSize={1}
+                  value={Math.round(sliderPosition(control, sliders[bi]) * 1000)}
+                  onChange={(v) => setSliders((s) => s.map((x, k) => (k === bi ? sliderValue(control, v / 1000) : x)))}
+                  valuePosition="none"
+                  ariaLabel={control.label}
+                  formatValue={(v) => `${format(sliderValue(control, v / 1000), "int")} followers`}
+                  rangeColor="var(--ink)"
+                  thumb
+                  style={{ width: "100%" }}
+                />
+                <span className="scn-control-scale num" aria-hidden>
+                  {[0, 0.5, 1].map((t) => <span key={t}>{compact.format(sliderValue(control, t))}</span>)}
+                </span>
+              </div>
+            )}
+            <div className="scn-callout" data-kind={step ? step.callout.kind : "key"}>
+              <span className="scn-callout-label">{CALLOUT_LABEL[step ? step.callout.kind : "key"]}</span>
+              <p><Rich text={step ? step.callout.text : item.lesson.key} terms={terms} /></p>
+            </div>
+            <div className="scn-book">
+              <span className="scn-book-label">From the book</span>
+              <p><Rich text={item.lesson.book} terms={terms} /></p>
+              <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
+            </div>
+            {step && step.changed.length > 0 && (
+              <div className="scn-changed">
+                <span className="scn-changed-label">What changed</span>
+                <ul>
+                  {step.changed.map((c, k) => <li key={k} data-sign={c.sign}><span className="num" aria-hidden>{c.sign}</span><span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "−" ? "Removed: " : "Changed: "}</span>{c.text}</li>)}
+                </ul>
+              </div>
+            )}
+            <p className="scn-keys">← → step · R replay · Space pause</p>
+          </div>
+          <div className="scn-foot">
+            <button type="button" className="scn-back" onClick={() => go(i - 1)} disabled={i === 0}><Arrow dir="left" />Back</button>
+            {nextLabel ? (
+              <button type="button" className="scn-next" onClick={() => go(i + 1)}>Next: {nextLabel}<Arrow dir="right" /></button>
+            ) : (
+              <span className="scn-next" aria-disabled>End of the chapter</span>
+            )}
+          </div>
+        </aside>
+
+        <nav className="scn-bottombar" aria-label="Step navigation">
+          <button type="button" className="scn-back" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Back"><Arrow dir="left" /><span>Back</span></button>
+          <div className="scn-dots">
+            {inSection.length <= 8 ? (
+              <span className="scn-dots-row" aria-hidden>{inSection.map(({ x, k }) => <span key={x.key} data-on={k === i || undefined} data-done={k < i || undefined} />)}</span>
+            ) : (
+              // Long sections: a progress bar, since a dot per step would not fit a phone.
+              <span className="scn-dots-bar" aria-hidden><span style={{ transform: `scaleX(${(inSection.findIndex(({ k }) => k === i) + 1) / inSection.length})` }} /></span>
+            )}
+            <span className="scn-dots-name"><span className="num">{inSection.findIndex(({ k }) => k === i) + 1}/{inSection.length}</span> {item.name}</span>
+          </div>
+          <button type="button" className="scn-next" onClick={() => go(i + 1)} disabled={!next} aria-label={next ? `Next: ${nextLabel}` : "End of the chapter"}><span>Next</span><Arrow dir="right" /></button>
+        </nav>
+      </div>
+    </MotionConfig>
+  );
+}

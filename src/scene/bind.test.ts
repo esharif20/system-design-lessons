@@ -42,16 +42,17 @@ describe("format and fill", () => {
 
 describe("sliders", () => {
   const s = { id: "a", label: "a", min: 1, max: 1_000_000, scale: "log" as const, input: "celebrityAudience" };
+  const book = { ...s, max: 30_000_000 };
   it("log scale puts equal ratios at equal distances", () => {
     expect(sliderValue(s, 0)).toBe(1);
     expect(sliderValue(s, 0.5)).toBe(1000);
     expect(sliderValue(s, 1)).toBe(1_000_000);
     expect(sliderPosition(s, 1000)).toBeCloseTo(0.5);
   });
-  it("the write design turns red about 70-80% along the track, not before", () => {
-    const red = (t: number) => fanoutMetrics(base, sliderValue(s, t))["write.util"] >= 1;
-    expect(red(0.7)).toBe(false);
-    expect(red(0.85)).toBe(true);
+  it("the write design turns red about 70% along the track, not before", () => {
+    const red = (t: number) => fanoutMetrics(base, sliderValue(book, t))["write.util"] >= 1;
+    expect(red(0.65)).toBe(false);
+    expect(red(0.75)).toBe(true);
   });
 });
 
@@ -95,7 +96,7 @@ describe("fan-out metrics are model.ts calls", () => {
 
   it("the inputs come from diagrams.json, one value each", () => {
     const m = fanoutMetrics(base, 1);
-    expect([m.reads, m.posts, m.followers]).toEqual([5820, 174, 75]);
+    expect([m.reads, m.posts, m.followers]).toEqual([300000, 4600, 75]); // the book's Twitter figures
   });
 });
 
@@ -130,15 +131,15 @@ describe("the fan-out scene", () => {
     const [load, read, write, compare, celebrity, hybrid] = bound(1);
     const chip = (s: StepState, id: string) => s.chips.find((c) => c.id === id)!.value;
     const input = { ...base, celebrityAudience: 1 };
-    expect([chip(load, "reads"), chip(load, "posts"), chip(load, "followers")]).toEqual(["5,820", "174", "75"]);
+    expect([chip(load, "reads"), chip(load, "posts"), chip(load, "followers")]).toEqual(["300,000", "4,600", "75"]);
     expect(chip(read, "store-ops")).toBe(format(model.fanoutScene("read", input).opsPerSecond, "int"));
-    expect(chip(read, "store-ops")).toBe("436,679");
-    expect(chip(read, "store-load")).toBe("682%");
+    expect(chip(read, "store-ops")).toBe("22,504,605");
+    expect(chip(read, "store-load")).toBe("4,395%");
     expect(chip(read, "lookups")).toBe("75");
-    expect(read.flags[0].text).toBe("6.8× over capacity");
-    expect(chip(write, "cache-ops")).toBe("18,875");
-    expect(chip(write, "cache-load")).toBe("6%");
-    expect(chip(write, "cache-writes")).toBe("13,050");
+    expect(read.flags[0].text).toBe("44× over capacity");
+    expect(chip(write, "cache-ops")).toBe("645,005");
+    expect(chip(write, "cache-load")).toBe("50%");
+    expect(chip(write, "cache-writes")).toBe("345,000");
     expect(chip(write, "lookups")).toBe("1");
     expect(chip(compare, "read-p99")).toBe("unbounded");
     expect(chip(compare, "write-p99")).toBe(format(model.fanoutScene("write", input).readP99Ms, "ms"));
@@ -147,7 +148,7 @@ describe("the fan-out scene", () => {
   });
 
   it("the largest audience turns the celebrity step red and leaves the hybrid flat", () => {
-    const steps = bound(1_000_000);
+    const steps = bound(30_000_000);
     const celebrity = steps[4], hybrid = steps[5];
     expect(celebrity.flags[0]).toMatchObject({ at: "cache", level: "bad" });
     expect(celebrity.held.cache).toBe(12);
