@@ -7,6 +7,7 @@ describe("meResponse", () => {
   });
   it("flags the owner and passes the login", () => {
     expect(meResponse({ id: "u", githubId: "1", login: "me" }, "1")).toEqual({ signedIn: true, owner: true, login: "me" });
-    expect(meResponse({ id: "v", githubId: "2", login: "you" }, "1")).toMatchObject({ signedIn: true, owner: false });
+    expect(meResponse({ id: "v", githubId: "2", login: "you" }, "1", 2)).toEqual({ signedIn: true, owner: false, login: "you", remainingToday: 2 });
+    expect(meResponse({ id: "u", githubId: "1", login: "me" }, "1", 2)).not.toHaveProperty("remainingToday");
   });
 });
