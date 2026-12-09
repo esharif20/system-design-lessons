@@ -23,11 +23,24 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
   the cursor (this page only); `SplitText` entrance on the book title, `DecryptedText` on a coming
   chapter's title when hovered; stats strip in the header (stars, scenarios done, chapters live)
   with `CountUp` mono numbers.
+- **Chapter explainer:** designed-to-scale's three columns (chapter sections, diagram stage, step
+  panel with a key-idea callout). You move by clicking numbered steps (arrow keys too); the diagram,
+  numbers and prose follow the step. Sliders on the diagram are for play within a step.
+  - Diagrams run on the real simulator (`src/sim`), so explainer numbers match the scenarios.
+    Animations (requests flowing, a histogram filling) replay a finished run: the engine returns
+    results, not a live trace, so no contract change.
+  - Load parameters: sliders for requests per second and read/write mix, live mono numbers.
+    Percentiles: histogram with p50/p95/p99 markers, one slow backend call drags the tail.
+    Fan-out: one tweet fanning out to followers' caches against reading on demand, with a
+    celebrity-account slider.
+  - Book terms underlined; hover shows our own definition and the page ("DDIA 1e, p. 13").
+  - Ends with two scenario cards (classic, AI-native) as React Bits `SpotlightCard`, with time limit
+    and stars.
 
 ## Open
 
 - Progress: stars or scores.
 - "Admeon": which site or person.
 - Which "deck components" the owner means, and which parts of the alternatives.
-- Homepage, chapter explainer, scenario screen (rounds 3 and 4).
+- Homepage (round 3b) and scenario screen (round 4). Hero proof line uses live counts, not targets.
 - Stats strip: kept on the assumption that "wrapped up" meant keep it; confirm.
