@@ -11,7 +11,7 @@ import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
-import { boardToGraph, inferredCacheAside, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
+import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
@@ -23,6 +23,19 @@ import { useReducedMotion } from "./useReducedMotion";
 import type { ScenarioView } from "./view";
 import type { BoardHandle, Selection } from "./Whiteboard";
 import { WhiteboardLoader } from "./WhiteboardLoader";
+
+// True from 1024px up, where the side panels fit beside the board.
+function useDesktop(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setOn(q.matches);
+    sync();
+    q.addEventListener("change", sync);
+    return () => q.removeEventListener("change", sync);
+  }, []);
+  return on;
+}
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 
@@ -47,6 +60,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const [bottleneck, setBottleneck] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "grade">("chat");
+  const [sheet, setSheet] = useState<"add" | "details" | null>(null);
+  const desktop = useDesktop();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
   const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
@@ -70,6 +85,9 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     },
     [scenario.id],
   );
+  // On a phone the details sheet opens when a component is picked and when a step needs the panel.
+  useEffect(() => { if (selection) setSheet("details"); }, [selection]);
+  useEffect(() => { setSheet(step === "reason" || step === "reveal" || step === "review" ? "details" : null); }, [step]);
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
@@ -108,7 +126,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const drillNode = node(drill);
   const selNode = selection?.kind === "node" ? node(selection.sdmId) : undefined;
   const selEdge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
-  const label = (id: string) => { const n = node(id); return n ? TYPE_LABEL[n.type] : id; };
+  // The names the person sees on the board, so warnings say "Load balancer", never an id.
+  const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
   const onNodeParam = (id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v));
   const onNodeProfile = (id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p }));
 
@@ -135,15 +154,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
 
   if (initial === null) return <div className="grid flex-1 place-items-center font-mono text-sm text-neutral-500">Loading your board</div>;
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
-      <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
-      <div className="relative h-[60vh] min-w-0 shrink-0 bg-white/60 md:h-auto md:flex-1">
-        <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
-        {step === "run" && <RunDrawer scenario={scenario} graph={graph} onBottleneck={setBottleneck} />}
-        {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
-      </div>
-      <aside className="w-full shrink-0 border-t border-neutral-300 bg-white p-4 md:w-80 md:overflow-y-auto md:border-l md:border-t-0" aria-label="Inspector">
+  const inspector = (
+    <>
         {drillNode ? (
           <DrillPanel node={drillNode} note={notes[drillNode.id] ?? ""} onNote={(t) => setNote(drillNode.id, t)} onProfile={onNodeProfile(drillNode.id)} onParam={onNodeParam(drillNode.id)} onBack={endDrill} />
         ) : selNode ? (
@@ -157,7 +169,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
             onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))}
           />
         ) : (
-          <p className="text-sm text-neutral-600">Add components from the left, then connect them with arrows. Select a box or an arrow to tune it. Double-click a box to zoom in and write your reasoning for it.</p>
+          <p className="text-sm text-neutral-600">Add components from the component bar, then connect them with arrows. Select a box or an arrow to tune it. Double-click a box to zoom in and write your reasoning for it.</p>
         )}
         {step === "reason" && (
           <ReasonPanel notes={overall} onNotes={(t) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); }} />
@@ -181,7 +193,50 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
             </div>
           </div>
         )}
-      </aside>
+    </>
+  );
+  const board = (
+    <div className="relative min-h-0 min-w-0 flex-1 bg-white/60">
+      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
+      {step === "run" && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
+      {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
+    </div>
+  );
+
+  // Wide: palette 220 / board / inspector 340. Narrower: the board is full-bleed and both side panels are bottom sheets.
+  if (desktop) {
+    return (
+      <div className="flex min-h-0 flex-1">
+        <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+        {board}
+        <aside className="w-[340px] shrink-0 overflow-y-auto border-s border-neutral-200 bg-white p-4" aria-label="Inspector">{inspector}</aside>
+      </div>
+    );
+  }
+  const selected = drillNode ?? selNode ?? selEdge;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {board}
+      <div className="flex shrink-0 gap-2 border-t border-neutral-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <button type="button" onClick={() => setSheet(sheet === "add" ? null : "add")} aria-expanded={sheet === "add"} className="min-h-11 flex-1 rounded-xl border border-[#004add] bg-[#004add] px-3 text-base font-semibold text-white active:scale-[0.97]">+ Components</button>
+        <button type="button" onClick={() => setSheet(sheet === "details" ? null : "details")} aria-expanded={sheet === "details"} className="min-h-11 flex-1 rounded-xl border border-neutral-300 bg-white px-3 text-base font-semibold active:scale-[0.97]">
+          {selected ? "Settings" : "Details"}
+        </button>
+      </div>
+      {sheet && (
+        <section aria-label={sheet === "add" ? "Components" : "Inspector"} className="starting:translate-y-full fixed inset-x-0 bottom-0 z-40 flex max-h-[65dvh] flex-col rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-8px_30px_rgba(20,24,31,0.14)] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none">
+          <div className="flex shrink-0 items-center justify-between px-4 pt-3">
+            <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-neutral-300" />
+          </div>
+          <div className="flex shrink-0 items-center justify-between px-4 pb-1">
+            <h2 className="text-base font-semibold">{sheet === "add" ? "Add a component" : "Details"}</h2>
+            <button type="button" onClick={() => setSheet(null)} className="min-h-11 min-w-11 rounded-lg px-3 text-base font-medium text-[#004add]">Done</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {sheet === "add" ? <Palette sheet palette={scenario.palette} onAdd={(t) => { handle.current?.add(t); setSheet(null); }} /> : <div className="px-4 pb-4">{inspector}</div>}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

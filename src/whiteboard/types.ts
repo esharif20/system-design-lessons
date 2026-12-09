@@ -20,6 +20,7 @@ export type CanvasElement = {
   id: string;
   type: string;
   isDeleted?: boolean;
+  containerId?: string | null;
   customData?: { sdm?: unknown } & Record<string, unknown>;
   startBinding?: { elementId: string } | null;
   endBinding?: { elementId: string } | null;

@@ -26,6 +26,35 @@ describe("run results from fixture results", () => {
     expect(screen.getByLabelText("Test case checks").children.length).toBe(mine.invariants.length);
     for (const r of scenario.referenceSolutions) expect(container.textContent).not.toContain(r.title);
   });
+  it("leads with a verdict and one unit-aware row per check", () => {
+    const { container } = render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} />);
+    expect(container.textContent).toMatch(/(Passed|Failed): \d+ of \d+ checks|No checks on this test case/);
+    const rows = screen.getByLabelText("Test case checks").children;
+    expect(rows.length).toBe(mine.invariants.length);
+    for (const r of Array.from(rows)) expect(r.textContent).toMatch(/Expected .*Got /);
+    expect(container.textContent).not.toContain("ADR");
+  });
+  it("formats each kind in its own units and puts failures first", () => {
+    const m = { ...mine, invariants: [
+      { id: "a", pass: true, actual: 0, threshold: 0.01, label: "x" },
+      { id: "b", pass: false, actual: 412.3, threshold: 150, label: "y" },
+      { id: "c", pass: false, actual: 5120, threshold: 6000, label: "z" },
+    ] };
+    const checks = [
+      { id: "a", kind: "error_rate_below" as const, max: 0.01 },
+      { id: "b", kind: "p99_below" as const, ms: 150, op: "home_timeline" },
+      { id: "c", kind: "throughput_at_least" as const, rps: 6000 },
+    ];
+    const { container } = render(<RunResults mine={m} refs={[]} testCaseLabel="t" checks={checks} />);
+    const rows = Array.from(screen.getByLabelText("Test case checks").children).map((r) => r.textContent);
+    expect(container.textContent).toContain("Failed: 2 of 3 checks");
+    expect(rows[0]).toContain("Expected home timeline p99 under 150 ms");
+    expect(rows[0]).toContain("Got 412 ms");
+    expect(rows[1]).toContain("Expected at least 6,000 requests/s");
+    expect(rows[1]).toContain("Got 5,120/s");
+    expect(rows[2]).toContain("Expected error rate under 1%");
+    expect(rows[2]).toContain("Got 0%");
+  });
   it("shows cost in pounds", () => {
     render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} />);
     expect(document.body.textContent).toMatch(/£|\dp/);

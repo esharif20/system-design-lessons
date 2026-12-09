@@ -45,7 +45,7 @@ export function EdgeInspector({
   return (
     <div className="space-y-4">
       <div>
-        <p className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">Arrow</p>
+        <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
         <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
       </div>
       <label className="block text-sm">

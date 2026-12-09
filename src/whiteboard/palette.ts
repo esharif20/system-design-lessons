@@ -1,33 +1,18 @@
-import { PROFILES, type ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
 
-// Plain Excalidraw element skeletons (input to convertToExcalidrawElements). The look is a
-// placeholder until the UI round; the data lives in customData.sdm.
-export type Skeleton = Record<string, unknown> & { id: string; type: string };
+import { createComponent, createComponentGroup, mainId, TYPE_LABEL, type Skeleton } from "./kit";
 
-const W = 140;
-const H = 64;
-const GAP_X = 120;
+export { createComponent, createComponentGroup, type Skeleton };
+
+// Cell size for laying out reference solutions; the kit shapes are all smaller than this.
+const W = 184;
+const H = 112;
+const GAP_X = 96;
 const GAP_Y = 40;
 
-function freshId(prefix: string): string {
-  return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function createComponent(type: ComponentType, x: number, y: number, id: string = freshId(type)): Skeleton {
-  return {
-    id: `el_${id}`,
-    type: "rectangle",
-    x,
-    y,
-    width: W,
-    height: H,
-    customData: { sdm: { id, type, profile: PROFILES[type][0], params: {} } },
-  };
-}
-
 // Left-to-right layout by depth from the nodes nothing points at; for reference solutions.
-export function graphToElements(graph: DesignGraph): Skeleton[] {
+// Labels are bound text, which needs a browser to build; they are on for drawing and off for pure logic and tests.
+export function graphToElements(graph: DesignGraph, opts: { labels?: boolean } = {}): Skeleton[] {
   const depth = new Map<string, number>();
   const incoming = new Set(graph.edges.map((e) => e.to));
   const roots = graph.nodes.filter((n) => !incoming.has(n.id)).map((n) => n.id);
@@ -48,17 +33,13 @@ export function graphToElements(graph: DesignGraph): Skeleton[] {
     const d = depth.get(n.id) ?? 0;
     const row = rowsUsed.get(d) ?? 0;
     rowsUsed.set(d, row + 1);
-    out.push({
-      id: `el_${n.id}`,
-      type: "rectangle",
-      x: d * (W + GAP_X),
-      y: row * (H + GAP_Y),
-      width: W,
-      height: H,
-      customData: { sdm: { id: n.id, type: n.type, profile: n.profile, params: n.params, ...(n.label ? { label: n.label } : {}) } },
-    });
+    const group = createComponentGroup(n.type, d * (W + GAP_X), row * (H + GAP_Y), n.id, opts.labels ? (n.label ?? TYPE_LABEL[n.type]) : null);
+    // The reference's own profile, params and label replace the defaults on the outline.
+    const m = group.find((g) => g.id === mainId(n.id))!;
+    m.customData = { sdm: { id: n.id, type: n.type, profile: n.profile, params: n.params, ...(n.label ? { label: n.label } : {}) } };
+    out.push(...group);
   }
-  const pos = new Map(out.map((s) => [s.id, s as unknown as { x: number; y: number }]));
+  const pos = new Map(out.filter((s) => s.id.startsWith("el_")).map((s) => [s.id, s as unknown as { x: number; y: number }]));
   for (const e of graph.edges) {
     const a = pos.get(`el_${e.from}`)!;
     const b = pos.get(`el_${e.to}`)!;

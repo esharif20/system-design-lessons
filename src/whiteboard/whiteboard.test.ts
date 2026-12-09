@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import { canvasToGraph } from "./toGraph";
 import { createComponent, graphToElements } from "./palette";
+import { createComponentGroup, DEFAULT_PROFILE, mainId } from "./kit";
+import { COMPONENT_TYPES } from "@/src/contracts/components";
 
-// jsdom has no canvas; Excalidraw probes getContext("2d") at import time.
-HTMLCanvasElement.prototype.getContext = (() => ({})) as never;
+import "./testEnv";
 const { convertToExcalidrawElements, restoreElements, serializeAsJSON } = await import("@excalidraw/excalidraw");
 
 const graph: DesignGraph = {
@@ -71,9 +72,45 @@ describe("whiteboard", () => {
     const a = createComponent("cache", 10, 20);
     const b = createComponent("cache", 10, 20);
     const sdm = (a.customData as { sdm: { id: string; profile: string } }).sdm;
-    expect(sdm.profile).toBe("generic");
+    expect(sdm.profile).toBe("redis"); // a real profile, so cost is never 0
     expect(sdm.id).not.toBe((b.customData as { sdm: { id: string } }).sdm.id);
     const { graph: g } = canvasToGraph(toCanvas([a]));
     expect(g.nodes).toHaveLength(1);
+  });
+
+  it.each(COMPONENT_TYPES)("kit shape %s is one component with a real profile, marks skipped, arrows bound to the outline", (type) => {
+    const group = createComponentGroup(type, 0, 0, "n1");
+    expect(group.find((g) => g.id === mainId("n1"))).toBeTruthy();
+    expect(new Set(group.map((g) => (g.groupIds as string[])[0])).size).toBe(1); // moves and deletes as one
+    const target = createComponentGroup("app_server", 400, 0, "n2");
+    const els = toCanvas([...group, ...target, { type: "arrow", id: "ar", x: 200, y: 40, width: 150, height: 0, start: { id: mainId("n1") }, end: { id: mainId("n2") } }]);
+    const { graph: g, warnings } = canvasToGraph(els);
+    expect(warnings).toEqual([]); // marks are not doodles
+    expect(g.nodes.map((n) => n.type).sort()).toEqual([type, "app_server"].sort());
+    expect(g.nodes.find((n) => n.id === "n1")!.profile).toBe(DEFAULT_PROFILE[type]);
+    expect(g.edges).toHaveLength(1);
+    expect(g.edges[0]).toMatchObject({ from: "n1", to: "n2" });
+  });
+
+  it("only the outline can take an arrow: no mark is bindable", () => {
+    for (const type of COMPONENT_TYPES) {
+      const marks = createComponentGroup(type, 0, 0, "n").filter((g) => g.id !== mainId("n"));
+      expect(marks.every((m) => m.type === "line")).toBe(true);
+    }
+  });
+
+  it("every outline has a fill Excalidraw hit-tests, so an arrow can land anywhere on it", () => {
+    for (const type of COMPONENT_TYPES) {
+      const o = createComponentGroup(type, 0, 0, "n").find((g) => g.id === mainId("n"))!;
+      expect(["transparent", "#fff0", "#ffffff00"]).not.toContain(o.backgroundColor);
+    }
+  });
+
+  it("a kit board survives save and reload", () => {
+    const els = toCanvas(COMPONENT_TYPES.flatMap((t, i) => createComponentGroup(t, i * 220, 0, `n${i}`)));
+    const json = JSON.parse(serializeAsJSON(els, {} as never, {}, "local"));
+    const back = canvasToGraph(restoreElements(json.elements, null) as never[]);
+    expect(back.graph.nodes).toHaveLength(COMPONENT_TYPES.length);
+    expect(back.warnings).toEqual([]);
   });
 });

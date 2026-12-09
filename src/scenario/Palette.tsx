@@ -1,27 +1,44 @@
 "use client";
 import type { ComponentType } from "@/src/contracts/components";
+import { TYPE_TONE } from "@/src/whiteboard/kit";
 import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
 
 export const DRAG_TYPE = "application/x-sdm-component";
 
-export function Palette({ palette, onAdd }: { palette: readonly ComponentType[]; onAdd: (t: ComponentType) => void }) {
+// Tone swatches match the shapes on the board: one tone per category.
+export const TONE_CLASS: Record<(typeof TYPE_TONE)[ComponentType], string> = {
+  neutral: "bg-[#e8ecf3]",
+  compute: "bg-[#cfe2fb]",
+  memory: "bg-[#c4ebe4]",
+  storage: "bg-[#ddd0f3]",
+  async: "bg-[#f6e9b0]",
+  model: "bg-[#f6cfe3]",
+};
+
+function Item({ t, onAdd, grid }: { t: ComponentType; onAdd: (t: ComponentType) => void; grid?: boolean }) {
   return (
-    <nav aria-label="Components" className="flex shrink-0 gap-1 overflow-x-auto border-b border-neutral-300 bg-white/90 p-2 md:w-44 md:flex-col md:overflow-x-visible md:border-b-0 md:border-r">
-      <p className="hidden px-1 pb-1 font-mono md:block text-[11px] uppercase tracking-wide text-neutral-500">Components</p>
-      {palette.map((t) => (
-        <button
-          key={t}
-          type="button"
-          draggable
-          onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)}
-          onClick={() => onAdd(t)}
-          className="flex shrink-0 items-center gap-2 border border-neutral-300 bg-white px-2 py-2 text-left text-sm transition-colors hover:border-[#004add] hover:text-[#004add]"
-        >
-          <ComponentIcon type={t} />
-          {TYPE_LABEL[t]}
-        </button>
-      ))}
-      <p className="hidden px-1 pt-2 text-xs md:block text-neutral-500">Click or drag onto the board. Draw arrows from one box to another.</p>
+    <button
+      type="button"
+      draggable
+      onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)}
+      onClick={() => onAdd(t)}
+      className={`flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-start text-sm font-medium transition-[transform,border-color] duration-150 ease-out hover:border-[#004add] active:scale-[0.97] ${grid ? "flex-col justify-center text-center" : ""}`}
+    >
+      <span className={`grid size-9 shrink-0 place-items-center rounded-lg text-[#14181f] ${TONE_CLASS[TYPE_TONE[t]]}`}><ComponentIcon type={t} /></span>
+      {TYPE_LABEL[t]}
+    </button>
+  );
+}
+
+// Desktop: a 220px column. Phone: the same buttons in a two-column grid inside a bottom sheet.
+export function Palette({ palette, onAdd, sheet }: { palette: readonly ComponentType[]; onAdd: (t: ComponentType) => void; sheet?: boolean }) {
+  return (
+    <nav aria-label="Component bar" className={sheet ? "p-4" : "hidden w-[220px] shrink-0 flex-col gap-2 overflow-y-auto border-e border-neutral-200 bg-white p-3 lg:flex"}>
+      <p className="px-1 pb-1 text-[13px] font-semibold text-neutral-600">Components</p>
+      <div className={sheet ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
+        {palette.map((t) => <Item key={t} t={t} onAdd={onAdd} grid={sheet} />)}
+      </div>
+      <p className="px-1 pt-2 text-[13px] leading-snug text-neutral-600">Click or drag onto the board, then draw arrows from one box to another.</p>
     </nav>
   );
 }

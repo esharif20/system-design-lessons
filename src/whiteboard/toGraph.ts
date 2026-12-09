@@ -12,6 +12,9 @@ export function canvasToGraph(elements: readonly CanvasElement[]): { graph: Desi
     if (el.isDeleted) continue;
     const sdm = el.customData?.sdm as Record<string, unknown> | undefined;
     if (el.type === "arrow") continue;
+    if (el.type === "text" && el.containerId) continue; // the label of a shape
+    // Marks of a kit shape (icon, slots, caps) belong to its outline; they are not doodles.
+    if (el.customData?.sdmPart) continue;
     if (!sdm || typeof sdm !== "object" || !("type" in sdm)) {
       warnings.push(`Ignored a ${el.type} that is not a component (doodle).`);
       continue;

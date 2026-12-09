@@ -46,9 +46,9 @@ export function ClarifyPanel({ api, scenarioId, sessionId, onSession }: { api: S
           </li>
         ))}
       </ul>
-      <form onSubmit={ask} className="mt-4 flex gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} placeholder="e.g. How many followers does a big account have?" aria-label="Your question" className="min-w-0 flex-1 border border-neutral-300 bg-white px-3 py-2" />
-        <button disabled={busy || !q.trim()} className="bg-[#004add] px-4 py-2 text-white disabled:opacity-50">{busy ? "Asking" : "Ask"}</button>
+      <form onSubmit={ask} className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} placeholder="Ask about the load, the data…" aria-label="Your question" className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base" />
+        <button disabled={busy || !q.trim()} className="min-h-11 rounded-lg bg-[#004add] px-4 py-2 text-white disabled:opacity-50">{busy ? "Asking" : "Ask"}</button>
       </form>
       {error !== null && <div className="mt-3"><ErrorNotice error={error} /></div>}
     </div>
