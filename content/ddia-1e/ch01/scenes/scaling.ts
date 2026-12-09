@@ -31,7 +31,7 @@ export const scaling: SceneSpec = {
     { id: "apis", kind: "app_server", at: [4, 3], label: "API servers", instances: 16, priority: 3 },
     { id: "uploader", kind: "client", at: [-1, 7], label: "Uploader", priority: 3 },
     { id: "blobq", kind: "queue", at: [4, 3], label: "Upload queue", priority: 3 },
-    { id: "blobs", kind: "database", at: [10, 3], label: "File store", priority: 3 },
+    { id: "blobs", kind: "database", at: [11.5, 3], label: "File store", priority: 3 },
   ],
   links: [
     { id: "in", from: "users", to: "app", ops: ["read"] },

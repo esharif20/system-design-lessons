@@ -31,9 +31,22 @@ export function EntityShape({ e, ghost, pawns, staticFill }: { e: Entity; ghost:
       return <Author x={x} y={y} w={s.w} d={s.d} faces={faces} celebrity={e.variant === "celebrity"} />;
     case "followers":
       return <><Footprint x={x} y={y} w={s.w} d={s.d} faces={faces} /><Followers x={x} y={y} faces={faces} staticFill={staticFill} /></>;
-    case "queue":
-      // An open lane on the floor; messages are drawn by the packets layer.
-      return <path d={pathOf(tile(x, y, s.w, s.d))} fill={faces.top} stroke={INK} strokeWidth={1.25} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />;
+    case "queue": {
+      // An open lane on the floor with queued message blocks lined up along it.
+      const count = 4;
+      const slotW = 0.48, slotD = 0.52, slotH = 0.22;
+      const startX = x + 0.35;
+      const step = (s.w - 0.7 - slotW) / (count - 1);
+      const sy = y + (s.d - slotD) / 2;
+      return (
+        <g>
+          <path d={pathOf(tile(x, y, s.w, s.d))} fill={faces.floor} stroke={INK} strokeWidth={1.25} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+          {Array.from({ length: count }, (_, k) => (
+            <Block key={k} x={startX + k * step} y={sy} w={slotW} d={slotD} h={slotH} faces={faces} chamfer={0.04} />
+          ))}
+        </g>
+      );
+    }
     case "database": {
       const shards = Math.min(8, e.shards ?? 1);
       if (shards <= 1) {
