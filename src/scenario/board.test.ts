@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ComponentParams, COMPONENT_TYPES } from "@/src/contracts/components";
 import { DesignGraph } from "@/src/contracts/graph";
 import { createComponent } from "@/src/whiteboard/palette";
-import { boardToGraph, CACHE_ASIDE_OFF, inferredCacheAside, nextSlot, PARAM_FIELDS, paramKeysFor, patchParams, patchSdm, type BoardElement } from "./board";
+import { boardToGraph, CACHE_ASIDE_OFF, inferredCacheAside, nodeLabels, PARAM_FIELDS, paramKeysFor, patchParams, patchSdm, pickSpawn, resolveSelection, type BoardElement } from "./board";
 import { load, pruneNotes, save, type Store } from "./persist";
 
 const comp = (type: Parameters<typeof createComponent>[0], id: string) => createComponent(type, 0, 0, id) as unknown as BoardElement;
@@ -57,9 +57,54 @@ describe("param fields", () => {
     expect(PARAM_FIELDS[t].map((f) => f.key).sort()).toEqual(paramKeysFor(t).sort());
     for (const f of PARAM_FIELDS[t]) expect(ComponentParams[t].safeParse({ [f.key]: f.min }).success).toBe(true);
   });
-  it("puts new components in free slots", () => {
-    expect(nextSlot([])).toEqual({ x: 40, y: 110 });
-    expect(nextSlot([comp("client", "c")])).toEqual({ x: 300, y: 110 });
+  it("spawns inside the visible board, clear of the panels, and not on top of another component", () => {
+    const desk = { scrollX: 0, scrollY: 0, zoom: 1, width: 1000, height: 700 };
+    const size = { w: 168, h: 96 };
+    const first = pickSpawn(desk, [], size);
+    expect(first.x).toBeGreaterThanOrEqual(232); // right of the style sidebar
+    expect(first.y).toBeGreaterThanOrEqual(76); // below the toolbar
+    const second = pickSpawn(desk, [{ ...first, ...{ w: size.w, h: size.h } }], size);
+    expect(second).not.toEqual(first);
+    expect(second.x + size.w).toBeLessThanOrEqual(1000);
+  });
+  it("on a phone the second component still lands on the 390px canvas", () => {
+    const phone = { scrollX: 0, scrollY: 0, zoom: 1, width: 390, height: 700 };
+    const size = { w: 168, h: 96 };
+    const a = pickSpawn(phone, [], size);
+    const b = pickSpawn(phone, [{ ...a, w: size.w, h: size.h }], size);
+    for (const p of [a, b]) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x + size.w).toBeLessThanOrEqual(390 - 64);
+    }
+    expect(b.y).toBeGreaterThan(a.y); // stacked, not pushed off the right edge
+  });
+  it("follows the scroll and zoom of the board", () => {
+    const p = pickSpawn({ scrollX: -1000, scrollY: -500, zoom: 2, width: 1000, height: 700 }, [], { w: 100, h: 60 });
+    expect(p.x).toBeCloseTo(232 / 2 + 1000);
+    expect(p.y).toBeCloseTo(76 / 2 + 500);
+  });
+});
+
+describe("selecting a kit shape", () => {
+  const withMark = (): BoardElement[] => [comp("database", "db"), { id: "m1", type: "line", customData: { sdmPart: { of: "db" } } }, { id: "m2", type: "line", customData: { sdmPart: { of: "db" } } }];
+  it("a whole group is one component", () => {
+    expect(resolveSelection(withMark(), ["m1", "el_db", "m2"])).toEqual({ elementId: "el_db", kind: "node", sdmId: "db" });
+    expect(resolveSelection(withMark(), ["m1"])).toEqual({ elementId: "el_db", kind: "node", sdmId: "db" });
+  });
+  it("an arrow is an edge; a mix or two components is nothing", () => {
+    const els = [...withMark(), comp("cache", "ca"), arrow("a1", "ca", "db")];
+    expect(resolveSelection(els, ["a1"])).toMatchObject({ kind: "edge", sdmId: "a1" });
+    expect(resolveSelection(els, ["a1", "el_db"])).toBeNull();
+    expect(resolveSelection(els, ["el_db", "el_ca"])).toBeNull();
+  });
+});
+
+describe("component names", () => {
+  it("uses the text on the board, else the fallback", () => {
+    const els = [comp("cache", "c1"), { id: "t", type: "text", containerId: "el_c1", text: "Timeline\ncache" } as BoardElement & { text: string }];
+    const label = nodeLabels(els, (id) => `fallback ${id}`);
+    expect(label("c1")).toBe("Timeline cache");
+    expect(label("zz")).toBe("fallback zz");
   });
 });
 

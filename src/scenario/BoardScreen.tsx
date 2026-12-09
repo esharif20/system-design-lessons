@@ -11,7 +11,7 @@ import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
-import { boardToGraph, inferredCacheAside, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
+import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
@@ -108,7 +108,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const drillNode = node(drill);
   const selNode = selection?.kind === "node" ? node(selection.sdmId) : undefined;
   const selEdge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
-  const label = (id: string) => { const n = node(id); return n ? TYPE_LABEL[n.type] : id; };
+  // The names the person sees on the board, so warnings say "Load balancer", never an id.
+  const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
   const onNodeParam = (id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v));
   const onNodeProfile = (id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p }));
 
@@ -140,7 +141,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
       <div className="relative h-[60vh] min-w-0 shrink-0 bg-white/60 md:h-auto md:flex-1">
         <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
-        {step === "run" && <RunDrawer scenario={scenario} graph={graph} onBottleneck={setBottleneck} />}
+        {step === "run" && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
         {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
       </div>
       <aside className="w-full shrink-0 border-t border-neutral-300 bg-white p-4 md:w-80 md:overflow-y-auto md:border-l md:border-t-0" aria-label="Inspector">

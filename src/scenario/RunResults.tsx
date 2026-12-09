@@ -1,7 +1,7 @@
 import { formatGbp } from "@/src/contracts/money";
-import type { SimResult } from "@/src/contracts";
+import type { Invariant, InvariantResult, SimResult } from "@/src/contracts";
 import { Histogram } from "./Histogram";
-import { median, ms, opOf, worstP99 } from "./runs";
+import { grouped, median, ms, opOf, ratePct, worstP99 } from "./runs";
 
 const bestThroughput = (s: Record<string, number[]> | undefined) => {
   const keys = Object.keys(s ?? {}).filter((k) => k.endsWith(".throughputRps") && !k.startsWith("node."));
@@ -10,31 +10,68 @@ const bestThroughput = (s: Record<string, number[]> | undefined) => {
   return s![key];
 };
 
+// "Expected ..." and "Got ..." in the units the check is written in; without the check's definition
+// we can only show the number.
+function describe(r: InvariantResult, inv: Invariant | undefined): { expected: string; got: string } {
+  switch (inv?.kind) {
+    case "p99_below":
+      return { expected: `Expected ${inv.op ? `${inv.op.replaceAll("_", " ")} ` : ""}p99 under ${ms(inv.ms)}`, got: `Got ${ms(r.actual)}` };
+    case "error_rate_below":
+      return { expected: `Expected error rate under ${ratePct(inv.max)}`, got: `Got ${ratePct(r.actual)}` };
+    case "throughput_at_least":
+      return { expected: `Expected at least ${grouped(inv.rps)} requests/s`, got: `Got ${grouped(r.actual)}/s` };
+    case "monthly_cost_below":
+      return { expected: `Expected monthly cost under ${formatGbp(inv.usd)}`, got: `Got ${formatGbp(r.actual)}` };
+    default:
+      return { expected: r.label, got: `Got ${Number(r.actual.toPrecision(3))}` };
+  }
+}
+
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
-export function RunResults({ mine, refs, testCaseLabel }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string }) {
+export function RunResults({ mine, refs, testCaseLabel, checks }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[] }) {
   const p99 = worstP99(mine.samples);
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
   const refMedian = (pick: (r: SimResult) => number[] | null | undefined) => refs.map((r) => median(pick(r) ?? [])).filter(Number.isFinite);
+  const total = mine.invariants.length;
+  const passed = mine.invariants.filter((i) => i.pass).length;
+  const rows = [...mine.invariants].sort((a, b) => Number(a.pass) - Number(b.pass)); // failures first
   return (
     <div>
       <p className="text-sm font-medium">{testCaseLabel}</p>
-      <ul className="mt-2 flex flex-wrap gap-2" aria-label="Test case checks">
-        {mine.invariants.map((i) => (
-          <li key={i.id} className={`border px-2 py-1 text-xs ${i.pass ? "border-green-700 bg-green-50 text-green-800" : "border-orange-700 bg-orange-50 text-orange-800"}`}>
-            <span aria-hidden>{i.pass ? "✓" : "✗"} </span>
-            {i.label} <span className="font-mono">({Number(i.actual.toPrecision(3))} vs {i.threshold})</span>
-            <span className="sr-only">{i.pass ? " passed" : " failed"}</span>
-          </li>
-        ))}
+      {total === 0 ? (
+        <p className="mt-1 text-lg font-semibold text-neutral-700">No checks on this test case</p>
+      ) : passed === total ? (
+        <p className="mt-1 text-lg font-semibold text-green-800"><span aria-hidden>✓ </span>Passed: {passed} of {total} checks</p>
+      ) : (
+        <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Failed: {total - passed} of {total} checks</p>
+      )}
+      <ul className="mt-2 space-y-2" aria-label="Test case checks">
+        {rows.map((i) => {
+          const d = describe(i, checks?.find((c) => c.id === i.id));
+          return (
+            <li key={i.id} className={`flex min-h-11 items-start gap-2 border border-l-4 px-3 py-2 text-[13px] sm:text-sm ${i.pass ? "border-green-700 bg-green-50 text-green-900" : "border-orange-700 bg-orange-50 text-orange-900"}`}>
+              <span aria-hidden className="font-semibold">{i.pass ? "✓" : "✗"}</span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-2">
+                <span>{d.expected}</span>
+                <span className="hidden sm:inline" aria-hidden>·</span>
+                <span className="font-mono tabular-nums">{d.got}</span>
+              </span>
+              <span className="text-xs font-semibold">{i.pass ? "Passed" : "Failed"}<span className="sr-only"> check</span></span>
+            </li>
+          );
+        })}
       </ul>
-      <div className="mt-3 grid gap-4 sm:grid-cols-3">
-        {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
-        <Histogram title="Monthly cost" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />
-        {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
-      </div>
-      {mine.warnings.length > 0 && <p className="mt-2 text-xs text-neutral-600">{mine.warnings[0]}</p>}
-      <p className="mt-2 text-xs text-neutral-500">Blue: your design. Grey dashed ticks: three reference designs, unnamed until you submit.</p>
+      <p className="mt-3 text-sm">Monthly cost: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span></p>
+      <details className="mt-2">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread across 20 runs</summary>
+        <div className="mt-2 grid gap-4 sm:grid-cols-3">
+          {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
+          <Histogram title="Monthly cost" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />
+          {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
+        </div>
+        <p className="mt-2 text-xs text-neutral-600">Blue: your design. Grey dashed ticks: three reference designs, unnamed until you submit.</p>
+      </details>
     </div>
   );
 }

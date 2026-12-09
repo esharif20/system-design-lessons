@@ -92,10 +92,65 @@ export const PARAM_FIELDS: Record<ComponentType, ParamField[]> = {
 export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];
 export const paramKeysFor = (t: ComponentType) => Object.keys(ComponentParams[t].shape);
 
-// Where a new component goes: a free slot on a grid to the right of the current content.
-export function nextSlot(elements: readonly BoardElement[]): { x: number; y: number } {
-  const shapes = elements.filter((e) => e.type !== "arrow" && !e.isDeleted && !e.containerId);
-  const n = shapes.length;
-  // Offset clear of Excalidraw's top toolbar.
-  return { x: 40 + (n % 3) * 260, y: 110 + Math.floor(n / 3) * 140 };
+export type Box = { x: number; y: number; w: number; h: number };
+export type ViewState = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
+
+// Where a new component goes: the first free slot inside the visible board, clear of Excalidraw's
+// own panels (style sidebar on the left on wide screens, tool column on the right on phones, the
+// top toolbar and the bottom zoom bar). Falls back to a stagger around the centre when it is full.
+export function pickSpawn(view: ViewState, existing: readonly Box[], size: { w: number; h: number }): { x: number; y: number } {
+  const wide = view.width >= 640;
+  const inset = { left: wide ? 232 : 16, right: wide ? 16 : 64, top: 76, bottom: 72 };
+  const z = view.zoom || 1;
+  const toScene = (px: number, py: number) => ({ x: px / z - view.scrollX, y: py / z - view.scrollY });
+  const tl = toScene(inset.left, inset.top);
+  const br = toScene(view.width - inset.right, view.height - inset.bottom);
+  const gap = 24;
+  const free = (x: number, y: number) => existing.every((b) => x + size.w + gap <= b.x || b.x + b.w + gap <= x || y + size.h + gap <= b.y || b.y + b.h + gap <= y);
+  for (let y = tl.y; y + size.h <= br.y; y += size.h + gap) {
+    for (let x = tl.x; x + size.w <= br.x; x += size.w + gap) if (free(x, y)) return { x, y };
+  }
+  const n = existing.length % 6;
+  const cx = (tl.x + br.x) / 2 - size.w / 2;
+  const cy = (tl.y + br.y) / 2 - size.h / 2;
+  return { x: cx + n * 20, y: cy + n * 20 };
+}
+
+// What the person has selected, as the inspector sees it. Clicking a kit shape selects its whole
+// group (outline plus marks), so many element ids can still mean one component.
+export type Selected = { elementId: string; kind: "node" | "edge"; sdmId: string } | null;
+export function resolveSelection(elements: readonly BoardElement[], selectedIds: readonly string[]): Selected {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const nodes = new Set<string>();
+  const arrows: BoardElement[] = [];
+  for (const id of selectedIds) {
+    let el = byId.get(id);
+    if (el?.containerId) el = byId.get(el.containerId);
+    if (!el || el.isDeleted) continue;
+    const sdm = sdmOf(el);
+    const part = (el.customData?.sdmPart as { of?: string } | undefined)?.of;
+    if (el.type === "arrow") arrows.push(el);
+    else if (sdm.type) nodes.add(String(sdm.id));
+    else if (part) nodes.add(part);
+  }
+  if (arrows.length === 1 && nodes.size === 0) return { elementId: arrows[0].id, kind: "edge", sdmId: arrows[0].id };
+  if (nodes.size === 1 && arrows.length === 0) {
+    const sdmId = [...nodes][0];
+    const outline = elements.find((e) => !e.isDeleted && e.type !== "arrow" && sdmOf(e).id === sdmId && sdmOf(e).type);
+    return outline ? { elementId: outline.id, kind: "node", sdmId } : null;
+  }
+  return null;
+}
+
+// The names the person sees on their components: the text bound to each outline, else the type name.
+export function nodeLabels(elements: readonly BoardElement[], fallback: (sdmId: string) => string): (sdmId: string) => string {
+  const out = new Map<string, string>();
+  const outlines = new Map(elements.filter((e) => !e.isDeleted && sdmOf(e).type).map((e) => [e.id, String(sdmOf(e).id)]));
+  for (const e of elements) {
+    const text = (e as BoardElement & { text?: string }).text;
+    if (e.isDeleted || e.type !== "text" || !e.containerId || !text?.trim()) continue;
+    const id = outlines.get(e.containerId);
+    if (id) out.set(id, text.replace(/\s+/g, " ").trim());
+  }
+  return (id) => out.get(id) ?? fallback(id);
 }

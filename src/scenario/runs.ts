@@ -57,3 +57,14 @@ export function structureStars(code: GradeResponse["code"], bestReferenceId?: st
 }
 
 export const pct = (share: number) => `${Math.round(share * 100)}%`;
+
+// Whole-number grouping for display, e.g. 6,000.
+export const grouped = (n: number) => Math.round(n).toLocaleString("en-GB");
+
+// A rate as a percentage: at most two significant figures, "<0.1%" for a tiny non-zero rate.
+export function ratePct(share: number): string {
+  if (!Number.isFinite(share)) return "n/a";
+  if (share === 0) return "0%";
+  if (share * 100 < 0.1) return "<0.1%";
+  return `${Number((share * 100).toPrecision(2))}%`;
+}

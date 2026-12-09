@@ -21,7 +21,7 @@ export function Histogram({ title, values, mine, ticks, format }: { title: strin
         {ticks.map((t, i) => <line key={i} data-testid="reference-tick" x1={x(t)} x2={x(t)} y1="0" y2="40" stroke="#5e6e82" strokeWidth="0.6" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />)}
         <line x1={x(mine)} x2={x(mine)} y1="0" y2="40" stroke="#004add" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="mt-0.5 flex justify-between font-mono text-[10px] text-neutral-500"><span>{format(lo)}</span><span>{format(hi)}</span></div>
+      <div className="mt-0.5 flex justify-between font-mono text-xs text-neutral-500"><span>{format(lo)}</span><span>{format(hi)}</span></div>
     </figure>
   );
 }

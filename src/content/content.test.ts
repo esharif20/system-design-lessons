@@ -8,8 +8,8 @@ import { graphToElements } from "@/src/whiteboard/palette";
 import { loadBook, loadScenario, loadTerms } from "./index";
 import { loadHidden } from "./hidden";
 
-// jsdom has no canvas; Excalidraw probes getContext("2d") at import time.
-HTMLCanvasElement.prototype.getContext = (() => ({})) as never;
+// Kit shapes carry bound labels, which need the canvas and FontFace stubs.
+import "@/src/whiteboard/testEnv";
 const { convertToExcalidrawElements } = await import("@excalidraw/excalidraw");
 
 const BOOK = "ddia-1e";

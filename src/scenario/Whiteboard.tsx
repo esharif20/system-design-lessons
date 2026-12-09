@@ -7,9 +7,9 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
-import { createComponent } from "@/src/whiteboard/palette";
-import { boardToGraph, nextSlot, sdmOf, type BoardElement } from "./board";
-import { TYPE_LABEL } from "./componentMeta";
+import { createComponentGroup } from "@/src/whiteboard/palette";
+import { SIZE } from "@/src/whiteboard/kit";
+import { boardToGraph, pickSpawn, resolveSelection, sdmOf, type BoardElement, type Selected } from "./board";
 import { DRAG_TYPE } from "./Palette";
 
 export type BoardHandle = {
@@ -18,7 +18,7 @@ export type BoardHandle = {
   focus: (elementId: string) => void;
   overview: () => void;
 };
-export type Selection = { elementId: string; kind: "node" | "edge"; sdmId: string } | null;
+export type Selection = Selected;
 type View = { scrollX: number; scrollY: number; zoom: number };
 
 export type WhiteboardProps = {
@@ -49,13 +49,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
-      let sel: Selection = null;
-      if (ids.length === 1) {
-        const el = els.find((e) => e.id === ids[0]);
-        const s = sdmOf(el);
-        if (el && el.type === "arrow") sel = { elementId: el.id, kind: "edge", sdmId: el.id };
-        else if (el && s.type) sel = { elementId: el.id, kind: "node", sdmId: String(s.id) };
-      }
+      const sel: Selection = resolveSelection(els, ids);
       if (sel?.elementId !== selected.current?.elementId) {
         selected.current = sel;
         onSelect(sel);
@@ -69,17 +63,20 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     const els = () => api().getSceneElements() as unknown as BoardElement[];
     return {
       add(t, at) {
-        const slot = nextSlot(els());
-        let { x, y } = slot;
+        const size = SIZE[t];
+        const app = api().getAppState();
+        let { x, y } = { x: 0, y: 0 };
         if (at) {
           const rect = wrap.current!.getBoundingClientRect();
-          const app = api().getAppState();
           const p = viewportCoordsToSceneCoords({ clientX: at.clientX, clientY: at.clientY }, { ...app, offsetLeft: rect.left, offsetTop: rect.top } as never);
-          x = p.x - 70;
-          y = p.y - 32;
+          x = p.x - size.w / 2;
+          y = p.y - size.h / 2;
+        } else {
+          const boxes = (els().filter((e) => !e.isDeleted && e.type !== "arrow" && !e.containerId) as BoardElement[]).map((e) => ({ x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0 }));
+          ({ x, y } = pickSpawn({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: app.width, height: app.height }, boxes, size));
         }
-        const sk = { ...createComponent(t, x, y), strokeColor: "#004add", backgroundColor: "#ffffff", fillStyle: "solid", roughness: 0, strokeWidth: 1, roundness: null, label: { text: TYPE_LABEL[t], fontSize: 16, fontFamily: 2 } };
-        const made = convertToExcalidrawElements([sk as never]);
+        const sk = createComponentGroup(t, x, y);
+        const made = convertToExcalidrawElements(sk as never);
         api().updateScene({ elements: [...api().getSceneElements(), ...made] });
       },
       patch(id, fn) {
@@ -101,7 +98,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     if (apiRef.current) onHandle(handle());
   }, [handle, onHandle]);
 
-  const initialData = useMemo(() => ({ elements: initial as never, appState: { currentItemRoughness: 0, viewBackgroundColor: "transparent" } }), [initial]);
+  const initialData = useMemo(() => ({ elements: initial as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, viewBackgroundColor: "transparent" } }), [initial]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
     onHandle(handle());
@@ -149,11 +146,23 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           const left = (b.x + view.scrollX) * view.zoom;
           const top = (b.y + view.scrollY) * view.zoom;
           const over = u.u > 1;
+          const hot = u.u >= 0.85;
+          const red = over || (bottleneckGlow && u.bottleneck);
+          const tone = red ? "#c2410c" : hot ? "#9a6700" : "#004add";
           return (
             <div key={b.sdmId} style={{ left, top, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute">
-              {bottleneckGlow && u.bottleneck && <div className="absolute inset-0 animate-pulse border-2 border-[#004add] shadow-[0_0_24px_4px_rgba(0,74,221,0.45)] motion-reduce:animate-none" />}
-              <span className={`absolute -top-5 right-0 border px-1.5 font-mono text-[11px] tabular-nums ${over ? "border-red-600 bg-red-50 text-red-700" : "border-neutral-300 bg-white text-neutral-700"}`} title="Utilisation at the busiest test case">
-                {Math.round(u.u * 100)}%
+              {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
+              {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
+              <span
+                className="absolute bottom-0 left-1/2 flex -translate-x-1/2 translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
+                style={{ borderColor: tone, color: tone }}
+                title="Utilisation at the busiest test case"
+              >
+                <span className="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
+                </span>
+                {red && <span aria-hidden>⚠</span>}
+                {Math.round(u.u * 100)}%<span className="sr-only"> busy{red ? ", over capacity" : ""}</span>
               </span>
             </div>
           );
