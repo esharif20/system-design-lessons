@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Sans, JetBrains_Mono, Newsreader } from "next/font/google";
 import { Footer } from "@/src/ui/Footer";
 import { Nav } from "@/src/ui/Nav";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] });
+// Type system (DESIGN.md): Newsreader for headings, IBM Plex Sans for text and interface, JetBrains Mono
+// for numbers only. All three are SIL Open Font License, self-hosted by next/font.
+const display = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], axes: ["opsz"], style: ["normal", "italic"], display: "swap" });
+const text = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], display: "swap" });
+const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: "System design practice",
@@ -20,7 +23,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} h-full scroll-pt-14`}>
+    <html lang="en" className={`${display.variable} ${text.variable} ${jetbrainsMono.variable} h-full scroll-pt-14`}>
       <body className="flex min-h-full flex-col">
         <a
           href="#main-content"

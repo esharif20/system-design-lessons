@@ -85,7 +85,7 @@ export function ChapterList({
             className="!rounded-[10px] !p-5 !shadow-none sm:!p-6"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-semibold text-accent">
+              <span className="text-[13px] font-medium text-accent">
                 Chapter <span className="num">{c.n}</span>
               </span>
               <span className="rounded-full bg-[#f3faf5] px-2.5 py-0.5 text-[13px] font-semibold text-good">
@@ -93,10 +93,10 @@ export function ChapterList({
               </span>
             </div>
 
-            <h2 className="mt-3 text-balance text-2xl font-semibold leading-[1.2] tracking-[-0.015em] text-ink">
+            <h2 className="mt-3 text-balance font-[family-name:var(--font-display)] text-[1.875rem] font-normal leading-[1.1] tracking-[-0.02em] text-ink lg:text-[2.25rem]">
               {c.title}
             </h2>
-            <p className="mt-2 max-w-[34rem] text-sm leading-relaxed text-muted text-pretty sm:text-base">
+            <p className="mt-3 max-w-[36rem] text-base leading-relaxed text-muted text-pretty sm:text-[1.0625rem]">
               {c.summary}
             </p>
 
@@ -104,7 +104,7 @@ export function ChapterList({
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted">
-                Explainer and <span className="num font-medium text-ink">{scenarioCount}</span> simulator scenarios
+                A step-by-step lesson and <span className="num font-medium text-ink">{scenarioCount}</span> simulator scenarios
               </span>
               <span className="font-semibold text-accent transition-transform group-hover:translate-x-0.5">
                 Open chapter <span aria-hidden="true">→</span>
@@ -117,7 +117,7 @@ export function ChapterList({
       {comingChapters.length > 0 && (
         <section aria-labelledby="coming-chapters-heading" className="rounded-[10px] bg-paper p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-4">
-            <h2 id="coming-chapters-heading" className="text-[13px] font-semibold text-muted">
+            <h2 id="coming-chapters-heading" className="font-[family-name:var(--font-display)] text-2xl font-normal leading-tight text-ink">
               Coming chapters
             </h2>
             <span className="text-xs text-muted">
@@ -134,7 +134,7 @@ export function ChapterList({
               >
                 <span className="num w-6 shrink-0 text-sm font-medium text-muted">{c.n}</span>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-semibold leading-snug text-ink">
+                  <h3 className="text-[15px] font-medium leading-snug text-ink">
                     <DecryptedText text={c.title} animateOn="hover" speed={40} />
                   </h3>
                   <p className="mt-0.5 text-sm leading-snug text-muted text-pretty">

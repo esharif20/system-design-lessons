@@ -28,7 +28,7 @@ export function EstimatePanel({ api, scenario, values, onValues }: { api: Scenar
 
   return (
     <div>
-      <h2 className="text-xl font-semibold tracking-tight">Estimate first</h2>
+      <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Estimate first</h2>
       <p className="mt-1 text-sm text-neutral-600">Work it out on paper. The check tells you whether each figure is too low, too high or in range, never the answer.</p>
       <div className="mt-4 space-y-4">
         {scenario.estimates.map((e) => (

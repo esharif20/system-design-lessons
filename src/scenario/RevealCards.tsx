@@ -12,7 +12,7 @@ export function RevealCards({ refs, onOpen }: { refs: Ref[]; onOpen: (id: string
   const reduced = useReducedMotion();
   return (
     <div>
-      <p className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">Reference designs, worst to best</p>
+      <p className="text-sm font-medium text-muted">Reference designs, worst to best</p>
       <ol className="mt-3 space-y-2">
         {ordered.map((r, i) => (
           <li key={r.id}>

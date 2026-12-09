@@ -6,11 +6,11 @@ export function BookCover({ title, edition, author, dim }: { title: string; edit
       style={dim ? { background: "#f8fafc" } : undefined}
       aria-hidden="true"
     >
-      <span className="num text-xs uppercase tracking-widest">{edition}</span>
+      <span className="t-caption" style={{ color: "inherit" }}>{edition}</span>
       <div>
         <div className={`mb-3 h-1 w-10 ${dim ? "bg-faint" : "bg-accent"}`} />
-        <p className="text-2xl font-bold leading-[1.05] tracking-[-0.03em]">{title}</p>
-        <p className="mt-3 text-xs">{author}</p>
+        <p className="bk-cover-title font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.04] tracking-[-0.02em]">{title}</p>
+        <p className="mt-3 text-[0.8125rem]">{author}</p>
       </div>
     </div>
   );

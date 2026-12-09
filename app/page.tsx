@@ -27,8 +27,8 @@ export default function Home() {
             <div className="home-cta">
               <Link href="/books/ddia-1e/ch01" className="home-primary">Start chapter 1</Link>
             </div>
-            <p className="home-proof num" data-testid="proof" aria-label={`${counts.books} ${counts.books === 1 ? "book" : "books"} · ${counts.scenarios} live ${counts.scenarios === 1 ? "scenario" : "scenarios"} · free`}>
-              <span aria-hidden="true"><CountUp to={counts.books} duration={1.2} /></span> {counts.books === 1 ? "book" : "books"} · <span aria-hidden="true"><CountUp to={counts.scenarios} duration={1.2} /></span> live {counts.scenarios === 1 ? "scenario" : "scenarios"} · free
+            <p className="home-proof" data-testid="proof" aria-label={`${counts.books} ${counts.books === 1 ? "book" : "books"} · ${counts.scenarios} live ${counts.scenarios === 1 ? "scenario" : "scenarios"} · free`}>
+              <span aria-hidden="true" className="num"><CountUp to={counts.books} duration={1.2} /></span> {counts.books === 1 ? "book" : "books"} · <span aria-hidden="true" className="num"><CountUp to={counts.scenarios} duration={1.2} /></span> live {counts.scenarios === 1 ? "scenario" : "scenarios"} · free
             </p>
           </div>
           <div className="home-hero-scene">
