@@ -87,6 +87,34 @@ describe("reserve", () => {
   });
 });
 
+describe("reserve for a book ingest", () => {
+  const ingest = { userId: "owner", owner: true, purpose: "ingest" as const, model: "gemini-embedding-2" };
+
+  it("is exempt from the daily cap, which its own --max-gbp replaces", async () => {
+    expect(await codeOf(reserve(deps, { ...ingest, worstCaseMicros: 900_000 }))).toBe("ok"); // daily cap is 400,000
+  });
+
+  it("holds the owner to the monthly cap", async () => {
+    await seedMonthSpend(500_000);
+    expect(await codeOf(reserve(deps, { ...ingest, worstCaseMicros: 600_000 }))).toBe("budget_exhausted");
+    expect(await codeOf(reserve(deps, { ...ingest, worstCaseMicros: 500_000 }))).toBe("ok");
+  });
+
+  it("counts in the month but leaves today's cap to the app", async () => {
+    await reserve(deps, { ...ingest, worstCaseMicros: 900_000 });
+    expect(await spendMicros(db, NOW)).toEqual({ month: 900_000, day: 0 });
+    expect(await codeOf(reserve(deps, { ...base, worstCaseMicros: 100_001 }))).toBe("budget_exhausted"); // 1,000,000 cap
+    expect(await codeOf(reserve(deps, { ...base, worstCaseMicros: 100_000 }))).toBe("ok");
+  });
+
+  it("is not swept as an orphan: a batch job can run for hours", async () => {
+    await db.insert(ledger).values({ id: "long", userId: "owner", purpose: "ingest", model: "m", reservedMicros: 300_000, createdAt: new Date(NOW.getTime() - 3 * 3_600_000) });
+    await reserve(deps, { ...base, worstCaseMicros: 1 });
+    const [row] = await db.select().from(ledger).where(eq(ledger.id, "long"));
+    expect(row.status).toBe("reserved");
+  });
+});
+
 describe("settle", () => {
   it("replaces the reservation with the exact cost, releasing the difference", async () => {
     const { id } = await reserve(deps, { ...base, worstCaseMicros: 300_000 });
