@@ -1,14 +1,15 @@
 // The camera is the SVG viewBox. fit() frames a set of entities at the stage's aspect ratio;
-// toScreen() maps a scene point to CSS pixels so the HTML overlay sits exactly on the drawing.
+// fitFramed() solves for a viewBox that includes both blocks (scene units) and fixed-pixel labels
+// with even padding on all sides; toScreen() maps a scene point to CSS pixels.
 import type { Box } from "./iso";
 import { union } from "./iso";
 
 export const CAMERA_EASE = [0.77, 0, 0.175, 1] as const;
 export const CAMERA_S = 0.6;
 
-// Padding around the framed entities, in scene units: more on top for labels and pills.
+// Default padding for block-only fit(), in scene units: more on top for labels and pills.
 const PAD = { top: 70, side: 36, bottom: 30 };
-const MIN_W = 340; // never zoom closer than this, so a lone node is not a poster
+export const MIN_W = 340; // never zoom closer than this, so a lone node is not a poster
 
 export function fit(boxes: Box[], aspect: number, minW = MIN_W): Box {
   const b = union(boxes);
@@ -19,6 +20,73 @@ export function fit(boxes: Box[], aspect: number, minW = MIN_W): Box {
   const cx = b.x + b.w / 2;
   const cy = b.y - PAD.top + (b.h + PAD.top + PAD.bottom) / 2;
   return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+// A fixed-pixel extent attached to a scene-unit point (sx, sy). Blocks contribute corners with zero
+// pixel extents; labels contribute their pixel dimensions relative to their block anchor.
+export type AnchoredExtent = {
+  sx: number;
+  sy: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+export type EdgePad = { top: number; right: number; bottom: number; left: number };
+
+// Solve for the largest scale k (up to width / minW) where every anchored extent fits inside the
+// stage with the requested CSS-pixel padding, then centre the resulting content box evenly.
+export function fitFramed(
+  extents: AnchoredExtent[],
+  width: number,
+  height: number,
+  pad: number | EdgePad = 18,
+  minW = MIN_W,
+): Box {
+  const p: EdgePad = typeof pad === "number" ? { top: pad, right: pad, bottom: pad, left: pad } : pad;
+  const availW = Math.max(40, width - p.left - p.right);
+  const availH = Math.max(40, height - p.top - p.bottom);
+  const kMax = width / Math.max(1, minW);
+  const kMin = 0.05;
+
+  const span = (k: number) => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const e of extents) {
+      minX = Math.min(minX, e.sx * k - e.left);
+      maxX = Math.max(maxX, e.sx * k + e.right);
+      minY = Math.min(minY, e.sy * k - e.top);
+      maxY = Math.max(maxY, e.sy * k + e.bottom);
+    }
+    return { minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY };
+  };
+
+  let lo = kMin, hi = kMax;
+  // Binary search is monotonic because every span grows linearly with k.
+  if (span(hi).w <= availW && span(hi).h <= availH) {
+    lo = hi;
+  } else {
+    for (let iter = 0; iter < 26; iter++) {
+      const mid = (lo + hi) / 2;
+      const s = span(mid);
+      if (s.w <= availW && s.h <= availH) lo = mid;
+      else hi = mid;
+    }
+  }
+
+  const k = lo;
+  const s = span(k);
+  const midX = (s.minX + s.maxX) / 2;
+  const midY = (s.minY + s.maxY) / 2;
+  // Centre inside the padded region [p.left, width - p.right] x [p.top, height - p.bottom].
+  const targetCx = p.left + availW / 2;
+  const targetCy = p.top + availH / 2;
+  return {
+    x: (midX - targetCx) / k,
+    y: (midY - targetCy) / k,
+    w: width / k,
+    h: height / k,
+  };
 }
 
 // preserveAspectRatio="xMidYMid meet"

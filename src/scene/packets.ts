@@ -6,8 +6,11 @@ import type { Op } from "./types";
 
 export const MAX_PACKETS = 120;
 export const MAX_PACKETS_PHONE = 40;
-const SPEED = 150; // scene units per second
-const STAGGER = 0.05; // seconds between the copies of one fan-out burst
+const SPEED = 140; // scene units per second
+const MIN_GAP = 22; // minimum spacing in scene units between packets on the same track
+const FAN_COPIES = 4; // single-track fan-out draws a crisp, evenly spaced fan of 4 packets
+const FAN_STAGGER = 0.14; // ~20 scene units along the track between packets of one fan-out burst
+const MULTI_STAGGER = 0.07; // stagger across distinct follower-tile tracks
 
 // Visual events per second on a link: clamp(1, 10, log10(perSecond)) (spec §5).
 export const visualRate = (perSecond: number): number => Math.min(10, Math.max(1, Math.log10(Math.max(1, perSecond))));
@@ -22,7 +25,25 @@ export type Lane = {
   onArrive?: (copy: number) => void;
 };
 
-type Packet = { el: SVGUseElement; lane: number; copy: number; dist: number; delay: number; live: boolean };
+type Packet = {
+  el: SVGUseElement;
+  lane: number;
+  copy: number;
+  fanCount: number;
+  dist: number;
+  delay: number;
+  live: boolean;
+};
+
+// Unit normal perpendicular to the track segment at distance `dist`, for fanning bursts sideways.
+function normalAt(t: Track, dist: number): [number, number] {
+  const d = Math.max(0, Math.min(t.length, dist));
+  let i = 1;
+  while (i < t.cum.length - 1 && t.cum[i] < d) i++;
+  const [ax, ay] = t.pts[i - 1], [bx, by] = t.pts[i];
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  return [-(by - ay) / len, (bx - ax) / len];
+}
 
 export class PacketField {
   private pool: Packet[] = [];
@@ -35,24 +56,41 @@ export class PacketField {
       const el = document.createElementNS(ns, "use") as SVGUseElement;
       el.setAttribute("visibility", "hidden");
       layer.appendChild(el);
-      this.pool.push({ el, lane: 0, copy: 0, dist: 0, delay: 0, live: false });
+      this.pool.push({ el, lane: 0, copy: 0, fanCount: 1, dist: 0, delay: 0, live: false });
     }
   }
 
   set(lanes: Lane[]) {
     this.lanes = lanes;
     // Stagger the first event on each lane so a step does not start with every packet in a line.
-    this.due = lanes.map((l, i) => (i * 0.17) % (1 / l.eventsPerSecond));
+    this.due = lanes.map((l, i) => (i * 0.21) % this.intervalOf(l));
     for (const p of this.pool) this.hide(p);
+  }
+
+  private intervalOf(lane: Lane): number {
+    const base = 1 / Math.max(0.5, lane.eventsPerSecond);
+    if (lane.burst > 1 && lane.tracks.length === 1) {
+      const count = Math.min(lane.burst, FAN_COPIES);
+      return Math.max(base, count * FAN_STAGGER + 0.42);
+    }
+    if (lane.burst > 1) {
+      return Math.max(base, Math.min(lane.burst, lane.tracks.length) * MULTI_STAGGER + 0.35);
+    }
+    // Single stream: never emit packets closer together than MIN_GAP scene units.
+    return Math.max(base, MIN_GAP / SPEED);
   }
 
   step(dt: number) {
     if (dt <= 0) return;
     this.lanes.forEach((lane, li) => {
       this.due[li] -= dt;
+      const interval = this.intervalOf(lane);
+      const singleFan = lane.burst > 1 && lane.tracks.length === 1;
+      const count = singleFan ? Math.min(lane.burst, FAN_COPIES) : lane.burst;
+      const stagger = singleFan ? FAN_STAGGER : MULTI_STAGGER;
       while (this.due[li] <= 0) {
-        this.due[li] += 1 / lane.eventsPerSecond;
-        for (let c = 0; c < lane.burst; c++) this.spawn(li, c, c * STAGGER);
+        this.due[li] += interval;
+        for (let c = 0; c < count; c++) this.spawn(li, c, singleFan ? count : 1, c * stagger);
       }
     });
     for (const p of this.pool) {
@@ -66,7 +104,15 @@ export class PacketField {
         this.hide(p);
         continue;
       }
-      const [x, y] = pointAt(t, p.dist);
+      let [x, y] = pointAt(t, p.dist);
+      // Fan single-track bursts smoothly sideways mid-flight so packets never overlap each other.
+      if (p.fanCount > 1 && t.length > 1) {
+        const spread = Math.sin((p.dist / t.length) * Math.PI);
+        const offset = (p.copy - (p.fanCount - 1) / 2) * 7.5 * spread;
+        const [nx, ny] = normalAt(t, p.dist);
+        x += nx * offset;
+        y += ny * offset;
+      }
       p.el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
       p.el.setAttribute("visibility", "visible");
     }
@@ -81,10 +127,10 @@ export class PacketField {
     this.pool = [];
   }
 
-  private spawn(lane: number, copy: number, delay: number) {
+  private spawn(lane: number, copy: number, fanCount: number, delay: number) {
     const p = this.pool.find((x) => !x.live);
     if (!p) return; // at the cap: drop the packet rather than grow
-    p.live = true; p.lane = lane; p.copy = copy; p.dist = 0; p.delay = delay;
+    p.live = true; p.lane = lane; p.copy = copy; p.fanCount = fanCount; p.dist = 0; p.delay = delay;
     p.el.setAttribute("href", `#${this.prefix}-pkt-${this.lanes[lane].op}`);
   }
 

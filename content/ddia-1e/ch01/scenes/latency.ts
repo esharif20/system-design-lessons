@@ -52,7 +52,7 @@ export const latency: SceneSpec = {
     { id: "client", kind: "client", at: [0, 3], label: "Client", priority: 3 },
     { id: "app", kind: "app_server", at: [5, 3], label: "App", priority: 3 },
     { id: "backend", kind: "database", at: [10, 3], label: "Backend", priority: 3 },
-    { id: "backends", kind: "database", at: [10, 3], label: "Backend services", shards: 8, priority: 3 },
+    { id: "backends", kind: "database", at: [11.5, 3], label: "Backend services", shards: 8, priority: 3 },
   ],
   links: [
     { id: "req", from: "client", to: "app", ops: ["read"] },

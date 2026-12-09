@@ -9,10 +9,21 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { COMPONENT_TYPES, type ComponentType } from "@/src/contracts/components";
 import { ComponentIcon } from "@/src/scenario/componentMeta";
 import { format, levelOf } from "./bind";
-import { CAMERA_EASE, CAMERA_S, fit, lerpBox, toScreen, viewBoxOf } from "./camera";
-import { centre, screenBox, sizeOf, topAnchor, trim } from "./geometry";
-import { pathOf, pointAt, project, route, tile, track, union, type Box, type Pt, type Track } from "./iso";
-import { collide } from "./overlay";
+import { CAMERA_EASE, CAMERA_S, lerpBox, viewBoxOf } from "./camera";
+import { buildTracks, centre, screenBox, sizeOf, trim } from "./geometry";
+import { pathOf, pointAt, project, route, tile, track, type Box, type Pt, type Track } from "./iso";
+import {
+  describeEntityLabel,
+  formatFlowTag,
+  frameAndPlace,
+  LABEL_GAP,
+  linkTagBox,
+  MAX_TAG_WIDTH,
+  slotBox,
+  type PlacedScene,
+  type SlotName,
+} from "./labels";
+import { projectBox } from "./overlay";
 import { burstSize, PacketField, visualRate, type Lane } from "./packets";
 import { EntityShape } from "./primitives/entity";
 import { LinkPath } from "./primitives/link";
@@ -29,15 +40,15 @@ export type SceneProps = {
   paused: boolean;
   replay: number; // bump to restart packets
   maxPackets: number;
+  speed?: number; // packet speed multiplier (default 1)
   previousShow?: string[]; // entities new in this step get a floor pulse
   label?: string; // accessible name of the stage
 };
 
 const PACKET_Z = 0.12;
-// Where a link's tag may sit, as a fraction of the link's length. Off-centre first: the far end is
-// where the target's label sits.
-// Each spot may also sit just below or above the line (dy, CSS pixels) when the line itself is crowded.
-const TAG_SPOTS = [0, 24, -24].flatMap((dy) => [0.4, 0.25, 0.6, 0.15, 0.75].map((t) => ({ t, dy })));
+const DEFAULT_STAGE = { w: 648, h: 480 };
+const CARD_POS_STYLE = { top: 0, bottom: "auto", left: 0, translate: "none", width: "max-content" } as const;
+const FLOW_POS_STYLE = { top: 0, left: 0, translate: "none", width: "max-content" } as const;
 
 // Packet shapes: the op is carried by shape as well as colour.
 function PacketDefs({ prefix }: { prefix: string }) {
@@ -75,7 +86,7 @@ function Warn() {
 
 const isComponent = (k: string): k is ComponentType => (COMPONENT_TYPES as readonly string[]).includes(k);
 
-export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, previousShow, label }: SceneProps) {
+export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label }: SceneProps) {
   const prefix = useId().replace(/:/g, "");
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const shown = useMemo(() => view.show.map((id) => byId.get(id)!).filter(Boolean), [view.show, byId]);
@@ -84,28 +95,17 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const packetLayer = useRef<SVGGElement>(null);
   const field = useRef<PacketField | null>(null);
   const labelEls = useRef(new Map<string, HTMLElement>());
-  const anchors = useRef(new Map<string, Pt>()); // scene-unit anchor of each overlay element
-  const tagAt = useRef(new Map<string, { t: number; dy: number }>()); // link tags moved off their first spot
-  const size = useRef({ w: 0, h: 0 });
+  const cardSize = useRef(new Map<string, { w: number; h: number }>());
+  const size = useRef(DEFAULT_STAGE);
   const vb = useRef<Box | null>(null);
   const dirty = useRef(true);
-  const [aspect, setAspect] = useState(1.6);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [stageSize, setStageSize] = useState(DEFAULT_STAGE);
+  const [measured, setMeasured] = useState<Map<string, { w: number; h: number }>>(() => new Map());
+  const [chromeObstacles, setChromeObstacles] = useState<Box[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   // ---- geometry for this view ---------------------------------------------------------------
-  const tracks = useMemo(() => {
-    const out = new Map<string, Track>();
-    for (const l of links) {
-      const a = byId.get(l.from), b = byId.get(l.to);
-      if (!a || !b) continue;
-      const [ca, cb] = [centre(a), centre(b)];
-      const alongX = Math.abs(cb[0] - ca[0]) >= Math.abs(cb[1] - ca[1]);
-      const lastAlongX = Math.abs(cb[1] - ca[1]) < 0.01 ? alongX : !alongX;
-      out.set(l.id, track(route(ca, cb, trim(a, alongX), trim(b, lastAlongX), l.offset ?? 0)));
-    }
-    return out;
-  }, [links, byId]);
+  const tracks = useMemo(() => buildTracks(byId, links), [links, byId]);
 
   const floorBox = useMemo(() => {
     const xs = entities.flatMap((e) => [e.at[0], e.at[0] + sizeOf(e).w]);
@@ -113,45 +113,86 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     return { x0: Math.min(...xs) - 6, y0: Math.min(...ys) - 6, x1: Math.max(...xs) + 6, y1: Math.max(...ys) + 6 };
   }, [entities]);
 
-  const target = useMemo(() => {
-    const ids = focus.length ? focus : view.show;
-    const boxes = ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e).map(screenBox);
-    return fit(boxes.length ? boxes : [union(entities.map(screenBox))], aspect);
-  }, [focus, view.show, byId, entities, aspect]);
+  const { viewBox: target, placed } = useMemo(
+    () =>
+      frameAndPlace({
+        entities,
+        links,
+        view,
+        focus,
+        stage: stageSize,
+        reduced,
+        measured,
+        obstacles: chromeObstacles,
+        tracks,
+      }),
+    [entities, links, view, focus, stageSize, reduced, measured, chromeObstacles, tracks],
+  );
 
-  // ---- size -----------------------------------------------------------------------------------
+  const placedRef = useRef<PlacedScene>(placed);
+  const byIdRef = useRef(byId);
+  const tracksRef = useRef(tracks);
+
+  // ---- size & sibling chrome (pane caption, phone "Whole system" button) ----------------------
+  const measureChrome = useCallback((el: HTMLDivElement) => {
+    const parent = el.parentElement;
+    if (!parent) return [] as Box[];
+    const stageRect = el.getBoundingClientRect();
+    if (stageRect.width <= 0 || stageRect.height <= 0) return [] as Box[];
+    const out: Box[] = [];
+    for (const node of parent.querySelectorAll<HTMLElement>(":scope > .scn-pane-label, :scope > .scn-whole")) {
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        out.push({ x: r.left - stageRect.left, y: r.top - stageRect.top, w: r.width, h: r.height });
+      }
+    }
+    return out;
+  }, []);
+
   useLayoutEffect(() => {
     const el = wrap.current!;
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      size.current = { w: width, h: height };
-      if (width > 0 && height > 0) setAspect(width / height);
+      if (width > 0 && height > 0) {
+        size.current = { w: width, h: height };
+        setStageSize((prev) => (Math.abs(prev.w - width) > 0.5 || Math.abs(prev.h - height) > 0.5 ? { w: width, h: height } : prev));
+        const obs = measureChrome(el);
+        setChromeObstacles((prev) => (sameBoxes(prev, obs) ? prev : obs));
+      }
       dirty.current = true;
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [measureChrome]);
 
-  // Put every label at its anchor, kept inside the stage (cards sit above the anchor, tags centred).
-  const cardSize = useRef(new Map<string, { w: number; h: number }>());
+  // Position every label at its chosen slot relative to the current camera viewBox.
   // Reads only refs and the DOM, so one stable function serves every render and the ticker.
   const place = useCallback(() => {
     if (!vb.current) return;
     const { w: W, h: H } = size.current;
+    const pl = placedRef.current;
     for (const [id, el] of labelEls.current) {
-      const a = anchors.current.get(id);
-      if (!a) continue;
-      let [px, py] = toScreen(vb.current, W, H, a);
-      py += tagAt.current.get(id)?.dy ?? 0;
-      // An entity outside the frame keeps no label: a clamped label would point at nothing.
-      const outside = px < -8 || px > W + 8 || py < -8 || py > H + 40;
-      el.style.visibility = outside ? "hidden" : "";
-      const c = cardSize.current.get(id);
-      if (c && W > c.w + 8) {
-        px = Math.min(W - c.w / 2 - 4, Math.max(c.w / 2 + 4, px));
-        py = id.startsWith("flow:") ? Math.min(H - c.h / 2 - 4, Math.max(c.h / 2 + 4, py)) : Math.min(H + 4, Math.max(c.h + 12, py));
+      const item = pl.labels.get(id);
+      if (!item || item.hidden) {
+        el.style.visibility = "hidden";
+        continue;
       }
-      el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      const c = cardSize.current.get(id);
+      const cw = c && c.w > 0 ? c.w : item.box.w;
+      const ch = c && c.h > 0 ? c.h : item.box.h;
+      let box: Box;
+      if (item.kind === "flow" && item.linkSpot) {
+        const t = tracksRef.current.get(id.slice(5));
+        if (!t) { el.style.visibility = "hidden"; continue; }
+        box = linkTagBox(vb.current, { w: W, h: H }, t, item.linkSpot, cw, ch);
+      } else {
+        const e = byIdRef.current.get(id);
+        if (!e) { el.style.visibility = "hidden"; continue; }
+        const block = projectBox(vb.current, W, H, screenBox(e));
+        box = slotBox(block, cw, ch, item.slot as SlotName, LABEL_GAP);
+      }
+      el.style.visibility = "";
+      el.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
     }
   }, []);
 
@@ -160,7 +201,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const set = (b: Box) => {
       vb.current = b;
       svg.current?.setAttribute("viewBox", viewBoxOf(b));
-      dirty.current = true;
+      dirty.current = false;
+      place();
     };
     const from = vb.current;
     if (!from) { set(target); return; }
@@ -176,48 +218,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const unsub = mv.on("change", (t) => set(lerpBox(from, target, t)));
     const anim = animate(mv, 1, { duration: CAMERA_S, ease: [...CAMERA_EASE] as [number, number, number, number] });
     return () => { anim.stop(); unsub(); };
-  }, [target, reduced]);
-
-  // ---- label collisions, once the camera settles -------------------------------------------
-  useEffect(() => {
-    const t = setTimeout(() => {
-      // The wrapper is a 0x0 anchor; its first child is the visible card. Link tags start at
-      // TAG_SPOTS[0] and may move to the other spots along their link before they give way.
-      // Measure every tag from its first spot: put back any tag a previous pass moved.
-      for (const id of tagAt.current.keys()) {
-        const f = view.flows.find((x) => `flow:${x.link}` === id);
-        const t = f && tracks.get(f.link);
-        if (t) anchors.current.set(id, pointAt(t, t.length * TAG_SPOTS[0].t));
-      }
-      tagAt.current.clear();
-      place();
-      const { w: W, h: H } = size.current;
-      const rects = [...labelEls.current.entries()].map(([id, el]) => {
-        const r = (el.firstElementChild ?? el).getBoundingClientRect();
-        const flow = id.startsWith("flow:") ? view.flows.find((f) => `flow:${f.link}` === id) : undefined;
-        const t = flow && tracks.get(flow.link);
-        const alts = t && vb.current ? TAG_SPOTS.slice(1).map((k) => {
-          const [ax, ay] = toScreen(vb.current!, W, H, pointAt(t, t.length * TAG_SPOTS[0].t));
-          const [bx, by] = toScreen(vb.current!, W, H, pointAt(t, t.length * k.t));
-          return { dx: bx - ax, dy: by - ay + k.dy };
-        }) : undefined;
-        const priority = flow ? ((flow.fanout ?? 1) > 1 ? 3 : 2.5) : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0);
-        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority, alts };
-      });
-      const layout = collide(rects.filter((r) => r.w > 0));
-      for (const [id, k] of layout.moved) {
-        const f = view.flows.find((x) => `flow:${x.link}` === id);
-        const t = f && tracks.get(f.link);
-        if (!t) continue;
-        const spot = TAG_SPOTS[k + 1];
-        tagAt.current.set(id, spot);
-        anchors.current.set(id, pointAt(t, t.length * spot.t));
-      }
-      dirty.current = true;
-      setCollapsed(layout.collapsed);
-    }, reduced ? 250 : CAMERA_S * 1000 + 50);
-    return () => clearTimeout(t);
-  }, [target, reduced, byId, view, focus, tracks, place]);
+  }, [target, reduced, place]);
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
@@ -263,40 +264,71 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   // ---- the ticker: packets and overlay --------------------------------------------------------
   const pausedRef = useRef(paused);
   useEffect(() => { pausedRef.current = paused; }, [paused]);
+  const speedRef = useRef(speed);
+  useEffect(() => { speedRef.current = speed; }, [speed]);
   const visible = useRef(true);
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => { visible.current = e.isIntersecting; }, { threshold: 0.05 });
     io.observe(wrap.current!);
     const tick = (_time: number, deltaMs: number) => {
       if (!visible.current || document.hidden) return; // paused offscreen or in a hidden tab
-      if (!pausedRef.current) field.current?.step(Math.min(deltaMs, 100) / 1000);
+      if (!pausedRef.current) field.current?.step((Math.min(deltaMs, 100) / 1000) * speedRef.current);
       if (dirty.current) { dirty.current = false; place(); }
     };
     gsap.ticker.add(tick);
     return () => { gsap.ticker.remove(tick); io.disconnect(); };
   }, [place]); // place is stable: this runs once
 
-  // Anchors change with the view; mark the overlay dirty so the ticker places new labels.
+  // Sync placement refs and place synchronously so labels never flash at the origin.
   useLayoutEffect(() => {
+    placedRef.current = placed;
+    byIdRef.current = byId;
+    tracksRef.current = tracks;
+    if (!vb.current) {
+      vb.current = target;
+      svg.current?.setAttribute("viewBox", viewBoxOf(target));
+    }
     for (const [id, el] of labelEls.current) {
       const child = el.firstElementChild as HTMLElement | null;
-      if (child) cardSize.current.set(id, { w: child.offsetWidth, h: child.offsetHeight });
+      if (child && child.offsetWidth > 0 && child.offsetHeight > 0) {
+        cardSize.current.set(id, { w: child.offsetWidth, h: child.offsetHeight });
+      }
     }
-    anchors.current.clear();
-    for (const e of shown) {
-      // Centred on the block, at the height of its back corner (the top face's highest point), so a
-      // label never covers the block's back half.
-      const [x, y, z] = topAnchor(e);
-      anchors.current.set(e.id, [project(x, y, z)[0], project(e.at[0], e.at[1], z)[1]]);
-    }
-    for (const f of view.flows) {
-      const t = tracks.get(f.link);
-      const id = `flow:${f.link}`;
-      if (t) anchors.current.set(id, pointAt(t, t.length * (tagAt.current.get(id) ?? TAG_SPOTS[0]).t));
-    }
-    // Place once synchronously so labels never flash at the origin.
     place();
-  });
+  }, [placed, byId, tracks, target, place]);
+
+  // Observe rendered label cards so placement and camera framing reflect exact font metrics.
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => {
+      const next = new Map<string, { w: number; h: number }>();
+      for (const [id, el] of labelEls.current) {
+        const child = el.firstElementChild as HTMLElement | null;
+        if (child && child.offsetWidth > 0 && child.offsetHeight > 0) {
+          const s = { w: child.offsetWidth, h: child.offsetHeight };
+          cardSize.current.set(id, s);
+          next.set(id, s);
+        }
+      }
+      if (next.size === 0) return;
+      setMeasured((prev) => {
+        if (next.size === prev.size) {
+          let same = true;
+          for (const [id, s] of next) {
+            const p = prev.get(id);
+            if (!p || Math.abs(p.w - s.w) > 1 || Math.abs(p.h - s.h) > 1) { same = false; break; }
+          }
+          if (same) return prev;
+        }
+        return next;
+      });
+      dirty.current = true;
+    });
+    for (const el of labelEls.current.values()) {
+      const child = el.firstElementChild;
+      if (child) ro.observe(child);
+    }
+    return () => ro.disconnect();
+  }, [view, reduced, expanded]);
 
   // ---- held work: squares queued on the incoming links of a node that cannot keep up ----------
   const held = Object.entries(view.held).flatMap(([id, n]) => {
@@ -308,8 +340,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
 
   const pawnsFor = (id: string) => pawnCount(view.flows.filter((f) => links.find((l) => l.id === f.link)?.from === id).reduce((s, f) => s + f.perSecond, 0));
   const added = previousShow ? view.show.filter((id) => !previousShow.includes(id)) : [];
-  const flagsAt = (id: string) => view.flags.filter((f) => f.at === id);
   const linkTags = view.flows.filter((f) => (f.fanout ?? 1) > 1 || reduced);
+  const collapsed = useMemo(() => new Set(placed.unplaced), [placed.unplaced]);
 
   const order = [...shown].sort((a, b) => centre(a)[0] + centre(a)[1] - (centre(b)[0] + centre(b)[1]));
 
@@ -360,53 +392,96 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           const util = view.util[e.id];
           const level = util === undefined ? null : levelOf(util);
           const isCollapsed = collapsed.has(e.id) && expanded !== e.id;
-          const flags = flagsAt(e.id);
+          const parts = describeEntityLabel(e, view);
+          const slot = placed.labels.get(e.id)?.slot;
           return (
             <div
               key={e.id}
               ref={(el) => { if (el) labelEls.current.set(e.id, el); else labelEls.current.delete(e.id); }}
               className="scn-label"
+              data-slot={slot}
               data-collapsed={isCollapsed || undefined}
             >
               {isCollapsed ? (
-                <button type="button" className="scn-label-chip" aria-label={`Show label: ${e.label}`} onClick={() => setExpanded(e.id)}>
+                <button type="button" className="scn-label-chip" style={CARD_POS_STYLE} aria-label={`Show label: ${e.label}`} onClick={() => setExpanded(e.id)}>
                   {isComponent(e.kind) ? <ComponentIcon type={e.kind} size={14} /> : <span className="scn-dot" />}
                   {level === "bad" && <Warn />}
                 </button>
               ) : (
-                <div className="scn-label-card" onClick={() => expanded === e.id && setExpanded(null)}>
-                  {flags.map((f, i) => (
-                    <span key={i} className="scn-flag" data-level={f.level}><Warn />{f.text}</span>
-                  ))}
-                  {util !== undefined && (
+                <div className="scn-label-card" style={CARD_POS_STYLE} onClick={() => expanded === e.id && setExpanded(null)}>
+                  {parts.flags.length === 1 && util !== undefined && !parts.flags[0].wrap && parts.flags[0].text.length <= 20 ? (
                     <span className="scn-pill num" data-level={level}>
-                      <span className="scn-pill-bar" aria-hidden><span style={{ transform: `scaleX(${Math.min(1, util)})` }} /></span>
                       {level === "bad" && <Warn />}
                       {format(util, "pct")}
                       <span className="sr-only"> busy</span>
+                      {" · "}
+                      {parts.flags[0].text}
                     </span>
+                  ) : (
+                    <>
+                      {parts.flags.map((f, i) => (
+                        <span
+                          key={i}
+                          className="scn-flag"
+                          data-level={f.level}
+                          style={f.wrap ? { whiteSpace: "normal", maxWidth: MAX_TAG_WIDTH + 20, textAlign: "center" } : undefined}
+                        >
+                          <Warn />{f.text}
+                        </span>
+                      ))}
+                      {util !== undefined && (
+                        <span className="scn-pill num" data-level={level}>
+                          <span className="scn-pill-bar" aria-hidden><span style={{ transform: `scaleX(${Math.min(1, util)})` }} /></span>
+                          {level === "bad" && <Warn />}
+                          {format(util, "pct")}
+                          <span className="sr-only"> busy</span>
+                        </span>
+                      )}
+                    </>
                   )}
-                  <span className="scn-name">
-                    {view.ghost.includes(e.id) ? <>{e.label} <em>to be designed</em></> : e.label}
-                    {(e.instances ?? 1) > 4 && !view.ghost.includes(e.id) && <span className="scn-tag num">×{e.instances}</span>}
-                    {view.tags[e.id] && <span className="scn-tag num">{view.tags[e.id]}</span>}
+                  <span
+                    className="scn-name"
+                    style={parts.stacked ? { flexDirection: "column", alignItems: "center", gap: 1, whiteSpace: "normal", textAlign: "center", maxWidth: MAX_TAG_WIDTH + 16 } : undefined}
+                  >
+                    {parts.stacked ? (
+                      <>
+                        <span style={{ whiteSpace: "nowrap" }}>
+                          {parts.primary}
+                          {parts.instancesTag && <span className="scn-tag num" style={{ marginLeft: 6 }}>{parts.instancesTag}</span>}
+                        </span>
+                        {parts.isGhost ? <em>to be designed</em> : parts.secondary && <span className="scn-tag num">{parts.secondary}</span>}
+                      </>
+                    ) : (
+                      <>
+                        {parts.isGhost ? <>{parts.primary} <em>to be designed</em></> : parts.primary}
+                        {parts.instancesTag && <span className="scn-tag num">{parts.instancesTag}</span>}
+                        {parts.secondary && !parts.isGhost && <span className="scn-tag num">{parts.secondary}</span>}
+                      </>
+                    )}
                   </span>
                 </div>
               )}
             </div>
           );
         })}
-        {linkTags.map((f) => (
-          <div key={`flow:${f.link}`} ref={(el) => { const k = `flow:${f.link}`; if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag" data-collapsed={collapsed.has(`flow:${f.link}`) || undefined}>
-            <span className="num" data-op={f.op}>
-              {(f.fanout ?? 1) > 1 ? `×${format(f.fanout!, "int")}` : `${format(f.perSecond, "int")}/s`}
-              {reduced && (f.fanout ?? 1) > 1 && <> per {links.find((l) => l.id === f.link)?.ops.includes("read") ? "read" : "post"}</>}
-            </span>
-          </div>
-        ))}
+        {linkTags.map((f) => {
+          const k = `flow:${f.link}`;
+          return (
+            <div key={k} ref={(el) => { if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(k) || undefined}>
+              <span className="num" data-op={f.op} style={FLOW_POS_STYLE}>
+                {formatFlowTag(f, links, reduced)}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
+}
+
+function sameBoxes(a: Box[], b: Box[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => Math.abs(x.x - b[i].x) < 1 && Math.abs(x.y - b[i].y) < 1 && Math.abs(x.w - b[i].w) < 1 && Math.abs(x.h - b[i].h) < 1);
 }
 
 // Packets ride just above the floor so they sit on the line, not under it.

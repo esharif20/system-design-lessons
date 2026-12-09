@@ -6,12 +6,12 @@ import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/t
 
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
 export const compositeEntities: Entity[] = [
-  { id: "client", kind: "client", at: [0, 3.8], label: "A user", priority: 2 },
-  { id: "api", kind: "app_server", at: [5.5, 2.5], label: "API", priority: 4 },
-  { id: "db", kind: "database", at: [14.5, -0.5], label: "Database", priority: 3 },
-  { id: "cache", kind: "cache", at: [11, 3], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", at: [7.8, 6.2], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [3.2, 9.4], label: "Message queue", priority: 3 },
+  { id: "client", kind: "client", at: [-3.2, 3.2], label: "A user", priority: 2 },
+  { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4 },
+  { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3 },
+  { id: "cache", kind: "cache", at: [11, 2.8], label: "Cache", priority: 3 },
+  { id: "index", kind: "database", tone: "async", at: [14.2, 11.5], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [5.5, 13], label: "Message queue", priority: 3 },
 ];
 
 export const compositeLinks: Link[] = [
