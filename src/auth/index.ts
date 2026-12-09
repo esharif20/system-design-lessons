@@ -50,7 +50,13 @@ export async function getSessionUserWith(a: Auth, db: Db, headers: Headers): Pro
   return { id: s.user.id, githubId: acc?.accountId ?? null, login: (s.user as { login?: string | null }).login ?? null };
 }
 
-export const getSessionUser = (headers: Headers) => getSessionUserWith(getAuth(), getDb(), headers);
+// Better Auth's cookie is "better-auth.session_token" ("__Secure-" prefixed over HTTPS). Without it
+// there is no session, so a signed-out request never needs the database.
+export const hasSessionCookie = (headers: Headers) =>
+  /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(headers.get("cookie") ?? "");
+
+export const getSessionUser = async (headers: Headers) =>
+  hasSessionCookie(headers) ? getSessionUserWith(getAuth(), getDb(), headers) : null;
 
 export async function requireUser(headers: Headers): Promise<SessionUser> {
   const user = await getSessionUser(headers);
