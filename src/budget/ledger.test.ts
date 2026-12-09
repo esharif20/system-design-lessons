@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { alertLog, ledger } from "@/src/db/schema";
@@ -33,9 +33,11 @@ beforeEach(async () => {
 const codeOf = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof ApiFailure ? e.code : String(e)));
 
 // Spend that happened earlier this month (not today), so the daily cap is out of the way.
-async function seedMonthSpend(micros: number) {
-  await db.insert(ledger).values({ id: `seed-${micros}`, userId: "u1", purpose: "review", model: "m", reservedMicros: micros, costMicros: micros, status: "settled", createdAt: new Date("2026-12-01T00:00:00Z") });
+async function seedMonthSpend(micros: number, at = new Date("2026-12-01T00:00:00Z")) {
+  await db.insert(ledger).values({ id: `seed-${micros}-${at.getTime()}`, userId: "u1", purpose: "review", model: "m", reservedMicros: micros, costMicros: micros, status: "settled", createdAt: at });
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("reserve", () => {
   it("admits exactly as many of 20 concurrent reservations as fit under the daily cap", async () => {
@@ -52,8 +54,33 @@ describe("reserve", () => {
 
   it("lets the owner through at 100% and refuses everyone else", async () => {
     await seedMonthSpend(1_000_000);
-    expect(await codeOf(reserve(deps, { ...base, userId: "owner", owner: true, worstCaseMicros: 500_000 }))).toBe("ok");
+    expect(await codeOf(reserve(deps, { ...base, userId: "owner", owner: true, worstCaseMicros: 300_000 }))).toBe("ok");
     expect(await codeOf(reserve(deps, { ...base, worstCaseMicros: 1 }))).toBe("budget_exhausted");
+  });
+
+  it("S7: holds the owner to the daily cap; the exemption is only at 100% of the month", async () => {
+    expect(await codeOf(reserve(deps, { ...base, userId: "owner", owner: true, worstCaseMicros: 500_000 }))).toBe("global_cap");
+  });
+
+  it("S10/T1: reads totals and inserts under the advisory lock, in a READ COMMITTED transaction", async () => {
+    // PGlite has one connection, so it cannot show the race; this checks the statements instead.
+    const queries: string[] = [];
+    const { db: logged } = await createTestDb({ logQuery: (q) => void queries.push(q.toLowerCase()) });
+    await insertUser(logged, "u1");
+    queries.length = 0;
+    await reserve({ ...deps, db: logged }, { ...base, worstCaseMicros: 1 });
+    const at = (needle: string) => queries.findIndex((q) => q.includes(needle));
+    expect(at("isolation level read committed")).toBeGreaterThanOrEqual(0);
+    expect(at("pg_advisory_xact_lock")).toBeGreaterThan(at("isolation level read committed"));
+    expect(at("sum(")).toBeGreaterThan(at("pg_advisory_xact_lock"));
+    expect(at('insert into "ledger"')).toBeGreaterThan(at("sum("));
+  });
+
+  it("S8: sweeps a reservation left unsettled for 10 minutes at its reserved amount, flagged", async () => {
+    await db.insert(ledger).values({ id: "orphan", userId: "u1", purpose: "review", model: "m", reservedMicros: 300_000, createdAt: new Date(NOW.getTime() - 11 * 60_000) });
+    await reserve(deps, { ...base, worstCaseMicros: 1 });
+    const [row] = await db.select().from(ledger).where(eq(ledger.id, "orphan"));
+    expect(row).toMatchObject({ status: "settled", costMicros: 300_000, usage: { orphaned: true } });
   });
 });
 
@@ -92,6 +119,51 @@ describe("withBudget", () => {
     await expect(withBudget(deps, { ...base, worstCaseMicros: 1 }, async () => void (ran = true))).rejects.toBeInstanceOf(ApiFailure);
     expect(ran).toBe(false);
   });
+
+  it("S1: settles a call that failed without reporting usage at the reserved amount, not 0", async () => {
+    await expect(withBudget(deps, { ...base, worstCaseMicros: 100_000 }, async () => Promise.reject(new Error("timeout")))).rejects.toThrow("timeout");
+    const [row] = await db.select().from(ledger);
+    expect(row).toMatchObject({ status: "settled", costMicros: 100_000 });
+  });
+
+  it("S9: refuses usage reported after it has settled", async () => {
+    let late: ((u: { inputTokens: number; outputTokens: number }) => void) | undefined;
+    await withBudget(deps, { ...base, worstCaseMicros: 10 }, async (track) => {
+      late = track;
+      track({ inputTokens: 1, outputTokens: 1 });
+    });
+    expect(() => late!({ inputTokens: 1, outputTokens: 1 })).toThrow(/after settle/);
+  });
+
+  it("S3: returns the billed result when the alert log and the mailer both fail", async () => {
+    await seedMonthSpend(600_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingInsert = new Proxy(db, {
+      get: (t, k) =>
+        k === "insert"
+          ? (table: unknown) => {
+              if (table === alertLog) throw new Error("db down");
+              return t.insert(table as typeof ledger);
+            }
+          : Reflect.get(t, k),
+    }) as Db;
+    const mailer: Mailer = { send: async () => Promise.reject(new Error("mail down")) };
+    const out = await withBudget({ ...deps, db: failingInsert, mailer }, { ...base, worstCaseMicros: 10 }, async (track) => {
+      track({ inputTokens: 1, outputTokens: 1 });
+      return "billed result";
+    });
+    expect(out).toBe("billed result");
+  });
+
+  it("S3: does not wait on a hung mailer past the alert timeout", async () => {
+    await seedMonthSpend(600_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const hung: Mailer = { send: () => new Promise(() => {}) };
+    const started = Date.now();
+    const { id } = await reserve({ ...deps, mailer: hung, alertTimeoutMs: 50 }, { ...base, worstCaseMicros: 1 });
+    expect(id).toBeTruthy();
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
 });
 
 describe("alerts", () => {
@@ -118,11 +190,26 @@ describe("alerts", () => {
     await seedMonthSpend(600_000);
     await reserve(deps, { ...base, worstCaseMicros: 1 });
     const jan = { ...deps, now: () => new Date("2027-01-02T00:00:00Z") };
-    await reserve(jan, { ...base, userId: "owner", owner: true, worstCaseMicros: 600_000 });
+    await seedMonthSpend(600_000, new Date("2027-01-01T00:00:00Z"));
+    await reserve(jan, { ...base, worstCaseMicros: 1 });
     expect(sent).toEqual(["AI budget at 50% for 2026-12", "AI budget at 50% for 2027-01"]);
   });
 
+  it("S4: does not send the used-up alert for one large refusal well below 100%", async () => {
+    await seedMonthSpend(600_000);
+    expect(await codeOf(reserve(deps, { ...base, worstCaseMicros: 450_000 }))).toBe("budget_exhausted");
+    expect(sent.some((s) => s.startsWith("AI budget used up"))).toBe(false);
+  });
+
+  it("S6: says the figure includes open reservations", async () => {
+    let text = "";
+    await seedMonthSpend(600_000);
+    await reserve({ ...deps, mailer: { send: async (m) => void (text = m.text) } }, { ...base, worstCaseMicros: 1 });
+    expect(text).toMatch(/spent or reserved/i);
+  });
+
   it("retries an alert whose email failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     await seedMonthSpend(600_000);
     let fail = true;
     const flaky: Mailer = { send: async (m) => { if (fail) throw new Error("down"); sent.push(m.subject); } };

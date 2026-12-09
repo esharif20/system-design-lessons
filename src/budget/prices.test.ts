@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUDGET, gbpToMicros } from "./budget.config";
+import { BUDGET, gbpToMicros, PRICES } from "./budget.config";
 import { approxTokens, costMicros, worstCaseMicros } from "./prices";
 
 describe("budget config", () => {
@@ -48,7 +50,24 @@ describe("worstCaseMicros", () => {
       { inputTokens: 12_000, outputTokens: 300, inputTokenDetails: { cacheWriteTokens: 12_000 } },
     ];
     for (const u of anyMix) expect(worst).toBeGreaterThanOrEqual(costMicros("claude-haiku-5-5", u));
-    expect(worstCaseMicros("claude-haiku-5-5", { promptTokens: 12_000, maxOutputTokens: 300, steps: 3 })).toBe(worst * 3);
+  });
+
+  it("S2: covers a step whose own prompt crosses Haiku's long-context line", () => {
+    // Callers reserve per step from that step's prompt, so a 103K third step reserves at the 5x rate.
+    for (const promptTokens of [95_000, 99_000, 103_000]) {
+      expect(worstCaseMicros("claude-haiku-5-5", { promptTokens, maxOutputTokens: 4_000 })).toBeGreaterThanOrEqual(
+        costMicros("claude-haiku-5-5", { inputTokens: promptTokens, outputTokens: 4_000 }),
+      );
+    }
+  });
+
+  it("S11: matches the Haiku 5.5 and Flash-Lite rates cited in docs/costs.md", () => {
+    const doc = readFileSync(path.join(process.cwd(), "docs/costs.md"), "utf8");
+    const h = PRICES["claude-haiku-5-5"];
+    expect(doc).toContain(`$${h.input.toFixed(2)} in, $${h.output.toFixed(2)} out, $${h.cacheRead.toFixed(2)} cache read, $${h.cacheWrite.toFixed(3)} cache write per 1M`);
+    expect(doc).toContain(`over ${h.longContextAbove!.toLocaleString("en-GB")} prompt tokens`);
+    const g = PRICES["gemini-3.1-flash-lite"];
+    expect(doc).toContain(`$${g.input.toFixed(2)}/$${g.output.toFixed(2)} per 1M`);
   });
 
   it("overestimates tokens from text", () => {

@@ -3,13 +3,8 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { vi } from "vitest";
 import type { Db } from "./index";
 import * as schema from "./schema";
-
-// PGlite boots a WebAssembly Postgres, which takes several seconds when test files run in parallel.
-// Remove once vitest.config.ts sets testTimeout (asked of the Lead).
-vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 // Migrating is the slow part, so each test worker migrates once and every test starts from a copy
 // of that data directory.
@@ -22,12 +17,16 @@ async function migratedTemplate(): Promise<Blob> {
   return dump;
 }
 
-export async function createTestDb(): Promise<{ db: Db; client: PGlite }> {
+// Pass a logger to see the SQL a service sends (PGlite has one connection, so tests that need to
+// show locking check the statements rather than a race).
+export async function createTestDb(logger?: { logQuery(query: string, params: unknown[]): void }): Promise<{ db: Db; client: PGlite }> {
   const client = new PGlite({ loadDataDir: await (template ??= migratedTemplate()) });
-  return { db: drizzle({ client, schema }) as unknown as Db, client };
+  return { db: drizzle({ client, schema, ...(logger ? { logger } : {}) }) as unknown as Db, client };
 }
 
+// A user with a GitHub account row, as a real sign-in would leave them.
 export async function insertUser(db: Db, id: string, githubId = `gh-${id}`) {
-  await db.insert(schema.user).values({ id, name: id, email: `${id}@example.test`, githubId, login: id });
+  await db.insert(schema.user).values({ id, name: id, email: `${id}@example.test`, login: id });
+  await db.insert(schema.account).values({ id: `acc-${id}`, userId: id, providerId: "github", accountId: githubId });
   return id;
 }

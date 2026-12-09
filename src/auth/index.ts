@@ -1,41 +1,56 @@
 // Sign-in with GitHub through Better Auth, the owner gate, and the session lookup routes use.
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { and, eq } from "drizzle-orm";
 import { getDb, schema, type Db } from "@/src/db";
 import { ApiFailure } from "./errors";
 
+// githubId comes from the GitHub account row, never from a user-editable column.
 export type SessionUser = { id: string; githubId?: string | null; login?: string | null };
 
 export function createAuth(db: Db) {
+  const clientId = process.env.GITHUB_CLIENT_ID ?? "";
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET ?? "";
+  // Fail at start-up, not with an empty client_id on GitHub's sign-in page.
+  if (process.env.NODE_ENV === "production" && (!clientId || !clientSecret)) {
+    throw new Error("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set");
+  }
   return betterAuth({
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     user: {
-      additionalFields: {
-        githubId: { type: "string", required: false, input: false },
-        login: { type: "string", required: false, input: false },
-      },
+      // Display only (see schema.ts). Better Auth drops input: false fields from the profile mapping,
+      // so this one has to accept input, and so it must never decide anything.
+      additionalFields: { login: { type: "string", required: false } },
+    },
+    account: {
+      // One provider, so linking buys nothing. Left on, a GitHub account that verified the owner's
+      // old email address would be linked to the owner's user.
+      accountLinking: { enabled: false },
     },
     socialProviders: {
-      github: {
-        clientId: process.env.GITHUB_CLIENT_ID ?? "",
-        clientSecret: process.env.GITHUB_CLIENT_SECRET ?? "",
-        // GitHub's numeric id is stable; logins can be renamed and then taken by someone else.
-        mapProfileToUser: (profile) => ({ githubId: String(profile.id), login: profile.login }),
-      },
+      github: { clientId, clientSecret, mapProfileToUser: (profile) => ({ login: profile.login }) },
     },
   });
 }
 
 // Built on first use so importing this module needs no secrets (tests, type checks).
-let auth: ReturnType<typeof createAuth> | undefined;
+type Auth = ReturnType<typeof createAuth>;
+let auth: Auth | undefined;
 export const getAuth = () => (auth ??= createAuth(getDb()));
 
-export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
-  const s = await getAuth().api.getSession({ headers });
-  return s ? (s.user as SessionUser) : null;
+export async function getSessionUserWith(a: Auth, db: Db, headers: Headers): Promise<SessionUser | null> {
+  const s = await a.api.getSession({ headers });
+  if (!s) return null;
+  const [acc] = await db
+    .select({ accountId: schema.account.accountId })
+    .from(schema.account)
+    .where(and(eq(schema.account.userId, s.user.id), eq(schema.account.providerId, "github")));
+  return { id: s.user.id, githubId: acc?.accountId ?? null, login: (s.user as { login?: string | null }).login ?? null };
 }
+
+export const getSessionUser = (headers: Headers) => getSessionUserWith(getAuth(), getDb(), headers);
 
 export async function requireUser(headers: Headers): Promise<SessionUser> {
   const user = await getSessionUser(headers);
@@ -43,7 +58,8 @@ export async function requireUser(headers: Headers): Promise<SessionUser> {
   return user;
 }
 
-// True only for the owner's GitHub account. An unset OWNER_GITHUB_ID means nobody is the owner.
+// True only for the owner's GitHub account. An unset or empty OWNER_GITHUB_ID means nobody is the
+// owner. The comparison is exact: a stray space in the setting denies rather than guesses.
 export function isOwner(user: SessionUser | null | undefined, ownerGithubId = process.env.OWNER_GITHUB_ID): boolean {
   return !!user?.githubId && !!ownerGithubId && user.githubId === ownerGithubId;
 }
