@@ -33,13 +33,13 @@ export function Explainer({ explainer, diagrams, terms, scenarios, initialStep =
   const [step, setStep] = useState(Math.min(Math.max(initialStep, 0), STEPS.length - 1));
   const go = useCallback((i: number) => setStep(Math.min(STEPS.length - 1, Math.max(0, i))), []);
 
-  // Arrow keys move between steps, except while a slider or field has focus (they belong to it).
+  // Left and right arrows move between steps (up and down keep scrolling the page), except while a slider or field has focus (they belong to it).
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); setStep((s) => Math.min(STEPS.length - 1, s + 1)); }
-      if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); setStep((s) => Math.max(0, s - 1)); }
+      if (e.key === "ArrowRight") { e.preventDefault(); setStep((s) => Math.min(STEPS.length - 1, s + 1)); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); setStep((s) => Math.max(0, s - 1)); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);

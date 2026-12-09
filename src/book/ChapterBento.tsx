@@ -30,7 +30,7 @@ function toItem(c: ChapterCard): MagicBentoItem {
   return {
     id: c.n,
     content: (
-      <div className="flex h-full flex-col justify-between opacity-55" aria-disabled="true">
+      <div className="flex h-full flex-col justify-between opacity-70" aria-disabled="true">
         <span className="num text-sm">Chapter {num(c.n)}</span>
         <div>
           <h3 className="text-base font-semibold leading-tight">
