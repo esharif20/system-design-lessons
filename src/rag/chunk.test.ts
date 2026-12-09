@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chunkBook } from "./chunk";
-import { book, fixtureBook, paragraph } from "./fixture";
+import { chunkBook, footnotes, roman } from "./chunk";
+import { book, fixtureBook, paragraph, sentence } from "./fixture";
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
@@ -112,3 +112,68 @@ describe("chunkBook", () => {
     expect(chunkBook("x", one).map((c) => words(c.text))).toEqual([500]);
   });
 });
+
+// The book's footnote forms (GH-40): a marker glued to punctuation ("tables.iv"), glued to a letter
+// ("Linuxv"), followed by a dash ("fan-outii—each"), and a shorter marker inside a longer one.
+describe("footnotes", () => {
+  const notes = (...ns: string[]) => ns;
+  const src = book(
+    [
+      ["Chapter 1. Models", "", `${sentence("intro", 0)} Joins were made at insert time.i`],
+      ["Graphs", "", `A graph keeps a wiki of facts on fan-outii—each edge. ${sentence("graph", 1)}`, "", `Codd allowed nested tables.iv ${sentence("graph", 2)}`],
+      ["Clocks", "", `Leap seconds crashed Linuxv in 2012. ${sentence("clock", 3)} Not vi, nor xiv, nor vii alone.`, "", ""],
+      [
+        "Footnotes",
+        ...notes("i Foreign keys are optional", "", "and checked at query time.", "ii Fan-out is borrowed", "from electronics.", "iii Unused note.", "iv Codd called them nonsimple", "domains.", "v A clock note."),
+        "",
+        "References",
+        "[1] Someone: a paper.",
+      ],
+      ["Chapter 2. Next", "", sentence("next", 0)],
+    ],
+    [
+      { title: "1. Models", page: 1, depth: 1 },
+      { title: "Graphs", page: 2, depth: 2 },
+      { title: "Clocks", page: 3, depth: 2 },
+      { title: "2. Next", page: 5, depth: 1 },
+    ],
+  );
+  const unplaced: string[] = [];
+  const chunks = chunkBook("demo", src, { minWords: 5, maxWords: 40, onUnplacedFootnote: (ch, m) => unplaced.push(`${ch}:${m}`) });
+  const holder = (marker: string) => chunks.filter((c) => c.text.includes(`Footnote ${marker}:`)).map((c) => c.section);
+
+  it("numbers markers in lowercase roman", () => {
+    expect([1, 2, 3, 4, 5, 8, 9, 11, 14].map(roman)).toEqual(["i", "ii", "iii", "iv", "v", "viii", "ix", "xi", "xiv"]);
+  });
+
+  it("reads each footnote whole, across wrapped lines and blank lines", () => {
+    const lines = ["i One", "", "two.", "ii Three.", "iii Four", "v not a new note"].map((text) => ({ page: 1, text }));
+    expect(footnotes(lines)).toEqual([
+      { marker: "i", text: "One two." },
+      { marker: "ii", text: "Three." },
+      { marker: "iii", text: "Four v not a new note" },
+    ]);
+  });
+
+  it("puts each footnote in the chunk of the section holding its marker", () => {
+    expect(holder("i")).toEqual(["Models"]);
+    expect(holder("ii")).toEqual(["Graphs"]); // after a letter, before a dash; "wiki" is passed over
+    expect(holder("iv")).toEqual(["Graphs"]);
+    expect(holder("v")).toEqual(["Clocks"]); // "Linuxv", while "tables.iv" stays note iv
+    const iv = chunks.find((c) => c.text.includes("Footnote iv:"))!;
+    expect(iv.text).toContain("nested tables.iv"); // the chunk with the marker, not just its section
+    expect(iv.text).toContain("Footnote iv: Codd called them nonsimple domains.");
+  });
+
+  it("reports a footnote whose marker is not in the prose, and indexes no reference", () => {
+    expect(unplaced).toEqual(["1:iii"]);
+    expect(chunks.some((c) => /Someone: a paper|Footnote iii/.test(c.text))).toBe(false);
+    expect(chunks.filter((c) => c.chapter === 2).map((c) => c.text)).toEqual([sentence("next", 0)]);
+  });
+
+  it("keeps a chunk's pages where its prose is", () => {
+    const graphs = chunks.filter((c) => c.section === "Graphs");
+    expect(graphs.every((c) => c.pageStart === 2 && c.pageEnd === 2)).toBe(true);
+  });
+});
+

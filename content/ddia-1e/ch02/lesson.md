@@ -157,7 +157,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Key idea.** Build the optimiser once and every application benefits. The general solution beats hand-coded paths in the long run.
 
-**Book example.** The optimiser settles the order in which a query's parts run and the indexes it uses. That is the old access path, but chosen by the database, not the developer. Optimisers took years of research to build, yet once built they serve every app. Adding a row never means first tending to foreign-key links to or from other tables.
+**Book example.** The optimiser settles the order in which a query's parts run and the indexes it uses. That is the old access path, but chosen by the database, not the developer. Optimisers took years of research to build, yet once built they serve every app. A footnote adds that foreign-key constraints are optional in the relational model, and that relational joins happen when you query, whereas in CODASYL the join was effectively made when you inserted.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
@@ -445,7 +445,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Key idea.** Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data.
 
-**Book example.** Academics studied Datalog in the 1980s. Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
+**Book example.** Academics studied Datalog in the 1980s. Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog; a footnote says Datomic and Cascalog write it as Clojure S-expressions, while the book uses Prolog syntax for readability. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
 
 **Ref.** DDIA 1e, ch. 2, The Foundation: Datalog.
 
@@ -465,15 +465,27 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
-### Step 7.2: The languages, and what was left out
+### Step 7.2: The chapter's query languages
 
-**Scene.** `layers` (S1), closing frame. The model floor lights up with each language seen in this chapter, then dims to hand over to the bytes floor below, which is chapter 3.
+**Scene.** `layers` (S1), closing frame. The model floor lights up with each query language met in this chapter, grouped by the model it serves.
 
-**Text.** Each model brings its own query language: SQL and MapReduce, MongoDB's aggregation pipeline, then Cypher, SPARQL and Datalog for graphs, plus CSS and XSL/XPath as parallels outside databases. Many other models exist. The next chapter looks at the trade-offs of implementing these models.
+**Text.** Each data model comes with its own way of querying it. The chapter met SQL; MapReduce and MongoDB's aggregation pipeline; and, for graphs, Cypher, SPARQL and Datalog. CSS and XSL/XPath are not database languages, but they show the same declarative idea.
 
-**Key idea.** Choose the model and language for the job; chapter 3 turns to the trade-offs of implementing them.
+**Key idea.** Choose the model and its query language together, to suit the job.
 
-**Book example.** The book names three models it leaves out. Genome researchers run sequence-similarity searches, matching one very long DNA string against a large database of similar strings, which none of these databases handle, hence specialist software such as GenBank. Particle physicists at projects like the Large Hadron Collider work with hundreds of petabytes and need custom solutions to keep hardware costs in check. And full-text search is arguably a model of its own, often used beside databases. Search indexes come up briefly in chapter 3 and again in Part III.
+**Book example.** The summary groups the languages by model: SQL for relational data, MapReduce and the aggregation pipeline for MongoDB's documents, and three declarative languages for graphs. It mentions CSS and XSL/XPath again for their interesting parallels with database queries.
+
+**Ref.** DDIA 1e, ch. 2, Summary.
+
+### Step 7.3: What the chapter left out
+
+**Scene.** `layers` (S1), last frame. Three more models flicker at the edge of the model floor (genomes, physics data, text search), then the floor dims and hands over to the bytes floor below, which is chapter 3.
+
+**Text.** Many data models go unmentioned in this chapter. The book gives three examples of specialised needs. Chapter 3 then turns to the trade-offs of implementing the models covered here.
+
+**Key idea.** Specialised data can need specialised tools beyond the relational, document and graph models.
+
+**Book example.** Genome researchers run sequence-similarity searches, matching one very long DNA string against a large database of similar strings, which none of these databases handle, hence specialist software such as GenBank. Particle physicists at projects like the Large Hadron Collider work with hundreds of petabytes and need custom solutions to keep hardware costs in check. And full-text search is arguably a model of its own, often used beside databases. Search indexes come up briefly in chapter 3 and again in Part III.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
@@ -495,7 +507,7 @@ Outline items (T-numbers in the review outline) to steps. Footnotes appear in th
 | T25–T26 | 2.7 |
 | T27–T29 | 3.1 |
 | T30–T32 | 3.2 |
-| T33–T34 (footnote iv pending: footnotes are not indexed yet) | 3.3 |
+| T33–T34 (footnote iv) | 3.3 |
 | T35 | 3.4 |
 | T36–T40 | 4.1 |
 | T41 | 4.2 |
@@ -518,6 +530,7 @@ Outline items (T-numbers in the review outline) to steps. Footnotes appear in th
 | T78–T80 | 6.8 |
 | T81 | 6.9 |
 | T82 | 6.10 |
-| T83 (footnote viii pending: footnotes are not indexed yet) | 6.11 |
+| T83 (footnote viii) | 6.11 |
 | T84–T86 | 7.1 |
-| T87–T89 | 7.2 |
+| T87 | 7.2 |
+| T88–T89 | 7.3 |
