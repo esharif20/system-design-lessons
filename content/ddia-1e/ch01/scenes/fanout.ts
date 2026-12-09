@@ -17,7 +17,7 @@ export const fanout: SceneSpec = {
   links: [
     { id: "read", from: "readers", to: "api", ops: ["read"] },
     { id: "post", from: "author", to: "api", ops: ["post"], offset: -0.45 },
-    { id: "celeb", from: "celebrity", to: "api", ops: ["celebrity post"], offset: 0.45 },
+    { id: "celeb", from: "celebrity", to: "api", ops: ["celebrity post"], offset: 0.45, bend: "y" },
     { id: "store-read", from: "api", to: "store", ops: ["read"], offset: -0.6 },
     { id: "store-write", from: "api", to: "store", ops: ["post", "celebrity post"], offset: 0.6 },
     { id: "merge", from: "store", to: "api", ops: ["read"], offset: -0.6 },

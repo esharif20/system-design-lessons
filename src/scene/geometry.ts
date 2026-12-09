@@ -380,7 +380,9 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
       const altFirst = dx >= dy ? yFirst : xFirst;
       const cDefault = clipWorldForCrossings(defaultFirst, a, b);
       const cAlt = clipWorldForCrossings(altFirst, a, b);
-      world = countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
+      world = l.bend
+        ? (l.bend === "x" ? xFirst : yFirst)
+        : countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
     }
 
     out.set(l.id, clipToSilhouettes(world, a, b, ghostSet));

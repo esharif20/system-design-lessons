@@ -21,7 +21,14 @@ export type Entity = {
 };
 
 export type LinkStyle = "idle" | "active" | "async" | "warn" | "cut" | "off";
-export type Link = { id: string; from: string; to: string; ops: string[]; offset?: number /* cells, sideways, for parallel links */ };
+export type Link = {
+  id: string;
+  from: string;
+  to: string;
+  ops: string[];
+  offset?: number; // cells, sideways, for parallel links
+  bend?: "x" | "y"; // which floor axis an L-shaped link runs along first, to pick the face it enters
+};
 export type Op = "read" | "write" | "fanout" | "reply" | "fail";
 export type PacketTint = "shardA" | "shardB";
 
