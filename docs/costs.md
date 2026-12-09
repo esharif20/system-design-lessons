@@ -17,7 +17,7 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 
 | Call | Model | Estimate | Basis |
 |---|---|---|---|
-| Reviewer turns, one session | Claude Haiku 5.5 | about $0.02 | 25 turns, about 12K context, 60% cached, 300 output tokens each |
+| Reviewer turns, one session | Claude Haiku 5.5 | about $0.02 | 25 turns, about 12K context, 60% cached, 300 output tokens each, at $0.10 in, $0.50 out, $0.01 cache read, $0.125 cache write per 1M; a request over 100,000 prompt tokens is billed at 5 times those rates ([Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing), 9 December 2026) |
 | Reasoning grade, one session | Gemini Flash-Lite | about $0.008 | 20K in, 2K out at $0.25/$1.50 per 1M |
 | Clarifying-question answers | Claude Haiku 5.5 | under $0.002 | Short prompts against the fact sheet |
 | **One full AI session** | | **about $0.03 (2p)** | To be replaced by measured `usage` data in week one |

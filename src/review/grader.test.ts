@@ -90,7 +90,7 @@ describe("gradeRubric", () => {
     expect(row.costMicros).toBeGreaterThan(0);
   });
 
-  it("gives upstream_error when the provider throws, and settles at zero", async () => {
+  it("gives upstream_error when the provider throws, and settles at the reserved amount (it may be billed)", async () => {
     const model = new MockLanguageModelV4({
       doGenerate: async () => {
         throw new Error("503 from provider");
@@ -99,7 +99,8 @@ describe("gradeRubric", () => {
     const err = await gradeRubric({ model, ledger: deps }, input).catch((e) => e);
     expect((err as ApiFailure).code).toBe("upstream_error");
     const [row] = await db.select().from(ledger);
-    expect(row).toMatchObject({ status: "settled", costMicros: 0 });
+    expect(row.status).toBe("settled");
+    expect(row.costMicros).toBe(row.reservedMicros);
   });
 
   it("makes no model call when the budget is exhausted", async () => {

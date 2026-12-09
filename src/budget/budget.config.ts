@@ -9,7 +9,7 @@ export const BUDGET = {
   sessionsPerPersonPerDay: 3,
   alertThresholds: [50, 80, 100], // percent of the monthly cap, one email each per month
 } as const;
-export type BudgetLimits = { monthlyCapMicros: number; dailyCapMicros: number; alertThresholds: readonly number[] };
+export type BudgetLimits = { [K in Exclude<keyof typeof BUDGET, "sessionsPerPersonPerDay">]: K extends "alertThresholds" ? readonly number[] : number };
 
 export const MODELS = {
   reviewer: "claude-haiku-5-5",
