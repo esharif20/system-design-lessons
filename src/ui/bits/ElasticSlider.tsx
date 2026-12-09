@@ -1,5 +1,7 @@
+// React Bits (https://github.com/DavidHDev/react-bits), MIT + Commons Clause, (c) 2026 David Haz.
+// Copied into this project as part of an application, not redistributed as a component pack.
+// Source: src/ts-tailwind/Components/ElasticSlider/ElasticSlider.tsx. Local edits: default volume icons removed (pass leftIcon and rightIcon), so no icon package is needed.
 'use client';
-// Copied from React Bits (ElasticSlider, MIT + Commons Clause). Default volume icons removed: pass leftIcon/rightIcon.
 
 import {
   useEffect,

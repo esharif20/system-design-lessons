@@ -1,5 +1,7 @@
+// React Bits (https://github.com/DavidHDev/react-bits), MIT + Commons Clause, (c) 2026 David Haz.
+// Copied into this project as part of an application, not redistributed as a component pack.
+// Source: src/ts-tailwind/Components/Stack/Stack.tsx. Local edits: none.
 'use client';
-// React Bits (https://github.com/DavidHDev/react-bits), MIT + Commons Clause. Copied from src/ts-tailwind/Components/Stack/Stack.tsx.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
