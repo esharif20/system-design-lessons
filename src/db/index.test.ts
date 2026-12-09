@@ -5,15 +5,16 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type Local = { client: { close(): Promise<void> } };
-const g = globalThis as { __sdlLocalDb?: Promise<Local> };
+const g = globalThis as { __sdlLocalDb?: { opening: Promise<Local> } };
 
-async function freshGetDb() {
+async function freshDbModule() {
   vi.resetModules();
-  return (await import("./index")).getDb;
+  return import("./index");
 }
 
 async function closeLocal() {
-  await (await g.__sdlLocalDb)?.client.close();
+  const local = await g.__sdlLocalDb?.opening.catch(() => undefined);
+  await local?.client.close();
   g.__sdlLocalDb = undefined;
 }
 
@@ -33,14 +34,20 @@ describe("getDb", () => {
       vi.stubEnv("NODE_ENV", "development");
       vi.stubEnv("DATABASE_URL", "");
 
-      const { schema } = await import("./index");
-      const first = (await freshGetDb())();
-      await first.insert(schema.user).values({ id: "u1", name: "u1", email: "u1@example.test" });
+      const m1 = await freshDbModule();
+      expect(g.__sdlLocalDb).toBeUndefined(); // importing opens nothing
+      const ready = m1.dbReady();
+      expect(() => m1.getDb()).toThrow("still opening");
+      await ready;
+      const first = m1.getDb();
+      await first.insert(m1.schema.user).values({ id: "u1", name: "u1", email: "u1@example.test" });
       await closeLocal();
 
-      const second = (await freshGetDb())();
+      const m2 = await freshDbModule();
+      await m2.dbReady();
+      const second = m2.getDb();
       expect(second).not.toBe(first);
-      expect(await second.select({ id: schema.user.id }).from(schema.user)).toEqual([{ id: "u1" }]);
+      expect(await second.select({ id: m2.schema.user.id }).from(m2.schema.user)).toEqual([{ id: "u1" }]);
     } finally {
       await closeLocal();
       rmSync(cwd, { recursive: true, force: true });
@@ -51,7 +58,8 @@ describe("getDb", () => {
     for (const env of ["production", "test"]) {
       vi.stubEnv("NODE_ENV", env);
       vi.stubEnv("DATABASE_URL", "");
-      const getDb = await freshGetDb();
+      const { dbReady, getDb } = await freshDbModule();
+      await dbReady();
       expect(g.__sdlLocalDb).toBeUndefined();
       expect(() => getDb()).toThrow("DATABASE_URL is not set");
     }
