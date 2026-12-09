@@ -43,7 +43,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
         </div>
       </header>
       {showsBoard(step) ? (
-        <div className="flex min-h-0 flex-1"><BoardScreen scenario={scenario} /></div>
+        <div className="flex min-h-0 flex-1"><BoardScreen scenario={scenario} step={step} /></div>
       ) : (
         <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-10">
           <section className="border border-neutral-300 bg-white p-6 shadow-[0_1px_0_rgba(0,0,0,0.04)]">

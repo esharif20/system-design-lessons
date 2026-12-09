@@ -8,6 +8,8 @@ import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
 import { Palette } from "./Palette";
 import { load, save } from "./persist";
+import { ReasonPanel } from "./ReasonPanel";
+import type { Step } from "./steps";
 import { useReducedMotion } from "./useReducedMotion";
 import type { ScenarioView } from "./view";
 import type { BoardHandle, Selection } from "./Whiteboard";
@@ -15,7 +17,7 @@ import { WhiteboardLoader } from "./WhiteboardLoader";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 
-export function BoardScreen({ scenario, rightExtra }: { scenario: ScenarioView; rightExtra?: React.ReactNode }) {
+export function BoardScreen({ scenario, step, rightExtra }: { scenario: ScenarioView; step: Step; rightExtra?: React.ReactNode }) {
   const reduced = useReducedMotion();
   const [initial, setInitial] = useState<unknown[] | null>(null);
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
@@ -23,12 +25,14 @@ export function BoardScreen({ scenario, rightExtra }: { scenario: ScenarioView; 
   const [selection, setSelection] = useState<Selection>(null);
   const [drill, setDrill] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [overall, setOverall] = useState("");
   const handle = useRef<BoardHandle | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const s = load(window.localStorage, scenario.id);
     setNotes(s.componentNotes);
+    setOverall(s.notes);
     setInitial(s.elements);
   }, [scenario.id]);
 
@@ -107,6 +111,9 @@ export function BoardScreen({ scenario, rightExtra }: { scenario: ScenarioView; 
           />
         ) : (
           <p className="text-sm text-neutral-600">Add components from the left, then connect them with arrows. Select a box or an arrow to tune it. Double-click a box to zoom in and write your reasoning for it.</p>
+        )}
+        {step === "reason" && (
+          <ReasonPanel notes={overall} onNotes={(t) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); }} />
         )}
         {rightExtra}
       </aside>

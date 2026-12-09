@@ -1,16 +1,17 @@
 "use client";
 import type { GraphNode } from "@/src/contracts/graph";
 import { TYPE_LABEL } from "./componentMeta";
+import { DictateButton } from "./DictateButton";
 import { NodeSettings } from "./Inspector";
 
 // Two parts that never mix: what the simulator runs (ComponentParams) and what the person argues
 // (a note the grader reads, which changes no numbers).
 export function DrillPanel({
-  node, note, onNote, onProfile, onParam, onBack, noteSlot,
+  node, note, onNote, onProfile, onParam, onBack,
 }: {
   node: GraphNode; note: string; onNote: (t: string) => void;
   onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void;
-  onBack: () => void; noteSlot?: React.ReactNode; // dictation button (GH-20)
+  onBack: () => void;
 }) {
   return (
     <div className="space-y-5">
@@ -32,7 +33,7 @@ export function DrillPanel({
         />
         <div className="flex items-center justify-between text-xs text-neutral-500">
           <span className="font-mono">{note.length}/1000</span>
-          {noteSlot}
+          <DictateButton value={note} onChange={onNote} max={1000} label={`the ${TYPE_LABEL[node.type]} note`} />
         </div>
       </section>
     </div>
