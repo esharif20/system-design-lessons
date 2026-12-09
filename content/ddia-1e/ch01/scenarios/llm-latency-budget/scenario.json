@@ -245,12 +245,14 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 32
+          "page": 32,
+          "section": "Describing Performance"
         },
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 36
+          "page": 36,
+          "section": "Describing Performance"
         }
       ]
     },
@@ -360,7 +362,8 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 36
+          "page": 36,
+          "section": "Describing Performance"
         }
       ]
     },
@@ -470,17 +473,20 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 32
+          "page": 32,
+          "section": "Describing Performance"
         },
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 34
+          "page": 34,
+          "section": "Describing Performance"
         },
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 36
+          "page": 36,
+          "section": "Describing Performance"
         }
       ]
     }
@@ -491,7 +497,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 32
+        "page": 32,
+        "section": "Describing Performance"
       }
     },
     {
@@ -499,7 +506,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 34
+        "page": 34,
+        "section": "Describing Performance"
       }
     },
     {
@@ -507,7 +515,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 36
+        "page": 36,
+        "section": "Describing Performance"
       }
     },
     {
@@ -515,7 +524,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 34
+        "page": 34,
+        "section": "Describing Performance"
       }
     }
   ]

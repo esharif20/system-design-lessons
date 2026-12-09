@@ -298,12 +298,14 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 29
+          "page": 29,
+          "section": "Describing Load"
         },
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 30
+          "page": 30,
+          "section": "Describing Load"
         }
       ]
     },
@@ -476,7 +478,8 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 31
+          "page": 31,
+          "section": "Describing Load"
         }
       ]
     },
@@ -649,7 +652,8 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 31
+          "page": 31,
+          "section": "Describing Load"
         }
       ]
     }
@@ -660,7 +664,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 29
+        "page": 29,
+        "section": "Describing Load"
       }
     },
     {
@@ -668,7 +673,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 29
+        "page": 29,
+        "section": "Describing Load"
       }
     },
     {
@@ -676,7 +682,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 33
+        "page": 33,
+        "section": "Describing Performance"
       }
     },
     {
@@ -684,7 +691,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 34
+        "page": 34,
+        "section": "Describing Performance"
       }
     },
     {
@@ -692,7 +700,8 @@
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,
-        "page": 37
+        "page": 37,
+        "section": "Approaches for Coping with Load"
       }
     }
   ]
