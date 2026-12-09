@@ -432,6 +432,12 @@
 .scn-book-label { display: block; font-size: 13px; font-weight: 600; color: var(--gold); margin-bottom: 4px; }
 .scn-book-ref { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .scn-step-count { display: inline-flex; align-items: center; gap: 4px; }
+.scn-chart { position: absolute; inset: 0; background: var(--paper); }
+.scn-chart svg { display: block; }
+.scn-chart-tick { font: 500 12px/1 var(--font-mono, ui-monospace, monospace); fill: var(--muted); }
+.scn-chart-axis { font-size: 13px; fill: var(--muted); }
+.scn-chart-mark { font: 600 12px/1 var(--font-mono, ui-monospace, monospace); fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+.scn-chart-mark[data-dashed] { fill: var(--gold); }
 .scn-pending {
   position: absolute;
   inset: 0;
@@ -521,6 +527,9 @@
     gap: 4px;
   }
   .scn-stepper li { flex: 1; min-width: 0; }
+  /* Long sections: numbers only; the names are in the tree and on the Next button. */
+  .scn-stepper[data-dense] li { flex: 0 1 auto; }
+  .scn-stepper[data-dense] .scn-stepper-name { display: none; }
   .scn-stepper button {
     display: flex;
     align-items: center;

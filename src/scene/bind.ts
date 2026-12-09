@@ -5,7 +5,7 @@ import {
   type FanoutDesign, type FanoutInput,
 } from "@/src/explainer/model";
 import type {
-  Chip, ChipSpec, Flow, FlagSpec, Format, Level, Metrics, Pane, SliderSpec, StepSpec, StepState, View, ViewSpec,
+  Chart, ChartSpec, Series, Chip, ChipSpec, Flow, FlagSpec, Format, Level, Metrics, Pane, SliderSpec, StepSpec, StepState, View, ViewSpec,
 } from "./types";
 
 const int = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
@@ -56,7 +56,21 @@ export function bindView(v: ViewSpec, m: Metrics): View {
   };
 }
 
-export function bindStep(s: StepSpec, m: Metrics, previous?: StepState): StepState {
+export function bindChart(c: ChartSpec, m: Metrics, series: Series): Chart {
+  const values = series[c.series];
+  if (!values) throw new Error(`scene series "${c.series}" is not defined`);
+  return {
+    kind: c.kind,
+    values,
+    edges: c.kind === "histogram" ? series[`${c.series}.edges`] ?? [] : [],
+    sorted: !!c.sorted,
+    markers: (c.markers ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),
+    limits: (c.limits ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),
+    axis: c.axis,
+  };
+}
+
+export function bindStep(s: StepSpec, m: Metrics, previous?: StepState, series: Series = {}): StepState {
   const chips = s.chips.map((c) => bindChip(c, m)).map((c) => {
     const before = previous?.chips.find((p) => p.id === c.id);
     return { ...c, changed: before ? before.value !== c.value : false, ...(before ? { before: before.raw } : {}) };
@@ -72,6 +86,7 @@ export function bindStep(s: StepSpec, m: Metrics, previous?: StepState): StepSta
     ...(s.control ? { control: s.control } : {}),
     ...(panes ? { panes } : {}),
     ...(s.lesson ? { lesson: s.lesson } : {}),
+    ...(s.chart ? { chart: bindChart(s.chart, m, series) } : {}),
   };
 }
 
