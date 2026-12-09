@@ -75,7 +75,7 @@ export function Explainer({ explainer, diagrams, terms, scenarios, initialStep =
             <h2 className="mb-4 text-lg">{cur.title}</h2>
             <div className="bg-paper/90 p-4"><Stage key={cur.id} view={cur.id} d={diagrams} /></div>
           </section>
-          <article className="max-w-prose">
+          <article className="max-w-prose overflow-x-clip">
             <h2 className="mb-3 text-2xl">{section.title}</h2>
             <Prose blocks={section.blocks} terms={terms} stepOf={stepOf} onStep={go} />
           </article>
