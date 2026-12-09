@@ -34,7 +34,8 @@ export type ClarifyResponse = { answer: string; factIds: string[] };
 export const SubmitRequest = z.object({
   sessionId: z.string(),
   graph: DesignGraph,
-  notesMd: z.string().max(4000),
+  notesMd: z.string().max(4000), // overall reasoning
+  componentNotes: z.record(z.string(), z.string().max(1000)).default({}), // by graph node id: the drill-in note
   estimates: z.record(z.string(), z.number()),
 });
 
@@ -44,9 +45,19 @@ export const ReviewRequest = z.object({ sessionId: z.string(), message: z.string
 
 // POST /api/grade (signed in, submitted session)
 export const GradeRequest = z.object({ sessionId: z.string() });
+// Two gradings. `code` is the structure grade: computed from the graph and the simulator, no model.
+// `rubric` is the details-and-reasoning grade from the Gemini grader, over notesMd and componentNotes;
+// a check with `component` set is shown beside that component on the whiteboard.
 export type GradeResponse = {
-  code: { estimates: { id: string; pass: boolean }[]; invariantsPassed: number; invariantsTotal: number; factsAsked: number; factsThatMatter: number };
-  rubric: { id: string; pass: boolean; critique: string }[];
+  code: {
+    estimates: { id: string; pass: boolean }[];
+    invariantsPassed: number;
+    invariantsTotal: number;
+    factsAsked: number;
+    factsThatMatter: number;
+    references?: { id: string; youBeatShare: number }[]; // share of Monte Carlo runs where your p99 beats it; set once src/sim replaces the stub
+  };
+  rubric: { id: string; pass: boolean; critique: string; component?: string }[]; // component = graph node id
   validated: false; // grades are unvalidated until the first calibration run (ADR 0005)
 };
 

@@ -58,6 +58,7 @@ export const ScenarioHidden = z.object({
       id: z.string(),
       check: z.string(), // a binary statement the grader marks pass or fail
       guide: z.string(), // what a pass looks like; for the grader, never shown before submit
+      component: ComponentType.optional(), // check is about this kind of component; the grader names the node
     }),
   ),
 });
