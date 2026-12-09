@@ -12,6 +12,7 @@ export const ERROR_STATUS = {
   global_cap: 429, // the global daily AI spend cap is reached
   budget_exhausted: 503, // 100% of the monthly budget: AI is off for everyone but the owner
   upstream_error: 502,
+  internal: 500, // unexpected server error; the body carries no detail
 } as const;
 export type ErrorCode = keyof typeof ERROR_STATUS;
 export type ApiError = { error: ErrorCode; message: string };
