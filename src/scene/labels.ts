@@ -444,13 +444,16 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   }
   const fixedObstacles = allowOverflow ? [...visibleBlocks, ...heldObstacles] : [...visibleBlocks, ...heldObstacles, ...obstacles];
   // Drawn links in stage pixels: an entity label never sits on a link line.
+  // "warn" links draw a deliberately tangled mesh; a label may cross those, at a cost.
   const linkLines: Pt[][] = [];
+  const meshLines: Pt[][] = [];
   for (const l of links) {
     if (!view.links[l.id] || !view.show.includes(l.from) || !view.show.includes(l.to)) continue;
     const t = tracks.get(l.id);
-    if (t) linkLines.push(t.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)));
+    if (t) (view.links[l.id] === "warn" ? meshLines : linkLines).push(t.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)));
   }
   const hitsLink = (box: Box) => linkLines.some((pts) => polylineHitsBox(pts, box, LINK_CLEAR));
+  const hitsMesh = (box: Box) => meshLines.some((pts) => polylineHitsBox(pts, box, LINK_CLEAR));
 
   // 2. Build candidate lists for every in-frame entity label and active link midpoint tag.
   type Candidate = {
@@ -503,7 +506,7 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       if (intersectsAny(box, fixedObstacles, gap)) continue;
       if (hitsLink(box)) continue;
       const hitsArrow = intersectsAny(box, arrowObstacles, 2);
-      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0), box });
+      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0) + (hitsMesh(box) ? 6 : 0), box });
     }
     cands.sort((a, b) => a.cost - b.cost);
     const priority = (e.priority ?? 0) + (inFocus ? 10 : 0);

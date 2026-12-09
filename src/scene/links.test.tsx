@@ -106,3 +106,17 @@ describe("links never merge", () => {
     }
   });
 });
+
+describe("links take no detours", () => {
+  it.each(all)("$name: every drawn link is at most 1.45x its straight distance", (c) => {
+    const byId = new Map(c.entities.map((e) => [e.id, e]));
+    const tracks = buildTracks(byId, c.links, c.view.show, c.view.ghost);
+    // "warn" links draw a deliberately tangled mesh ("big ball of mud"); every other link is direct.
+    for (const l of drawn(c).filter((x) => c.view.links[x.id] !== "warn")) {
+      const t = tracks.get(l.id)!;
+      const a = t.pts[0], b = t.pts[t.pts.length - 1];
+      const ratio = t.length / Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1]));
+      expect(ratio, `${l.id} detour`).toBeLessThanOrEqual(1.45);
+    }
+  });
+});

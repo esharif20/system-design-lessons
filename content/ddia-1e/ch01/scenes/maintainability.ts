@@ -22,41 +22,40 @@ export const maintainabilityMetrics: Metrics = {
 // Compact wide-aspect layout of the composite system so blocks stay large and legible inside
 // half-height stacked split panes (simplicity and evolvability) as well as full-stage steps.
 const maintEntities: Entity[] = [
-  { id: "client", kind: "client", at: [-5.2, 5.0], label: "A user", priority: 2 },
+  { id: "client", kind: "client", at: [-2.6, 5.0], label: "A user", priority: 2 },
   { id: "api", kind: "app_server", at: [3.4, 5.4], label: "API", priority: 4 },
   { id: "db", kind: "database", at: [2.92, -3.24], label: "Database", priority: 3 },
   { id: "cache", kind: "cache", at: [10.68, 5.4], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", variant: "search", at: [8.68, 8.68], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [2.4, 11.56], label: "Message queue", priority: 3 },
-  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", scale: 0.85, at: [10.83, -3.09], label: "Monitoring", priority: 3 },
+  { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.1, 9.9], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [2.4, 13.8], label: "Message queue", priority: 3 },
+  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", at: [2.92, -8.3], label: "Monitoring", priority: 3 },
 ];
 
 const starLinks: Link[] = [
   { id: "c-api", from: "client", to: "api", ops: ["read", "write"] },
   { id: "api-db", from: "api", to: "db", ops: ["read", "write"] },
-  { id: "api-cache", from: "api", to: "cache", ops: ["read"], offset: -0.5 },
-  { id: "api-index", from: "api", to: "index", ops: ["search"], offset: 0.5 },
-  { id: "api-queue", from: "api", to: "queue", ops: ["write"] },
+  { id: "api-cache", from: "api", to: "cache", ops: ["read"] },
+  { id: "api-index", from: "api", to: "index", ops: ["search"], offset: -0.3, bend: "y" },
+  { id: "api-queue", from: "api", to: "queue", ops: ["write"], offset: 0.5 },
 ];
 
 const meshLinks: Link[] = [
   { id: "db-cache", from: "db", to: "cache", ops: ["read"] },
   { id: "db-index", from: "db", to: "index", ops: ["read"] },
   { id: "db-queue", from: "db", to: "queue", ops: ["read"], offset: 1.4 },
-  { id: "cache-index", from: "cache", to: "index", ops: ["read"] },
+  { id: "cache-index", from: "cache", to: "index", ops: ["read"], offset: -0.9, bend: "y" },
   { id: "cache-queue", from: "cache", to: "queue", ops: ["read"] },
   { id: "index-queue", from: "index", to: "queue", ops: ["read"], bend: "y" },
 ];
 // Outward ripple links from Search index when a requirement change propagates in a tangled mesh.
 const rippleLinks: Link[] = [
-  { id: "idx-api", from: "index", to: "api", ops: ["change"], offset: 0.5, bend: "y" },
+  { id: "idx-api", from: "index", to: "api", ops: ["change"], offset: -0.3, bend: "x" },
   { id: "idx-db", from: "index", to: "db", ops: ["change"] },
   { id: "idx-cache", from: "index", to: "cache", ops: ["change"], bend: "x" },
-  { id: "idx-queue", from: "index", to: "queue", ops: ["change"] },
+  { id: "idx-queue", from: "index", to: "queue", ops: ["change"], bend: "y" },
 ];
 const monitorLinks: Link[] = [
   { id: "m-db", from: "db", to: "monitor", ops: ["metrics"] },
-  { id: "m-cache", from: "cache", to: "monitor", ops: ["metrics"] },
 ];
 const all = ["client", "api", "db", "cache", "index", "queue"];
 // The comparison panes count links between the five boxes only, so they leave the user out.
@@ -96,7 +95,7 @@ export const maintainability: SceneSpec = {
         { id: "work", label: "Kinds of maintenance work", metric: "work.kinds", format: "int" },
         { id: "principles", label: "Principles to guard against legacy", metric: "principles", format: "int" },
       ],
-      camera: { focus: all, phoneFocus: ["api", "queue"] },
+      camera: { focus: all, phoneFocus: ["api", "cache"] },
       body: [
         "The system is live. Now the work begins: fixing bugs, keeping it running, investigating failures and moving to new platforms.",
         "Add new use cases, repay technical debt and ship features, and that is {work.kinds} kinds of work.",
@@ -112,14 +111,13 @@ export const maintainability: SceneSpec = {
       title: "Make routine work easy for operations",
       tag: "solution",
       show: [...all, "monitor"],
-      links: { ...starActive, "m-db": "async", "m-cache": "async" },
+      links: { ...starActive, "m-db": "async" },
       flows: [
         { link: "c-api", op: "read", rate: "rps" },
         { link: "api-db", op: "read", rate: "rps" },
         { link: "api-cache", op: "read", rate: "rps" },
         { link: "api-queue", op: "write", rate: "rps" },
         { link: "m-db", op: "reply", rate: "rps" },
-        { link: "m-cache", op: "reply", rate: "rps" },
       ],
       util: {},
       queueFill: { queue: 2 },
@@ -166,7 +164,7 @@ export const maintainability: SceneSpec = {
           flows: [],
           util: {},
           queueFill: { queue: 3 },
-          flags: [{ at: "api", text: "Big ball of mud", level: "bad" }],
+          flags: [{ at: "db", text: "Big ball of mud", level: "bad" }],
         },
         {
           label: "Behind one API (illustration)",

@@ -81,11 +81,12 @@ function tracksShareSegment(a: Track, b: Track): boolean {
   return false;
 }
 
-// No visible entity label sits on a drawn link line ("off" links render faint, so they count).
+// No visible entity label sits on a drawn link line ("off" links render faint, so they count; the
+// "warn" links of a deliberately tangled mesh are exempt).
 function assertLabelsOffLinks(c: { entities: Entity[]; links: Link[]; view: View }, placed: PlacedScene, vb: Box, stage: { w: number; h: number }, context: string) {
   const tracks = buildTracks(new Map(c.entities.map((e) => [e.id, e])), c.links, c.view.show, c.view.ghost);
   const lines = c.links
-    .filter((l) => c.view.links[l.id] && c.view.show.includes(l.from) && c.view.show.includes(l.to))
+    .filter((l) => c.view.links[l.id] && c.view.links[l.id] !== "warn" && c.view.show.includes(l.from) && c.view.show.includes(l.to))
     .map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)) }));
   for (const label of placed.labels.values()) {
     if (label.hidden || label.kind !== "entity") continue;
