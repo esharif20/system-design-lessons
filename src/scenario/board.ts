@@ -76,6 +76,9 @@ const F = {
   consumers: { key: "consumers", label: "Consumers", min: 1, max: 64, step: 1 },
   inputTokens: { key: "inputTokens", label: "Input tokens", min: 1, max: 100_000, step: 50 },
   outputTokens: { key: "outputTokens", label: "Output tokens", min: 1, max: 20_000, step: 10 },
+  storedGb: { key: "storedGb", label: "Data stored", min: 0, max: 1_000_000, step: 10, unit: "GB" },
+  rps: { key: "rps", label: "Limit", min: 1, max: 1_000_000, step: 10, unit: "req/s" },
+  fastServiceMs: { key: "serviceMs", label: "Mean service time", min: 0.1, max: 100, step: 0.1, unit: "ms" },
 } satisfies Record<string, ParamField>;
 
 // Exactly the keys ComponentParams accepts per type; a test keeps this in step with the contract.
@@ -87,6 +90,12 @@ export const PARAM_FIELDS: Record<ComponentType, ParamField[]> = {
   database: [F.replicas, F.shards, F.concurrency, F.serviceMs],
   queue: [F.partitions, F.consumers, F.serviceMs],
   llm_call: [F.inputTokens, F.outputTokens, F.concurrency, F.serviceMs],
+  cdn: [F.hitRate, F.fastServiceMs],
+  object_store: [F.storedGb, F.serviceMs],
+  search_index: [F.shards, F.concurrency, F.serviceMs],
+  api_gateway: [F.instances, F.fastServiceMs],
+  worker: [F.instances, F.concurrency, F.serviceMs, F.maxQueue],
+  rate_limiter: [F.rps, F.fastServiceMs],
 };
 
 export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];

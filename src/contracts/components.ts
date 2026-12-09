@@ -11,9 +11,36 @@ export const COMPONENT_TYPES = [
   "database",
   "queue",
   "llm_call",
+  "cdn",
+  "object_store",
+  "search_index",
+  "api_gateway",
+  "worker",
+  "rate_limiter",
 ] as const;
 export const ComponentType = z.enum(COMPONENT_TYPES);
 export type ComponentType = z.infer<typeof ComponentType>;
+
+// What each type does in the simulator, in one line. The reviewer and grader prompts are built from
+// this, so a model reading a design knows every type the board can hold (a Record keeps it complete).
+export const COMPONENT_ROLES: Record<ComponentType, string> = {
+  client: "where requests start",
+  load_balancer: "spreads requests over the instances behind it",
+  app_server: "runs application code; instances times concurrency workers",
+  cache: "answers hits from memory; misses go on to the next arrow",
+  database: "durable storage; replicas serve reads, shards split data",
+  queue: "holds messages until consumers take them; backlogs show as lag",
+  llm_call: "a call to a language model; slow and priced per token",
+  cdn: "an edge cache near users; hits answer at the edge, misses go to origin",
+  object_store: "blob storage such as S3; fixed latency per request, priced per GB stored",
+  search_index: "an inverted index for full-text queries; writes become searchable after a lag",
+  api_gateway: "auth, routing and checks at the edge; small cost per request",
+  worker: "a pool of queue consumers that does background jobs",
+  rate_limiter: "rejects requests above a set rate as errors (429s), not as slow replies",
+};
+
+export const componentTypesPrompt = (): string =>
+  ["Component types a design can use:", ...COMPONENT_TYPES.map((t) => `- ${t}: ${COMPONENT_ROLES[t]}`)].join("\n");
 
 // Catalogue profile ids per type. "generic" has exponential service time with mean params.serviceMs
 // (the M/M/1 and M/M/c test profile). Adding a profile is a catalogue change plus one id here.
@@ -25,6 +52,12 @@ export const PROFILES = {
   database: ["generic", "postgres", "mysql", "cassandra"],
   queue: ["generic", "kafka", "sqs"],
   llm_call: ["generic", "claude_haiku", "claude_sonnet", "gemini_flash_lite"],
+  cdn: ["generic", "cloudfront", "cloudflare"],
+  object_store: ["generic", "s3", "gcs"],
+  search_index: ["generic", "elasticsearch", "opensearch"],
+  api_gateway: ["generic", "aws_api_gateway", "kong"],
+  worker: ["generic", "node", "go"],
+  rate_limiter: ["generic", "redis_token_bucket"],
 } as const satisfies Record<ComponentType, readonly string[]>;
 
 const positiveInt = z.number().int().positive();
@@ -70,6 +103,53 @@ export const ComponentParams = {
       outputTokens: positiveInt.optional(),
       concurrency: positiveInt.optional(), // provider rate limit expressed as parallel calls
       serviceMs: z.number().positive().optional(), // overrides ttft + tokens / speed
+    })
+    .strict(),
+  // An edge cache in front of an origin: a hit answers at the edge, a miss takes the next arrows.
+  cdn: z
+    .object({
+      hitRate: share.optional(),
+      serviceMs: z.number().positive().optional(),
+    })
+    .strict(),
+  // Blob storage: per-request latency, a per-GB monthly price, throughput that is effectively unlimited.
+  object_store: z
+    .object({
+      storedGb: z.number().nonnegative().optional(), // priced per GB a month
+      serviceMs: z.number().positive().optional(),
+    })
+    .strict(),
+  // An inverted index: query time on reads, indexing work on writes; new documents become searchable
+  // only after the refresh interval (reported, not added to the write's latency).
+  search_index: z
+    .object({
+      shards: positiveInt.optional(),
+      concurrency: positiveInt.optional(),
+      serviceMs: z.number().positive().optional(),
+    })
+    .strict(),
+  // Auth, routing and rate checks at the edge: a small service time and a per-request price.
+  api_gateway: z
+    .object({
+      instances: positiveInt.optional(),
+      serviceMs: z.number().positive().optional(),
+    })
+    .strict(),
+  // A pool of queue consumers: like an app server, but fed by a queue's arrows.
+  worker: z
+    .object({
+      instances: positiveInt.optional(),
+      concurrency: positiveInt.optional(),
+      serviceMs: z.number().positive().optional(),
+      maxQueue: positiveInt.optional(),
+    })
+    .strict(),
+  // Rejects requests above a rate: they fail as errors (HTTP 429), so overload shows as errors, not
+  // latency. Requests under the limit pass on to the next arrows.
+  rate_limiter: z
+    .object({
+      rps: z.number().positive().optional(), // the limit, requests a second across all operations
+      serviceMs: z.number().positive().optional(),
     })
     .strict(),
 } as const satisfies Record<ComponentType, z.ZodType>;

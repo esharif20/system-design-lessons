@@ -1,10 +1,11 @@
 // Scene data. A scene is a fixed cast of entities and links; each step says which of them are on
 // stage and how they behave. Steps are authored with metric names, never numbers: bind.ts turns a
 // StepSpec into a StepState by reading a Metrics map computed from the simulator (model.ts).
-import type { ComponentType } from "@/src/contracts/components";
-
 export type Tone = "neutral" | "compute" | "memory" | "storage" | "async" | "model";
-export type EntityKind = ComponentType | "crowd" | "followers" | "author";
+// The component kinds the scene kit draws. A subset of ComponentType: the chapter scenes use these,
+// and newer palette types (CDN, object store, ...) appear on the whiteboard, not in the scene kit.
+export type SceneComponentKind = "client" | "load_balancer" | "app_server" | "cache" | "database" | "queue" | "llm_call";
+export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author";
 
 export type Entity = {
   id: string;

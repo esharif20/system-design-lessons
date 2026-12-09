@@ -159,3 +159,13 @@ describe("gradeRubric", () => {
     });
   });
 });
+
+it("the grader and reviewer prompts name every component type from the contract", async () => {
+  const { COMPONENT_TYPES } = await import("@/src/contracts/components");
+  const { REVIEWER_INSTRUCTIONS } = await import("./reviewer");
+  const { GRADER_SYSTEM } = await import("./grader");
+  for (const t of COMPONENT_TYPES) {
+    expect(REVIEWER_INSTRUCTIONS).toContain(`- ${t}: `);
+    expect(GRADER_SYSTEM).toContain(`- ${t}: `);
+  }
+});
