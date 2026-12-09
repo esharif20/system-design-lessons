@@ -1,0 +1,522 @@
+{
+  "id": "ddia-1e.1.llm-latency-budget",
+  "book": "ddia-1e",
+  "chapter": 1,
+  "kind": "ai_native",
+  "title": "A p99 latency budget for a three-call assistant",
+  "timeLimitMin": 25,
+  "briefMd": "A support assistant answers each question with a chain of three model calls:\n\n1. **Input safety check** (small model), mean about 0.4 s.\n2. **Plan and retrieval query** (small model), mean about 0.6 s.\n3. **Draft the answer** (large model), mean about 3.5 s.\n\nProduct wants the **99th percentile under 8 seconds** from question to the answer the user sees. The service handles about 20 questions a second at its busiest and about 5 a second on average. Provider limits allow 150 calls in flight per model. Redesign the chain until it meets the target and say what each change costs.",
+  "palette": [
+    "client",
+    "app_server",
+    "llm_call",
+    "queue",
+    "cache"
+  ],
+  "estimates": [
+    {
+      "id": "mean_chain_s",
+      "label": "Mean response time of the three calls in a row",
+      "unit": "s"
+    },
+    {
+      "id": "in_flight",
+      "label": "Questions in flight at the busiest time (use the sequential mean)",
+      "unit": "questions"
+    },
+    {
+      "id": "calls_per_day",
+      "label": "Model calls per day at the average rate",
+      "unit": "calls"
+    }
+  ],
+  "testCases": [
+    {
+      "id": "steady",
+      "label": "20 questions a second at the busiest time",
+      "load": {
+        "rps": 20,
+        "durationS": 120,
+        "warmupS": 20,
+        "operations": [
+          {
+            "name": "ask",
+            "share": 1,
+            "kind": "read"
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "ask_p99",
+          "kind": "p99_below",
+          "op": "ask",
+          "ms": 8000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 11
+    },
+    {
+      "id": "lunch-burst",
+      "label": "Lunchtime: load doubles for 30 seconds",
+      "load": {
+        "rps": 20,
+        "durationS": 120,
+        "warmupS": 20,
+        "operations": [
+          {
+            "name": "ask",
+            "share": 1,
+            "kind": "read"
+          }
+        ],
+        "burst": {
+          "atS": 50,
+          "durationS": 30,
+          "multiplier": 2
+        }
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "ask_p99",
+          "kind": "p99_below",
+          "op": "ask",
+          "ms": 10000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 12
+    },
+    {
+      "id": "slow-drafter",
+      "label": "The drafting model runs twice as slow for 30 seconds",
+      "load": {
+        "rps": 20,
+        "durationS": 120,
+        "warmupS": 20,
+        "operations": [
+          {
+            "name": "ask",
+            "share": 1,
+            "kind": "read"
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "draft",
+          "atS": 50,
+          "durationS": 30,
+          "kind": "slow",
+          "factor": 2
+        }
+      ],
+      "invariants": [
+        {
+          "id": "ask_p99",
+          "kind": "p99_below",
+          "op": "ask",
+          "ms": 12000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 13
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "sequential",
+      "rank": 1,
+      "title": "Three calls in a row",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 150
+            },
+            "label": "Draft the answer"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 2,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "The obvious version: check the input, plan the retrieval, then draft. The response time is the sum of the three. The safety check and the plan do not depend on each other, so running them one after the other adds waiting for no reason, and the long drafting call sets the tail anyway.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 32
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 36
+        }
+      ]
+    },
+    {
+      "id": "parallel",
+      "rank": 2,
+      "title": "Run the independent steps together",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 150
+            },
+            "label": "Draft the answer"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "The safety check and the plan only need the user's question, so they run side by side and the draft starts when the slower of the two returns. That saves the shorter call's time, but the drafting call still dominates the tail. Waiting for the slower of two parallel calls is also where tail latency amplification starts to show.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 36
+        }
+      ]
+    },
+    {
+      "id": "stream-and-shrink",
+      "rank": 3,
+      "title": "Parallel steps, a smaller planner, and a streamed draft",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "gemini_flash_lite",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 250,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query (smaller model)"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 1100,
+              "concurrency": 150
+            },
+            "label": "Draft the answer (streamed, time to first token)"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "Two changes aimed at the biggest cost. A smaller model does the planning step, and the draft streams, so the user sees words after the first token rather than after the whole answer. The simulator has no streaming mode, so the draft node uses its time to first token as its service time; that is what the user waits for. The full generation still runs, so the cost and the concurrency it holds are not reduced.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 32
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 36
+        }
+      ]
+    }
+  ],
+  "concepts": [
+    {
+      "term": "response time",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 32
+      }
+    },
+    {
+      "term": "p99",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 34
+      }
+    },
+    {
+      "term": "tail latency amplification",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 36
+      }
+    },
+    {
+      "term": "service level objectives",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 34
+      }
+    }
+  ]
+}

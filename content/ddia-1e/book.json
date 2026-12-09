@@ -1,0 +1,67 @@
+{
+  "id": "ddia-1e",
+  "title": "Designing Data-Intensive Applications",
+  "edition": "1st edition",
+  "chapters": [
+    {
+      "n": 1,
+      "title": "Reliable, Scalable, and Maintainable Applications",
+      "status": "live"
+    },
+    {
+      "n": 2,
+      "title": "Data Models and Query Languages",
+      "status": "coming"
+    },
+    {
+      "n": 3,
+      "title": "Storage and Retrieval",
+      "status": "coming"
+    },
+    {
+      "n": 4,
+      "title": "Encoding and Evolution",
+      "status": "coming"
+    },
+    {
+      "n": 5,
+      "title": "Replication",
+      "status": "coming"
+    },
+    {
+      "n": 6,
+      "title": "Partitioning",
+      "status": "coming"
+    },
+    {
+      "n": 7,
+      "title": "Transactions",
+      "status": "coming"
+    },
+    {
+      "n": 8,
+      "title": "The Trouble with Distributed Systems",
+      "status": "coming"
+    },
+    {
+      "n": 9,
+      "title": "Consistency and Consensus",
+      "status": "coming"
+    },
+    {
+      "n": 10,
+      "title": "Batch Processing",
+      "status": "coming"
+    },
+    {
+      "n": 11,
+      "title": "Stream Processing",
+      "status": "coming"
+    },
+    {
+      "n": 12,
+      "title": "The Future of Data Systems",
+      "status": "coming"
+    }
+  ]
+}
