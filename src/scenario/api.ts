@@ -71,8 +71,8 @@ export function createScenarioApi(f: Fetch = (...a) => fetch(...a)) {
     clarify: (sessionId: string, question: string) => call<ClarifyResponse>(f, "/api/clarify", { sessionId, question }),
     submit: (body: z.input<typeof SubmitRequest>) => call<{ submitted: true }>(f, "/api/submit", body),
     grade: (sessionId: string) => call<GradeResponse>(f, "/api/grade", { sessionId }),
-    // Names and explanations of the references; the server refuses until the session has submitted.
-    reveal: (scenarioId: string, sessionId: string) => {
+    // Names and explanations of the references. Signed out: no session. With one, the server checks it was submitted.
+    reveal: (scenarioId: string, sessionId?: string) => {
       const [book, chapter, slug] = scenarioId.split(".");
       return call<{ references: ScenarioPublic["referenceSolutions"] }>(f, `/books/${book}/${chapter}/${slug}/reveal`, { sessionId });
     },

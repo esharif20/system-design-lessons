@@ -24,13 +24,13 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
   graphRef.current = graph;
 
   useEffect(() => {
-    if (!submitted || !sessionId) return;
+    if (!submitted) return;
     let live = true;
     sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
     const set = (p: Partial<After>) => live && setState((s) => ({ ...s, ...p }));
     (async () => {
       try {
-        const { references } = await api.reveal(scenario.id, sessionId);
+        const { references } = await api.reveal(scenario.id, sessionId ?? undefined);
         set({ refs: references });
         const tc = scenario.testCases[0];
         const so = { runs: 20, maxRequests: 4000 };
@@ -42,6 +42,7 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
       } catch (e) {
         set({ error: e });
       }
+      if (!sessionId) return; // grading needs a signed-in session
       try {
         set({ grade: await api.grade(sessionId) });
       } catch (e) {

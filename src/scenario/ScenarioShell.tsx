@@ -58,7 +58,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
                 setRemaining(s.remainingToday);
                 return s.sessionId;
               },
-              onSubmitted: (sid) => { setSessionId(sid); setSubmitted(true); setStep("reveal"); },
+              onSubmitted: (sid) => { if (sid) setSessionId(sid); setSubmitted(true); setStep("reveal"); },
             }}
           /></div>
       ) : (
