@@ -6,6 +6,7 @@ import type { Db } from "@/src/db";
 import { aiSession } from "@/src/db/schema";
 import { DesignGraph, type GradeResponse, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { gradeRubric, type GraderDeps } from "./grader";
+import type { AiSession } from "./sessions";
 
 export type SubmittedSession = {
   id: string;
@@ -16,7 +17,7 @@ export type SubmittedSession = {
   factsAsked: string[];
   transcript: { role: "user" | "assistant"; text: string }[];
 };
-export type CodeGrade = (a: { session: SubmittedSession; scenario: ScenarioPublic; hidden: ScenarioHidden }) => Promise<GradeResponse["code"]>;
+export type CodeGrade = (a: { session: AiSession; scenario: ScenarioPublic; hidden: ScenarioHidden }) => Promise<GradeResponse["code"]>;
 
 export type GradeServiceDeps = {
   db: Db;
@@ -44,7 +45,7 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
   const hidden = deps.loadHidden(session.scenarioId);
 
   // Code first: it costs nothing, and a model call is not worth paying for if it fails.
-  const code = await deps.codeGrade({ session, scenario, hidden });
+  const code = await deps.codeGrade({ session: row, scenario, hidden });
   const rubric = await gradeRubric(deps.grader, {
     userId: who.userId,
     owner: who.owner,
