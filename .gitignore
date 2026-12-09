@@ -10,3 +10,6 @@ next-env.d.ts
 .tsf/research/shots/
 .tsf/review/shots/
 .pglite/
+
+# The local book index (src/rag/db.ts); book text, never committed.
+/.pglite-rag/

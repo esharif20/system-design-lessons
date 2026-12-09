@@ -4,15 +4,19 @@ import type { Chunk } from "./types";
 
 export type OutlineItem = { title: string; page: number; depth: number }; // page is 1-based, a PDF page
 export type BookSource = { pages: string[]; outline: OutlineItem[] };
-export type ChunkOpts = { minWords?: number; maxWords?: number };
+export type ChunkOpts = { minWords?: number; maxWords?: number; onMissingHeading?: (title: string, page: number) => void };
 
 // A numbered outline entry ("1. Reliable, Scalable, ...") is a chapter; the preface, parts, glossary
 // and index are not indexed.
 const CHAPTER = /^(\d+)\.\s+(.+)$/;
 // The end matter of each chapter: notes and the reference list are not the book's prose.
 const END_MATTER = new Set(["footnotes", "references"]);
-// A page's last line when it is only a page label (arabic or roman), as printed books carry.
-const PAGE_LABEL = /^(\d{1,4}|[ivxlcdm]{1,8})$/i;
+// A page's last line when it is only a number. Taken as a printed page label only when the pages
+// either side end in the numbers before and after it: a lone "1000" or "2014" is text. Roman
+// numerals are not read at all ("civil", "mid" and "I" are words). Calibre PDFs have no labels.
+const PAGE_NUMBER = /^\d{1,4}$/;
+// Headings wrap over at most this many lines.
+const HEADING_LINES = 3;
 
 const norm = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim().toLowerCase();
 const wordCount = (s: string) => (s ? s.split(" ").length : 0);
@@ -38,6 +42,7 @@ export function chunkBook(book: string, src: BookSource, opts: ChunkOpts = {}): 
     let cursor = firstLineOf(lines, item.page);
     const starts = sections.map((s, k) => {
       const at = k === 0 ? findChapterHeading(lines, cursor, s.page, m[2]) : findHeading(lines, cursor, s.page, s.title);
+      if (!at.found) opts.onMissingHeading?.(s.title, s.page);
       cursor = at.from;
       return at;
     });
@@ -69,20 +74,30 @@ export function chunkBook(book: string, src: BookSource, opts: ChunkOpts = {}): 
   return out;
 }
 
-// Every line of the book with its page, page labels removed (and kept by page).
+// Every line of the book with its page, printed page numbers removed (and kept by page).
 function pageLines(pages: string[]): { lines: Line[]; labels: Map<number, string> } {
-  const lines: Line[] = [];
+  const texts = pages.map((raw) => raw.split("\n").map((l) => l.replace(/\s+/g, " ").trim()));
+  const lastLine = texts.map((t) => {
+    let i = t.length - 1;
+    while (i >= 0 && !t[i]) i--;
+    return i;
+  });
+  const numberOn = (idx: number) => {
+    const t = texts[idx]?.[lastLine[idx]];
+    return t !== undefined && PAGE_NUMBER.test(t) ? Number(t) : undefined;
+  };
+  // Decide every label before removing any, so each page sees its neighbours' last lines.
   const labels = new Map<number, string>();
-  pages.forEach((raw, idx) => {
-    const page = idx + 1;
-    const pageText = raw.split("\n").map((l) => l.replace(/\s+/g, " ").trim());
-    let last = pageText.length - 1;
-    while (last >= 0 && !pageText[last]) last--;
-    if (last >= 0 && PAGE_LABEL.test(pageText[last])) {
-      labels.set(page, pageText[last]);
-      pageText[last] = "";
-    }
-    for (const text of pageText) lines.push({ page, text });
+  texts.forEach((_, idx) => {
+    const n = numberOn(idx);
+    const prev = numberOn(idx - 1);
+    const next = numberOn(idx + 1);
+    if (n !== undefined && (prev === n - 1 || next === n + 1) && (prev === undefined || prev === n - 1) && (next === undefined || next === n + 1)) labels.set(idx + 1, String(n));
+  });
+  const lines: Line[] = [];
+  texts.forEach((pageText, idx) => {
+    if (labels.has(idx + 1)) pageText[lastLine[idx]] = "";
+    for (const text of pageText) lines.push({ page: idx + 1, text });
   });
   return { lines, labels };
 }
@@ -92,27 +107,36 @@ function firstLineOf(lines: Line[], page: number): number {
   return i < 0 ? lines.length : i;
 }
 
-// `from` is the heading's first line, `body` the line after it.
-function findHeading(lines: Line[], cursor: number, page: number, title: string): { from: number; body: number } {
+// `from` is the heading's first line, `body` the line after it. A heading may wrap over up to
+// HEADING_LINES lines. Not found: it starts at its page when that page starts after the previous
+// heading; else at the next page, so the previous section keeps the text it plainly has.
+function findHeading(lines: Line[], cursor: number, page: number, title: string): { from: number; body: number; found: boolean } {
   const want = norm(title);
   const start = Math.max(cursor, firstLineOf(lines, page));
   for (let j = start; j < lines.length && lines[j].page <= page + 1; j++) {
-    if (norm(lines[j].text) === want) return { from: j, body: j + 1 };
+    let joined = "";
+    for (let n = 0; n < HEADING_LINES && j + n < lines.length && lines[j + n].text; n++) {
+      joined = norm(`${joined} ${lines[j + n].text}`);
+      if (joined === want) return { from: j, body: j + n + 1, found: true };
+      if (!want.startsWith(joined)) break;
+    }
   }
-  return { from: start, body: start };
+  const pageStart = firstLineOf(lines, page);
+  const from = pageStart > cursor ? pageStart : firstLineOf(lines, page + 1);
+  return { from, body: from, found: false };
 }
 
 // Chapter titles wrap ("Chapter 1. Reliable, Scalable," / "and Maintainable Applications"): match the
 // opening lines of the page joined together.
-function findChapterHeading(lines: Line[], cursor: number, page: number, title: string): { from: number; body: number } {
+function findChapterHeading(lines: Line[], cursor: number, page: number, title: string): { from: number; body: number; found: boolean } {
   const want = norm(title);
   const start = Math.max(cursor, firstLineOf(lines, page));
   let joined = "";
   for (let j = start; j < lines.length && lines[j].page === page && j < start + 6; j++) {
     joined = norm(`${joined} ${lines[j].text}`);
-    if (joined.endsWith(want)) return { from: start, body: j + 1 };
+    if (joined.endsWith(want)) return { from: start, body: j + 1, found: true };
   }
-  return { from: start, body: start };
+  return { from: start, body: start, found: false };
 }
 
 // Sentences, each with its pages and whether a paragraph ends after it. A blank line ends a

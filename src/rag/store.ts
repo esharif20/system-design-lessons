@@ -1,6 +1,6 @@
 // The book index in Postgres: write a book's chunks, and retrieve by keyword (full-text search),
 // by vector (cosine on the halfvec embedding) or both fused by reciprocal rank (ADR 0006).
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/src/db";
 import { bookChunk } from "@/src/db/schema";
 import { RRF_K, type Chunk, type Hit, type RetrieveOpts, type Retriever } from "./types";
@@ -39,6 +39,45 @@ export async function replaceBook(db: Db, book: string, chunks: IndexedChunk[]):
       );
     }
   });
+}
+
+// For a resumable ingest: what is stored for a book, keyed by chunk id.
+export async function storedChunks(db: Db, book: string): Promise<Map<string, { text: string; section: string; context: string; embedded: boolean }>> {
+  const rows = await db
+    .select({ id: bookChunk.id, text: bookChunk.text, section: bookChunk.section, context: bookChunk.context, embedded: sql<boolean>`${bookChunk.embedding} is not null` })
+    .from(bookChunk)
+    .where(eq(bookChunk.book, book));
+  return new Map(rows.map((r) => [r.id, { text: r.text, section: r.section, context: r.context, embedded: Boolean(r.embedded) }]));
+}
+
+// Writes one chunk with its context sentence and no embedding yet, replacing any row with its id.
+export async function saveChunk(db: Db, c: Chunk): Promise<void> {
+  const row = { book: c.book, chapter: c.chapter, section: c.section, pageStart: c.pageStart, pageEnd: c.pageEnd, printedPage: c.printedPage ?? null, text: c.text, context: c.context, embedding: null };
+  await db.insert(bookChunk).values({ id: c.id, ...row }).onConflictDoUpdate({ target: bookChunk.id, set: row });
+}
+
+// Updates the stored rows' page data (the chunker may have improved) without touching sentences.
+export async function savePages(db: Db, chunks: Omit<Chunk, "context">[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const c of chunks) {
+      await tx.update(bookChunk).set({ chapter: c.chapter, pageStart: c.pageStart, pageEnd: c.pageEnd, printedPage: c.printedPage ?? null }).where(eq(bookChunk.id, c.id));
+    }
+  });
+}
+
+export async function saveEmbeddings(db: Db, rows: { id: string; embedding: number[] }[]): Promise<void> {
+  for (const r of rows) if (r.embedding.length !== EMBED_DIMS) throw new Error(`chunk ${r.id} has ${r.embedding.length} dimensions, not ${EMBED_DIMS}`);
+  await db.transaction(async (tx) => {
+    for (const r of rows) await tx.update(bookChunk).set({ embedding: r.embedding }).where(eq(bookChunk.id, r.id));
+  });
+}
+
+// Deletes a book's rows whose ids are not in `keep`: chunks the chunker no longer makes.
+export async function pruneBook(db: Db, book: string, keep: string[]): Promise<number> {
+  const keepSet = new Set(keep);
+  const ids = [...(await storedChunks(db, book)).keys()].filter((id) => !keepSet.has(id));
+  if (ids.length) await db.delete(bookChunk).where(and(eq(bookChunk.book, book), inArray(bookChunk.id, ids)));
+  return ids.length;
 }
 
 // The query embedding comes from outside, so tests use a fake and the app uses Gemini.
@@ -100,13 +139,15 @@ function scope(opts: RetrieveOpts): SQL | undefined {
 
 // websearch_to_tsquery accepts any user text without syntax errors. It ANDs the words, which is too
 // strict for a question ("how did Twitter deliver home timelines" shares few words with the answer),
-// so a plain question ORs them and ts_rank puts chunks with more of them first. A query that uses
-// websearch syntax ("a phrase", -word) keeps its exact meaning.
-export const usesSearchSyntax = (query: string) => /"|(^|\s)-\S|\bor\b/i.test(query);
+// so every AND in the generated query becomes OR and ts_rank puts chunks with more words first. The
+// decision is made on the generated tsquery, not the raw text: a query with a negation (any "!",
+// however "-word" was written) keeps its exact meaning, as does one with a quoted phrase. Hyphenated
+// words stay phrases (<->), which the rewrite leaves alone. The text is always a bound parameter.
+export const hasQuotedPhrase = (query: string) => query.includes('"');
 
 async function keyword(db: Db, query: string, opts: RetrieveOpts, limit: number): Promise<Omit<Hit, "rank">[]> {
   const web = sql`websearch_to_tsquery('english', ${query})`;
-  const q = usesSearchSyntax(query) ? web : sql`replace(${web}::text, ' & ', ' | ')::tsquery`;
+  const q = hasQuotedPhrase(query) ? web : sql`(case when strpos(${web}::text, '!') > 0 then ${web} else replace(${web}::text, ' & ', ' | ')::tsquery end)`;
   const score = sql<number>`ts_rank(${bookChunk.tsv}, ${q})`;
   const rows = await db
     .select({ ...columns, score })
@@ -117,16 +158,28 @@ async function keyword(db: Db, query: string, opts: RetrieveOpts, limit: number)
   return rows.map(toHit);
 }
 
-// Cosine similarity, 1 - cosine distance, so higher is better as with ts_rank.
+// Cosine similarity, 1 - cosine distance, so higher is better as with ts_rank. The HNSW index returns
+// at most hnsw.ef_search candidates before the book and chapter filter, so a chapter-scoped search
+// could come back short or empty. Iterative scan (pgvector 0.8+, Neon and PGlite have it) keeps
+// scanning until the filter has enough rows; relaxed_order can return them slightly out of order, so
+// they are sorted again here.
+const EF_SEARCH = Math.max(CANDIDATES * 4, 200);
+
 async function vector(db: Db, embedding: number[], opts: RetrieveOpts, limit: number): Promise<Omit<Hit, "rank">[]> {
   if (embedding.length !== EMBED_DIMS) throw new Error(`query embedding has ${embedding.length} dimensions, not ${EMBED_DIMS}`);
   const v = sql`${JSON.stringify(embedding)}::halfvec(${sql.raw(String(EMBED_DIMS))})`;
   const distance = sql`${bookChunk.embedding} <=> ${v}`;
-  const rows = await db
-    .select({ ...columns, score: sql<number>`1 - (${distance})` })
-    .from(bookChunk)
-    .where(and(scope(opts), sql`${bookChunk.embedding} is not null`))
-    .orderBy(distance, bookChunk.id)
-    .limit(limit);
-  return rows.map(toHit);
+  const rows = await db.transaction(async (tx) => {
+    await tx.execute(sql.raw(`set local hnsw.ef_search = ${EF_SEARCH}`));
+    await tx.execute(sql.raw("set local hnsw.iterative_scan = relaxed_order"));
+    return tx
+      .select({ ...columns, score: sql<number>`1 - (${distance})` })
+      .from(bookChunk)
+      .where(and(scope(opts), sql`${bookChunk.embedding} is not null`))
+      .orderBy(distance, bookChunk.id)
+      .limit(limit);
+  });
+  return rows
+    .map(toHit)
+    .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

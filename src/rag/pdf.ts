@@ -1,13 +1,30 @@
 // Reads a book PDF into page texts and its outline with poppler (pdftotext, pdftohtml), in memory.
-// Both tools write to stdout only; they run in /private/tmp/sdm-book so a stray file can never land
+// Both tools write to stdout only; they run in SCRATCH_DIR so a stray file can never land
 // in the repo (ADR 0008).
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 import type { BookSource, OutlineItem } from "./chunk";
 
-const run = promisify(execFile);
-export const SCRATCH_DIR = "/private/tmp/sdm-book";
+const exec = promisify(execFile);
+
+// A failed run's error carries the tool's stdout and stderr, which hold book text, so it is replaced
+// by one that names the tool and exit code only (ADR 0008).
+async function run(tool: string, args: string[], opts: Parameters<typeof exec>[2] & { encoding: "utf8" }): Promise<{ stdout: string }> {
+  try {
+    const { stdout } = await exec(tool, args, opts);
+    return { stdout: String(stdout) };
+  } catch (e) {
+    const code = (e as { code?: unknown }).code;
+    throw new Error(`${tool} failed (exit ${typeof code === "number" ? code : 1})`);
+  }
+}
+// The agreed place for book extracts on the owner's Mac (ADR 0008); elsewhere (Linux CI) the
+// system temp directory.
+export const SCRATCH_DIR = existsSync("/private/tmp") ? "/private/tmp/sdm-book" : path.join(os.tmpdir(), "sdm-book");
 
 export async function readBookPdf(pdfPath: string): Promise<BookSource> {
   await mkdir(SCRATCH_DIR, { recursive: true });

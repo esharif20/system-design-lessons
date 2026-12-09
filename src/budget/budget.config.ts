@@ -46,4 +46,7 @@ export const PRICES: Record<string, ModelPrice> = {
   // Embeddings through the batch API, $0.10 per 1M input tokens (ADR 0006, docs/costs.md). There is
   // no output to bill and no cache.
   "gemini-embedding-2": { input: 0.1, output: 0, cacheRead: 0.1, cacheWrite: 0.1 },
+  // The same model called online, one query at a time (Ask the book): $0.20 per 1M input tokens
+  // (https://ai.google.dev/gemini-api/docs/pricing, checked 9 December 2026). Ledger rows name it so.
+  "gemini-embedding-2-online": { input: 0.2, output: 0, cacheRead: 0.2, cacheWrite: 0.2 },
 };

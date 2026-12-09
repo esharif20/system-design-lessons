@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "rag:ingest": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts ingest",
+    "rag:ask": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts ask",
+    "rag:mcp": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts mcp"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",
@@ -49,6 +52,7 @@
     "eslint-config-next": "16.5.1",
     "jsdom": "^31.0.1",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.15",
     "typescript": "^5",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2"

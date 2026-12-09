@@ -63,11 +63,43 @@ describe("retrieve", () => {
     expect(ids(await retriever.retrieve('"home timeline" -cache', { book: "demo", mode: "keyword" }))).toEqual([]);
   });
 
+  it("keyword: a plain question containing 'or' still matches any of its words", async () => {
+    expect(ids(await retriever.retrieve("is the timeline pushed or pulled to followers", { book: "demo", mode: "keyword" }))).toEqual(["a"]);
+  });
+
+  it("keyword: a negation keeps its meaning however it is written", async () => {
+    // Without the rule, "twitter (-cache)" would become twitter OR NOT cache and match b, c and d.
+    expect(ids(await retriever.retrieve("twitter (-cache)", { book: "demo", mode: "keyword" }))).toEqual([]);
+    expect(ids(await retriever.retrieve("log -compaction", { book: "demo", mode: "keyword" }))).toEqual(["c"]);
+  });
+
   it("vector: ranks by cosine similarity to the query embedding", async () => {
     const hits = await retriever.retrieve("an in-memory hash map from key to offset", { book: "demo", mode: "vector", k: 2 });
     expect(ids(hits)[0]).toBe("c");
     expect(hits[0].score).toBeGreaterThan(hits[1].score);
     expect(hits.map((h) => h.rank)).toEqual([1, 2]);
+  });
+
+  it("vector: keeps k results under a chapter filter when the HNSW index serves the query", async () => {
+    // 300 chunks in chapter 1 sit nearer the query than any of the 10 in chapter 2. HNSW returns
+    // ef_search candidates (default 40) before the filter, so without iterative scan the chapter-2
+    // search comes back empty. Force the index: no sequential scan, no btree to filter by.
+    const letters = (n: number) => n.toString(26).replace(/\d/g, (d) => "qrstuvwxyz"[Number(d)]);
+    const many = [
+      ...Array.from({ length: 300 }, (_, i) => chunk(`n${i}`, 1, `alpha beta gamma ${letters(i)}`)),
+      ...Array.from({ length: 10 }, (_, i) => chunk(`f${i}`, 2, `alpha zeta eta theta iota ${letters(i)}`)),
+    ];
+    const { db: big, client } = await createTestDb();
+    await replaceBook(big, "demo", many);
+    await client.exec("drop index book_chunk_book_chapter_idx; set enable_seqscan = off;");
+    const plan = await client.query<{ "QUERY PLAN": string }>(
+      `explain select id from book_chunk where book = 'demo' and chapter = 2 order by embedding <=> '${JSON.stringify(fakeEmbed("alpha beta"))}'::halfvec(768) limit 5`,
+    );
+    expect(plan.rows.map((r) => r["QUERY PLAN"]).join("\n")).toContain("book_chunk_embedding_idx");
+    const hits = await createRetriever(big, async (q) => fakeEmbed(q)).retrieve("alpha beta", { book: "demo", chapter: 2, mode: "vector", k: 5 });
+    expect(hits).toHaveLength(5);
+    expect(hits.every((h) => h.chapter === 2)).toBe(true);
+    expect(hits.map((h) => h.score)).toEqual([...hits.map((h) => h.score)].sort((a, b) => b - a));
   });
 
   it("hybrid: fuses both lists, so a chunk either one finds can come back", async () => {
