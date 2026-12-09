@@ -34,7 +34,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const next = () => go(nextStep(step));
 
   return (
-    <div className="flex h-screen flex-col" style={PAPER}>
+    <div className="fixed inset-0 z-50 flex flex-col" style={PAPER}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-300 bg-white/90 px-4 py-3">
         <StepRail current={step} submitted={submitted} onGo={go} />
         <div className="flex items-center gap-4">
@@ -58,7 +58,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
                 setRemaining(s.remainingToday);
                 return s.sessionId;
               },
-              onSubmitted: (sid) => { setSessionId(sid); setSubmitted(true); setStep("reveal"); },
+              onSubmitted: (sid) => { if (sid) setSessionId(sid); setSubmitted(true); setStep("reveal"); },
             }}
           /></div>
       ) : (
