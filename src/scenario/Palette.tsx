@@ -31,7 +31,19 @@ function Item({ t, onAdd, grid }: { t: ComponentType; onAdd: (t: ComponentType) 
 }
 
 // Desktop: a 220px column. Phone: the same buttons in a two-column grid inside a bottom sheet.
-export function Palette({ palette, onAdd, sheet }: { palette: readonly ComponentType[]; onAdd: (t: ComponentType) => void; sheet?: boolean }) {
+export function Palette({ palette, onAdd, sheet, rail }: { palette: readonly ComponentType[]; onAdd: (t: ComponentType) => void; sheet?: boolean; rail?: boolean }) {
+  // Tablet: a 55px rail of icons; the name is the accessible label and a tooltip.
+  if (rail) {
+    return (
+      <nav aria-label="Component bar" className="flex w-[55px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-e border-neutral-200 bg-white py-3">
+        {palette.map((t) => (
+          <button key={t} type="button" draggable onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)} onClick={() => onAdd(t)} aria-label={TYPE_LABEL[t]} title={TYPE_LABEL[t]} className={`grid size-11 place-items-center rounded-xl border border-neutral-200 text-[#14181f] transition-[transform,border-color] duration-150 ease-out hover:border-[#004add] active:scale-[0.97] ${TONE_CLASS[TYPE_TONE[t]]}`}>
+            <ComponentIcon type={t} />
+          </button>
+        ))}
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Component bar" className={sheet ? "p-4" : "hidden w-[220px] shrink-0 flex-col gap-2 overflow-y-auto border-e border-neutral-200 bg-white p-3 lg:flex"}>
       <p className="px-1 pb-1 text-[13px] font-semibold text-neutral-600">Components</p>
