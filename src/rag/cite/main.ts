@@ -1,4 +1,5 @@
-// `pnpm rag:cite [--book ddia-1e] [--chapter 1,2] [--yes] [--max-gbp 0.5] [--cache <file>]`.
+// `pnpm rag:cite [--book ddia-1e] [--chapter 1,2] [--yes] [--max-gbp 0.5] [--cache <file>] [--pages]`.
+// --pages prints PDF pages for the owner's local run; it is ignored when CI is set (public logs).
 // Exits 1 when any claim is unsupported or cites the wrong section or page.
 import { safeError } from "../errors";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -62,7 +63,7 @@ export async function citeMain(argv: string[], db: Db): Promise<number> {
           },
         },
       },
-      { book, claims, yes, maxGbp },
+      { book, claims, yes, maxGbp, pages: argv.includes("--pages") && !process.env.CI },
     );
     return r.failures.length ? 1 : 0;
   } catch (e) {
