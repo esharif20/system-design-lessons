@@ -1,9 +1,12 @@
 // The real Better Auth GitHub sign-in, end to end on PGlite, with GitHub's HTTP API stubbed.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import { account } from "@/src/db/schema";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { createAuth, getSessionUserWith, isOwner } from "./index";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const BASE = "http://localhost:3000";
 type Profile = { id: number; login: string; email: string };

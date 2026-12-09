@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { alice, makeDeps } from "./__fixtures__/deps";
 import { graph } from "./__fixtures__/scenario";
 import { getOwnSession, startSession } from "./sessions";
 import { submit } from "./submit";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 describe("submit", () => {
   it("stores component notes for nodes in the graph only", async () => {

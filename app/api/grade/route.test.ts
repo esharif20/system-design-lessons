@@ -1,11 +1,15 @@
 // POST /api/grade end to end with test deps: session -> submit -> grade, real code grading on the
 // real simulator, mock grader model.
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { alice, bob, makeDeps, textModel } from "@/src/review/__fixtures__/deps";
 import { graph, scenarioHidden } from "@/src/review/__fixtures__/scenario";
 import { gradeRoute } from "@/src/review/graderRoute";
 import { sessionRoute, submitRoute, type RouteCtx } from "@/src/review/routes";
 import { ledger } from "@/src/db/schema";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 const post = (body: unknown) => new Request("http://test/api", { method: "POST", body: JSON.stringify(body) });

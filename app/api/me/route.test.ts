@@ -2,7 +2,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ERROR_STATUS } from "@/src/contracts";
 import type { Db } from "@/src/db";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 let testDb: Db;
 vi.mock("@/src/db", async (orig) => ({ ...(await orig<typeof import("@/src/db")>()), getDb: () => testDb }));

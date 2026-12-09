@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { BatchRefused } from "../embed";
 import { fakeEmbed } from "../fixture";
 import { replaceBook, type IndexedChunk } from "../store";
 import { renderReport } from "./report";
 import { runEval, type EvalDeps, type Question } from "./run";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const chunk = (id: string, page: number, text: string, context: string): IndexedChunk => ({
   id, book: "demo", chapter: 1, section: `S ${id}`, pageStart: page, pageEnd: page, text, context, embedding: fakeEmbed(`${context} ${text}`),

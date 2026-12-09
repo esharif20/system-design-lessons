@@ -18,6 +18,16 @@ async function migratedTemplate(): Promise<Blob> {
   return dump;
 }
 
+// Booting PGlite compiles its WASM and the first boot migrates; with three builders' suites on one
+// machine that first cost reached 30-45 s and landed in whichever hook or test came first. Files that
+// use a database call this from beforeAll with WARM_MS, so the cost has its own generous timeout and
+// each test's database is only a copy of the warm template.
+export const WARM_MS = 180_000;
+export async function warmTestDb(): Promise<void> {
+  const { client } = await createTestDb();
+  await client.close();
+}
+
 // Pass a logger to see the SQL a service sends (PGlite has one connection, so tests that need to
 // show locking check the statements rather than a race).
 export async function createTestDb(logger?: { logQuery(query: string, params: unknown[]): void }): Promise<{ db: Db; client: PGlite }> {

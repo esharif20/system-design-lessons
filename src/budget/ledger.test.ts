@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { alertLog, ledger } from "@/src/db/schema";
-import { createTestDb, insertUser } from "@/src/db/testing";
+import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import type { Mailer } from "./alerts";
 import { admitIngest, offlineMeter, recordIngest, reserve, settle, spendMicros, withBudget, type LedgerDeps } from "./ledger";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 const limits = { monthlyCapMicros: 1_000_000, dailyCapMicros: 400_000, alertThresholds: [50, 80, 100] };

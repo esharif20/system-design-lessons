@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/src/db";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { fakeEmbed } from "./fixture";
 import { createRetriever, fuseRrf, replaceBook, type IndexedChunk } from "./store";
 import type { Hit, Retriever } from "./types";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const chunk = (id: string, chapter: number, text: string, context = ""): IndexedChunk => ({
   id,
@@ -100,7 +103,8 @@ describe("retrieve", () => {
     expect(hits).toHaveLength(5);
     expect(hits.every((h) => h.chapter === 2)).toBe(true);
     expect(hits.map((h) => h.score)).toEqual([...hits.map((h) => h.score)].sort((a, b) => b - a));
-  });
+    // Its own database and an HNSW build over 310 rows: real work, 40-50 s with three suites running.
+  }, 120_000);
 
   it("hybrid: fuses both lists, so a chunk either one finds can come back", async () => {
     // Both lists put a first (most query words); c and d come in on "log".

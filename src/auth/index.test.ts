@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { schema } from "@/src/db";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { DEV_OWNER_ID, devAutoSignIn, devOwner, getSessionUser, isOwner } from "./index";
 import { meResponse } from "./me";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 describe("isOwner", () => {
   it("is true only for the owner's GitHub id", () => {
