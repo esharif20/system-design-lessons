@@ -136,14 +136,14 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   if (initial === null) return <div className="grid flex-1 place-items-center font-mono text-sm text-neutral-500">Loading your board</div>;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-visible">
       <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
-      <div className="relative min-w-0 flex-1 bg-white/60">
+      <div className="relative h-[60vh] min-w-0 shrink-0 bg-white/60 md:h-auto md:flex-1">
         <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
         {step === "run" && <RunDrawer scenario={scenario} graph={graph} onBottleneck={setBottleneck} />}
         {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
       </div>
-      <aside className="w-80 shrink-0 overflow-y-auto border-l border-neutral-300 bg-white p-4" aria-label="Inspector">
+      <aside className="w-full shrink-0 border-t border-neutral-300 bg-white p-4 md:w-80 md:overflow-y-auto md:border-l md:border-t-0" aria-label="Inspector">
         {drillNode ? (
           <DrillPanel node={drillNode} note={notes[drillNode.id] ?? ""} onNote={(t) => setNote(drillNode.id, t)} onProfile={onNodeProfile(drillNode.id)} onParam={onNodeParam(drillNode.id)} onBack={endDrill} />
         ) : selNode ? (

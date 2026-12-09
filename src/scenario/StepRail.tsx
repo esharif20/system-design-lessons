@@ -3,12 +3,12 @@ import { canEnter, STEPS, STEP_LABEL, type Step } from "./steps";
 
 export function StepRail({ current, submitted, onGo }: { current: Step; submitted: boolean; onGo: (s: Step) => void }) {
   return (
-    <ol className="flex flex-wrap gap-1 text-sm" aria-label="Steps">
+    <ol className="flex min-w-0 flex-nowrap gap-1 overflow-x-auto text-sm" aria-label="Steps">
       {STEPS.map((s, i) => {
         const open = canEnter(s, current, submitted);
         const on = s === current;
         return (
-          <li key={s}>
+          <li key={s} className="shrink-0">
             <button
               type="button"
               disabled={!open}
@@ -19,7 +19,7 @@ export function StepRail({ current, submitted, onGo }: { current: Step; submitte
               }`}
             >
               <span className="font-mono text-xs opacity-70">{i + 1}</span>
-              {STEP_LABEL[s]}
+              <span className={on ? "" : "max-sm:sr-only"}>{STEP_LABEL[s]}</span>
             </button>
           </li>
         );

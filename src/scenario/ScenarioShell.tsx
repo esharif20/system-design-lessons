@@ -10,13 +10,6 @@ import { StepRail } from "./StepRail";
 import { canEnter, nextStep, showsBoard, STEP_LABEL, type Step } from "./steps";
 import type { ScenarioView } from "./view";
 
-// Blueprint paper: cool white with a fine grid. Lane d's tokens replace these literals when merged.
-const PAPER = {
-  backgroundColor: "#f7f9fc",
-  backgroundImage: "linear-gradient(#dfe6f2 1px, transparent 1px), linear-gradient(90deg, #dfe6f2 1px, transparent 1px)",
-  backgroundSize: "24px 24px",
-} as const;
-
 export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const api = useMemo(() => createScenarioApi(), []);
   const [step, setStep] = useState<Step>("brief");
@@ -34,10 +27,11 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const next = () => go(nextStep(step));
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={PAPER}>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-300 bg-white/90 px-4 py-3">
+    <div className="paper-grid fixed inset-0 z-50 flex flex-col">
+      <header className="flex items-center justify-between gap-3 border-b border-neutral-300 bg-white/90 px-3 py-2.5">
+        <a href={`/books/${scenario.book}/${scenario.chapter}`} className="shrink-0 text-sm text-[#004add] underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
         <StepRail current={step} submitted={submitted} onGo={go} />
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-3">
           {remaining !== null && <span className="font-mono text-xs text-neutral-500">{remaining} AI sessions left today</span>}
           <Countdown startedAt={startedAt} limitMin={scenario.timeLimitMin} />
         </div>
