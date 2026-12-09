@@ -2,49 +2,63 @@
 
 import Link from "next/link";
 import { useProgress } from "@/src/book/progress";
+import SpotlightCard from "@/src/ui/bits/SpotlightCard";
 import { BookCover } from "./BookCover";
 import type { ShelfBook } from "./counts";
 
-function Card({ b }: { b: ShelfBook }) {
+export type ChapterRow = { n: number; title: string; summary: string; live: boolean; href?: string };
+
+// The books band: the cover on 4 columns, the chapter list and the reader's progress on 8.
+function Book({ b, chapters }: { b: ShelfBook; chapters: ChapterRow[] }) {
   const { done } = useProgress(b.id);
   const coming = !b.href;
-  const scenarios = b.scenarios;
-  const pct = scenarios ? Math.min(100, Math.round((done / scenarios) * 100)) : 0;
-  const body = (
-    <>
-      <BookCover title={b.title} edition={b.edition} author={b.author} dim={coming} />
-      <div className="mt-3 flex items-center gap-2">
-        <h3 className="text-base font-semibold">{b.title}</h3>
-        {coming ? (
-          <span className="num border border-faint px-1.5 text-[11px] uppercase text-muted">Coming</span>
-        ) : (
-          <span className="num border border-good bg-good-bg px-1.5 text-[11px] uppercase text-good" style={{ background: "#f3faf5" }}>Free</span>
+  const pct = b.scenarios ? Math.min(100, Math.round((done / b.scenarios) * 100)) : 0;
+  const cover = <BookCover title={b.title} edition={b.edition} author={b.author} dim={coming} />;
+  return (
+    <article className="bk" data-coming={coming || undefined}>
+      <div className="bk-cover">
+        {coming ? cover : (
+          <Link href={b.href!} aria-label={`Open ${b.title}`} className="block">
+            <SpotlightCard theme="light" className="!rounded-[10px] !p-0">{cover}</SpotlightCard>
+          </Link>
         )}
       </div>
-      <p className="mt-1 text-sm text-muted">
-        {coming ? "Chapters to follow" : <><span className="num">{b.live}</span> of <span className="num">{b.total}</span> chapters live</>}
-      </p>
-      {!coming && (
-        <div className="mt-3" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${b.title} progress`}>
-          <div className="h-1 bg-grid-major"><div className="h-1 bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} /></div>
-          <p className="num mt-1 text-xs text-muted">{done} / {scenarios} scenarios</p>
+      <div className="bk-main">
+        <div className="bk-head">
+          <h3>{b.title}</h3>
+          <span className="bk-tag" data-tone={coming ? "soon" : "free"}>{coming ? "Coming" : "Free"}</span>
         </div>
-      )}
-    </>
-  );
-  return coming ? (
-    <div className="opacity-80">{body}</div>
-  ) : (
-    <Link href={b.href!} className="group block transition-transform duration-200 hover:-translate-y-1">{body}</Link>
+        <p className="bk-sub">
+          {coming ? "Chapters to follow" : <><span className="num">{b.live}</span> of <span className="num">{b.total}</span> chapters live</>}
+        </p>
+        {!coming && (
+          <div className="bk-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${b.title} progress`}>
+            <span><i style={{ transform: `scaleX(${pct / 100})` }} /></span>
+            <p className="num">{done} / {b.scenarios} scenarios</p>
+          </div>
+        )}
+        {chapters.length > 0 && (
+          <ol className="bk-chapters">
+            {chapters.map((c) => (
+              <li key={c.n} data-live={c.live || undefined}>
+                {c.href ? (
+                  <Link href={c.href}><span className="num">{c.n}</span><span>{c.title}</span><em>{c.summary}</em></Link>
+                ) : (
+                  <div><span className="num">{c.n}</span><span>{c.title}</span></div>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </article>
   );
 }
 
-export function Shelf({ books }: { books: ShelfBook[] }) {
+export function Shelf({ books, chapters }: { books: ShelfBook[]; chapters: Record<string, ChapterRow[]> }) {
   return (
-    <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
-      {books.map((b) => (
-        <li key={b.id}><Card b={b} /></li>
-      ))}
-    </ul>
+    <div className="bk-list">
+      {books.map((b) => <Book key={b.id} b={b} chapters={chapters[b.id] ?? []} />)}
+    </div>
   );
 }

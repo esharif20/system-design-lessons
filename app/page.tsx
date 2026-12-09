@@ -1,46 +1,50 @@
 import Link from "next/link";
+import "@/src/home/home.css";
+import { chapterCards } from "@/src/book/chapters";
+import { loadBook, loadScenario } from "@/src/content";
 import { homeCounts, shelf } from "@/src/home/counts";
-import { HeroSim } from "@/src/home/HeroSim";
+import { HeroScene } from "@/src/home/HeroScene";
 import { HowItWorks } from "@/src/home/HowItWorks";
-import { Shelf } from "@/src/home/Shelf";
+import { Shelf, type ChapterRow } from "@/src/home/Shelf";
+import CountUp from "@/src/ui/bits/CountUp";
+import SplitText from "@/src/ui/bits/SplitText";
 
 export default function Home() {
   const counts = homeCounts();
+  const books = shelf();
+  const chapters: Record<string, ChapterRow[]> = {};
+  for (const b of books) if (b.href) chapters[b.id] = chapterCards(loadBook(b.id)).map(({ n, title, summary, live, href }) => ({ n, title, summary, live, href }));
+  const sc = loadScenario("ddia-1e.1.home-timeline");
+  const brief = { title: sc.title, timeLimitMin: sc.timeLimitMin, palette: sc.palette as string[] };
+
   return (
-    <main className="flex-1">
-      <section className="paper-grid border-b border-grid-major">
-        <div className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-20 lg:grid-cols-[1.05fr_1fr]">
-          <div className="rise">
-            <h1 className="text-balance text-5xl font-bold leading-[1.02] tracking-[-0.03em] sm:text-6xl">
-              Design the system. Then run it<span className="text-accent">.</span>
-            </h1>
-            <p className="mt-5 max-w-md text-lg text-muted">
-              Practise system design from the books. Draw a design, run it against a real simulator, then defend it.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/books/ddia-1e/ch01" className="border border-accent bg-accent px-5 py-2.5 font-medium text-paper transition-colors hover:bg-accent-hover hover:border-accent-hover">
-                Start chapter 1
-              </Link>
-              <Link href="#books" className="border border-ink px-5 py-2.5 font-medium transition-colors hover:bg-ink hover:text-paper">
-                Browse books
-              </Link>
+    <main className="home">
+      <section className="home-hero paper-grid">
+        <div className="home-frame home-hero-grid">
+          <div className="home-hero-copy">
+            <SplitText tag="h1" text="Design the system. Then run it." className="home-h1" trigger="load" splitType="words" effect="rise" />
+            <p className="home-lede">Practise system design from the books. Draw a design, run it against a real simulator, then defend it.</p>
+            <div className="home-cta">
+              <Link href="/books/ddia-1e/ch01" className="home-primary">Start chapter 1</Link>
             </div>
-            <p className="num mt-6 text-sm text-muted" data-testid="proof">
-              {counts.books} {counts.books === 1 ? "book" : "books"} · {counts.scenarios} live {counts.scenarios === 1 ? "scenario" : "scenarios"} · free
+            <p className="home-proof num" data-testid="proof" aria-label={`${counts.books} ${counts.books === 1 ? "book" : "books"} · ${counts.scenarios} live ${counts.scenarios === 1 ? "scenario" : "scenarios"} · free`}>
+              <span aria-hidden="true"><CountUp to={counts.books} duration={1.2} /></span> {counts.books === 1 ? "book" : "books"} · <span aria-hidden="true"><CountUp to={counts.scenarios} duration={1.2} /></span> live {counts.scenarios === 1 ? "scenario" : "scenarios"} · free
             </p>
           </div>
-          <HeroSim />
+          <div className="home-hero-scene">
+            <HeroScene />
+          </div>
         </div>
       </section>
 
-      <section id="books" className="mx-auto max-w-5xl scroll-mt-20 px-4 pt-20">
-        <h2 className="mb-8 text-3xl">Books</h2>
-        <Shelf books={shelf()} />
+      <section id="books" className="home-frame home-band">
+        <h2>Books</h2>
+        <Shelf books={books} chapters={chapters} />
       </section>
 
-      <section id="how-it-works" className="mx-auto max-w-3xl scroll-mt-20 px-4 pt-24">
-        <h2 className="mb-8 text-3xl">How it works</h2>
-        <HowItWorks />
+      <section id="how-it-works" className="home-frame home-band">
+        <h2>How it works</h2>
+        <HowItWorks brief={brief} />
       </section>
     </main>
   );
