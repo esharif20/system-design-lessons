@@ -1,0 +1,55 @@
+"use client";
+// The brief's load, drawn with the scene kit: a crowd sending the scenario's own request rate to an
+// API that is still "to be designed". The numbers come from the first test case, never from here.
+import { useMemo } from "react";
+import "@/src/scene/scene.css";
+import { Scene } from "@/src/scene/Scene";
+import type { Entity, Link, Op, View } from "@/src/scene/types";
+import { useReducedMotion } from "./useReducedMotion";
+import type { ScenarioView } from "./view";
+
+const ENTITIES: Entity[] = [
+  { id: "users", kind: "crowd", at: [0, 2], label: "Users" },
+  { id: "api", kind: "app_server", at: [8, 2], label: "Your design", tone: "compute" },
+];
+const LINKS: Link[] = [{ id: "calls", from: "users", to: "api", ops: ["read", "write"] }];
+
+const group = new Intl.NumberFormat("en-GB");
+
+export function loadView(scenario: Pick<ScenarioView, "testCases">): { view: View; rps: number } {
+  const tc = scenario.testCases[0];
+  const rps = tc.load.rps;
+  const flows = tc.load.operations
+    .map((o) => ({ link: "calls", op: (o.kind === "write" ? "write" : "read") as Op, perSecond: rps * o.share }))
+    // One packet stream per kind, so a scenario with several reads still draws one read stream.
+    .reduce<{ link: string; op: Op; perSecond: number }[]>((acc, f) => {
+      const hit = acc.find((a) => a.op === f.op);
+      if (hit) hit.perSecond += f.perSecond;
+      else acc.push({ ...f });
+      return acc;
+    }, []);
+  const view: View = {
+    show: ["users", "api"],
+    ghost: ["api"],
+    links: { calls: "active" },
+    flows,
+    util: {},
+    flags: [],
+    held: {},
+    tags: { users: `${group.format(Math.round(rps))} requests/s` },
+  };
+  return { view, rps };
+}
+
+export function LoadScene({ scenario }: { scenario: ScenarioView }) {
+  const reduced = useReducedMotion();
+  const { view, rps } = useMemo(() => loadView(scenario), [scenario]);
+  return (
+    <figure className="m-0">
+      <div className="relative h-[200px] overflow-hidden rounded-[10px] bg-white sm:h-[240px]">
+        <Scene entities={ENTITIES} links={LINKS} view={view} focus={view.show} reduced={reduced} paused={false} replay={0} maxPackets={24} label={`The load to design for: about ${group.format(Math.round(rps))} requests a second from users, to your design`} />
+      </div>
+      <figcaption className="px-1 pt-2 text-[13px] text-neutral-600">The peak load from the brief. The dashed box is yours to design.</figcaption>
+    </figure>
+  );
+}

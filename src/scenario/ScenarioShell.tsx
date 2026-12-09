@@ -5,6 +5,7 @@ import { BoardScreen } from "./BoardScreen";
 import { BriefPanel, Markdown } from "./BriefPanel";
 import { ClarifyPanel } from "./ClarifyPanel";
 import { Countdown } from "./Countdown";
+import { LoadScene } from "./LoadScene";
 import { EstimatePanel } from "./EstimatePanel";
 import { StepRail } from "./StepRail";
 import { canEnter, nextStep, showsBoard, STEP_LABEL, STEPS, type Step } from "./steps";
@@ -71,7 +72,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
           <div className="mx-auto grid w-full max-w-[1600px] flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:p-6">
             {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
             <section className={`rounded-[10px] bg-white p-5 sm:p-6 `} aria-label="Brief">
-              {step === "brief" ? <BriefPanel scenario={scenario} /> : (
+              {step === "brief" ? <><BriefPanel scenario={scenario} /><div className="mt-5 max-w-[34rem] lg:hidden"><LoadScene scenario={scenario} /></div></> : (
                 <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between text-base font-semibold">{scenario.title}<span aria-hidden className="text-neutral-500 group-open:rotate-180">▾</span></summary>
                   <div className="mt-2 text-[15px] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
@@ -80,6 +81,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             </section>
             {step === "brief" && (
               <section className="hidden min-w-0 rounded-[10px] bg-white p-6 lg:block" aria-label="How this goes">
+                <div className="mb-5 max-w-[34rem]"><LoadScene scenario={scenario} /></div>
                 <h2 className="text-xl font-semibold">How this goes</h2>
                 <p className="mt-1 max-w-[34rem] text-[15px] text-neutral-600">You have {scenario.timeLimitMin} minutes. The clock starts when you press the button, and you can go back a step until you submit.</p>
                 <ol className="mt-4 grid max-w-[34rem] gap-1">
@@ -94,6 +96,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             )}
             {step !== "brief" && (
               <section className="min-w-0 rounded-[10px] bg-white p-5 sm:p-6">
+                <div className="mb-5"><LoadScene scenario={scenario} /></div>
                 {step === "clarify" && <ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} />}
                 {step === "estimate" && <EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} />}
               </section>
