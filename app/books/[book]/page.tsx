@@ -21,7 +21,7 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
 
   return (
     <main className="flex-1 bg-[#f3f5f9]">
-      <div className="mx-auto w-full max-w-[1600px] px-[clamp(16px,2.5vw,40px)] py-6 sm:py-8 lg:py-10">
+      <div className="mx-auto w-full max-w-[1600px] px-[clamp(16px,2.5vw,40px)] pb-12 pt-6 sm:pb-16 sm:pt-8 lg:pt-10">
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
           <div className="lg:sticky lg:top-20 lg:col-span-4">
             <BookSidebar

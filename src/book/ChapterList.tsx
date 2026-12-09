@@ -15,7 +15,7 @@ function ScenePreviewPlaceholder() {
         <span className="rounded-md bg-paper px-2.5 py-1 text-[13px] font-semibold text-ink">
           Fan-out on write vs read
         </span>
-        <span className="num rounded-md bg-paper px-2.5 py-1 text-xs text-muted">
+        <span className="num shrink-0 whitespace-nowrap rounded-md bg-paper px-2.5 py-1 text-xs text-muted">
           5,820 reads/s
         </span>
       </div>
@@ -50,7 +50,9 @@ function ScenePreviewPlaceholder() {
 
       <div className="flex items-center justify-between text-xs text-muted">
         <span>Interactive scene preview</span>
-        <span className="num">6 steps</span>
+        <span>
+          <span className="num">6</span> steps
+        </span>
       </div>
     </div>
   );
@@ -118,7 +120,9 @@ export function ChapterList({
             <h2 id="coming-chapters-heading" className="text-[13px] font-semibold text-muted">
               Coming chapters
             </h2>
-            <span className="num text-xs text-muted">{comingChapters.length} chapters</span>
+            <span className="text-xs text-muted">
+              <span className="num">{comingChapters.length}</span> chapters
+            </span>
           </div>
 
           <ol className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
