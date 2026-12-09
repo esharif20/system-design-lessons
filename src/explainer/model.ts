@@ -75,9 +75,17 @@ export function fanoutGraph(design: FanoutDesign, f: Pick<FanoutInput, "averageF
 
 export type FanoutNumbers = { design: FanoutDesign; opsPerSecond: number; util: number; overloaded: boolean };
 
-// Operations per second landing on the stores this design uses (timeline caches, post store, or both),
-// as the engine counts them, and how busy the busiest of them is.
-export function fanoutNumbers(design: FanoutDesign, f: FanoutInput): FanoutNumbers {
+export type FanoutScene = {
+  design: FanoutDesign;
+  nodes: Record<string, { util: number; rps: number }>; // every node of fanoutGraph(design), as analyse() reports it
+  readP99Ms: number; // the engine's p99 for a timeline read; meaningless once overloaded (the queue never drains)
+  opsPerSecond: number; // operations landing on the stores (timeline caches, post store, or both)
+  util: number; // the busiest store
+  overloaded: boolean;
+};
+
+// One analyse() run of a fan-out design. The scene's chips, pills and flags all read from this.
+export function fanoutScene(design: FanoutDesign, f: FanoutInput): FanoutScene {
   const celeb = f.celebrityPostsPerSecond ?? CELEBRITY_POSTS_PER_SECOND;
   const total = f.readsPerSecond + f.postsPerSecond + celeb;
   const r = analyse(fanoutGraph(design, f), caseOf("fanout", total, [
@@ -87,8 +95,27 @@ export function fanoutNumbers(design: FanoutDesign, f: FanoutInput): FanoutNumbe
   ]));
   const stores = r.nodes.filter((x) => x.id === "cache" || x.id === "db");
   const util = Math.max(...stores.map((x) => x.utilisation));
-  return { design, opsPerSecond: stores.reduce((t, x) => t + x.throughputRps, 0), util, overloaded: util >= 1 };
+  return {
+    design,
+    nodes: Object.fromEntries(r.nodes.map((x) => [x.id, { util: x.utilisation, rps: x.throughputRps }])),
+    readP99Ms: r.ops.read.p99Ms,
+    opsPerSecond: stores.reduce((t, x) => t + x.throughputRps, 0),
+    util,
+    overloaded: util >= 1,
+  };
 }
+
+// Operations per second landing on the stores this design uses (timeline caches, post store, or both),
+// as the engine counts them, and how busy the busiest of them is.
+export function fanoutNumbers(design: FanoutDesign, f: FanoutInput): FanoutNumbers {
+  const s = fanoutScene(design, f);
+  return { design, opsPerSecond: s.opsPerSecond, util: s.util, overloaded: s.overloaded };
+}
+
+// Store lookups one timeline read makes. Input arithmetic, not a simulator output: merging at read
+// time asks the store once per followed account; a precomputed timeline is one lookup.
+export const lookupsPerRead = (design: FanoutDesign, f: Pick<FanoutInput, "averageFollowers">): number =>
+  design === "read" ? f.averageFollowers : 1;
 
 // Timeline cache writes per second when every ordinary post fans out: the engine's cache throughput
 // minus the reads that also hit it (celebrity posts excluded: set celebrityPostsPerSecond to 0).

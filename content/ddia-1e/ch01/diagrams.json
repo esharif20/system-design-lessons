@@ -8,14 +8,14 @@
       },
       {
         "name": "posts",
-        "perSecond": 180.0
+        "perSecond": 174
       }
     ],
     "fanout": {
       "averageFollowers": 75,
       "postsPerSecond": 174,
       "cacheWritesPerSecond": 13050,
-      "largestAudience": 20000
+      "largestAudience": 1000000
     }
   },
   "percentiles": {

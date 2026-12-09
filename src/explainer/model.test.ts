@@ -72,3 +72,54 @@ describe("growth", () => {
     expect(m.growthNumbers("out").util).toBeLessThan(1);
   });
 });
+
+describe("fan-out scene", () => {
+  const fd = data["load-parameters"].fanout;
+  const input = (celebrityAudience: number) => ({ readsPerSecond: 5820, postsPerSecond: fd.postsPerSecond, averageFollowers: fd.averageFollowers, celebrityAudience });
+  const run = (design: m.FanoutDesign, f: m.FanoutInput) => {
+    const total = f.readsPerSecond + f.postsPerSecond + m.CELEBRITY_POSTS_PER_SECOND;
+    return analyse(m.fanoutGraph(design, f), { id: "fanout", label: "fanout", seed: 1, failures: [], invariants: [], load: { rps: total, durationS: 20, warmupS: 2, operations: [
+      { name: "read", share: f.readsPerSecond / total, kind: "read" as const },
+      { name: "post", share: f.postsPerSecond / total, kind: "write" as const },
+      { name: "celebrity post", share: m.CELEBRITY_POSTS_PER_SECOND / total, kind: "write" as const },
+    ] } });
+  };
+
+  it("posts per second has one value in diagrams.json", () => {
+    expect(data["load-parameters"].operations[1].perSecond).toBe(fd.postsPerSecond);
+  });
+
+  it("per-node numbers and the read p99 are analyse() output", () => {
+    for (const design of ["read", "write", "hybrid"] as const) {
+      const f = input(1);
+      const r = run(design, f);
+      const s = m.fanoutScene(design, f);
+      for (const n of r.nodes) expect(s.nodes[n.id]).toEqual({ util: n.utilisation, rps: n.throughputRps });
+      expect(s.readP99Ms).toBe(r.ops.read.p99Ms);
+      expect(m.fanoutNumbers(design, f)).toEqual({ design, opsPerSecond: s.opsPerSecond, util: s.util, overloaded: s.overloaded });
+    }
+  });
+
+  it("fan-out on read overloads the store about 6.8 times; on write the cache stays near 6%", () => {
+    const read = m.fanoutScene("read", input(1));
+    expect(read.nodes.db.util).toBeCloseTo(6.82, 1);
+    expect(Math.round(read.opsPerSecond)).toBe(436679);
+    const write = m.fanoutScene("write", input(1));
+    expect(write.nodes.cache.util).toBeCloseTo(0.059, 2);
+    expect(Math.round(write.opsPerSecond)).toBe(18875);
+  });
+
+  it("the largest audience turns write fan-out red only past about 60,000 followers; hybrid stays flat", () => {
+    expect(fd.largestAudience).toBe(1_000_000);
+    expect(m.fanoutScene("write", input(20_000)).overloaded).toBe(false);
+    expect(m.fanoutScene("write", input(70_000)).overloaded).toBe(true);
+    expect(m.fanoutScene("write", input(fd.largestAudience)).overloaded).toBe(true);
+    expect(m.fanoutScene("hybrid", input(fd.largestAudience)).util).toBe(m.fanoutScene("hybrid", input(1)).util);
+  });
+
+  it("lookups per read: one per followed account when merging at read, one otherwise", () => {
+    expect(m.lookupsPerRead("read", fd)).toBe(75);
+    expect(m.lookupsPerRead("write", fd)).toBe(1);
+    expect(m.lookupsPerRead("hybrid", fd)).toBe(1);
+  });
+});
