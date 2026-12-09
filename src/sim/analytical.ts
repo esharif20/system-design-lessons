@@ -1,0 +1,260 @@
+// The analytical layer: instant results while a design is edited. Flows from the open-loop arrivals
+// give each node its arrival rate (utilisation law, bottleneck law). Each unit is one queue with c
+// workers: M/M/c (Erlang C) when service is exponential, Allen-Cunneen otherwise. Latency
+// distributions are built on a lattice (series = convolution, parallel = max, cache = mixture), so
+// percentiles come out as well as means. Sojourn times along a path are taken as independent, which
+// holds exactly for tandem M/M/1 queues (Jackson networks) and approximately elsewhere.
+import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
+import * as D from "./dist";
+import { evaluateInvariants, histogramEdges, markBottlenecks, round, saturationWarnings } from "./metrics";
+import { buildModel, computeFlows, groupsFor, MAX_DEPTH, monthlyCost, opLoads, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
+import { station, type Station } from "./queueing";
+
+const GRID_POINTS = 4096;
+const TAIL_FACTOR = 14; // grid reaches this many mean response times per node: exponential tail mass e^-14
+
+type Kind = "read" | "write";
+type Visit = { d: D.Dist; pMiss: number; hitD: D.Dist; missD: D.Dist };
+
+export function analyse(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
+  const graph = DesignGraph.parse(graphIn);
+  const tc = TestCase.parse(testCaseIn);
+  const model = buildModel(graph, pick);
+  const ops = opLoads(tc);
+  const flows = computeFlows(model, ops);
+  const warnings = [...model.warnings];
+  if (flows.cycle) warnings.push(`cycle: call chains deeper than ${MAX_DEPTH} were cut`);
+  if (tc.failures.length > 0 || tc.load.burst) warnings.push("analytical layer ignores bursts and failures: run the simulation");
+  const windowS: [number, number] = [tc.load.warmupS, tc.load.durationS];
+
+  // Stations: one per unit class.
+  const stations = new Map<string, Station[]>();
+  for (const n of model.nodes.values()) {
+    const calls = flows.calls.get(n.id)!;
+    stations.set(
+      n.id,
+      n.classes.map((cl) => {
+        const lr = (calls.read * cl.readShare) / cl.count;
+        const lw = (calls.write * cl.writeShare) / cl.count;
+        const lam = lr + lw;
+        const meanMs = lam > 0 ? (lr * n.readMs + lw * n.writeMs) / lam : n.readMs;
+        const e2 = lam > 0 ? (lr * n.readMs ** 2 + lw * n.writeMs ** 2) / lam * (1 + n.cv * n.cv) : 0;
+        const cs2 = meanMs > 0 && lam > 0 ? e2 / meanMs ** 2 - 1 : 1;
+        return station({ lambdaPerS: lam, meanMs, cs2, servers: n.servers, maxQueue: n.maxQueue, windowS });
+      }),
+    );
+  }
+  if ([...model.nodes.values()].some((n) => n.maxQueue !== undefined && stations.get(n.id)!.some((s) => !s.saturated)))
+    warnings.push("analytical layer treats maxQueue as unbounded below saturation");
+
+  // Grid wide enough for every node on a path plus the network.
+  let tmax = 1;
+  let maxFan = 1;
+  for (const list of model.out.values()) {
+    for (const e of list) {
+      tmax += e.rttMs * 2;
+      maxFan = Math.max(maxFan, e.fanout);
+    }
+  }
+  const inDegree = new Map<string, number>();
+  for (const list of model.out.values()) for (const e of list) inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
+  for (const n of model.nodes.values()) {
+    const st = stations.get(n.id)!;
+    let worst = 0;
+    for (const s of st) {
+      const svc = Math.max(n.readMs, n.writeMs);
+      const extra = s.wait.kind === "uniform" ? s.wait.toMs : s.wait.kind === "fixed" ? s.wait.ms : 0;
+      worst = Math.max(worst, extra + (TAIL_FACTOR + Math.log(maxFan)) * (s.meanWaitMs + svc));
+    }
+    tmax += worst * Math.max(1, inDegree.get(n.id) ?? 0);
+  }
+  const grid: D.Grid = { dt: tmax / GRID_POINTS, n: GRID_POINTS };
+  const zero = D.delta(grid, 0);
+
+  const waitOf = (g: D.Grid, s: Station): D.Dist =>
+    s.wait.kind === "tail" ? D.waitDist(g, s.wait.pWait, s.wait.tailMeanMs) : s.wait.kind === "fixed" ? D.delta(g, s.wait.ms) : D.uniformDist(g, s.wait.fromMs, s.wait.toMs);
+
+  const respMemo = new Map<string, D.Dist>();
+  const response = (n: ResolvedNode, kind: Kind): D.Dist => {
+    const k = `${n.id}|${kind}`;
+    let d = respMemo.get(k);
+    if (!d) {
+      if (n.classes.length === 0) d = zero;
+      else {
+        const svc = D.serviceDist(grid, kind === "read" ? n.readMs : n.writeMs, n.cv);
+        const st = stations.get(n.id)!;
+        d = D.mix(n.classes.map((cl, i) => [kind === "read" ? cl.readShare : cl.writeShare, D.convolve(grid, waitOf(grid, st[i]), svc)] as [number, D.Dist]));
+      }
+      respMemo.set(k, d);
+    }
+    return d;
+  };
+
+  const visitMemo = new Map<string, Visit>();
+  const visit = (nodeId: string, op: OpLoad, depth: number): Visit => {
+    const k = `${nodeId}|${op.name}`;
+    const hit = visitMemo.get(k);
+    if (hit) return hit;
+    const n = model.nodes.get(nodeId)!;
+    const resp = response(n, op.kind);
+    let v: Visit;
+    if (depth > MAX_DEPTH) v = { d: zero, pMiss: 0, hitD: zero, missD: zero };
+    else if (n.type === "queue") v = { d: resp, pMiss: 0, hitD: resp, missD: resp };
+    else if (n.type === "cache") {
+      const missD = D.convolve(grid, resp, seq(nodeId, op, depth));
+      const pMiss = op.kind === "write" ? 1 : 1 - n.hitRate;
+      v = { d: D.mix([[1 - pMiss, resp], [pMiss, missD]]), pMiss, hitD: resp, missD };
+    } else {
+      const d = D.convolve(grid, resp, seq(nodeId, op, depth));
+      v = { d, pMiss: 0, hitD: d, missD: d };
+    }
+    visitMemo.set(k, v);
+    return v;
+  };
+
+  // One call along an edge with fanout k: the caller waits for the slowest of k copies.
+  const edgeCall = (e: ResolvedEdge, op: OpLoad, depth: number): Visit => {
+    const v = visit(e.to, op, depth + 1);
+    const k = e.fanout;
+    const d = D.shift(grid, D.maxOfCopies(v.d, k), e.rttMs);
+    if (v.pMiss <= 0 || v.pMiss >= 1) return { d, pMiss: v.pMiss >= 1 ? 1 : 0, hitD: d, missD: d };
+    const pAllHit = Math.pow(1 - v.pMiss, k);
+    const hitD = D.shift(grid, D.maxOfCopies(v.hitD, k), e.rttMs);
+    // Given at least one miss: (all - P(all hit) * allHit) / P(any miss).
+    const missD = D.normalise(D.mix([[1, d], [-pAllHit, hitD]]).map((x) => Math.max(0, x)));
+    return { d, pMiss: 1 - pAllHit, hitD, missD };
+  };
+
+  // A node's outgoing groups, run in order. Branches on the outcome of any cache call a later
+  // missOf edge depends on.
+  const seq = (nodeId: string, op: OpLoad, depth: number): D.Dist => {
+    const groups = groupsFor(model, nodeId, op.name).map((g) => g.filter((e) => !e.async));
+    const referenced = new Set(groups.flat().map((e) => e.missOf).filter((x): x is string => !!x));
+    const from = (i: number, hits: Map<string, boolean>): D.Dist => {
+      if (i >= groups.length) return zero;
+      const group = groups[i].filter((e) => !(e.missOf && hits.get(e.missOf) === true));
+      const calls = group.map((e) => ({ e, v: edgeCall(e, op, depth) }));
+      const refs = calls.filter((c) => referenced.has(c.e.id) && c.v.pMiss > 0 && c.v.pMiss < 1).slice(0, 6);
+      const parts: [number, D.Dist][] = [];
+      for (let mask = 0; mask < 1 << refs.length; mask++) {
+        let w = 1;
+        const next = new Map(hits);
+        const chosen = new Map<string, D.Dist>();
+        refs.forEach((c, j) => {
+          const miss = (mask >> j) & 1;
+          w *= miss ? c.v.pMiss : 1 - c.v.pMiss;
+          next.set(c.e.id, !miss);
+          chosen.set(c.e.id, miss ? c.v.missD : c.v.hitD);
+        });
+        for (const c of calls) if (referenced.has(c.e.id) && !next.has(c.e.id)) next.set(c.e.id, c.v.pMiss === 0);
+        if (w <= 0) continue;
+        const g = calls.length ? D.maxOf(calls.map((c) => chosen.get(c.e.id) ?? c.v.d)) : zero;
+        parts.push([w, D.convolve(grid, g, from(i + 1, next))]);
+      }
+      return D.mix(parts);
+    };
+    return from(0, new Map());
+  };
+
+  // Operations.
+  const measuredS = Math.max(0, tc.load.durationS - tc.load.warmupS);
+  const blockOf = (id: string) => 1 - stations.get(id)!.reduce((p, s, i) => p * (1 - s.blockProb * shareOfCalls(model.nodes.get(id)!, i)), 1);
+  const opsOut: Record<string, OpMetrics> = {};
+  const opDists = new Map<string, D.Dist>();
+  for (const op of ops) {
+    const d = model.clients.length ? D.mix(model.clients.map((c) => [1 / model.clients.length, seq(c, op, 0)] as [number, D.Dist])) : zero;
+    opDists.set(op.name, d);
+    const vis = flows.visited.get(op.name)!;
+    let ok = 1;
+    let rhoMax = 0;
+    for (const id of vis) {
+      ok *= 1 - blockOf(id);
+      const n = model.nodes.get(id)!;
+      if (n.maxQueue === undefined) rhoMax = Math.max(rhoMax, ...stations.get(id)!.map((s) => s.rho));
+    }
+    const p99 = D.quantile(grid, d, 0.99);
+    opsOut[op.name] = {
+      count: Math.round(op.rate * measuredS),
+      meanMs: round(D.mean(grid, d)),
+      p50Ms: round(D.quantile(grid, d, 0.5)),
+      p95Ms: round(D.quantile(grid, d, 0.95)),
+      p99Ms: round(p99),
+      throughputRps: round((op.rate * ok) / Math.max(1, rhoMax)),
+      errorRate: round(1 - ok, 6),
+      histogram: histogramFromDist(grid, d, p99),
+    };
+  }
+
+  // Queues: consumers form their own station; their service is the downstream work.
+  const nodeRho = new Map<string, number>();
+  for (const n of model.nodes.values()) nodeRho.set(n.id, Math.max(0, ...stations.get(n.id)!.map((s) => s.rho)));
+  let queueLagMs: SimResult["queueLagMs"];
+  const lagParts: { w: number; g: D.Grid; d: D.Dist }[] = [];
+  for (const n of model.nodes.values()) {
+    if (n.type !== "queue") continue;
+    const rate = flows.consumed.get(n.id) ?? 0;
+    const perOp = ops.map((op) => ({ w: op.rate, d: seq(n.id, op, 0) }));
+    const wsum = perOp.reduce((s, p) => s + p.w, 0);
+    const down = wsum > 0 ? D.mix(perOp.map((p) => [p.w / wsum, p.d])) : zero;
+    const m = D.mean(grid, down);
+    const cs2 = m > 0 ? D.secondMoment(grid, down) / (m * m) - 1 : 1;
+    const st = station({ lambdaPerS: rate, meanMs: m, cs2, servers: n.consumers, windowS });
+    nodeRho.set(n.id, Math.max(nodeRho.get(n.id)!, st.rho));
+    const extra = st.wait.kind === "uniform" ? st.wait.toMs : 0;
+    const lagGrid: D.Grid = { dt: Math.max(grid.dt, (extra + TAIL_FACTOR * (st.meanWaitMs + m) + 1) / GRID_POINTS), n: GRID_POINTS };
+    const lag = D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, down, lagGrid));
+    if (rate > 0) lagParts.push({ w: rate, g: lagGrid, d: lag });
+  }
+  if (lagParts.length || graph.nodes.some((n) => n.type === "queue")) {
+    const g = lagParts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), grid);
+    const wsum = lagParts.reduce((s, p) => s + p.w, 0);
+    const lag = wsum > 0 ? D.mix(lagParts.map((p) => [p.w / wsum, D.rebin(p.g, p.d, g)])) : zero;
+    queueLagMs = { p50Ms: round(D.quantile(g, lag, 0.5)), p99Ms: round(D.quantile(g, lag, 0.99)) };
+  }
+
+  const nodes = markBottlenecks(
+    graph.nodes.map((gn): NodeMetrics => {
+      const c = flows.calls.get(gn.id)!;
+      const rate = gn.type === "client" ? tc.load.rps / model.clients.length : c.read + c.write;
+      return { id: gn.id, utilisation: round(nodeRho.get(gn.id) ?? 0, 6), throughputRps: round(rate), bottleneck: false };
+    }),
+  );
+  const sat = saturationWarnings(nodes);
+  warnings.push(...sat);
+  if (sat.length) warnings.push("unstable: saturated queues grow without bound; latencies are a fluid estimate over the test window");
+
+  const monthlyCostUsd = round(monthlyCost(model, flows), 2);
+  return {
+    version: 1,
+    method: "analytical",
+    graphHash: graphHash(graph),
+    testCaseId: tc.id,
+    seed: tc.seed,
+    ops: opsOut,
+    nodes,
+    monthlyCostUsd,
+    ...(queueLagMs ? { queueLagMs } : {}),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd),
+    warnings,
+  };
+}
+
+// Share of a node's calls that reach unit class i (both kinds pooled; used for rejection rates).
+function shareOfCalls(n: ResolvedNode, i: number): number {
+  const cl = n.classes[i];
+  return (cl.readShare + cl.writeShare) / 2;
+}
+
+function histogramFromDist(grid: D.Grid, d: D.Dist, p99: number) {
+  const max = (d.length - 1) * grid.dt;
+  const edges = histogramEdges(p99, max);
+  const counts = new Array(edges.length - 1).fill(0);
+  let b = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i * grid.dt;
+    while (b < counts.length - 1 && t >= edges[b + 1]) b++;
+    counts[b] += d[i];
+  }
+  // Shares of requests, in parts per million, so the histogram stays integer like the DES one.
+  return { binEdgesMs: edges, counts: counts.map((c) => Math.round(c * 1e6)) };
+}

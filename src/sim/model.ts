@@ -1,0 +1,247 @@
+// Resolves a design graph against the catalogue into the plain numbers both the analytical layer and
+// the DES run on: units (separate queues), servers per unit, mean service times, routing classes,
+// costs and the outgoing edges per node and operation. Also computes expected call rates (flows).
+import type { DesignGraph, GraphEdge, TestCase } from "@/src/contracts";
+import { getProfile, PROTOCOL_RTT_MS, type Range } from "./catalogue";
+
+// How a catalogue range becomes one number: `typical` for analytical and DES runs, a draw for Monte Carlo.
+export type Pick = (range: Range, key: string) => number;
+export const typical: Pick = (range) => range.typical;
+
+export const SECONDS_PER_MONTH = 730 * 3600; // the month cloud price lists use
+export const MAX_DEPTH = 32; // deeper call chains mean a cycle
+
+// Units of one class are interchangeable. A database has leaders (all writes, a share of reads) and
+// followers (reads only); every other node has one class.
+export type UnitClass = { first: number; count: number; readShare: number; writeShare: number };
+
+export type ResolvedNode = {
+  id: string;
+  type: DesignGraph["nodes"][number]["type"];
+  units: number;
+  servers: number; // workers per unit sharing its queue
+  classes: UnitClass[];
+  readMs: number;
+  writeMs: number;
+  cv: number;
+  hitRate: number; // caches only
+  consumers: number; // queues only
+  maxQueue?: number;
+  usdPerMonth: number; // all units
+  usdPerCall: number;
+};
+
+export type ResolvedEdge = GraphEdge & { rttMs: number };
+
+export type Model = {
+  nodes: Map<string, ResolvedNode>;
+  out: Map<string, ResolvedEdge[]>;
+  clients: string[];
+  warnings: string[];
+  groupCache: Map<string, ResolvedEdge[][]>;
+};
+
+export type OpLoad = { name: string; kind: "read" | "write"; rate: number };
+
+export function buildModel(graph: DesignGraph, pick: Pick = typical): Model {
+  const warnings: string[] = [];
+  const nodes = new Map<string, ResolvedNode>();
+  for (const n of graph.nodes) nodes.set(n.id, resolveNode(n, pick));
+
+  const out = new Map<string, ResolvedEdge[]>();
+  const byId = new Map(graph.edges.map((e) => [e.id, e]));
+  for (const e of graph.edges) {
+    const from = nodes.get(e.from);
+    const to = nodes.get(e.to);
+    if (!from || !to) {
+      warnings.push(`ignored edge ${e.id}: unknown node`);
+      continue;
+    }
+    if (to.type === "client" || e.from === e.to) {
+      warnings.push(`ignored edge ${e.id}: ${e.from === e.to ? "self-loop" : "into a client"}`);
+      continue;
+    }
+    let missOf = e.missOf;
+    if (missOf !== undefined) {
+      const ref = byId.get(missOf);
+      if (!ref || ref.from !== e.from || ref.order >= e.order) {
+        warnings.push(`ignored missOf on edge ${e.id}: ${missOf} is not an earlier edge from ${e.from}`);
+        missOf = undefined;
+      } else if (nodes.get(ref.to)?.type !== "cache") {
+        warnings.push(`edge ${e.id}: missOf ${missOf} does not lead to a cache, so it never misses`);
+      }
+    }
+    const list = out.get(e.from) ?? [];
+    list.push({ ...e, missOf, rttMs: pick(PROTOCOL_RTT_MS[e.protocol], `edge:${e.id}:rtt`) });
+    out.set(e.from, list);
+  }
+
+  const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
+  if (clients.length === 0) warnings.push("no client: nothing sends requests");
+
+  // Unconnected: not reachable from any client.
+  const seen = new Set<string>(clients);
+  const stack = [...clients];
+  while (stack.length) {
+    for (const e of out.get(stack.pop()!) ?? []) {
+      if (seen.has(e.to)) continue;
+      seen.add(e.to);
+      stack.push(e.to);
+    }
+  }
+  for (const n of graph.nodes) if (!seen.has(n.id)) warnings.push(`unconnected: ${n.id}`);
+
+  return { nodes, out, clients, warnings, groupCache: new Map() };
+}
+
+function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode {
+  const p = getProfile(n.type, n.profile);
+  const prm = n.params as Record<string, number | undefined>;
+  const key = (k: string) => `node:${n.id}:${k}`;
+  let readMs = pick(p.readMs, key("readMs"));
+  let writeMs = pick(p.writeMs, key("writeMs"));
+  let usdPerCall = pick(p.usdPerCall, key("usdPerCall"));
+  if (p.llm) {
+    const outTokens = prm.outputTokens ?? p.llm.outputTokens;
+    const inTokens = prm.inputTokens ?? p.llm.inputTokens;
+    if (n.profile !== "generic") {
+      readMs = writeMs = pick(p.llm.ttftMs, key("ttftMs")) + (outTokens / pick(p.llm.outputTokensPerS, key("tps"))) * 1000;
+    }
+    usdPerCall =
+      (inTokens * pick(p.llm.usdPerMInputTokens, key("usdIn")) + outTokens * pick(p.llm.usdPerMOutputTokens, key("usdOut"))) / 1e6;
+  }
+  if (prm.serviceMs !== undefined) readMs = writeMs = prm.serviceMs;
+
+  let units = prm.instances ?? p.defaults.instances;
+  let classes: UnitClass[] = [{ first: 0, count: units, readShare: 1, writeShare: 1 }];
+  if (n.type === "client") units = 0;
+  if (n.type === "queue") units = prm.partitions ?? p.defaults.instances;
+  if (n.type === "llm_call") units = 1;
+  if (n.type === "database") {
+    // Writes go to the leader of a shard; reads spread over every copy (leader included).
+    const replicas = prm.replicas ?? 1;
+    const shards = prm.shards ?? 1;
+    units = replicas * shards;
+    classes = [{ first: 0, count: shards, readShare: 1 / replicas, writeShare: 1 }];
+    if (replicas > 1) classes.push({ first: shards, count: shards * (replicas - 1), readShare: (replicas - 1) / replicas, writeShare: 0 });
+  } else {
+    classes = units > 0 ? [{ first: 0, count: units, readShare: 1, writeShare: 1 }] : [];
+  }
+
+  return {
+    id: n.id,
+    type: n.type,
+    units,
+    servers: prm.concurrency ?? p.defaults.concurrency,
+    classes,
+    readMs,
+    writeMs,
+    cv: p.serviceCv,
+    hitRate: n.type === "cache" ? (prm.hitRate ?? (p.hitRate ? pick(p.hitRate, key("hitRate")) : 0)) : 0,
+    consumers: n.type === "queue" ? (prm.consumers ?? p.defaults.consumers) : 0,
+    maxQueue: prm.maxQueue,
+    usdPerMonth: units * pick(p.usdPerInstanceMonth, key("usdPerMonth")),
+    usdPerCall,
+  };
+}
+
+// Outgoing edges an operation takes from a node, grouped by `order` ascending.
+export function groupsFor(model: Model, nodeId: string, op: string): ResolvedEdge[][] {
+  const k = `${nodeId}\u0000${op}`;
+  let g = model.groupCache.get(k);
+  if (!g) {
+    const byOrder = new Map<number, ResolvedEdge[]>();
+    for (const e of model.out.get(nodeId) ?? []) {
+      if (e.ops && !e.ops.includes(op)) continue;
+      const list = byOrder.get(e.order) ?? [];
+      list.push(e);
+      byOrder.set(e.order, list);
+    }
+    g = [...byOrder.keys()].sort((a, b) => a - b).map((o) => byOrder.get(o)!);
+    model.groupCache.set(k, g);
+  }
+  return g;
+}
+
+// Probability that at least one of `fanout` calls to node `to` misses. Writes always pass a cache;
+// nodes that are not caches never miss.
+export function missProbability(model: Model, to: string, kind: "read" | "write", fanout: number): number {
+  const n = model.nodes.get(to)!;
+  if (n.type !== "cache") return 0;
+  return kind === "write" ? 1 : 1 - Math.pow(n.hitRate, fanout);
+}
+
+// Probability that an edge runs, given which earlier edges of the same request were taken. A missOf
+// edge runs unless its referenced call was made and hit.
+export function runProbability(model: Model, e: ResolvedEdge, taken: Set<string>, kind: "read" | "write", byId: Map<string, ResolvedEdge>): number {
+  if (!e.missOf || !taken.has(e.missOf)) return 1;
+  const ref = byId.get(e.missOf)!;
+  return missProbability(model, ref.to, kind, ref.fanout);
+}
+
+export type Flows = {
+  calls: Map<string, { read: number; write: number }>; // calls per second arriving at each node
+  consumed: Map<string, number>; // messages per second the consumers of each queue take
+  visited: Map<string, Set<string>>; // per operation, nodes its sync path touches
+  cycle: boolean;
+};
+
+// Expected call rates from the open-loop arrivals: Little's law and the utilisation law need these.
+export function computeFlows(model: Model, ops: OpLoad[]): Flows {
+  const calls = new Map<string, { read: number; write: number }>();
+  const consumed = new Map<string, number>();
+  const visited = new Map<string, Set<string>>();
+  for (const id of model.nodes.keys()) calls.set(id, { read: 0, write: 0 });
+  let cycle = false;
+
+  const seq = (nodeId: string, op: OpLoad, rate: number, depth: number, sync: boolean, vis: Set<string>) => {
+    if (rate <= 0) return;
+    const groups = groupsFor(model, nodeId, op.name);
+    const byId = new Map(groups.flat().map((e) => [e.id, e]));
+    const taken = new Set(groups.flat().map((e) => e.id));
+    for (const group of groups) {
+      for (const e of group) {
+        const m = rate * e.fanout * runProbability(model, e, taken, op.kind, byId);
+        visit(e.to, op, m, depth + 1, sync && !e.async, vis);
+      }
+    }
+  };
+  const visit = (nodeId: string, op: OpLoad, rate: number, depth: number, sync: boolean, vis: Set<string>) => {
+    if (rate <= 0) return;
+    if (depth > MAX_DEPTH) {
+      cycle = true;
+      return;
+    }
+    const n = model.nodes.get(nodeId)!;
+    calls.get(nodeId)![op.kind] += rate;
+    if (sync) vis.add(nodeId);
+    if (n.type === "queue") {
+      consumed.set(nodeId, (consumed.get(nodeId) ?? 0) + rate);
+      seq(nodeId, op, rate, depth, false, vis); // consumers run later, outside the request
+    } else if (n.type === "cache") {
+      seq(nodeId, op, op.kind === "read" ? rate * (1 - n.hitRate) : rate, depth, sync, vis);
+    } else {
+      seq(nodeId, op, rate, depth, sync, vis);
+    }
+  };
+
+  for (const op of ops) {
+    const vis = new Set<string>();
+    for (const c of model.clients) seq(c, op, op.rate / model.clients.length, 0, true, vis);
+    visited.set(op.name, vis);
+  }
+  return { calls, consumed, visited, cycle };
+}
+
+export function monthlyCost(model: Model, flows: Flows): number {
+  let usd = 0;
+  for (const n of model.nodes.values()) {
+    const c = flows.calls.get(n.id)!;
+    usd += n.usdPerMonth + (c.read + c.write) * n.usdPerCall * SECONDS_PER_MONTH;
+  }
+  return usd;
+}
+
+export function opLoads(testCase: TestCase): OpLoad[] {
+  return testCase.load.operations.map((o) => ({ name: o.name, kind: o.kind, rate: testCase.load.rps * o.share }));
+}
