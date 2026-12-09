@@ -79,7 +79,7 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
 }
 
 // Lower is better for every compared metric.
-export function compareDesigns(designs: { id: string; graph: DesignGraph }[], testCase: TestCase, opts: { seed?: number; runs: number }): CompareResult {
+export function compareDesigns(designs: { id: string; graph: DesignGraph }[], testCase: TestCase, opts: MonteCarloOptions): CompareResult {
   const results: Record<string, SimResult> = {};
   for (const d of designs) results[d.id] = monteCarlo(d.graph, testCase, opts);
   const wins: CompareResult["wins"] = [];

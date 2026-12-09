@@ -1,4 +1,5 @@
 // Test dependencies: PGlite, a mailer that records, mock models and the simulator stub.
+import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Mailer } from "@/src/budget/alerts";
 import { createTestDb, insertUser } from "@/src/db/testing";
@@ -49,3 +50,38 @@ export async function makeDeps(over: Partial<ReviewDeps> = {}) {
 
 export const alice = { id: "alice", githubId: "1001", login: "alice" };
 export const bob = { id: "bob", githubId: "1002", login: "bob" };
+
+// A streaming model whose calls play these steps in turn: a tool call or a text reply.
+type Step = { tool: string; input: unknown } | { text: string };
+export function streamModel(...steps: Step[]) {
+  return new MockLanguageModelV4({
+    doStream: steps.map((s, i) => ({
+      stream: simulateReadableStream({
+        // The two branches are different unions of stream parts; the mock takes either.
+        chunks: (
+          "tool" in s
+            ? [
+                { type: "stream-start" as const, warnings: [] },
+                { type: "tool-call" as const, toolCallId: `call-${i}`, toolName: s.tool, input: JSON.stringify(s.input) },
+                { type: "finish" as const, finishReason: { unified: "tool-calls" as const, raw: undefined }, usage: usage(1_000, 50) },
+              ]
+            : [
+                { type: "stream-start" as const, warnings: [] },
+                { type: "text-start" as const, id: "t" },
+                { type: "text-delta" as const, id: "t", delta: s.text },
+                { type: "text-end" as const, id: "t" },
+                { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage: usage(1_200, 80) },
+              ]) as never[],
+      }),
+    })),
+  });
+}
+
+// The UI message stream's events, parsed from its server-sent-event lines.
+export async function uiEvents(res: Response): Promise<Record<string, unknown>[]> {
+  const text = await res.text();
+  return text
+    .split("\n")
+    .filter((l) => l.startsWith("data: ") && l !== "data: [DONE]")
+    .map((l) => JSON.parse(l.slice(6)));
+}

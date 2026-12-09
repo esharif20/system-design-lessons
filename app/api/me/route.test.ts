@@ -1,5 +1,6 @@
 // Runs the real Better Auth session lookup against PGlite: no cookie, no session.
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ERROR_STATUS } from "@/src/contracts";
 import type { Db } from "@/src/db";
 import { createTestDb } from "@/src/db/testing";
 
@@ -12,11 +13,25 @@ describe("GET /api/me", () => {
   beforeAll(async () => {
     testDb = (await createTestDb()).db;
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it("returns signedIn false without a session", async () => {
     const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost:3000/api/me"));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ signedIn: false, owner: false });
+  });
+
+  it("answers an unexpected failure with 500, a contract error code and no details", async () => {
+    const auth = await import("@/src/auth");
+    vi.spyOn(auth, "getSessionUser").mockRejectedValue(new Error("connection to db-secret-host failed"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { GET } = await import("./route");
+    const res = await GET(new Request("http://localhost:3000/api/me"));
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(text).not.toContain("db-secret-host");
+    expect(text).not.toContain("stack");
+    expect(Object.keys(ERROR_STATUS)).toContain(JSON.parse(text).error);
   });
 });

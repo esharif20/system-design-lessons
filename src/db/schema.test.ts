@@ -25,4 +25,10 @@ describe("schema", () => {
     expect(s.factsAsked).toEqual([]);
     expect(s.transcript).toEqual([]);
   });
+
+  it("allows one row per GitHub identity", async () => {
+    const { db } = await createTestDb();
+    await insertUser(db, "u1", "123");
+    await expect(insertUser(db, "u2", "123")).rejects.toThrow();
+  });
 });

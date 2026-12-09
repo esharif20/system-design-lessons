@@ -33,11 +33,11 @@ export function costMicros(model: string, usage: Usage | Usage[]): number {
   return total;
 }
 
-// Every prompt token at the dearest input rate and the full max output, for each step allowed.
-export function worstCaseMicros(model: string, o: { promptTokens: number; maxOutputTokens: number; steps?: number }): number {
+// Every prompt token at the dearest input rate and the full max output. For one request: a tool loop
+// reserves each step from that step's own prompt, which grows, and may cross the long-context line.
+export function worstCaseMicros(model: string, o: { promptTokens: number; maxOutputTokens: number }): number {
   const r = rateFor(priceOf(model), o.promptTokens);
-  const perStep = o.promptTokens * Math.max(r.input, r.cacheWrite, r.cacheRead) + o.maxOutputTokens * r.output;
-  return Math.ceil(perStep * (o.steps ?? 1));
+  return Math.ceil(o.promptTokens * Math.max(r.input, r.cacheWrite, r.cacheRead) + o.maxOutputTokens * r.output);
 }
 
 // A rough token count for budgeting before a call. English runs at about 4 characters a token; dividing
