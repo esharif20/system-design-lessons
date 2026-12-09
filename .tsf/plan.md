@@ -1,8 +1,12 @@
 lane a: GH-1 GH-2 GH-3
 lane b: GH-4 GH-5 GH-6 GH-7 GH-12
-lane c: GH-8 GH-9 GH-10 GH-11
+lane c: GH-8 GH-9 GH-10 GH-11 GH-21
+lane d: GH-13 GH-14 GH-15 GH-16
+lane e: GH-17 GH-18 GH-19 GH-20
 skills a: backend
 skills c: ai
+skills d: frontend motion landing
+skills e: frontend motion polish
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
 seat c: lane-builder (money and auth: ledger, caps, owner gate)
 review: GH-9 GH-8 GH-11
@@ -19,6 +23,19 @@ scenario screen). Issues: `issues/M1/GH-n.md`. Repo: https://github.com/esharif2
   with a body of exactly `## Why`, `## What`, `## Verification` (real check status, plain prose).
 - Push each green issue commit; send the Lead `lane <l> ready <sha>` when an issue is done. The Lead merges.
 - Force-push only your own lane branch, with `--force-with-lease`. CI logs must never contain book text.
+
+## M2: chapter 1 UI (issues/M2/)
+
+Design source: docs/ui.md (agreed with the owner). Lanes a and b are finished; their builders were
+re-briefed. UI lanes may run `pnpm next dev` for screenshots, lane d on port 3001 and lane e on 3002,
+and stop it when done; still no `next build`.
+
+- lane d owns: `app/globals.css`, `app/layout.tsx`, `app/page.tsx`, `app/styleguide/**`,
+  `app/books/[book]/page.tsx`, `app/books/[book]/[chapter]/page.tsx`, `src/ui/**`, `src/home/**`,
+  `src/book/**`, `src/explainer/**`, `public/**`
+- lane e owns: `app/books/[book]/[chapter]/[scenario]/**`, `src/scenario/**`; may add new files (never
+  edit existing ones) under `src/ui/bits/`. Uses lane d's tokens from app/globals.css.
+- lane c adds GH-21 and takes back `src/review/grader*.ts`, `app/api/grade/**`.
 
 ## Every builder, first
 
@@ -56,10 +73,8 @@ client (browser) -> app_server (generic, instances 1, concurrency 1 or 4) over a
 ## Files each lane owns
 
 - lane a: `src/sim/**`
-- lane b: `src/whiteboard/**`, `src/content/**`, `content/**`, `docs/spikes/**`, and for GH-12
-  `src/review/grader*.ts`, `app/api/grade/**` (moved from lane c)
-- lane c: `src/db/**`, `src/auth/**`, `src/budget/**`, `src/review/**` (except grader), `app/api/**`
-  (except grade), `drizzle/**`,
+- lane b (finished): `src/whiteboard/**`, `src/content/**`, `content/**`, `docs/spikes/**`
+- lane c: `src/db/**`, `src/auth/**`, `src/budget/**`, `src/review/**`, `app/api/**`, `drizzle/**`,
   `drizzle.config.ts`, `docs/costs.md`
 - Lead: `src/contracts/**`, `package.json`, `pnpm-lock.yaml`, configs, `app/layout.tsx`, `docs/` except
   spikes and costs, `issues/**`, `.tsf/**`

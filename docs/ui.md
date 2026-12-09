@@ -43,11 +43,23 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
   ticking p99, a load slider that tips it over); books shelf (DDIA live, AI Engineering coming) with
   our own typographic covers, progress bars and FREE pills; "How it works" as React Bits
   `ScrollStack` over the 8 steps; footer.
+- **Scenario screen:** step rail with mono countdown; whiteboard fills the main area from Draw on;
+  right panel per step. Palette on the left; inspector for components and arrows (ElasticSlider,
+  Counter), including the inferred cache-aside link with a switch to turn it off. Live utilisation
+  badges. Run drawer with invariant chips and histograms; bottleneck glows; references are unlabelled
+  ticks before the reveal. Reveal worst to best as CardSwap cards with DecryptedText titles and a
+  split view. Reviewer chat with tool-use chips.
+- **Drill-in:** zooming into a component focuses the camera on it and opens a detail panel: settings
+  the simulator runs, and a reasoning note for that component. A nested canvas inside a component is
+  deferred (the design graph is flat).
+- **Two gradings, stars:** structure graded by code (estimates, invariants, facts asked, against the
+  references; gold star for beating the best), details and reasoning graded by Gemini over the overall
+  and per-component notes, critiques pinned beside their component, labelled unvalidated.
+- **Voice:** dictation into the reasoning boxes with the browser's Web Speech API (free, no model
+  call; hidden where unsupported). Voice control of the canvas stays deferred (needs a model).
 
 ## Open
 
-- Progress: stars or scores.
 - "Admeon": which site or person.
 - Which "deck components" the owner means, and which parts of the alternatives.
-- Scenario screen (round 4).
 - Stats strip: kept on the assumption that "wrapped up" meant keep it; confirm.
