@@ -4,6 +4,8 @@ import { load, mmc } from "./__fixtures__/graphs";
 import { compareDesigns, monteCarlo } from "./montecarlo";
 import { validateSimResult } from "./validate";
 
+const CPU_BUDGET_MS = 5_000; // the old wall-clock target, now in CPU time; about 850 ms on an idle laptop
+
 const twoTier = (instances: number) =>
   DesignGraph.parse({
     version: 1,
@@ -41,12 +43,20 @@ describe("monteCarlo", () => {
     expect(r.warnings).toContain("runs capped at 50");
   });
 
-  it("50 runs of 20k requests finish in under 5 s", () => {
-    const t = performance.now();
-    const r = monteCarlo(mmc(1, 10), load(80, 2500, 250), { runs: 50 });
-    expect(performance.now() - t).toBeLessThan(5000);
+  // Wall time measures the machine as much as the code: with other suites on the same cores the old
+  // 5 s bound failed at 5.3 s, and a ratio to one timed run swung with the load between the two.
+  // CPU time is the work this process did, which waiting for a core does not add to (vitest runs each
+  // file in its own forked process, vitest's default pool).
+  it("50 runs of 20k requests stay within their CPU budget", () => {
+    const g = mmc(1, 10), tc = load(80, 2500, 250);
+    monteCarlo(g, tc, { runs: 1 }); // warm-up, so JIT compilation is not billed to the 50 runs
+    const before = process.cpuUsage();
+    const r = monteCarlo(g, tc, { runs: 50 });
+    const cpu = process.cpuUsage(before);
+    const ms = (cpu.user + cpu.system) / 1000;
+    expect(ms, `${ms.toFixed(0)} ms of CPU`).toBeLessThan(CPU_BUDGET_MS);
     expect(r.scaledDurationS).toBe(250);
-  });
+  }, 120_000);
 });
 
 describe("compareDesigns", () => {

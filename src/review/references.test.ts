@@ -23,7 +23,9 @@ describe("reference ranking", () => {
         const share = beatShare(runs[i], runs[i - 1]);
         expect(share, `${refs[i].id} should beat ${refs[i - 1].id} on ${mainOp(tc)} p99 (${report.join("; ")})`).toBeGreaterThan(0.5);
       }
-    });
+      // Seeded, so the outcome never depends on speed; it is three designs' full Monte Carlo, which
+      // took 34 s with every builder's suite on the same machine. Only a hang should fail it.
+    }, 180_000);
   }
 });
 
