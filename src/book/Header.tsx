@@ -1,5 +1,6 @@
 "use client";
 
+import { coverUrl } from "@/src/ui/covers";
 import Link from "next/link";
 import CountUp from "@/src/ui/bits/CountUp";
 import SplitText from "@/src/ui/bits/SplitText";
@@ -86,9 +87,15 @@ export function BookSidebar({
           <span>{edition}</span>
           <span className="h-1 w-8 shrink-0 bg-accent" aria-hidden="true" />
         </div>
-        <div className="mt-3 sm:mt-8">
-          <BookTitle title={title} />
-          {author && <p className="mt-2 text-sm text-muted">{author}</p>}
+        <div className="mt-3 flex items-end gap-4 sm:mt-8 sm:block">
+          {coverUrl(bookId) && (
+            // eslint-disable-next-line @next/next/no-img-element -- a plain linked image; next/image would proxy it
+            <img src={coverUrl(bookId)} alt={`Cover of ${title}`} className="aspect-[2/3] w-16 shrink-0 border border-ink object-cover sm:mb-5 sm:w-full sm:max-w-[180px] lg:max-w-[200px]" />
+          )}
+          <div>
+            <BookTitle title={title} />
+            {author && <p className="mt-2 text-sm text-muted">{author}</p>}
+          </div>
         </div>
       </div>
 
