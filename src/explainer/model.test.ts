@@ -23,11 +23,11 @@ describe("diagram numbers equal the simulator's", () => {
 
   it("fan-out: engine cache writes equal the book's example in diagrams.json", () => {
     const f = data["load-parameters"].fanout;
-    expect(m.cacheWritesPerSecond({ readsPerSecond: 5820, postsPerSecond: f.postsPerSecond, averageFollowers: f.averageFollowers })).toBe(f.cacheWritesPerSecond);
+    expect(m.cacheWritesPerSecond({ readsPerSecond: 300000, postsPerSecond: f.postsPerSecond, averageFollowers: f.averageFollowers })).toBe(f.cacheWritesPerSecond);
   });
 
   it("fan-out: read-on-demand overloads the store, write-time does not, a celebrity hurts only write-time", () => {
-    const f = { readsPerSecond: 5820, postsPerSecond: 174, averageFollowers: 75, celebrityAudience: 1 };
+    const f = { readsPerSecond: 300000, postsPerSecond: 4600, averageFollowers: 75, celebrityAudience: 1 };
     expect(m.fanoutNumbers("read", f).overloaded).toBe(true);
     expect(m.fanoutNumbers("write", f).overloaded).toBe(false);
     const big = { ...f, celebrityAudience: data["load-parameters"].fanout.largestAudience };
@@ -75,7 +75,7 @@ describe("growth", () => {
 
 describe("fan-out scene", () => {
   const fd = data["load-parameters"].fanout;
-  const input = (celebrityAudience: number) => ({ readsPerSecond: 5820, postsPerSecond: fd.postsPerSecond, averageFollowers: fd.averageFollowers, celebrityAudience });
+  const input = (celebrityAudience: number) => ({ readsPerSecond: 300000, postsPerSecond: fd.postsPerSecond, averageFollowers: fd.averageFollowers, celebrityAudience });
   const run = (design: m.FanoutDesign, f: m.FanoutInput) => {
     const total = f.readsPerSecond + f.postsPerSecond + m.CELEBRITY_POSTS_PER_SECOND;
     return analyse(m.fanoutGraph(design, f), { id: "fanout", label: "fanout", seed: 1, failures: [], invariants: [], load: { rps: total, durationS: 20, warmupS: 2, operations: [
@@ -100,19 +100,21 @@ describe("fan-out scene", () => {
     }
   });
 
-  it("fan-out on read overloads the store about 6.8 times; on write the cache stays near 6%", () => {
+  it("at the book's Twitter load, fan-out on read is about 44 times over; on write the cache is half busy", () => {
     const read = m.fanoutScene("read", input(1));
-    expect(read.nodes.db.util).toBeCloseTo(6.82, 1);
-    expect(Math.round(read.opsPerSecond)).toBe(436679);
+    expect(read.nodes.db.util).toBeCloseTo(43.95, 1);
+    expect(Math.round(read.opsPerSecond)).toBe(22504605); // 300k reads x 75 lookups, plus posts
     const write = m.fanoutScene("write", input(1));
-    expect(write.nodes.cache.util).toBeCloseTo(0.059, 2);
-    expect(Math.round(write.opsPerSecond)).toBe(18875);
+    expect(write.nodes.cache.util).toBeCloseTo(0.504, 2);
+    expect(Math.round(write.opsPerSecond)).toBe(645005); // 300k reads + 345k timeline writes
+    const hybrid = m.fanoutScene("hybrid", input(1));
+    expect(hybrid.overloaded).toBe(false);
   });
 
-  it("the largest audience turns write fan-out red only past about 60,000 followers; hybrid stays flat", () => {
-    expect(fd.largestAudience).toBe(1_000_000);
-    expect(m.fanoutScene("write", input(20_000)).overloaded).toBe(false);
-    expect(m.fanoutScene("write", input(70_000)).overloaded).toBe(true);
+  it("one celebrity turns write fan-out red only past about 128,000 followers; hybrid stays flat", () => {
+    expect(fd.largestAudience).toBe(30_000_000); // "over 30 million followers" (DDIA 1e, ch. 1, Describing Load)
+    expect(m.fanoutScene("write", input(120_000)).overloaded).toBe(false);
+    expect(m.fanoutScene("write", input(130_000)).overloaded).toBe(true);
     expect(m.fanoutScene("write", input(fd.largestAudience)).overloaded).toBe(true);
     expect(m.fanoutScene("hybrid", input(fd.largestAudience)).util).toBe(m.fanoutScene("hybrid", input(1)).util);
   });

@@ -9,8 +9,8 @@ export const fanout: SceneSpec = {
     { id: "readers", kind: "crowd", at: [5.5, 8.5], label: "Readers", priority: 3 },
     { id: "author", kind: "author", at: [-1.1, 2.7], label: "Author", priority: 2 },
     { id: "celebrity", kind: "author", variant: "celebrity", at: [0.9, 6.4], label: "Celebrity", priority: 3 },
-    { id: "api", kind: "app_server", at: [6, 3], label: "Timeline API", instances: 32, priority: 4 },
-    { id: "store", kind: "database", at: [5.2, -4], label: "Post store", shards: 8, priority: 4 },
+    { id: "api", kind: "app_server", at: [6, 3], label: "Timeline API", instances: 128, priority: 4 },
+    { id: "store", kind: "database", at: [5.2, -4], label: "Post store", shards: 32, priority: 4 },
     { id: "cache", kind: "cache", variant: "timelines", at: [12, 3], label: "Timeline caches", priority: 4 },
     { id: "followers", kind: "followers", at: [16.5, 2.5], label: "Followers' timelines", priority: 1 },
   ],
@@ -29,6 +29,7 @@ export const fanout: SceneSpec = {
   steps: [
     {
       id: "load",
+      lesson: "3.3",
       name: "The load",
       title: "Two operations, very different volumes",
       tag: "setup",
@@ -55,6 +56,7 @@ export const fanout: SceneSpec = {
     },
     {
       id: "read",
+      lesson: "3.4",
       name: "Fan-out on read",
       title: "Fan-out on read: merge when someone looks",
       tag: "problem",
@@ -81,10 +83,11 @@ export const fanout: SceneSpec = {
         "The store must answer {read.ops} lookups a second. It turns red: {read.over|times} more work than it can do.",
       ],
       callout: { kind: "watch", text: "Work per read grows with the number of accounts the reader follows." },
-      changed: [{ sign: "+", text: "Post store, 8 shards" }, { sign: "~", text: "Every read fans out ×{read.lookups}" }],
+      changed: [{ sign: "+", text: "Post store, 32 shards" }, { sign: "~", text: "Every read fans out ×{read.lookups}" }],
     },
     {
       id: "write",
+      lesson: "3.4",
       name: "Fan-out on write",
       title: "Fan-out on write: fill each timeline in advance",
       tag: "solution",
@@ -120,6 +123,7 @@ export const fanout: SceneSpec = {
     },
     {
       id: "compare",
+      lesson: "3.4",
       name: "Side by side",
       title: "Same load, two designs",
       tag: "insight",
@@ -172,6 +176,7 @@ export const fanout: SceneSpec = {
     },
     {
       id: "celebrity",
+      lesson: "3.5",
       name: "A celebrity",
       title: "One account with a huge audience",
       tag: "problem",
@@ -188,7 +193,7 @@ export const fanout: SceneSpec = {
       util: { cache: "write.cache.util" },
       stacks: { cache: "write.cache.util" },
       flags: [{ at: "cache", text: "{write.over|times} over capacity", level: "bad", when: "write.util" }],
-      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 1_000_000, scale: "log", input: "celebrityAudience" },
+      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience" },
       chips: [
         { id: "audience", label: "Celebrity's followers", metric: "audience", format: "int" },
         { id: "cache-ops", label: "Cache ops/s", metric: "write.ops", format: "int", levelFrom: "write.util" },
@@ -201,10 +206,11 @@ export const fanout: SceneSpec = {
         "Watch the cache's pill climb. Somewhere along the track it turns red, and posts queue at the cache.",
       ],
       callout: { kind: "watch", text: "How followers are spread across accounts is a load parameter in its own right." },
-      changed: [{ sign: "+", text: "A celebrity author" }, { sign: "~", text: "Their audience is a slider, 1 to 1,000,000" }],
+      changed: [{ sign: "+", text: "A celebrity author" }, { sign: "~", text: "Their audience is a slider, 1 to 30 million" }],
     },
     {
       id: "hybrid",
+      lesson: "3.6",
       name: "The hybrid",
       title: "The hybrid: fan out the many, merge the few",
       tag: "recap",
@@ -221,7 +227,7 @@ export const fanout: SceneSpec = {
         { link: "merge", op: "reply", rate: "reads" },
       ],
       util: { cache: "hybrid.cache.util", store: "hybrid.db.util" },
-      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 1_000_000, scale: "log", input: "celebrityAudience" },
+      control: { id: "audience", label: "Celebrity's followers", min: 1, max: 30_000_000, scale: "log", input: "celebrityAudience" },
       chips: [
         { id: "read-design", label: "Fan-out on read", metric: "read.util", format: "pct", levelFrom: "read.util" },
         { id: "write-design", label: "Fan-out on write", metric: "write.util", format: "pct", levelFrom: "write.util" },

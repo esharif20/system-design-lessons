@@ -49,9 +49,9 @@ export const CELEBRITY_POSTS_PER_SECOND = 5; // one very large account posting a
 export type FanoutDesign = "write" | "read" | "hybrid";
 export type FanoutInput = { readsPerSecond: number; postsPerSecond: number; averageFollowers: number; celebrityAudience: number; celebrityPostsPerSecond?: number };
 
-const cache = node("cache", "cache", "generic", { instances: 16, serviceMs: 0.05, hitRate: 1 }, "Timeline caches");
-const store = node("db", "database", "generic", { shards: 8, concurrency: 8, serviceMs: 1 }, "Post store");
-const baseNodes = [node("client", "client", "browser", {}, "Clients"), node("app", "app_server", "generic", { instances: 32, concurrency: 4, serviceMs: 1 }, "App servers")];
+const cache = node("cache", "cache", "generic", { instances: 64, serviceMs: 0.05, hitRate: 1 }, "Timeline caches");
+const store = node("db", "database", "generic", { shards: 32, concurrency: 16, serviceMs: 1 }, "Post store");
+const baseNodes = [node("client", "client", "browser", {}, "Clients"), node("app", "app_server", "generic", { instances: 128, concurrency: 4, serviceMs: 1 }, "App servers")];
 
 export function fanoutGraph(design: FanoutDesign, f: Pick<FanoutInput, "averageFollowers" | "celebrityAudience">): DesignGraph {
   const e1 = edge("e1", "client", "app");
