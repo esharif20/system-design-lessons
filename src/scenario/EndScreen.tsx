@@ -1,0 +1,41 @@
+import type { GradeResponse } from "@/src/contracts";
+import { structureStars } from "./runs";
+
+const Star = ({ on, gold }: { on: boolean; gold?: boolean }) => (
+  <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden className={gold ? "text-[#e0a100]" : on ? "text-[#004add]" : "text-neutral-300"}>
+    <path fill="currentColor" d="m12 2 3 6.6 7 .8-5.2 4.8 1.5 7L12 17.600 5.700 21.200l1.500-7L2 9.400l7-.8z" />
+  </svg>
+);
+
+// Two gradings, kept apart: structure (code, stars) and details and reasoning (written critiques).
+export function EndScreen({ grade, bestReferenceId, nodeLabel }: { grade: GradeResponse; bestReferenceId?: string; nodeLabel: (id: string) => string }) {
+  const s = structureStars(grade.code, bestReferenceId);
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="structure">
+        <h2 id="structure" className="text-lg font-semibold tracking-tight">Structure</h2>
+        <p className="mt-1 text-xs text-neutral-500">Marked by code from your estimates, the test cases and the questions you asked.</p>
+        <div className="mt-2 flex items-center gap-1" role="img" aria-label={`${s.stars} of 3 stars${s.gold ? ", plus a gold star for beating the best reference" : ""}`}>
+          {[0, 1, 2].map((i) => <Star key={i} on={i < s.stars} />)}
+          {s.gold && <><span className="mx-1 text-neutral-300">+</span><Star on gold /></>}
+        </div>
+        {s.gold && <p className="mt-1 text-sm text-[#9a6700]">Gold star: your design beat the best reference in most runs.</p>}
+        <ul className="mt-3 space-y-1 text-sm">
+          {s.parts.map((p) => <li key={p.label} className="flex justify-between border-b border-neutral-200 py-1"><span>{p.label}</span><span className="font-mono tabular-nums">{p.got}/{p.of}</span></li>)}
+        </ul>
+      </section>
+      <section aria-labelledby="details">
+        <h2 id="details" className="text-lg font-semibold tracking-tight">Details and reasoning</h2>
+        <p className="mt-1 inline-block border border-neutral-400 px-2 py-0.5 text-[11px] uppercase tracking-wide text-neutral-600">Unvalidated: an AI grader, not yet calibrated</p>
+        <ul className="mt-3 space-y-3">
+          {grade.rubric.map((r) => (
+            <li key={r.id} className={`border-l-2 pl-3 text-sm ${r.pass ? "border-green-700" : "border-orange-700"}`}>
+              <p className="font-medium">{r.pass ? "Met" : "Not yet"}{r.component && <span className="ml-2 font-mono text-[11px] font-normal text-neutral-500">on {nodeLabel(r.component)}</span>}</p>
+              <p className="mt-0.5 text-neutral-700">{r.critique}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

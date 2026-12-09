@@ -25,14 +25,16 @@ export type WhiteboardProps = {
   initial: unknown[];
   utilisation: Record<string, { u: number; bottleneck: boolean }>; // by node id
   bottleneckGlow: boolean;
+  pins?: Record<string, string>; // critique text by node id, shown beside that component
   onGraph: (graph: DesignGraph, warnings: string[], elements: readonly BoardElement[]) => void;
   onSelect: (s: Selection) => void;
   onDrill: (sdmId: string) => void;
   onHandle: (h: BoardHandle) => void;
   reducedMotion: boolean;
+  locked?: boolean; // after submit the design is fixed
 };
 
-export default function Whiteboard({ initial, utilisation, bottleneckGlow, onGraph, onSelect, onDrill, onHandle, reducedMotion }: WhiteboardProps) {
+export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked }: WhiteboardProps) {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
@@ -129,12 +131,18 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, onGra
     >
       <Excalidraw
         excalidrawAPI={onApi}
+        viewModeEnabled={locked}
         initialData={initialData}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }}
         onChange={onChange as never}
       />
       {/* Utilisation badges follow their component as the camera moves. */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden={false}>
+        {boxes.filter((b) => pins[b.sdmId]).map((b) => (
+          <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
+            {pins[b.sdmId]}
+          </div>
+        ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];
           if (!u) return null;

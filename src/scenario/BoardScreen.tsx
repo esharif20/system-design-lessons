@@ -1,5 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ScenarioApi } from "./api";
+import { ErrorNotice } from "./Notice";
+import { RunDrawer } from "./RunDrawer";
+import { RevealCards } from "./RevealCards";
+import { SplitView } from "./SplitView";
+import { ReviewChat } from "./ReviewChat";
+import { EndScreen } from "./EndScreen";
+import { useAfterSubmit } from "./useAfterSubmit";
+import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import { boardToGraph, inferredCacheAside, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
@@ -17,7 +26,16 @@ import { WhiteboardLoader } from "./WhiteboardLoader";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 
-export function BoardScreen({ scenario, step, rightExtra }: { scenario: ScenarioView; step: Step; rightExtra?: React.ReactNode }) {
+export type SubmitPort = {
+  api: ScenarioApi;
+  sessionId: string | null;
+  ensureSession: () => Promise<string>;
+  estimates: Record<string, string>;
+  submitted: boolean;
+  onSubmitted: (sessionId: string) => void;
+};
+
+export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; step: Step; port: SubmitPort }) {
   const reduced = useReducedMotion();
   const [initial, setInitial] = useState<unknown[] | null>(null);
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
@@ -26,6 +44,12 @@ export function BoardScreen({ scenario, step, rightExtra }: { scenario: Scenario
   const [drill, setDrill] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [overall, setOverall] = useState("");
+  const [bottleneck, setBottleneck] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<"chat" | "grade">("chat");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<unknown>(null);
+  const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
   const handle = useRef<BoardHandle | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -88,13 +112,34 @@ export function BoardScreen({ scenario, step, rightExtra }: { scenario: Scenario
   const onNodeParam = (id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v));
   const onNodeProfile = (id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p }));
 
+  async function submit() {
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const sid = await port.ensureSession();
+      const estimates = Object.fromEntries(Object.entries(port.estimates).filter(([, v]) => v.trim() !== "" && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
+      await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates });
+      port.onSubmitted(sid);
+    } catch (e) {
+      setSubmitError(e);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const pins = Object.fromEntries((after.grade?.rubric ?? []).filter((r) => r.component).map((r) => [r.component!, r.critique]));
+  const openRef = after.refs?.find((r) => r.id === open) ?? null;
+  const bestRef = after.refs?.length ? [...after.refs].sort((a, b) => b.rank - a.rank)[0].id : undefined;
+
   if (initial === null) return <div className="grid flex-1 place-items-center font-mono text-sm text-neutral-500">Loading your board</div>;
 
   return (
     <div className="flex min-h-0 flex-1">
       <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
       <div className="relative min-w-0 flex-1 bg-white/60">
-        <WhiteboardLoader initial={initial} utilisation={util} bottleneckGlow={false} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} />
+        <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
+        {step === "run" && <RunDrawer scenario={scenario} graph={graph} onBottleneck={setBottleneck} />}
+        {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
       </div>
       <aside className="w-80 shrink-0 overflow-y-auto border-l border-neutral-300 bg-white p-4" aria-label="Inspector">
         {drillNode ? (
@@ -115,7 +160,24 @@ export function BoardScreen({ scenario, step, rightExtra }: { scenario: Scenario
         {step === "reason" && (
           <ReasonPanel notes={overall} onNotes={(t) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); }} />
         )}
-        {rightExtra}
+        {step === "reason" && (
+          <div className="mt-4">
+            <button type="button" onClick={submit} disabled={submitting || graph.nodes.length === 0} className="w-full bg-[#004add] px-4 py-2 text-white disabled:opacity-50">{submitting ? "Submitting" : "Submit my design"}</button>
+            <p className="mt-1 text-xs text-neutral-500">Once submitted the design is fixed and the reference designs are shown. Needs a GitHub sign-in.</p>
+            {submitError !== null && <div className="mt-2"><ErrorNotice error={submitError} /></div>}
+          </div>
+        )}
+        {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
+        {step === "review" && port.sessionId && (
+          <div className="flex h-full flex-col">
+            <div role="tablist" className="mb-3 flex gap-1 text-sm">
+              {(["chat", "grade"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`border px-3 py-1 ${tab === t ? "border-[#004add] bg-[#004add] text-white" : "border-neutral-300"}`}>{t === "chat" ? "Reviewer" : "Grade"}</button>)}
+            </div>
+            <div className="min-h-0 flex-1">
+              {tab === "chat" ? <ReviewChat sessionId={port.sessionId} /> : after.grade ? <EndScreen grade={after.grade} bestReferenceId={bestRef} nodeLabel={(id) => label(id)} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Marking your design</p>}
+            </div>
+          </div>
+        )}
       </aside>
     </div>
   );

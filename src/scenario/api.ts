@@ -9,6 +9,7 @@ import type {
   SubmitRequest,
 } from "@/src/contracts";
 import type { z } from "zod";
+import type { ScenarioPublic } from "@/src/contracts";
 
 export class ScenarioApiError extends Error {
   constructor(
@@ -70,6 +71,11 @@ export function createScenarioApi(f: Fetch = (...a) => fetch(...a)) {
     clarify: (sessionId: string, question: string) => call<ClarifyResponse>(f, "/api/clarify", { sessionId, question }),
     submit: (body: z.input<typeof SubmitRequest>) => call<{ submitted: true }>(f, "/api/submit", body),
     grade: (sessionId: string) => call<GradeResponse>(f, "/api/grade", { sessionId }),
+    // Names and explanations of the references; the server refuses until the session has submitted.
+    reveal: (scenarioId: string, sessionId: string) => {
+      const [book, chapter, slug] = scenarioId.split(".");
+      return call<{ references: ScenarioPublic["referenceSolutions"] }>(f, `/books/${book}/${chapter}/${slug}/reveal`, { sessionId });
+    },
   };
 }
 export type ScenarioApi = ReturnType<typeof createScenarioApi>;

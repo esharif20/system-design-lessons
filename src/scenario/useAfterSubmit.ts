@@ -1,0 +1,55 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import type { CompareResult, DesignGraph, GradeResponse, ScenarioPublic, SimResult } from "@/src/contracts";
+import type { ScenarioApi } from "./api";
+import { createSimClient, type SimClient } from "./simClient";
+import type { ScenarioView } from "./view";
+
+type Ref = ScenarioPublic["referenceSolutions"][number];
+export type After = {
+  refs: Ref[] | null;
+  mine: SimResult | null;
+  refResults: Record<string, SimResult>;
+  compare: CompareResult | null;
+  grade: GradeResponse | null;
+  error: unknown;
+};
+
+// Everything that only exists after submit: the named references, their runs against yours, and the grade.
+export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView; sessionId: string | null; graph: DesignGraph; submitted: boolean }): After {
+  const { api, scenario, sessionId, graph, submitted } = opts;
+  const [state, setState] = useState<After>({ refs: null, mine: null, refResults: {}, compare: null, grade: null, error: null });
+  const sim = useRef<SimClient | null>(null);
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+
+  useEffect(() => {
+    if (!submitted || !sessionId) return;
+    let live = true;
+    sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
+    const set = (p: Partial<After>) => live && setState((s) => ({ ...s, ...p }));
+    (async () => {
+      try {
+        const { references } = await api.reveal(scenario.id, sessionId);
+        set({ refs: references });
+        const tc = scenario.testCases[0];
+        const so = { runs: 30, maxRequests: 10_000 };
+        const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
+        const refResults: Record<string, SimResult> = {};
+        for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
+        const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 30 } });
+        set({ mine, refResults, compare });
+      } catch (e) {
+        set({ error: e });
+      }
+      try {
+        set({ grade: await api.grade(sessionId) });
+      } catch (e) {
+        set({ error: e });
+      }
+    })();
+    return () => { live = false; sim.current?.dispose(); };
+  }, [submitted, sessionId, api, scenario]);
+
+  return state;
+}

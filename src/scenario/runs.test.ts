@@ -1,3 +1,4 @@
+import type { SimResult } from "@/src/contracts";
 import { describe, expect, it } from "vitest";
 import { histogram, median, ms, opOf, structureStars, worstP99 } from "./runs";
 import { parseChunk, readReview, toolChip } from "./reviewStream";
@@ -62,7 +63,7 @@ describe("review stream", () => {
 describe("sim client", () => {
   it("runs on the main thread without a Worker and reports errors", async () => {
     const c = createSimClient();
-    const r = await c.run({ kind: "analyse", graph: mmc(1, 10), testCase: gateCase() });
+    const r = await c.run<SimResult>({ kind: "analyse", graph: mmc(1, 10), testCase: gateCase() });
     expect(r.method).toBe("analytical");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await expect(c.run({ kind: "analyse", graph: { version: 2 } as any, testCase: gateCase() })).rejects.toThrow();

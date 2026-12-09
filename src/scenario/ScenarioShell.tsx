@@ -24,7 +24,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [submitted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const go = (s: Step) => {
     if (!canEnter(s, step, submitted)) return;
@@ -43,7 +43,24 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
         </div>
       </header>
       {showsBoard(step) ? (
-        <div className="flex min-h-0 flex-1"><BoardScreen scenario={scenario} step={step} /></div>
+        <div className="flex min-h-0 flex-1"><BoardScreen
+            scenario={scenario}
+            step={step}
+            port={{
+              api,
+              sessionId,
+              estimates: values,
+              submitted,
+              ensureSession: async () => {
+                if (sessionId) return sessionId;
+                const s = await api.startSession(scenario.id);
+                setSessionId(s.sessionId);
+                setRemaining(s.remainingToday);
+                return s.sessionId;
+              },
+              onSubmitted: (sid) => { setSessionId(sid); setSubmitted(true); setStep("reveal"); },
+            }}
+          /></div>
       ) : (
         <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-10">
           <section className="border border-neutral-300 bg-white p-6 shadow-[0_1px_0_rgba(0,0,0,0.04)]">
