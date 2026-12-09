@@ -80,6 +80,18 @@ describe.each(scenarioIds)("scenario %s", (id) => {
   });
 });
 
+describe("citations", () => {
+  it("gives every ch01 ref a section", () => {
+    const refs: unknown[] = [...loadTerms(BOOK, 1).map((t) => t.ref)];
+    for (const id of scenarioIds) {
+      const s = loadScenario(id);
+      refs.push(...s.concepts.map((c) => c.ref), ...s.referenceSolutions.flatMap((r) => r.refs));
+    }
+    expect(refs.length).toBeGreaterThan(30);
+    for (const r of refs) expect((r as { section?: string }).section?.length).toBeGreaterThan(0);
+  });
+});
+
 describe("explainer and diagrams", () => {
   const mdx = readFileSync(path.join(CH, "explainer.mdx"), "utf8");
   const diagrams = JSON.parse(readFileSync(path.join(CH, "diagrams.json"), "utf8"));
