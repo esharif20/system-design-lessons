@@ -5,6 +5,7 @@ import type { ArmScore } from "./metrics";
 
 // On 50 questions, one question moved from rank 1 to rank 2 changes MRR by 0.01: smaller gaps are noise.
 const NOISE_MRR = 0.02;
+const INGEST_DECISION = "Decided 9 December 2026: `rag:ingest` writes them only with `--context` (ADR 0006 amendment).";
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 // A step stays when it improves recall@5, or ties it and improves MRR (ADR 0006).
@@ -24,10 +25,10 @@ export function decisions(s: Partial<Record<Arm, ArmScore>>): string[] {
     const close = hybrid.recall5 === noCtx.recall5 && Math.abs(hybrid.mrr - noCtx.mrr) < NOISE_MRR;
     out.push(
       close
-        ? `Context sentences: no measurable gain on this set (recall@5 ${pct(hybrid.recall5)} vs ${pct(noCtx.recall5)}, MRR ${hybrid.mrr.toFixed(3)} vs ${noCtx.mrr.toFixed(3)}). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for.`
+        ? `Context sentences: no measurable gain on this set (recall@5 ${pct(hybrid.recall5)} vs ${pct(noCtx.recall5)}, MRR ${hybrid.mrr.toFixed(3)} vs ${noCtx.mrr.toFixed(3)}). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for. ${INGEST_DECISION}`
         : beats(hybrid, noCtx)
           ? "Context sentences: keep. Hybrid with them beats hybrid without."
-          : "Context sentences: drop or rework. They do not improve recall@5 or MRR.",
+          : `Context sentences: drop or rework. They do not improve recall@5 or MRR. ${INGEST_DECISION}`,
     );
   }
   if (hybrid && fs) {

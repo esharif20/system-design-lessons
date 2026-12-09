@@ -47,8 +47,35 @@ beforeEach(async () => {
 });
 
 describe("runIngest", () => {
+  it("writes no context sentences by default (ADR 0006 amendment): no Haiku call, text-only embeddings", async () => {
+    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    expect(r.status).toBe("indexed");
+    expect(calls).toBe(0);
+    const rows = await db.select().from(bookChunk);
+    expect(rows).toHaveLength(6);
+    expect(rows.every((c) => c.context === "" && c.embedding !== null)).toBe(true);
+    expect((await db.select().from(ledger)).map((x) => x.model)).toEqual(["gemini-embedding-2"]);
+    expect(printed.join("\n")).toMatch(/context sentences £0\.00|context sentences 0(\.0)?p/);
+  });
+
+  it("keeps sentences an earlier --context run paid for, and re-embeds only changed chunks", async () => {
+    await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
+    const changed = deps({
+      readBook: async () => {
+        const src = fixtureBook();
+        src.pages[6] = src.pages[6].replace("The hashing example number 6", "The hashing example number six");
+        return src;
+      },
+    });
+    await runIngest(changed, { book: "demo", yes: true, maxGbp: 3 });
+    expect(calls).toBe(6); // none new
+    expect(embedCalls.at(-1)).toHaveLength(1);
+    const rows = await db.select().from(bookChunk);
+    expect(rows.filter((c) => c.context === "").map((c) => c.text)).toEqual([expect.stringMatching(/number six/)]);
+  });
+
   it("ends by printing the run's total spend, for the owner to log", async () => {
-    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(printed.at(-1)).toMatch(/^total spent this run: (£\d+\.\d{2}|\d+(\.\d)?p) \(ledger purpose "ingest"/);
   });
 
@@ -70,7 +97,7 @@ describe("runIngest", () => {
         return typeof v === "function" ? v.bind(t) : v;
       },
     }) as Db;
-    const r = await runIngest({ ...deps(), db: flaky, recordEvery: 2 }, { book: "demo", yes: true, maxGbp: 3 });
+    const r = await runIngest({ ...deps(), db: flaky, recordEvery: 2 }, { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(r.status).toBe("indexed");
     const ctx = (await db.select().from(ledger)).filter((x) => x.model === "claude-haiku-5-5");
     expect(ctx).toHaveLength(1);
@@ -79,7 +106,7 @@ describe("runIngest", () => {
   });
 
   it("prints an estimate and spends nothing without --yes", async () => {
-    const r = await runIngest(deps(), { book: "demo", yes: false, maxGbp: 3 });
+    const r = await runIngest(deps(), { book: "demo", context: true, yes: false, maxGbp: 3 });
     expect(r.status).toBe("estimated");
     expect(r.estimateMicros).toBeGreaterThan(0);
     expect(calls + embedCalls.length).toBe(0);
@@ -88,14 +115,14 @@ describe("runIngest", () => {
   });
 
   it("refuses before any call when the estimate is over --max-gbp", async () => {
-    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 0.000001 });
+    const r = await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 0.000001 });
     expect(r.status).toBe("refused");
     expect(calls).toBe(0);
     expect(await db.select().from(ledger)).toEqual([]);
   });
 
   it("indexes with context and embeddings and records the real spend as ingest, past the daily cap", async () => {
-    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    const r = await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(r.status).toBe("indexed");
     expect(calls).toBe(6);
     const rows = await db.select().from(bookChunk);
@@ -113,11 +140,11 @@ describe("runIngest", () => {
 
   it("stops at the cap mid-run, settles what was billed and keeps the sentences it paid for", async () => {
     const tiny = 0.0012; // £0.0012 = 1,566 micros: room for the first replies only, once embeddings are allowed for
-    const before = await runIngest(deps(), { book: "demo", yes: false, maxGbp: tiny });
+    const before = await runIngest(deps(), { book: "demo", context: true, yes: false, maxGbp: tiny });
     expect(before.status).toBe("estimated"); // the upper estimate fits under this cap...
     const r = await runIngest(
       deps({ contextModel: new MockLanguageModelV4({ doGenerate: async () => (calls++, { content: [{ type: "text", text: "S." }], finishReason: { unified: "stop", raw: undefined }, usage: { ...usage, outputTokens: { total: 2_000, text: 2_000, reasoning: undefined } }, warnings: [] }) }) }),
-      { book: "demo", yes: true, maxGbp: tiny },
+      { book: "demo", context: true, yes: true, maxGbp: tiny },
     ); // ...but each reply costs $0.00123 (200 + 30 + 1,000 micros), far above it
     expect(r.status).toBe("stopped");
     expect(embedCalls).toEqual([]);
@@ -132,13 +159,13 @@ describe("runIngest", () => {
 
 describe("runIngest resumes", () => {
   it("writes each sentence once paid for, so a failed embedding run never pays Haiku twice", async () => {
-    await expect(runIngest(deps({ embedDocs: async () => Promise.reject(new Error("batch failed")) }), { book: "demo", yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
+    await expect(runIngest(deps({ embedDocs: async () => Promise.reject(new Error("batch failed")) }), { book: "demo", context: true, yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
     expect(calls).toBe(6);
     expect((await db.select().from(bookChunk)).map((c) => [c.id, /^Sentence \d\.$/.test(c.context), c.embedding])).toEqual(
       ["demo.ch1.001", "demo.ch1.002", "demo.ch1.003", "demo.ch1.004", "demo.ch2.001", "demo.ch2.002"].map((id) => [id, true, null]),
     );
     printed = [];
-    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    const r = await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(r.status).toBe("indexed");
     expect(calls).toBe(6); // no new Haiku calls
     expect(embedCalls.at(-1)).toHaveLength(6);
@@ -149,10 +176,10 @@ describe("runIngest resumes", () => {
   });
 
   it("does nothing and spends nothing when the index is complete", async () => {
-    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     const before = await db.select().from(ledger);
     printed = [];
-    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    const r = await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(r).toMatchObject({ status: "indexed", estimateMicros: 0, spentMicros: 0 });
     expect(calls).toBe(6);
     expect(embedCalls).toHaveLength(1);
@@ -160,7 +187,7 @@ describe("runIngest resumes", () => {
   });
 
   it("pays again only for chunks whose text changed, and drops chunks that no longer exist", async () => {
-    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    await runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 });
     await db.insert(bookChunk).values({ id: "demo.ch9.001", book: "demo", chapter: 9, section: "Gone", pageStart: 1, pageEnd: 1, text: "old", context: "old" });
     const changed = deps({
       readBook: async () => {
@@ -169,7 +196,7 @@ describe("runIngest resumes", () => {
         return src;
       },
     });
-    await runIngest(changed, { book: "demo", yes: true, maxGbp: 3 });
+    await runIngest(changed, { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(calls).toBe(7);
     expect(embedCalls.at(-1)).toHaveLength(1);
     expect(embedCalls.at(-1)![0]).toMatch(/number six/);
@@ -181,13 +208,13 @@ describe("runIngest resumes", () => {
 describe("runIngest spend", () => {
   it("is refused when the month has no room for the estimate, before any call", async () => {
     await db.insert(ledger).values({ id: "seed", userId: null, purpose: "review", model: "m", reservedMicros: 49_999_000, costMicros: 49_999_000, status: "settled", createdAt: new Date() });
-    await expect(runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 })).rejects.toMatchObject({ code: "budget_exhausted" });
+    await expect(runIngest(deps(), { book: "demo", context: true, yes: true, maxGbp: 3 })).rejects.toMatchObject({ code: "budget_exhausted" });
     expect(calls).toBe(0);
   });
 
   it("leaves no reserved row when the run fails part way, and records what was spent", async () => {
     const failing = deps({ embedDocs: async () => Promise.reject(new Error("batch failed")) });
-    await expect(runIngest(failing, { book: "demo", yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
+    await expect(runIngest(failing, { book: "demo", context: true, yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
     const rows = await db.select().from(ledger);
     expect(rows.map((r) => [r.model, r.status])).toEqual([
       ["claude-haiku-5-5", "settled"],
@@ -209,7 +236,7 @@ describe("runIngest spend", () => {
         return { vectors: texts.map(fakeEmbed), tokens: 1 };
       },
     });
-    await runIngest(big, { book: "demo", yes: true, maxGbp: 3 });
+    await runIngest(big, { book: "demo", context: true, yes: true, maxGbp: 3 });
     expect(calls).toBeGreaterThan(10);
     expect(rowsSeenMidRun).toEqual([{ status: "settled", cost: calls * 245 }]);
   });
@@ -229,13 +256,13 @@ describe("rag CLI", () => {
 
   it("ingests and answers without writing any file", async () => {
     const before = tree();
-    expect(await main(["ingest", "demo", "--yes"], env())).toBe(0);
+    expect(await main(["ingest", "demo", "--yes", "--context"], env())).toBe(0);
     expect(await main(["ask", "fanout", "example", "--book", "demo", "--k", "2"], env())).toBe(0);
     expect(tree()).toBe(before);
   });
 
   it("prints section, pages, score and at most 300 characters of each hit", async () => {
-    await main(["ingest", "demo", "--yes"], env());
+    await main(["ingest", "demo", "--yes", "--context"], env());
     printed = [];
     await main(["ask", "hashing example", "--book", "demo", "--chapter", "2", "--mode", "keyword"], env());
     expect(printed[0]).toMatch(/^1\. demo\.ch2\.002 {2}ch\. 2, Hash Indexes, pp\. 6-7 \(PDF\) {2}score \d\.\d{4}\n {3}The hashing example/);
@@ -246,6 +273,11 @@ describe("rag CLI", () => {
     expect(await main(["ingest", "demo"], env())).toBe(0);
     expect(calls).toBe(0);
     expect(await main(["ingest", "../etc"], env())).toBe(1);
+  });
+
+  it("writes context sentences only with --context", async () => {
+    expect(await main(["ingest", "demo", "--yes"], env())).toBe(0);
+    expect(calls).toBe(0);
     expect(await main(["ask", "q", "--mode", "fuzzy"], env())).toBe(1);
     expect(await main(["ingest", "demo", "--max-gbp"], env())).toBe(1);
   });

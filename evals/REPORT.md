@@ -15,7 +15,7 @@ File Search is ranked by the pages its answer cites, because its API does not re
 ## Decisions
 
 - Hybrid fusion (RRF): keep. It matches or beats vector alone.
-- Context sentences: no measurable gain on this set (recall@5 100% vs 100%, MRR 0.920 vs 0.925). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for.
+- Context sentences: no measurable gain on this set (recall@5 100% vs 100%, MRR 0.920 vs 0.925). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for. Decided 9 December 2026: `rag:ingest` writes them only with `--context` (ADR 0006 amendment).
 - Managed baseline: our hybrid pipeline beats Gemini File Search (recall@5 100% vs 92%). Keep our pipeline.
 - Reranker: not added. ADR 0006 adds one only if it wins on this set; none has been tried.
 

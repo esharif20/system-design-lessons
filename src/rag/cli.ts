@@ -1,4 +1,4 @@
-// `pnpm rag:ingest <book> [--yes] [--max-gbp 3] [--pdf path]` and
+// `pnpm rag:ingest <book> [--yes] [--context] [--max-gbp 3] [--pdf path]` and
 // `pnpm rag:ask "<question>" [--book ddia-1e] [--chapter n] [--k 8] [--mode hybrid|keyword|vector]`.
 // Both print to the terminal only and write nothing but the database (ADR 0008). bin.ts wires the
 // real database and models; tests pass fakes.
@@ -26,7 +26,7 @@ function parse(argv: string[]): { pos: string[]; flags: Map<string, string | tru
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith("--")) pos.push(a);
-    else if (a === "--yes") flags.set("yes", true);
+    else if (a === "--yes" || a === "--context") flags.set(a.slice(2), true);
     else {
       const v = argv[i + 1];
       if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value`);
@@ -51,11 +51,11 @@ export async function main(argv: string[], env: CliEnv): Promise<number> {
     const { pos, flags } = parse(rest);
     if (command === "ingest") {
       const book = pos[0];
-      if (!book || !BOOK.test(book)) throw new Error("usage: rag:ingest <book> [--yes] [--max-gbp 3] [--pdf books/<book>.pdf]");
+      if (!book || !BOOK.test(book)) throw new Error("usage: rag:ingest <book> [--yes] [--context] [--max-gbp 3] [--pdf books/<book>.pdf]");
       const pdf = typeof flags.get("pdf") === "string" ? (flags.get("pdf") as string) : `books/${book}.pdf`;
       const r = await runIngest(
         { ...env.ingestDeps(pdf), db: env.db, print: env.print },
-        { book, yes: flags.get("yes") === true, maxGbp: num(flags.get("max-gbp"), "max-gbp") ?? DEFAULT_MAX_GBP },
+        { book, yes: flags.get("yes") === true, context: flags.get("context") === true, maxGbp: num(flags.get("max-gbp"), "max-gbp") ?? DEFAULT_MAX_GBP },
       );
       return r.status === "indexed" || r.status === "estimated" ? 0 : 1;
     }
