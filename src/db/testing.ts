@@ -17,9 +17,11 @@ async function migratedTemplate(): Promise<Blob> {
   return dump;
 }
 
-export async function createTestDb(): Promise<{ db: Db; client: PGlite }> {
+// Pass a logger to see the SQL a service sends (PGlite has one connection, so tests that need to
+// show locking check the statements rather than a race).
+export async function createTestDb(logger?: { logQuery(query: string, params: unknown[]): void }): Promise<{ db: Db; client: PGlite }> {
   const client = new PGlite({ loadDataDir: await (template ??= migratedTemplate()) });
-  return { db: drizzle({ client, schema }) as unknown as Db, client };
+  return { db: drizzle({ client, schema, ...(logger ? { logger } : {}) }) as unknown as Db, client };
 }
 
 // A user with a GitHub account row, as a real sign-in would leave them.
