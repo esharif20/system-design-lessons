@@ -58,6 +58,15 @@ export function lessonClaims(c: ChapterContent): Claim[] {
   return out;
 }
 
+// A sentence that opens "In this model" or "In this scenario's model" says, in words the learner reads
+// too, that it describes our simulator, not the book. It is split off and reported as ours, so the
+// rest of the text is still judged against its section.
+const MODEL = /^In this (?:scenario's )?model\b/;
+export function splitModel(sentences: string[]): { book: string[]; model: string[] } {
+  return { book: sentences.filter((x) => !MODEL.test(x.trim())), model: sentences.filter((x) => MODEL.test(x.trim())) };
+}
+const sentencesOf = (md: string) => md.split(/(?<=[.!?])\s+(?=[A-Z])/);
+
 // Lesson step id -> its Ref section, for scenes.
 const sectionsByStep = (lesson: Claim[]) => new Map(lesson.map((l) => [l.step!, l.ref?.section]));
 
@@ -72,16 +81,22 @@ export function extractClaims(c: ChapterContent): Claim[] {
     for (const k of s.concepts) out.push({ id: `scenario:${s.id}:concept:${slug(k.term)}`, file, chapter: k.ref.chapter, kind: "text", text: `The book discusses ${k.term}.`, ref: toRef(k.ref) });
     for (const r of s.referenceSolutions) {
       if (!r.refs.length) continue;
-      out.push({ id: `scenario:${s.id}:solution:${r.id}`, file, chapter: r.refs[0].chapter, kind: "text", text: `${r.title}: ${r.whyMd}`, ref: { section: r.refs[0].section, page: r.refs[0].page }, ...(r.ours ? { ours: true } : {}) });
+      const ref = { section: r.refs[0].section, page: r.refs[0].page };
+      const { book, model } = r.ours ? { book: sentencesOf(r.whyMd), model: [] } : splitModel(sentencesOf(r.whyMd));
+      out.push({ id: `scenario:${s.id}:solution:${r.id}`, file, chapter: r.refs[0].chapter, kind: "text", text: `${r.title}: ${book.join(" ")}`, ref, ...(r.ours ? { ours: true } : {}) });
+      if (model.length) out.push({ id: `scenario:${s.id}:solution:${r.id}:model`, file, chapter: r.refs[0].chapter, kind: "text", text: model.join(" "), ref, ours: true });
     }
   }
   const bySection = sectionsByStep(lesson);
   for (const { file, scene } of c.scenes ?? []) {
     for (const st of scene.steps) {
-      const words = [st.title, ...(st.body ?? []), st.card?.text, st.callout?.text].filter(Boolean).join("\n").replace(/\{[^}]+\}/g, "N");
+      const { book, model } = splitModel(st.body ?? []);
+      const fill = (xs: (string | undefined)[]) => xs.filter(Boolean).join("\n").replace(/\{[^}]+\}/g, "N");
+      const words = fill([st.title, ...book, st.card?.text, st.callout?.text]);
       if (!words.trim()) continue;
       const section = st.lesson ? bySection.get(st.lesson) : undefined;
       out.push({ id: `scene:${scene.id}:${st.id}`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: words, ref: section ? { section } : undefined });
+      if (model.length) out.push({ id: `scene:${scene.id}:${st.id}:model`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: fill(model), ref: section ? { section } : undefined, ours: true });
     }
   }
   for (const [name, d] of Object.entries(c.diagrams ?? {})) {

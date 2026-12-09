@@ -37,14 +37,14 @@ const content: ChapterContent = {
       id: "home-timeline",
       concepts: [{ term: "load parameters", ref: { book: "ddia-1e", chapter: 1, page: 29, section: "Describing Load" } }],
       referenceSolutions: [
-        { id: "write", title: "Fan-out on write", whyMd: "Cheap reads.", refs: [{ book: "ddia-1e", chapter: 1, page: 31, section: "Describing Load" }] },
+        { id: "write", title: "Fan-out on write", whyMd: "Cheap reads. In this scenario's model the cache is 50% busy.", refs: [{ book: "ddia-1e", chapter: 1, page: 31, section: "Describing Load" }] },
         { id: "none", title: "No refs", whyMd: "x", refs: [] },
         { id: "own", title: "Our extension", whyMd: "Beyond the book.", refs: [{ book: "ddia-1e", chapter: 1, page: 32, section: "Describing Performance" }], ours: true },
       ],
     },
   ],
   diagrams: { "load-parameters": { caption: "c", operations: [{ name: "timeline reads", perSecond: 300000 }], fanout: { averageFollowers: 75 } }, percentiles: { unit: "ms", responseTimesMs: [1, 2, 3] }, sample: { ours: true, p50: 90, p99: 400 } },
-  scenes: [{ file: "content/ddia-1e/ch01/scenes/fanout.ts", scene: { id: "fanout", steps: [{ id: "load", lesson: "3.3", title: "Two operations", body: ["Readers open timelines {reads} times a second."], callout: { text: "Reads win." } }] } }],
+  scenes: [{ file: "content/ddia-1e/ch01/scenes/fanout.ts", scene: { id: "fanout", steps: [{ id: "load", lesson: "3.3", title: "Two operations", body: ["Readers open timelines {reads} times a second.", "In this model the store is {util} busy."], callout: { text: "Reads win." } }] } }],
 };
 
 describe("parseRefLine", () => {
@@ -75,6 +75,11 @@ describe("extractClaims", () => {
   it("marks content flagged as our own", () => {
     expect(byId.get("scenario:home-timeline:solution:own")!.ours).toBe(true);
     expect(byId.get("scenario:home-timeline:solution:write")!.ours).toBeUndefined();
+    // Sentences that say they describe our model are split off as ours; the book's half is still judged.
+    expect(byId.get("scenario:home-timeline:solution:write")!.text).toBe("Fan-out on write: Cheap reads.");
+    expect(byId.get("scenario:home-timeline:solution:write:model")).toMatchObject({ ours: true, text: "In this scenario's model the cache is 50% busy.", ref: { section: "Describing Load" } });
+    expect(byId.get("scene:fanout:load")!.text).not.toContain("In this model");
+    expect(byId.get("scene:fanout:load:model")).toMatchObject({ ours: true, text: "In this model the store is N busy.", step: "3.3" });
     expect(byId.get("diagram:sample")).toMatchObject({ ours: true, text: 'Figures in the "sample" diagram: p50 90; p99 400' });
   });
 
@@ -114,8 +119,11 @@ describe("loadChapters on the real content", () => {
     // Flagged as our own in content (sample data; AI-native reasoning beyond the book).
     expect(claims.filter((c) => c.ours).map((c) => c.id).sort()).toEqual([
       "diagram:percentiles",
+      "scenario:ddia-1e.1.home-timeline:solution:fanout-on-read:model",
+      "scenario:ddia-1e.1.home-timeline:solution:hybrid:model",
       "scenario:ddia-1e.1.llm-latency-budget:solution:sequential",
       "scenario:ddia-1e.1.llm-latency-budget:solution:stream-and-shrink",
+      "scene:fanout:compare:model",
     ]);
   });
 });
