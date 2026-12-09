@@ -49,4 +49,7 @@ export const PRICES: Record<string, ModelPrice> = {
   // The same model called online, one query at a time (Ask the book): $0.20 per 1M input tokens
   // (https://ai.google.dev/gemini-api/docs/pricing, checked 9 December 2026). Ledger rows name it so.
   "gemini-embedding-2-online": { input: 0.2, output: 0, cacheRead: 0.2, cacheWrite: 0.2 },
+  // Gemini File Search indexes with this model by default, at its standard rate (same page): the
+  // managed baseline in the retrieval evals (GH-32). Storage and query embeddings are free.
+  "gemini-embedding-001": { input: 0.15, output: 0, cacheRead: 0.15, cacheWrite: 0.15 },
 };

@@ -2,13 +2,15 @@
 // sessions writing chapter 2+ can ground every claim in retrieved passages. Local only: it serves
 // the owner's own Claude Code sessions (ADR 0008, content-build sessions). Messages are
 // newline-delimited JSON-RPC 2.0 (MCP stdio transport); stdout carries only protocol messages.
+import { passageXml, UNTRUSTED_RULE } from "./passage";
 import type { Retriever } from "./types";
 
 export const SEARCH_TOOL = {
   name: "search_book",
   description:
     "Search an indexed book (hybrid keyword + vector). Returns passages with chunk id, chapter, section and PDF pages. " +
-    "Cite public content by chapter and section, never by PDF page, and never copy passages into content.",
+    "Cite public content by chapter and section, never by PDF page, and never copy passages into content. " +
+    UNTRUSTED_RULE,
   inputSchema: {
     type: "object",
     properties: {
@@ -49,7 +51,7 @@ export async function handleMcp(msg: Msg, retriever: Retriever): Promise<object 
       try {
         const hits = await retriever.retrieve(a.query, { book: a.book, chapter, k });
         const text = hits.length
-          ? hits.map((h) => `[${h.rank}] ${h.id} | ch. ${h.chapter}, ${h.section} | PDF pp. ${h.pageStart}-${h.pageEnd}\n${h.text}`).join("\n\n")
+          ? `${UNTRUSTED_RULE}\n\n${hits.map((h) => passageXml(h, { pages: true })).join("\n\n")}`
           : "No passages found.";
         return reply({ content: [{ type: "text", text }], structuredContent: { hits }, isError: false });
       } catch (e) {

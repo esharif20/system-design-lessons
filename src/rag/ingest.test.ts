@@ -47,6 +47,37 @@ beforeEach(async () => {
 });
 
 describe("runIngest", () => {
+  it("ends by printing the run's total spend, for the owner to log", async () => {
+    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    expect(printed.at(-1)).toMatch(/^total spent this run: (£\d+\.\d{2}|\d+(\.\d)?p) \(ledger purpose "ingest"/);
+  });
+
+  it("keeps recording context spend after one failed ledger update", async () => {
+    // The first ledger write fails once (a transient DB error); later cumulative updates must land.
+    let failOnce = true;
+    const flaky = new Proxy(db, {
+      get(t, p) {
+        if (p === "insert") {
+          return (table: unknown) => {
+            if (table === ledger && failOnce) {
+              failOnce = false;
+              throw new Error("transient");
+            }
+            return t.insert(table as typeof ledger);
+          };
+        }
+        const v = Reflect.get(t, p);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    }) as Db;
+    const r = await runIngest({ ...deps(), db: flaky, recordEvery: 2 }, { book: "demo", yes: true, maxGbp: 3 });
+    expect(r.status).toBe("indexed");
+    const ctx = (await db.select().from(ledger)).filter((x) => x.model === "claude-haiku-5-5");
+    expect(ctx).toHaveLength(1);
+    expect(ctx[0].usage).toEqual({ calls: 6 });
+    expect(ctx[0].costMicros).toBe(6 * 245);
+  });
+
   it("prints an estimate and spends nothing without --yes", async () => {
     const r = await runIngest(deps(), { book: "demo", yes: false, maxGbp: 3 });
     expect(r.status).toBe("estimated");

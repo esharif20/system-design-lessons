@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { extractClaims, lessonClaims, parseRefLine, type ChapterContent } from "./extract";
+
+const lessonMd = `# Chapter
+
+## Section 1: Load
+
+### Step 3.3: The load
+
+**Scene.** Boxes.
+
+**Text.** Reads outnumber posts.
+
+**Key idea.** Know the ratio.
+
+**Book example.** About 4.6k posts a second.
+
+**Ref.** DDIA 1e, ch. 1, Describing Load.
+
+### Step 2.5: Why bother
+
+**Text.** Bugs cost money.
+
+**Ref.** DDIA 1e, ch. 1, How Important Is Reliability?
+
+---
+`;
+
+const content: ChapterContent = {
+  book: "ddia-1e",
+  chapter: 1,
+  dir: "content/ddia-1e/ch01",
+  lessonMd,
+  terms: [{ term: "Fan-out", definitionMd: "Requests to other services per request.", ref: { book: "ddia-1e", chapter: 1, page: 29, section: "Describing Load" } }],
+  scenarios: [
+    {
+      id: "home-timeline",
+      concepts: [{ term: "load parameters", ref: { book: "ddia-1e", chapter: 1, page: 29, section: "Describing Load" } }],
+      referenceSolutions: [
+        { id: "write", title: "Fan-out on write", whyMd: "Cheap reads.", refs: [{ book: "ddia-1e", chapter: 1, page: 31, section: "Describing Load" }] },
+        { id: "none", title: "No refs", whyMd: "x", refs: [] },
+      ],
+    },
+  ],
+  diagrams: { "load-parameters": { caption: "c", operations: [{ name: "timeline reads", perSecond: 300000 }], fanout: { averageFollowers: 75 } }, percentiles: { unit: "ms", responseTimesMs: [1, 2, 3] } },
+  scenes: [{ file: "content/ddia-1e/ch01/scenes/fanout.ts", scene: { id: "fanout", steps: [{ id: "load", lesson: "3.3", title: "Two operations", body: ["Readers open timelines {reads} times a second."], callout: { text: "Reads win." } }] } }],
+};
+
+describe("parseRefLine", () => {
+  it("reads the section, keeping a question mark", () => {
+    expect(parseRefLine("**Ref.** DDIA 1e, ch. 1, Describing Load.")).toBe("Describing Load");
+    expect(parseRefLine("**Ref.** DDIA 1e, ch. 1, How Important Is Reliability?")).toBe("How Important Is Reliability?");
+    expect(parseRefLine("**Ref.** somewhere")).toBeUndefined();
+  });
+});
+
+describe("extractClaims", () => {
+  const claims = extractClaims(content);
+  const byId = new Map(claims.map((c) => [c.id, c]));
+
+  it("takes each lesson step's text, key idea and book example under its Ref section, not the scene", () => {
+    expect(byId.get("lesson:3.3")).toMatchObject({ file: "content/ddia-1e/ch01/lesson.md", step: "3.3", kind: "text", ref: { section: "Describing Load" } });
+    expect(byId.get("lesson:3.3")!.text).toBe("The load\nReads outnumber posts.\nKnow the ratio.\nAbout 4.6k posts a second.");
+    expect(byId.get("lesson:2.5")!.ref).toEqual({ section: "How Important Is Reliability?" });
+  });
+
+  it("takes terms, scenario concepts and solutions with refs, skipping solutions without refs", () => {
+    expect(byId.get("term:fan-out")).toMatchObject({ ref: { section: "Describing Load", page: 29 } });
+    expect(byId.get("scenario:home-timeline:concept:load-parameters")).toMatchObject({ ref: { section: "Describing Load", page: 29 } });
+    expect(byId.get("scenario:home-timeline:solution:write")).toMatchObject({ ref: { section: "Describing Load", page: 31 } });
+    expect(byId.has("scenario:home-timeline:solution:none")).toBe(false);
+  });
+
+  it("checks scene words under their lesson step's section, with placeholders blanked", () => {
+    expect(byId.get("scene:fanout:load")).toMatchObject({ step: "3.3", ref: { section: "Describing Load" } });
+    expect(byId.get("scene:fanout:load")!.text).toBe("Two operations\nReaders open timelines N times a second.\nReads win.");
+  });
+
+  it("takes a diagram's scalar figures and skips number series", () => {
+    expect(byId.get("diagram:load-parameters")).toMatchObject({ kind: "number", text: 'Figures in the "load-parameters" diagram: operations timeline reads perSecond 300000; fanout averageFollowers 75' });
+    expect(byId.has("diagram:percentiles")).toBe(false);
+  });
+});
+
+describe("chapter 1 content", () => {
+  it("gives every lesson step a Ref section", async () => {
+    const { readFileSync } = await import("node:fs");
+    const steps = lessonClaims({ book: "ddia-1e", chapter: 1, dir: "content/ddia-1e/ch01", lessonMd: readFileSync("content/ddia-1e/ch01/lesson.md", "utf8") });
+    expect(steps.length).toBeGreaterThan(20);
+    expect(steps.filter((s) => !s.ref?.section).map((s) => s.id)).toEqual([]);
+  });
+});
+
+describe("loadChapters on the real content", () => {
+  it("finds chapter 1's lesson, terms, scenarios, diagrams and scenes, every claim with a file", async () => {
+    const { loadChapters } = await import("./load");
+    const [ch1] = await loadChapters(process.cwd(), "ddia-1e", [1]);
+    expect(ch1.chapter).toBe(1);
+    expect(ch1.scenarios!.map((s) => s.folder).sort()).toEqual(["home-timeline", "llm-latency-budget"]);
+    expect(ch1.scenes!.map((s) => s.scene.id)).toContain("fanout");
+    const claims = extractClaims(ch1);
+    expect(new Set(claims.map((c) => c.id)).size).toBe(claims.length);
+    const { existsSync } = await import("node:fs");
+    expect([...new Set(claims.map((c) => c.file))].filter((f) => !existsSync(f))).toEqual([]);
+    expect(claims.filter((c) => c.id.startsWith("scene:")).length).toBeGreaterThan(10);
+    expect(claims.some((c) => c.id === "diagram:load-parameters")).toBe(true);
+  });
+});

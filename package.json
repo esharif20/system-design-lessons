@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "rag:ingest": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts ingest",
     "rag:ask": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts ask",
-    "rag:mcp": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts mcp"
+    "rag:mcp": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts mcp",
+    "rag:eval": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts eval",
+    "rag:cite": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env src/rag/bin.ts cite"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.118",

@@ -13,3 +13,4 @@ next-env.d.ts
 
 # The local book index (src/rag/db.ts); book text, never committed.
 /.pglite-rag/
+/.cite-cache/

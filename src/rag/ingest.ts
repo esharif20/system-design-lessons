@@ -12,7 +12,7 @@ import { approxTokens, costMicros, priceOf, type Usage } from "@/src/budget/pric
 import { formatGbp } from "@/src/contracts";
 import { chunkBook, type BookSource } from "./chunk";
 import { CONTEXT_INSTRUCTIONS, CONTEXT_MAX_OUTPUT, CONTEXT_MODEL, chapterPrompt, contextualiseChapter, passagePrompt } from "./context";
-import { EMBED_MODEL, documentText, type DocEmbedder } from "./embed";
+import { BatchRefused, EMBED_MODEL, documentText, type DocEmbedder } from "./embed";
 import { pruneBook, saveChunk, saveEmbeddings, savePages, storedChunks } from "./store";
 import type { Chunk } from "./types";
 
@@ -24,6 +24,7 @@ export type IngestDeps = LedgerDeps & {
   contextModel: LanguageModel;
   embedDocs: DocEmbedder;
   print: (line: string) => void;
+  recordEvery?: number; // context replies between ledger updates (default RECORD_EVERY)
 };
 export type IngestOpts = { book: string; yes: boolean; maxGbp: number };
 export type IngestResult = { status: "estimated" | "refused" | "indexed" | "stopped"; chunks: number; estimateMicros: number; spentMicros: number };
@@ -114,14 +115,19 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
   const usages: Usage[] = [];
   let spent = 0;
   let ctxRow: string | undefined;
-  let recording = Promise.resolve();
+  // Each update writes the whole cumulative snapshot, so one failed update is healed by the next;
+  // a failure never poisons the chain. Only the final update's failure is thrown.
+  let recording: Promise<void> = Promise.resolve();
   const recordContext = () => {
     const snapshot = [...usages];
-    recording = recording.then(async () => {
-      ctxRow = (await recordIngest(deps, { id: ctxRow, userId: null, model: CONTEXT_MODEL, usage: snapshot })).id;
-    });
+    recording = recording
+      .catch(() => {})
+      .then(async () => {
+        ctxRow = (await recordIngest(deps, { id: ctxRow, userId: null, model: CONTEXT_MODEL, usage: snapshot })).id;
+      });
     return recording;
   };
+  const every = deps.recordEvery ?? RECORD_EVERY;
 
   // Each sentence is stored as soon as its reply arrives, then its cost is counted; the run stops
   // once spend so far plus the embedding estimate would pass the cap.
@@ -137,8 +143,8 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
             spent += costMicros(CONTEXT_MODEL, u);
             await saveChunk(deps.db, { ...c, context: sentence });
             contexts.set(c.id, sentence);
-            // A failed update surfaces at the final await of the same chain.
-            if (usages.length % RECORD_EVERY === 0) recordContext().catch(() => {});
+            // A failed update is retried by the next one, and the final one is awaited.
+            if (usages.length % every === 0) recordContext().catch(() => {});
             if (spent + est.embedMicros > cap) throw new SpendCapReached(`stopped at the --max-gbp cap after ${pounds(spent)} on context sentences`);
           },
         },
@@ -164,16 +170,18 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
     try {
       embedded = await deps.embedDocs(toEmbed.map(documentText));
     } catch (e) {
-      // The batch may have run before the failure: record its estimate.
-      await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
+      // The batch may have run before the failure: record its estimate. A refused one never ran.
+      if (!(e instanceof BatchRefused)) await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
       throw e;
     }
-    spent += (await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: embedded.tokens ?? est.embedTokens, outputTokens: 0 }] })).costMicros;
+    spent += (await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : est.embedTokens, outputTokens: 0 }] })).costMicros;
     await saveEmbeddings(
       deps.db,
       toEmbed.map((c, i) => ({ id: c.id, embedding: embedded.vectors[i] })),
     );
   }
-  deps.print(`indexed ${drafts.length} chunks of ${opts.book} (${usages.length} new sentences, ${toEmbed.length} embedded); spent ${pounds(spent)} (in the ledger as "ingest")`);
+  deps.print(`indexed ${drafts.length} chunks of ${opts.book} (${usages.length} new sentences, ${toEmbed.length} embedded)`);
+  // Without DATABASE_URL the ledger row is in the local index's database, which no cap reads (db.ts).
+  deps.print(`total spent this run: ${pounds(spent)} (ledger purpose "ingest"; log it if this was a local run)`);
   return result("indexed", spent);
 }

@@ -17,7 +17,7 @@ describe("GET /api/me", () => {
 
   it("returns signedIn false without a session", async () => {
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost:3000/api/me"));
+    const res = await GET(new Request("http://localhost:3000/api/me", { headers: { host: "localhost:3000" } }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ signedIn: false, owner: false });
   });
@@ -28,10 +28,10 @@ describe("GET /api/me", () => {
     vi.stubEnv("OWNER_GITHUB_ID", "123");
     const { GET } = await import("./route");
     try {
-      const res = await GET(new Request("http://localhost:3000/api/me"));
+      const res = await GET(new Request("http://localhost:3000/api/me", { headers: { host: "localhost:3000" } }));
       expect(await res.json()).toEqual({ signedIn: true, owner: true, login: "dev-owner" });
       vi.stubEnv("DEV_AUTO_SIGNIN", "off");
-      const off = await GET(new Request("http://localhost:3000/api/me"));
+      const off = await GET(new Request("http://localhost:3000/api/me", { headers: { host: "localhost:3000" } }));
       expect(await off.json()).toEqual({ signedIn: false, owner: false });
     } finally {
       vi.stubEnv("NODE_ENV", "test");
@@ -45,7 +45,7 @@ describe("GET /api/me", () => {
     vi.spyOn(auth, "getSessionUser").mockRejectedValue(new Error("connection to db-secret-host failed"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { GET } = await import("./route");
-    const res = await GET(new Request("http://localhost:3000/api/me"));
+    const res = await GET(new Request("http://localhost:3000/api/me", { headers: { host: "localhost:3000" } }));
     expect(res.status).toBe(500);
     const text = await res.text();
     expect(text).not.toContain("db-secret-host");

@@ -21,10 +21,11 @@ async function ask() {
 }
 
 describe("AskForm", () => {
-  it("shows each sentence with numbered citations that open their passage", async () => {
-    answerWith({ notInBook: false, sentences: [{ text: "Fan-out writes to caches.", cites: [hit.id] }], hits: [hit] });
+  it("cites each sentence by section and PDF page, and opens the passage on a click", async () => {
+    answerWith({ notInBook: false, sentences: [{ text: "Fan-out writes to caches.", cites: [hit.id] }], hits: [hit, { ...hit, id: "demo.ch1.011", pageStart: 31, pageEnd: 31 }] });
     await ask();
-    const cite = await screen.findByRole("button", { name: "[1]" });
+    const cite = await screen.findByRole("button", { name: "Describing Load, PDF pp. 29-30" });
+    expect(screen.queryByRole("button", { name: /\[\d\]/ })).toBeNull();
     expect(screen.queryByText("A synthetic passage.")).toBeNull();
     fireEvent.click(cite);
     expect(screen.getByText("A synthetic passage.")).toBeTruthy();

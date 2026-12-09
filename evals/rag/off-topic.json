@@ -1,0 +1,25 @@
+{
+  "note": "Questions the book does not answer, for calibrating Ask the book's weak-retrieval gate (MIN_COSINE). Some share an ordinary word with the book on purpose.",
+  "questions": [
+    { "id": "x01", "question": "Which football team won the 2018 World Cup?" },
+    { "id": "x02", "question": "How long should I boil an egg for a runny yolk?" },
+    { "id": "x03", "question": "What is the capital city of Australia?" },
+    { "id": "x04", "question": "How do I repot a cactus without hurting my hands?" },
+    { "id": "x05", "question": "Who painted the ceiling of the Sistine Chapel?" },
+    { "id": "x06", "question": "What is a good warm-up before a 10k run?" },
+    { "id": "x07", "question": "How many moons does Jupiter have?" },
+    { "id": "x08", "question": "What key is Beethoven's fifth symphony written in?" },
+    { "id": "x09", "question": "How do I get red wine out of a carpet?" },
+    { "id": "x10", "question": "Which batteries last longest in a television remote?" },
+    { "id": "x11", "question": "What should I pack for a week of camping in the rain?" },
+    { "id": "x12", "question": "How do bees decide where to build a new hive?" },
+    { "id": "x13", "question": "Is it cheaper to rent or buy a house in a small town?" },
+    { "id": "x14", "question": "How do I train a puppy to stop pulling on the lead?" },
+    { "id": "x15", "question": "What causes the northern lights?" },
+    { "id": "x16", "question": "How do I write a cover letter for a teaching job?" },
+    { "id": "x17", "question": "What is the offside rule in football?" },
+    { "id": "x18", "question": "Which spices go into a garam masala?" },
+    { "id": "x19", "question": "How do I tune a guitar by ear?" },
+    { "id": "x20", "question": "What is the best way to learn to juggle three balls?" }
+  ]
+}

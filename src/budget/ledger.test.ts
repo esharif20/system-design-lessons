@@ -5,7 +5,7 @@ import type { Db } from "@/src/db";
 import { alertLog, ledger } from "@/src/db/schema";
 import { createTestDb, insertUser } from "@/src/db/testing";
 import type { Mailer } from "./alerts";
-import { admitIngest, recordIngest, reserve, settle, spendMicros, withBudget, type LedgerDeps } from "./ledger";
+import { admitIngest, offlineMeter, recordIngest, reserve, settle, spendMicros, withBudget, type LedgerDeps } from "./ledger";
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 const limits = { monthlyCapMicros: 1_000_000, dailyCapMicros: 400_000, alertThresholds: [50, 80, 100] };
@@ -90,6 +90,24 @@ describe("reserve", () => {
 describe("book ingest spend", () => {
   const who = { userId: "owner" };
 
+  it("meters the owner's local searches in one settled row, kept out of the daily total", async () => {
+    const meter = offlineMeter(deps, { userId: null, purpose: "search", model: "gemini-embedding-2-online" });
+    for (const t of [10_000, 20_000, 30_000]) await meter.add({ inputTokens: t, outputTokens: 0 });
+    const rows = await db.select().from(ledger);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ purpose: "search", status: "settled", costMicros: 12_000, usage: { calls: 3 } }); // 60k tokens at $0.20/1M = $0.012
+    expect((await spendMicros(db, new Date())).day).toBe(0);
+  });
+
+  it("keeps metering after one failed write", async () => {
+    let fail = true;
+    const flaky = { ...deps, db: new Proxy(db, { get: (t, p) => (p === "insert" && fail ? ((fail = false), () => { throw new Error("transient"); }) : (Reflect.get(t, p) as Function).bind?.(t) ?? Reflect.get(t, p)) }) as Db };
+    const meter = offlineMeter(flaky, { userId: null, purpose: "search", model: "gemini-embedding-2-online" });
+    await expect(meter.add({ inputTokens: 10_000, outputTokens: 0 })).rejects.toThrow("transient");
+    await meter.add({ inputTokens: 10_000, outputTokens: 0 });
+    expect((await db.select().from(ledger))[0]).toMatchObject({ costMicros: 4_000, usage: { calls: 2 } });
+  });
+
   it("admits an ingest past the daily cap, which its own --max-gbp replaces, and writes no row", async () => {
     expect(await codeOf(admitIngest(deps, { ...who, worstCaseMicros: 900_000 }))).toBe("ok"); // daily cap is 400,000
     expect(await db.select().from(ledger)).toEqual([]);
@@ -111,6 +129,18 @@ describe("book ingest spend", () => {
       { purpose: "ingest", model: "claude-haiku-5-5", status: "settled", cost: 350 },
       { purpose: "ingest", model: "gemini-embedding-2", status: "settled", cost: 1_000 }, // 10,000 x 0.1
     ]);
+  });
+
+  it("refuses to record a cost that is not a number", async () => {
+    await expect(recordIngest(deps, { ...who, model: "gemini-embedding-2", usage: [{ inputTokens: Number.NaN, outputTokens: 0 }] })).rejects.toThrow(/not a number/);
+    expect(await db.select().from(ledger)).toEqual([]);
+  });
+
+  it("records an eval run the same way, under its own purpose, outside today's total", async () => {
+    await recordIngest(deps, { ...who, purpose: "eval", model: "gemini-3.1-flash-lite", usage: [{ inputTokens: 1_000_000, outputTokens: 0 }] });
+    const [row] = await db.select().from(ledger);
+    expect(row).toMatchObject({ purpose: "eval", status: "settled", costMicros: 250_000 });
+    expect(await spendMicros(db, NOW)).toEqual({ month: 250_000, day: 0 });
   });
 
   it("counts in the month but leaves today's cap to the app", async () => {
