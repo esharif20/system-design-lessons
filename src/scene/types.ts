@@ -13,14 +13,17 @@ export type Entity = {
   label: string;
   tone?: Tone;
   shards?: number; // database: up to 8 small cylinders
+  faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
-  variant?: "timelines" | "celebrity"; // cache with timeline slots; author with a spotlight
+  scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router";
   priority?: number; // label priority when two labels collide (higher stays expanded)
 };
 
-export type LinkStyle = "idle" | "active" | "async" | "cut" | "off";
+export type LinkStyle = "idle" | "active" | "async" | "warn" | "cut" | "off";
 export type Link = { id: string; from: string; to: string; ops: string[]; offset?: number /* cells, sideways, for parallel links */ };
 export type Op = "read" | "write" | "fanout" | "reply" | "fail";
+export type PacketTint = "shardA" | "shardB";
 
 // ---- authored (content/<book>/<ch>/scenes/*.ts) -------------------------------------------------
 
@@ -29,7 +32,7 @@ export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x";
 export type Level = "ok" | "warn" | "bad";
 
 export type ChipSpec = { id: string; label: string; metric: string; format: Format; level?: Level; levelFrom?: string /* a utilisation metric */ };
-export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string };
+export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string; tint?: PacketTint; speed?: number };
 // Text may hold "{metric}" or "{metric|format}" placeholders, filled by bind.ts.
 export type FlagSpec = { at: string; text: string; level: "warn" | "bad"; when?: string /* shown when this metric is >= 1 */ };
 export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */; unit?: string /* for screen readers: "followers" */ };
@@ -39,12 +42,16 @@ export type Tag = "setup" | "problem" | "solution" | "insight" | "recap";
 export type ViewSpec = {
   show: string[];
   ghost?: string[]; // entities drawn as a dashed outline ("to be designed")
+  down?: string[]; // entities rendered in a dimmed/faulted visual state (crashed, failed, corrupted)
+  highlight?: string[]; // entities given a subtle floor ring (newly added or sole changing component)
   links: Record<string, LinkStyle>;
   flows: FlowSpec[];
   util: Record<string, string>; // entity id -> utilisation metric
   flags?: FlagSpec[];
   stacks?: Record<string, string>; // entity id -> metric: a node that holds work shows queued squares
+  queueFill?: Record<string, number>; // queue entity id -> filled slots (0..5)
   tags?: Record<string, string>; // entity id -> short text beside the name, e.g. "{reads} reads/s"
+  linkTags?: Record<string, string>; // link id -> short caption beside the link, e.g. "keys A–M"
 };
 export type PaneSpec = ViewSpec & { label: string };
 
@@ -56,6 +63,7 @@ export type ChartSpec = {
   sorted?: boolean; // bars: slide into ascending order
   markers?: { label: string; metric: string }[]; // vertical lines: p50, p99...
   limits?: { label: string; metric: string }[]; // dashed targets: "SLO: p99 under 1 s"
+  highlightAbove?: string; // metric threshold above which bars highlight in tail/alert colour
   axis: string; // x-axis label (histogram) or y-axis label (bars)
 };
 export type Chart = {
@@ -65,6 +73,7 @@ export type Chart = {
   sorted: boolean;
   markers: { label: string; value: number }[];
   limits: { label: string; value: number }[];
+  highlightAbove?: number;
   axis: string;
 };
 
@@ -96,19 +105,23 @@ export type SceneSpec = {
 
 // ---- bound (what the stage renders) -------------------------------------------------------------
 
-export type Flow = { link: string; op: Op; perSecond: number; fanout?: number };
+export type Flow = { link: string; op: Op; perSecond: number; fanout?: number; tint?: PacketTint; speed?: number };
 export type Chip = { id: string; label: string; value: string; raw: number; level: Level; changed?: boolean; before?: number };
 export type Flag = { at: string; text: string; level: "warn" | "bad" };
 
 export type View = {
   show: string[];
   ghost: string[];
+  down?: string[];
+  highlight?: string[];
   links: Record<string, LinkStyle>;
   flows: Flow[];
   util: Record<string, number>;
   flags: Flag[];
   held: Record<string, number>; // entity id -> queued squares to draw
+  queueFill?: Record<string, number>;
   tags: Record<string, string>;
+  linkTags?: Record<string, string>;
 };
 export type Pane = View & { label: string };
 

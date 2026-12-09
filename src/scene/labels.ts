@@ -4,8 +4,9 @@
 import { format, levelOf } from "./bind";
 import { fitFramed, MIN_W, type AnchoredExtent, type EdgePad } from "./camera";
 import { buildTracks, screenBox } from "./geometry";
-import { pointAt, type Box, type Pt, type Track } from "./iso";
+import { boundsOf, pointAt, type Box, type Pt, type Track } from "./iso";
 import { boxesOverlap, entityAnchor, projectAnchor, projectBox } from "./overlay";
+import { arrowHead } from "./primitives/link";
 import type { Entity, Flow, Link, View } from "./types";
 
 export const LABEL_GAP = 6; // CSS px clearance around blocks, link tags and sibling labels
@@ -105,6 +106,31 @@ export function formatFlowTag(f: Flow, links: Link[], reduced: boolean): string 
     return reduced ? `×${format(f.fanout!, "int")} per ${unit}` : `×${format(f.fanout!, "int")}`;
   }
   return `${format(f.perSecond, "int")}/s`;
+}
+
+// Unified list of link midpoint tags (explicit linkTags plus fan-out / reduced-motion flow tags).
+export function collectLinkTags(view: View, links: Link[], reduced: boolean): { id: string; linkId: string; text: string; op?: Flow["op"] }[] {
+  const seen = new Set<string>();
+  const out: { id: string; linkId: string; text: string; op?: Flow["op"] }[] = [];
+  if (view.linkTags) {
+    for (const [linkId, text] of Object.entries(view.linkTags)) {
+      if (!text || seen.has(linkId)) continue;
+      const link = links.find((l) => l.id === linkId);
+      if (!link || !view.show.includes(link.from) || !view.show.includes(link.to) || !view.links[linkId]) continue;
+      seen.add(linkId);
+      const flow = view.flows.find((f) => f.link === linkId);
+      out.push({ id: `flow:${linkId}`, linkId, text, op: flow?.op });
+    }
+  }
+  for (const f of view.flows) {
+    if (!((f.fanout ?? 1) > 1 || reduced)) continue;
+    if (seen.has(f.link)) continue;
+    const link = links.find((l) => l.id === f.link);
+    if (!link || !view.show.includes(link.from) || !view.show.includes(link.to)) continue;
+    seen.add(f.link);
+    out.push({ id: `flow:${f.link}`, linkId: f.link, text: formatFlowTag(f, links, reduced), op: f.op });
+  }
+  return out;
 }
 
 // ---- deterministic text measurement calibrated to scene.css (13px name, 12px tag/pill/flag) ----
@@ -356,6 +382,15 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     const hb: Box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     if (allowOverflow || boxesOverlap(hb, stageRect, 0)) heldObstacles.push(hb);
   }
+  // Keep entity labels clear of active incoming arrowheads too.
+  const arrowObstacles: Box[] = [];
+  for (const l of links) {
+    if (!view.links[l.id] || view.links[l.id] === "off" || !view.show.includes(l.from) || !view.show.includes(l.to)) continue;
+    const t = tracks.get(l.id);
+    if (!t || t.pts.length < 2) continue;
+    const ab = projectBox(vb, stage.w, stage.h, boundsOf(arrowHead(t.pts)));
+    if (allowOverflow || boxesOverlap(ab, stageRect, 0)) arrowObstacles.push(ab);
+  }
   const fixedObstacles = allowOverflow ? [...visibleBlocks, ...heldObstacles] : [...visibleBlocks, ...heldObstacles, ...obstacles];
 
   // 2. Build candidate lists for every in-frame entity label and active link midpoint tag.
@@ -407,8 +442,10 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       const box = slotBox(block, card.w, card.h, s.name, gap);
       if (!(allowOverflow && inFocus) && !insideStage(box, stage, edge)) continue;
       if (intersectsAny(box, fixedObstacles, gap)) continue;
-      cands.push({ slot: s.name, anchor, cost: s.cost, box });
+      const hitsArrow = intersectsAny(box, arrowObstacles, 2);
+      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0), box });
     }
+    cands.sort((a, b) => a.cost - b.cost);
     const priority = (e.priority ?? 0) + (inFocus ? 10 : 0);
     active.push({
       id: e.id,
@@ -421,15 +458,13 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     });
   }
 
-  // Active link midpoint tags (fan-out tags always; rate tags under reduced motion) join the same
-  // solver so entity labels yield a slot whenever doing so keeps a link tag cleanly on its link.
-  const linkTags = view.flows.filter((f) => (f.fanout ?? 1) > 1 || reduced);
-  for (const f of linkTags) {
-    const link = links.find((l) => l.id === f.link);
-    const t = tracks.get(f.link);
-    if (!link || !t || !view.show.includes(link.from) || !view.show.includes(link.to)) continue;
-    const id = `flow:${f.link}`;
-    const text = formatFlowTag(f, links, reduced);
+  // Active link midpoint tags (explicit linkTags, fan-out tags, and reduced-motion rate tags) join
+  // the same solver so entity labels yield a slot whenever doing so keeps a link tag clear.
+  for (const tag of collectLinkTags(view, links, reduced)) {
+    const link = links.find((l) => l.id === tag.linkId);
+    const t = tracks.get(tag.linkId);
+    if (!link || !t) continue;
+    const { id, text } = tag;
     const card = measured?.get(id) ?? measureFlowTag(text);
     const midPt = projectAnchor(vb, stage.w, stage.h, pointAt(t, t.length * 0.5));
     const linkInFocus = focusSet.has(link.from) && focusSet.has(link.to);

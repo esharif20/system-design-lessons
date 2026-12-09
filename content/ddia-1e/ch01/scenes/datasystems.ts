@@ -10,17 +10,21 @@ export const compositeEntities: Entity[] = [
   { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4 },
   { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3 },
   { id: "cache", kind: "cache", at: [11, 2.8], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", at: [14.2, 11.5], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [5.5, 13], label: "Message queue", priority: 3 },
+  { id: "index", kind: "database", tone: "async", variant: "search", at: [14.2, 11.5], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [3.6, 13], label: "Message queue", priority: 3 },
+  { id: "worker", kind: "app_server", variant: "worker", scale: 0.78, at: [10.4, 15.8], label: "Worker", priority: 2 },
 ];
 
 export const compositeLinks: Link[] = [
   { id: "c-api", from: "client", to: "api", ops: ["read"] },
   { id: "api-db", from: "api", to: "db", ops: ["read"] },
   // Reads and searches, and (Figure 1-1) the application code's updates after a write.
-  { id: "api-cache", from: "api", to: "cache", ops: ["read", "write"] },
-  { id: "api-index", from: "api", to: "index", ops: ["read", "write"] },
+  { id: "api-cache", from: "api", to: "cache", ops: ["read"] },
+  { id: "api-cache-w", from: "api", to: "cache", ops: ["write"], offset: 0.65 },
+  { id: "api-index", from: "api", to: "index", ops: ["read"] },
+  { id: "api-index-w", from: "api", to: "index", ops: ["write"], offset: 0.65 },
   { id: "api-queue", from: "api", to: "queue", ops: ["write"] },
+  { id: "q-worker", from: "queue", to: "worker", ops: ["write"] },
 ];
 
 export const datasystemsMetrics: Metrics = {
@@ -67,23 +71,34 @@ export const datasystems: SceneSpec = {
       name: "Four tools",
       title: "Tools used to be separate. Now one service needs several",
       tag: "problem",
-      show: ["client", "api", "db", "cache", "index", "queue"],
+      show: ["client", "api", "db", "cache", "index", "queue", "worker"],
       // Drawn as the book's Figure 1-1: the cache first, misses and writes to the database, searches to
       // the index, slow jobs to the queue, and the application code carrying each change on to the
       // cache and the index.
-      links: { "c-api": "active", "api-cache": "active", "api-db": "active", "api-index": "active", "api-queue": "active" },
+      links: {
+        "c-api": "active",
+        "api-cache": "active",
+        "api-cache-w": "async",
+        "api-db": "active",
+        "api-index": "active",
+        "api-index-w": "async",
+        "api-queue": "active",
+        "q-worker": "active",
+      },
       flows: [
         { link: "c-api", op: "read", rate: "rps" },
         { link: "api-cache", op: "read", rate: "rps" },
+        { link: "api-cache-w", op: "write", rate: "rps", speed: 0.7 },
         { link: "api-db", op: "write", rate: "rps" },
         { link: "api-index", op: "read", rate: "rps" },
+        { link: "api-index-w", op: "write", rate: "rps", speed: 0.7 },
         { link: "api-queue", op: "write", rate: "rps" },
-        { link: "api-cache", op: "write", rate: "rps" },
-        { link: "api-index", op: "write", rate: "rps" },
+        { link: "q-worker", op: "write", rate: "rps", speed: 0.7 },
       ],
       util: {},
+      queueFill: { queue: 3 },
       chips: [{ id: "tools", label: "Tools behind one API (Figure 1-1)", metric: "tools", format: "int" }],
-      camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
+      camera: { focus: ["client", "api", "db", "cache", "index", "queue", "worker"], phoneFocus: ["api", "db", "cache"] },
       body: [
         "Databases, caches, search servers and queues were separate kinds of tool. The lines between them blur now.",
         "A key-value store can act as a queue, and a queue can promise database-like durability.",
@@ -115,6 +130,7 @@ export const datasystems: SceneSpec = {
         {
           label: "Reliability",
           show: ["client", "api", "db", "cache"],
+          down: ["cache"],
           links: { "c-api": "active", "api-db": "active", "api-cache": "cut" },
           flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps" }, { link: "api-cache", op: "fail", rate: "rps" }],
           util: {},
@@ -125,15 +141,16 @@ export const datasystems: SceneSpec = {
           show: ["client", "api", "db"],
           links: { "c-api": "active", "api-db": "active" },
           flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps" }],
-          util: { api: "util.doubled" },
+          util: { api: "util.doubled", db: "util.doubled" },
           flags: [],
           tags: { client: "traffic doubles (example)" },
         },
         {
           label: "Maintainability",
           show: ["client", "api", "db", "cache", "index"],
-          links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active" },
-          flows: [{ link: "c-api", op: "read", rate: "rps" }],
+          highlight: ["index"],
+          links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "async" },
+          flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-index", op: "read", rate: "rps" }],
           util: {},
           flags: [],
           tags: { index: "new box, added later" },
@@ -148,8 +165,15 @@ export const datasystems: SceneSpec = {
       tag: "recap",
       show: ["client", "api", "db", "cache", "index", "queue"],
       links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "active" },
-      flows: [{ link: "c-api", op: "read", rate: "rps" }],
+      flows: [
+        { link: "c-api", op: "read", rate: "rps" },
+        { link: "api-db", op: "read", rate: "rps" },
+        { link: "api-cache", op: "read", rate: "rps" },
+        { link: "api-index", op: "read", rate: "rps" },
+        { link: "api-queue", op: "write", rate: "rps" },
+      ],
       util: {},
+      queueFill: { queue: 3 },
       tags: { db: "{hardware.kinds} kinds of fault", cache: "load, performance, coping", api: "operable, simple, evolvable" },
       chips: [
         { id: "reliability", label: "Reliability: kinds of fault", metric: "hardware.kinds", format: "int" },

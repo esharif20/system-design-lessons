@@ -1,6 +1,6 @@
 // A link on the floor: an orthogonal ink line with an arrowhead, in one of five styles.
 import type { Pt, Track } from "../iso";
-import { BAD, INK } from "../tones";
+import { BAD, INK, WARN } from "../tones";
 import type { LinkStyle } from "../types";
 
 const ARROW = 7;
@@ -15,8 +15,8 @@ export function arrowHead(pts: Pt[]): Pt[] {
 export function LinkPath({ track, style }: { track: Track; style: LinkStyle }) {
   const d = track.pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
   const head = arrowHead(track.pts);
-  const colour = style === "cut" ? BAD : INK;
-  const opacity = style === "off" ? 0.25 : style === "idle" ? 0.5 : 1;
+  const colour = style === "cut" ? BAD : style === "warn" ? WARN : INK;
+  const opacity = style === "off" ? 0.25 : style === "idle" ? 0.5 : style === "warn" ? 0.85 : 1;
   const dash = style === "async" ? "6 5" : style === "cut" ? "3 4" : undefined;
   const mid = track.pts[Math.floor(track.pts.length / 2)];
   return (
