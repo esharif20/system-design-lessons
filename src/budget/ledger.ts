@@ -1,6 +1,6 @@
 // The spend ledger: reserve the worst case before a model call, settle the exact cost after it.
 import { randomUUID } from "node:crypto";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, lt, ne, sql } from "drizzle-orm";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
@@ -14,7 +14,9 @@ export { dayKey, monthKey, spendMicros } from "./spend";
 export type ReserveInput = {
   userId: string | null;
   owner: boolean;
-  purpose: "clarify" | "review" | "grade";
+  // "ingest" is the owner's book-index CLI (src/rag): exempt from the daily cap (it has its own
+  // --max-gbp), held to the monthly cap even for the owner, never swept as an orphan.
+  purpose: "clarify" | "review" | "grade" | "ask" | "ingest";
   model: string;
   worstCaseMicros: number;
 };
@@ -27,11 +29,13 @@ export type LedgerDeps = { db: Db; mailer: Mailer; now?: () => Date; limits?: Bu
 const LEDGER_LOCK = 7_007_001;
 
 // Longer than any function can run on Vercel Hobby (300 s), so a reservation this old belongs to a
-// call that was killed before it could settle.
+// call that was killed before it could settle. Ingest rows are exempt: a batch job can run for hours,
+// and an ingest killed before settling keeps counting at its reserved amount, which is its cap.
 const ORPHAN_AFTER_MS = 10 * 60_000;
 
 // Admits the call or throws ApiFailure: budget_exhausted at the monthly cap, global_cap at the daily
-// cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone.
+// cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone
+// except a book ingest, which is held to the monthly cap instead.
 export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ id: string }> {
   const now = deps.now?.() ?? new Date();
   const limits = deps.limits ?? BUDGET;
@@ -45,10 +49,11 @@ export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ 
       await tx
         .update(ledger)
         .set({ status: "settled", costMicros: sql`${ledger.reservedMicros}`, usage: { orphaned: true }, settledAt: now })
-        .where(and(eq(ledger.status, "reserved"), lt(ledger.createdAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
+        .where(and(eq(ledger.status, "reserved"), ne(ledger.purpose, "ingest"), lt(ledger.createdAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
       const spent = await spendMicros(tx, now);
-      if (!input.owner && spent.month + worst > limits.monthlyCapMicros) return { refused: "budget_exhausted" as const };
-      if (spent.day + worst > limits.dailyCapMicros) return { refused: "global_cap" as const };
+      const ingest = input.purpose === "ingest";
+      if ((ingest || !input.owner) && spent.month + worst > limits.monthlyCapMicros) return { refused: "budget_exhausted" as const };
+      if (!ingest && spent.day + worst > limits.dailyCapMicros) return { refused: "global_cap" as const };
       const id = randomUUID();
       await tx.insert(ledger).values({ id, userId: input.userId, purpose: input.purpose, model: input.model, reservedMicros: worst, createdAt: now });
       return { id };

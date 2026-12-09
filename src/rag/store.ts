@@ -1,0 +1,132 @@
+// The book index in Postgres: write a book's chunks, and retrieve by keyword (full-text search),
+// by vector (cosine on the halfvec embedding) or both fused by reciprocal rank (ADR 0006).
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { Db } from "@/src/db";
+import { bookChunk } from "@/src/db/schema";
+import { RRF_K, type Chunk, type Hit, type RetrieveOpts, type Retriever } from "./types";
+
+export const EMBED_DIMS = 768;
+const DEFAULT_K = 8;
+// Each list is cut at this many before fusion, so a hit ranked low in one list can still win by
+// ranking high in the other.
+const CANDIDATES = 50;
+
+export type IndexedChunk = Chunk & { embedding: number[] };
+
+// Replaces every chunk of the books given, in one transaction, so a failed ingest leaves the old
+// index whole.
+export async function replaceBook(db: Db, book: string, chunks: IndexedChunk[]): Promise<void> {
+  for (const c of chunks) {
+    if (c.book !== book) throw new Error(`chunk ${c.id} belongs to ${c.book}, not ${book}`);
+    if (c.embedding.length !== EMBED_DIMS) throw new Error(`chunk ${c.id} has ${c.embedding.length} dimensions, not ${EMBED_DIMS}`);
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(bookChunk).where(eq(bookChunk.book, book));
+    for (let i = 0; i < chunks.length; i += 200) {
+      await tx.insert(bookChunk).values(
+        chunks.slice(i, i + 200).map((c) => ({
+          id: c.id,
+          book: c.book,
+          chapter: c.chapter,
+          section: c.section,
+          pageStart: c.pageStart,
+          pageEnd: c.pageEnd,
+          printedPage: c.printedPage ?? null,
+          text: c.text,
+          context: c.context,
+          embedding: c.embedding,
+        })),
+      );
+    }
+  });
+}
+
+// The query embedding comes from outside, so tests use a fake and the app uses Gemini.
+export type QueryEmbedder = (query: string) => Promise<number[]>;
+
+export function createRetriever(db: Db, embedQuery: QueryEmbedder): Retriever {
+  return {
+    async retrieve(query, opts) {
+      const k = opts.k ?? DEFAULT_K;
+      const mode = opts.mode ?? "hybrid";
+      if (!query.trim() || k <= 0) return [];
+      if (mode === "keyword") return ranked(await keyword(db, query, opts, k));
+      if (mode === "vector") return ranked(await vector(db, await embedQuery(query), opts, k));
+      const [kw, vec] = await Promise.all([keyword(db, query, opts, CANDIDATES), embedQuery(query).then((v) => vector(db, v, opts, CANDIDATES))]);
+      return fuseRrf([kw, vec], k);
+    },
+  };
+}
+
+// Reciprocal rank fusion: each hit scores the sum over lists of 1 / (RRF_K + rank), rank from 1.
+// Ties keep the order of first appearance (list order, then rank).
+export function fuseRrf(lists: Omit<Hit, "rank">[][], k: number): Hit[] {
+  const fused = new Map<string, { hit: Omit<Hit, "rank">; score: number; first: number }>();
+  let seen = 0;
+  for (const list of lists) {
+    list.forEach((hit, i) => {
+      const add = 1 / (RRF_K + i + 1);
+      const prev = fused.get(hit.id);
+      if (prev) prev.score += add;
+      else fused.set(hit.id, { hit, score: add, first: seen++ });
+    });
+  }
+  return [...fused.values()]
+    .sort((a, b) => b.score - a.score || a.first - b.first)
+    .slice(0, k)
+    .map((f, i) => ({ ...f.hit, score: f.score, rank: i + 1 }));
+}
+
+const ranked = (hits: Omit<Hit, "rank">[]): Hit[] => hits.map((h, i) => ({ ...h, rank: i + 1 }));
+
+const columns = {
+  id: bookChunk.id,
+  book: bookChunk.book,
+  chapter: bookChunk.chapter,
+  section: bookChunk.section,
+  pageStart: bookChunk.pageStart,
+  pageEnd: bookChunk.pageEnd,
+  printedPage: bookChunk.printedPage,
+  text: bookChunk.text,
+};
+
+type Row = { [K in keyof typeof columns]: (typeof columns)[K]["_"]["data"] | (K extends "printedPage" ? null : never) } & { score: number };
+
+const toHit = ({ printedPage, score, ...r }: Row): Omit<Hit, "rank"> => ({ ...r, ...(printedPage ? { printedPage } : {}), score: Number(score) });
+
+function scope(opts: RetrieveOpts): SQL | undefined {
+  return and(eq(bookChunk.book, opts.book), opts.chapter === undefined ? undefined : eq(bookChunk.chapter, opts.chapter));
+}
+
+// websearch_to_tsquery accepts any user text without syntax errors. It ANDs the words, which is too
+// strict for a question ("how did Twitter deliver home timelines" shares few words with the answer),
+// so a plain question ORs them and ts_rank puts chunks with more of them first. A query that uses
+// websearch syntax ("a phrase", -word) keeps its exact meaning.
+export const usesSearchSyntax = (query: string) => /"|(^|\s)-\S|\bor\b/i.test(query);
+
+async function keyword(db: Db, query: string, opts: RetrieveOpts, limit: number): Promise<Omit<Hit, "rank">[]> {
+  const web = sql`websearch_to_tsquery('english', ${query})`;
+  const q = usesSearchSyntax(query) ? web : sql`replace(${web}::text, ' & ', ' | ')::tsquery`;
+  const score = sql<number>`ts_rank(${bookChunk.tsv}, ${q})`;
+  const rows = await db
+    .select({ ...columns, score })
+    .from(bookChunk)
+    .where(and(scope(opts), sql`${bookChunk.tsv} @@ ${q}`))
+    .orderBy(sql`${score} desc`, bookChunk.id)
+    .limit(limit);
+  return rows.map(toHit);
+}
+
+// Cosine similarity, 1 - cosine distance, so higher is better as with ts_rank.
+async function vector(db: Db, embedding: number[], opts: RetrieveOpts, limit: number): Promise<Omit<Hit, "rank">[]> {
+  if (embedding.length !== EMBED_DIMS) throw new Error(`query embedding has ${embedding.length} dimensions, not ${EMBED_DIMS}`);
+  const v = sql`${JSON.stringify(embedding)}::halfvec(${sql.raw(String(EMBED_DIMS))})`;
+  const distance = sql`${bookChunk.embedding} <=> ${v}`;
+  const rows = await db
+    .select({ ...columns, score: sql<number>`1 - (${distance})` })
+    .from(bookChunk)
+    .where(and(scope(opts), sql`${bookChunk.embedding} is not null`))
+    .orderBy(distance, bookChunk.id)
+    .limit(limit);
+  return rows.map(toHit);
+}
