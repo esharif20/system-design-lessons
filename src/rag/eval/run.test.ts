@@ -140,10 +140,20 @@ describe("renderReport", () => {
     const r = await runEval(deps(), opts);
     const md = renderReport(r.scores, { book: "demo", date: "2026-12-09", questions });
     expect(md).toContain("| hybrid | 100% | 100% | 100% | 1.000 |");
-    expect(md).toMatch(/Context sentences: (keep|drop)/);
+    expect(md).toMatch(/Context sentences: (keep|drop|no measurable gain)/);
     expect(md).toMatch(/Hybrid fusion \(RRF\): (keep|review)/);
     expect(md).toMatch(/Managed baseline:/);
     expect(md).toContain("| q03 | 1 | 1 | 1 | 1 | 1 | - |");
     for (const q of questions) expect(md).not.toContain(q.question);
+  });
+});
+
+describe("decisions", () => {
+  it("calls a gap within noise no measurable gain, not a loss", async () => {
+    const { decisions } = await import("./report");
+    const s = (recall5: number, mrr: number) => ({ recall1: 0, recall5, recall10: 1, mrr, ranks: {} });
+    const out = decisions({ hybrid: s(1, 0.92), "hybrid-no-context": s(1, 0.925) });
+    expect(out[0]).toBe("Context sentences: no measurable gain on this set (recall@5 100% vs 100%, MRR 0.920 vs 0.925). ADR 0006 keeps a step only if it improves recall@k, so they go; the ones for this book are already paid for.");
+    expect(decisions({ hybrid: s(0.9, 0.8), "hybrid-no-context": s(1, 0.9) })[0]).toMatch(/^Context sentences: drop or rework/);
   });
 });
