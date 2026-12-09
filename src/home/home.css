@@ -71,6 +71,11 @@
 .bk[data-coming] .bk-cover { opacity: 0.8; } /* dim the cover, not its text: muted copy must keep 4.5:1 */
 .bk[data-coming] .bk-cover { max-inline-size: 140px; }
 .bk-cover { max-inline-size: 240px; }
+/* The cover is drawn at 96 to 320px wide: its type follows the cover's width, not the page's, so the
+   title fits the small "coming" cover and the phone thumbnail as it does the large one. */
+.bk-plate { container-type: inline-size; padding: 8%; } /* % of the cover width; cqi here would be the viewport's */
+.bk-plate > span, .bk-plate p:last-child { font-size: clamp(8px, 5.4cqi, 13px); }
+.bk-plate .bk-cover-title { font-size: clamp(11px, 11.5cqi, 28px); overflow-wrap: break-word; hyphens: auto; }
 .bk-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bk-head h3 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; letter-spacing: -0.015em; line-height: 1.15; }
 .bk-tag { font-size: var(--t-caption); font-weight: 500; padding: 2px 10px; border-radius: 999px; }
@@ -107,8 +112,6 @@
 @media (max-width: 639px) {
   .bk { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
   .bk-cover { max-inline-size: none; }
-  .bk-cover :is(p, span) { font-size: 9px; }
-  .bk-cover .bk-cover-title { font-size: 13px; }
   .bk-chapters { grid-column: 1 / -1; margin-left: -96px; margin-left: 0; }
   .bk-main { display: contents; }
   .bk-head, .bk-sub, .bk-progress { grid-column: 2; }
@@ -128,12 +131,14 @@
 }
 @media (min-width: 1024px) {
   .hiw-cards { display: none; }
-  .hiw-track { display: block; position: relative; height: calc(100svh + (var(--steps) - 1) * 38svh); }
+  /* The track is the pin's height plus one 38svh row of scroll per step, so the section releases one
+     row after the last step lights up: no empty band of pinned scrolling after the end. */
+  .hiw-track { --pin: min(100svh - 96px, 640px); display: block; position: relative; height: calc(var(--pin) + var(--steps) * 38svh); }
   .hiw-pin {
-    position: sticky; top: 72px; height: calc(100svh - 96px); max-height: 640px;
+    position: sticky; top: 72px; height: var(--pin);
     display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: stretch;
   }
-  .hiw-sentinels { position: absolute; inset: 0 0 auto 0; height: calc(100% - 100svh); display: grid; grid-template-rows: repeat(var(--steps), 1fr); pointer-events: none; }
+  .hiw-sentinels { position: absolute; inset: 0 0 auto 0; height: calc(100% - var(--pin)); display: grid; grid-template-rows: repeat(var(--steps), 1fr); pointer-events: none; }
   .hiw-words { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
   .hiw-words li { padding: 8px 0 8px 18px; border-left: 3px solid var(--grid-major); color: var(--muted); transition: color 200ms var(--ease-out), border-color 200ms var(--ease-out); }
   .hiw-words h3 { font-family: var(--font-display); font-size: 1.625rem; font-weight: 400; letter-spacing: -0.015em; line-height: 1.2; }
