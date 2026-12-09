@@ -13,6 +13,10 @@ describe("homepage markup", () => {
     expect(html).toContain("Start chapter 1");
     expect(html).toContain('aria-label="1 book · 2 live scenarios · free"');
   });
+  it("renders the h1 visible on the server", () => {
+    expect(html).toMatch(/<h1 class="home-h1">Design the system\. Then run it\.<\/h1>/);
+    expect(html).not.toContain("visibility:hidden");
+  });
   it("shows the shelf with DDIA free and AI Engineering coming", () => {
     expect(html).toContain("Designing Data-Intensive Applications");
     expect(html).toContain(">Free<");
