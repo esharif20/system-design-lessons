@@ -1,0 +1,62 @@
+// Live counts for the proof line and the shelf, read from content/ on the server.
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
+import type { Book } from "@/src/contracts";
+import { loadBook } from "@/src/content";
+
+const root = (dir?: string) => dir ?? path.join(process.cwd(), "content");
+
+export function bookIds(dir?: string): string[] {
+  const r = root(dir);
+  return readdirSync(r, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(path.join(r, d.name, "book.json")))
+    .map((d) => d.name)
+    .sort();
+}
+
+// Scenarios on disk: content/<book>/chNN/scenarios/<slug>/scenario.json
+export function countScenarios(dir?: string, only?: string): number {
+  const r = root(dir);
+  let n = 0;
+  for (const b of only ? [only] : bookIds(r)) {
+    for (const ch of readdirSync(path.join(r, b), { withFileTypes: true })) {
+      const sc = path.join(r, b, ch.name, "scenarios");
+      if (ch.isDirectory() && existsSync(sc)) {
+        n += readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(path.join(sc, d.name, "scenario.json"))).length;
+      }
+    }
+  }
+  return n;
+}
+
+export type HomeCounts = { books: number; liveChapters: number; scenarios: number };
+
+export function homeCounts(dir?: string): HomeCounts {
+  const books = bookIds(dir).map((id) => loadBook(id) as Book);
+  return {
+    books: books.length,
+    liveChapters: books.reduce((t, b) => t + b.chapters.filter((c) => c.status === "live").length, 0),
+    scenarios: countScenarios(dir),
+  };
+}
+
+export type ShelfBook = { id: string; title: string; edition: string; live: number; total: number; scenarios: number; href?: string; author: string };
+
+// Books on the shelf: those with content/, then the ones still to come.
+export function shelf(dir?: string): ShelfBook[] {
+  const live = bookIds(dir).map((id) => {
+    const b = loadBook(id);
+    return {
+      id,
+      title: b.title,
+      edition: b.edition,
+      author: "Martin Kleppmann",
+      live: b.chapters.filter((c) => c.status === "live").length,
+      total: b.chapters.length,
+      scenarios: countScenarios(dir, id),
+      href: `/books/${id}`,
+    };
+  });
+  const coming: ShelfBook = { id: "ai-engineering", title: "AI Engineering", edition: "1st edition", author: "Chip Huyen", live: 0, total: 10, scenarios: 0 };
+  return [...live, coming];
+}
