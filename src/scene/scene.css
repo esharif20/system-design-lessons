@@ -10,6 +10,7 @@
   --good-tint: #eaf6ee;
   --bad-tint: #fcefe8;
   --warn-tint: #fbf3df;
+  --gold-ink: #7a5200; /* gold text on the warm tint: 5.9:1 */
   --key-tint: #eef0fb;
   background: var(--tint);
   padding: 12px clamp(16px, 2.5vw, 40px) calc(var(--foot) + 16px);
@@ -32,7 +33,7 @@
   background: var(--sheet);
   border-radius: var(--radius);
 }
-.scn-tree-title { font-size: 15px; font-weight: 600; line-height: 1.3; margin-bottom: 6px; text-wrap: balance; }
+.scn-tree-title { font-family: var(--font-display); font-size: 1.125rem; font-weight: 400; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 10px 8px; text-wrap: balance; }
 .scn-tree-group { display: flex; flex-direction: column; gap: 2px; }
 .scn-tree-section {
   display: flex;
@@ -52,7 +53,7 @@
   margin-left: 26px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--gold);
+  color: var(--gold-ink);
   padding: 2px 8px 6px;
 }
 .scn-tree-block {
@@ -70,7 +71,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--warn-tint);
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .scn-tree-block[data-featured] { padding: 6px 8px; margin-left: 0; border-radius: 8px; background: var(--warn-tint); }
 @media (hover: hover) and (pointer: fine) {
@@ -133,8 +134,10 @@
 .scn-head, .scn-chips, .scn-controls, .scn-stepper { flex-shrink: 0; }
 .scn-flowtag[data-collapsed] { visibility: hidden; }
 .scn-title {
-  font-size: clamp(22px, 2.2vw, 28px);
-  line-height: 1.15;
+  font-family: var(--font-display);
+  font-size: clamp(1.625rem, 1.2rem + 1.2vw, 2.25rem);
+  font-weight: 400;
+  line-height: 1.1;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -162,7 +165,7 @@
   min-width: 128px;
   transition: background-color 600ms ease-out;
 }
-.scn-chip-label { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.scn-chip-label { font-size: var(--t-caption); font-weight: 500; color: var(--muted); white-space: nowrap; }
 .scn-chip-value {
   display: inline-flex;
   align-items: center;
@@ -172,7 +175,7 @@
   color: var(--ink);
   white-space: nowrap;
 }
-.scn-chip[data-lead] .scn-chip-value { font-size: 22px; }
+.scn-chip[data-lead] .scn-chip-value { font-size: 24px; font-weight: 500; letter-spacing: -0.02em; }
 .scn-chip[data-level="warn"] .scn-chip-value { color: var(--gold); }
 .scn-chip[data-level="bad"] { background: var(--bad-tint); }
 .scn-chip[data-level="bad"] .scn-chip-value { color: var(--bad); }
@@ -355,11 +358,12 @@
   border-radius: var(--radius);
   min-width: 0;
 }
-.scn-panel-body { padding: 20px 20px 8px; display: flex; flex-direction: column; gap: 14px; }
-.scn-step-meta { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.scn-panel-body { padding: 22px 24px 8px; display: flex; flex-direction: column; gap: 16px; }
+.scn-step-meta { display: flex; align-items: center; gap: 10px; font-size: var(--t-label); color: var(--muted); }
+.scn-step-section { color: var(--ink); font-weight: 500; }
 .scn-tag-pill {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-caption);
+  font-weight: 500;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--tint);
@@ -369,62 +373,75 @@
 .scn-tag-pill[data-tag="solution"], .scn-tag-pill[data-tag="recap"] { background: var(--good-tint); color: var(--good); }
 .scn-tag-pill[data-tag="insight"] { background: var(--key-tint); }
 .scn-step-title {
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-family: var(--font-display);
+  font-size: clamp(1.625rem, 1.4rem + 0.6vw, 2rem);
+  line-height: 1.12;
+  font-weight: 400;
+  letter-spacing: -0.018em;
   text-wrap: balance;
+  margin-top: -4px;
 }
 .scn-step-text {
-  font-size: 17px;
-  line-height: 1.6;
+  font-size: var(--t-body);
+  line-height: 1.65;
   text-wrap: pretty;
   max-inline-size: 34rem;
 }
+.scn-step-text + .scn-step-text { margin-top: -4px; }
+/* The requirement is a spec, so it is outlined rather than tinted. */
 .scn-card {
   padding: 12px 14px;
   border-radius: 8px;
-  background: var(--tint);
-  font-size: 16px;
+  border: 1px solid var(--grid-major);
+  font-size: var(--t-ui);
   line-height: 1.5;
 }
 .scn-card-label, .scn-callout-label, .scn-changed-label, .scn-control-label {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--muted);
   margin-bottom: 4px;
 }
+/* The key idea is the one thing to keep from the step: a statement, set larger than the body. */
 .scn-callout {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 8px;
   background: var(--key-tint);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--t-lede);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
 }
+.scn-callout .scn-callout-label { color: var(--accent); }
 .scn-callout[data-kind="good"] { background: var(--good-tint); }
 .scn-callout[data-kind="good"] .scn-callout-label { color: var(--good); }
 .scn-callout[data-kind="watch"] { background: var(--bad-tint); }
 .scn-callout[data-kind="watch"] .scn-callout-label { color: var(--bad); }
-.scn-changed ul { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
+.scn-changed ul { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-label); line-height: 1.45; color: var(--muted); }
 .scn-changed li { display: flex; gap: 8px; }
 .scn-changed li > .num { width: 1ch; font-weight: 600; }
 .scn-changed li[data-sign="+"] > .num { color: var(--good); }
 .scn-changed li[data-sign="−"] > .num { color: var(--bad); }
 .scn-changed li[data-sign="~"] > .num { color: var(--gold); }
 .scn-control { display: flex; flex-direction: column; gap: 4px; }
-.scn-control-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-.scn-practice { display: flex; flex-direction: column; gap: 10px; }
-.scn-practice-title { font-size: 16px; font-weight: 600; }
+.scn-control-scale { display: flex; justify-content: space-between; font-size: var(--t-caption); color: var(--muted); }
+.scn-practice { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.scn-practice-title { font-family: var(--font-display); font-size: var(--t-h3); font-weight: 400; line-height: 1.2; }
 .scn-practice .grid { grid-template-columns: minmax(0, 1fr); }
+/* From the book: an aside, not another box. Italic display face, quieter than the lesson, set off by
+   a hairline above; the reference is a caption. */
 .scn-book {
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--warn-tint);
-  font-size: 16px;
-  line-height: 1.5;
+  padding-top: 14px;
+  border-top: 1px solid var(--grid-major);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  color: #3b4656;
 }
-.scn-book-label { display: block; font-size: 13px; font-weight: 600; color: var(--gold); margin-bottom: 4px; }
-.scn-book-ref { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.scn-book-label { display: block; font-family: var(--font-sans); font-style: normal; font-size: var(--t-label); font-weight: 500; color: var(--gold-ink); margin-bottom: 4px; }
+.scn-book-ref { margin-top: 6px; font-family: var(--font-sans); font-style: normal; font-size: var(--t-caption); color: var(--muted); }
 .scn-step-count { display: inline-flex; align-items: center; gap: 4px; }
 .scn-chart { position: absolute; inset: 0; background: var(--paper); }
 .scn-chart svg { display: block; }
@@ -446,7 +463,7 @@
 }
 .scn-pending-label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .scn-pending-text { font-size: 17px; line-height: 1.6; max-inline-size: 34rem; text-wrap: pretty; }
-.scn-keys { display: none; font-size: 13px; color: var(--muted); }
+.scn-keys { display: none; font-size: var(--t-caption); color: var(--muted); }
 
 .scn-foot { display: none; }
 .scn-back, .scn-next {

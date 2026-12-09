@@ -33,8 +33,25 @@
   --color-gold: var(--gold);
   --color-good: var(--good);
   --color-bad: var(--bad);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-plex), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+/* Type roles (DESIGN.md "Typography"). A role is size, leading, tracking and weight decided once.
+   Display and headings are Newsreader at a regular weight: an editorial voice for a site that teaches
+   from books. Everything a reader scans or operates is IBM Plex Sans. Mono is for numbers only. */
+:root {
+  --t-display: clamp(2.75rem, 1.6rem + 3.6vw, 4.75rem);   /* 44 → 76 */
+  --t-h1: clamp(2.125rem, 1.6rem + 1.6vw, 3rem);          /* 34 → 48 */
+  --t-h2: clamp(1.625rem, 1.35rem + 0.9vw, 2.125rem);     /* 26 → 34 */
+  --t-h3: 1.5rem;     /* 24 */
+  --t-title: 1.1875rem; /* 19, sans */
+  --t-lede: 1.1875rem;  /* 19 */
+  --t-body: 1.0625rem;  /* 17, reading */
+  --t-ui: 0.9375rem;    /* 15 */
+  --t-label: 0.875rem;  /* 14 */
+  --t-caption: 0.8125rem; /* 13 */
 }
 
 html {
@@ -44,16 +61,37 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-kerning: normal;
+  caret-color: var(--accent);
 }
 
-h1, h2, h3, h4 {
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-}
+::selection { background: #004add29; color: var(--ink); }
+
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li, dd { text-wrap: pretty; }
+
+a { text-underline-offset: 0.18em; text-decoration-thickness: from-font; }
+
+/* Roles. Headings in the display face; titles and labels in the text face, sentence case. */
+.t-display { font-family: var(--font-display); font-size: var(--t-display); font-weight: 400; line-height: 1.02; letter-spacing: -0.025em; font-optical-sizing: auto; }
+.t-h1 { font-family: var(--font-display); font-size: var(--t-h1); font-weight: 400; line-height: 1.08; letter-spacing: -0.02em; }
+.t-h2 { font-family: var(--font-display); font-size: var(--t-h2); font-weight: 400; line-height: 1.15; letter-spacing: -0.015em; }
+.t-h3 { font-family: var(--font-display); font-size: var(--t-h3); font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; }
+.t-title { font-family: var(--font-sans); font-size: var(--t-title); font-weight: 600; line-height: 1.3; letter-spacing: -0.005em; }
+.t-lede { font-size: var(--t-lede); line-height: 1.55; color: var(--muted); }
+.t-body { font-size: var(--t-body); line-height: 1.65; }
+.t-ui { font-size: var(--t-ui); line-height: 1.45; }
+.t-label { font-size: var(--t-label); font-weight: 500; line-height: 1.35; }
+.t-caption { font-size: var(--t-caption); line-height: 1.45; color: var(--muted); }
+/* The site name: the display face, a touch larger than the nav links. */
+.wordmark { font-family: var(--font-display); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.015em; line-height: 1; }
+
+/* The italic display face, for asides that quote or paraphrase the book. */
+.t-aside { font-family: var(--font-display); font-style: italic; font-size: 1.125rem; line-height: 1.5; }
 
 /* Every number and unit is mono with tabular figures. */
 .num {

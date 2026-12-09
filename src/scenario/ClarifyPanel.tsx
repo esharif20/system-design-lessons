@@ -36,7 +36,7 @@ export function ClarifyPanel({ api, scenarioId, sessionId, onSession }: { api: S
 
   return (
     <div>
-      <h2 className="text-xl font-semibold tracking-tight">Ask the client</h2>
+      <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Ask the client</h2>
       <p className="mt-1 text-sm text-neutral-600">Questions are answered from the client's fact sheet only. Good questions are worth marks; there is no penalty for asking.</p>
       <ul className="mt-4 space-y-3" aria-live="polite">
         {msgs.map((m, i) => (

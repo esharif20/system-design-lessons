@@ -10,7 +10,7 @@ export function BookTitle({ title }: { title: string }) {
     <SplitText
       text={title}
       tag="h1"
-      className="text-balance text-2xl font-bold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[26px] lg:text-[28px]"
+      className="text-balance font-[family-name:var(--font-display)] text-[1.875rem] font-normal leading-[1.06] tracking-[-0.02em] text-ink lg:text-[2.125rem]"
       splitType="words"
       textAlign="left"
       trigger="load"
@@ -81,8 +81,8 @@ export function BookSidebar({
   return (
     <aside className="rounded-[10px] bg-paper p-4 sm:grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-stretch sm:gap-6 sm:p-5 lg:sticky lg:top-20 lg:block lg:p-6">
       {/* Typographic cover: compact strip on phone, portrait plate on tablet, top plate on desktop. */}
-      <div className="flex flex-col justify-between rounded-[10px] bg-[#f3f5f9] p-4 sm:min-h-[240px] sm:p-5 lg:min-h-[220px]">
-        <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-muted">
+      <div className="flex flex-col justify-between border-b border-grid-major pb-5 sm:min-h-[240px] sm:border-b-0 sm:border-e sm:pb-0 sm:pe-6 lg:min-h-[200px] lg:border-e-0 lg:border-b lg:pe-0 lg:pb-6">
+        <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-muted">
           <span>{edition}</span>
           <span className="h-1 w-8 shrink-0 bg-accent" aria-hidden="true" />
         </div>

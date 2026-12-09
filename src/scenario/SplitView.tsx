@@ -31,8 +31,8 @@ export function SplitView({ mineElements, mineResult, reference, refResult, comp
         <button type="button" onClick={onClose} className="border border-neutral-300 px-3 py-1 text-sm">Close</button>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-neutral-300">
-        <div className="relative"><p className="absolute left-3 top-2 z-10 font-mono text-[11px] uppercase text-neutral-500">Your board</p><ReadOnlyLoader source={{ kind: "elements", elements: mineElements }} /></div>
-        <div className="relative"><p className="absolute left-3 top-2 z-10 font-mono text-[11px] uppercase text-neutral-500">Reference</p><ReadOnlyLoader source={{ kind: "graph", graph: reference.graph as DesignGraph }} /></div>
+        <div className="relative"><p className="absolute left-3 top-2 z-10 text-[13px] font-medium text-muted">Your board</p><ReadOnlyLoader source={{ kind: "elements", elements: mineElements }} /></div>
+        <div className="relative"><p className="absolute left-3 top-2 z-10 text-[13px] font-medium text-muted">Reference</p><ReadOnlyLoader source={{ kind: "graph", graph: reference.graph as DesignGraph }} /></div>
       </div>
       <div className="border-t border-neutral-300 p-4 text-sm">
         <table className="w-full max-w-md font-mono text-xs tabular-nums">

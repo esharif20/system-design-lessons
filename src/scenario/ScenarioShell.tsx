@@ -82,7 +82,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             {step === "brief" && (
               <section className="hidden min-w-0 rounded-[10px] bg-white p-6 lg:block" aria-label="How this goes">
                 <div className="mb-5 max-w-[34rem]"><LoadScene scenario={scenario} /></div>
-                <h2 className="text-xl font-semibold">How this goes</h2>
+                <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">How this goes</h2>
                 <p className="mt-1 max-w-[34rem] text-[15px] text-neutral-600">You have {scenario.timeLimitMin} minutes. The clock starts when you press the button, and you can go back a step until you submit.</p>
                 <ol className="mt-4 grid max-w-[34rem] gap-1">
                   {STEPS.map((s, i) => (
