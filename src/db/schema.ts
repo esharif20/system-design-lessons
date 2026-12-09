@@ -86,6 +86,7 @@ export const aiSession = pgTable(
     componentNotes: jsonb("component_notes").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`), // by graph node id
     estimates: jsonb("estimates").$type<Record<string, number>>(),
     factsAsked: jsonb("facts_asked").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    reviewTurns: integer("review_turns").notNull().default(0),
     transcript: jsonb("transcript").$type<{ role: "user" | "assistant"; text: string }[]>().notNull().default(sql`'[]'::jsonb`),
   },
   (t) => [index("ai_session_user_day_idx").on(t.userId, t.day)],

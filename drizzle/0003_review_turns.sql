@@ -1,0 +1,1 @@
+ALTER TABLE "ai_session" ADD COLUMN "review_turns" integer DEFAULT 0 NOT NULL;

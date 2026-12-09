@@ -19,9 +19,12 @@ let prompts: string[];
 let codeGrade: CodeGrade;
 
 beforeEach(async () => {
-  db = (await createTestDb()).db;
-  await insertUser(db, "u1");
-  await insertUser(db, "u2");
+  // Set up a local database and publish it only when ready: a hook that timed out under load keeps
+  // running, and must not write into the next test's database through the shared variable.
+  const fresh = (await createTestDb()).db;
+  await insertUser(fresh, "u1");
+  await insertUser(fresh, "u2");
+  db = fresh;
   modelCalls = 0;
   prompts = [];
   codeGrade = async () => code;

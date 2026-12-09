@@ -34,8 +34,11 @@ const verdicts = (ids: string[], pass = true) => JSON.stringify({ checks: ids.ma
 let db: Db;
 let deps: LedgerDeps;
 beforeEach(async () => {
-  db = (await createTestDb()).db;
-  await insertUser(db, "u1");
+  // Set up a local database and publish it only when ready: a hook that timed out under load keeps
+  // running, and must not write into the next test's database through the shared variable.
+  const fresh = (await createTestDb()).db;
+  await insertUser(fresh, "u1");
+  db = fresh;
   deps = { db, mailer: { send: async () => {} }, now: () => new Date("2026-12-09T12:00:00Z") };
 });
 
