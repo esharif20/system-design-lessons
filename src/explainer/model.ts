@@ -55,8 +55,11 @@ const baseNodes = [node("client", "client", "browser", {}, "Clients"), node("app
 
 export function fanoutGraph(design: FanoutDesign, f: Pick<FanoutInput, "averageFollowers" | "celebrityAudience">): DesignGraph {
   const e1 = edge("e1", "client", "app");
+  // Every post lands once in the post store; the book's Figure 1-3 keeps that "all tweets" store and
+  // adds timeline caches beside it, so fan-out on write and hybrid both write to it.
   if (design === "write") {
-    return { version: 1, nodes: [...baseNodes, cache], edges: [e1,
+    return { version: 1, nodes: [...baseNodes, cache, store], edges: [e1,
+      edge("w0", "app", "db", { ops: ["post", "celebrity post"] }),
       edge("w1", "app", "cache", { ops: ["post"], fanout: f.averageFollowers }),
       edge("w2", "app", "cache", { ops: ["celebrity post"], fanout: Math.max(1, f.celebrityAudience) }),
       edge("w3", "app", "cache", { ops: ["read"] })] };
@@ -69,7 +72,7 @@ export function fanoutGraph(design: FanoutDesign, f: Pick<FanoutInput, "averageF
   return { version: 1, nodes: [...baseNodes, cache, store], edges: [e1,
     edge("h1", "app", "cache", { ops: ["post"], fanout: f.averageFollowers }),
     edge("h2", "app", "cache", { ops: ["read"] }),
-    edge("h3", "app", "db", { ops: ["celebrity post"] }),
+    edge("h3", "app", "db", { ops: ["post", "celebrity post"] }),
     edge("h4", "app", "db", { ops: ["read"] })] };
 }
 
@@ -79,7 +82,7 @@ export type FanoutScene = {
   design: FanoutDesign;
   nodes: Record<string, { util: number; rps: number }>; // every node of fanoutGraph(design), as analyse() reports it
   readP99Ms: number; // the engine's p99 for a timeline read; meaningless once overloaded (the queue never drains)
-  opsPerSecond: number; // operations landing on the stores (timeline caches, post store, or both)
+  opsPerSecond: number; // operations on the stores timelines are read from (caches, post store, or both)
   util: number; // the busiest store
   overloaded: boolean;
 };
@@ -95,18 +98,20 @@ export function fanoutScene(design: FanoutDesign, f: FanoutInput): FanoutScene {
   ]));
   const stores = r.nodes.filter((x) => x.id === "cache" || x.id === "db");
   const util = Math.max(...stores.map((x) => x.utilisation));
+  // On write the post store only takes one insert per post, so the ops the scene shows are the caches'.
+  const timelineStores = design === "write" ? stores.filter((x) => x.id === "cache") : stores;
   return {
     design,
     nodes: Object.fromEntries(r.nodes.map((x) => [x.id, { util: x.utilisation, rps: x.throughputRps }])),
     readP99Ms: r.ops.read.p99Ms,
-    opsPerSecond: stores.reduce((t, x) => t + x.throughputRps, 0),
+    opsPerSecond: timelineStores.reduce((t, x) => t + x.throughputRps, 0),
     util,
     overloaded: util >= 1,
   };
 }
 
-// Operations per second landing on the stores this design uses (timeline caches, post store, or both),
-// as the engine counts them, and how busy the busiest of them is.
+// Operations per second on the stores this design reads timelines from (timeline caches, post store, or
+// both), as the engine counts them, and how busy the busiest store is.
 export function fanoutNumbers(design: FanoutDesign, f: FanoutInput): FanoutNumbers {
   const s = fanoutScene(design, f);
   return { design, opsPerSecond: s.opsPerSecond, util: s.util, overloaded: s.overloaded };
@@ -120,8 +125,8 @@ export const lookupsPerRead = (design: FanoutDesign, f: Pick<FanoutInput, "avera
 // Timeline cache writes per second when every ordinary post fans out: the engine's cache throughput
 // minus the reads that also hit it (celebrity posts excluded: set celebrityPostsPerSecond to 0).
 export function cacheWritesPerSecond(f: Omit<FanoutInput, "celebrityAudience">): number {
-  const out = fanoutNumbers("write", { ...f, celebrityAudience: 1, celebrityPostsPerSecond: 0.000001 });
-  return Math.round(out.opsPerSecond - f.readsPerSecond); // write design has only the cache store
+  const s = fanoutScene("write", { ...f, celebrityAudience: 1, celebrityPostsPerSecond: 0.000001 });
+  return Math.round(s.nodes.cache.rps - f.readsPerSecond); // the post store's one write per post is not counted
 }
 
 // ---- 3. Percentiles: a finished run, replayed into a histogram ------------------------------------
@@ -159,7 +164,8 @@ export function revealed(h: Histogram, t: number): number[] {
   });
 }
 
-// Nearest-rank percentile of recorded response times (the book's example list in diagrams.json).
+// Nearest-rank percentile of recorded response times (our example list in diagrams.json, shaped like
+// the book's Figure 1-4, which gives no values).
 export function percentile(values: number[], p: number): number {
   const s = [...values].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))];
