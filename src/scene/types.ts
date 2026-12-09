@@ -140,5 +140,6 @@ export type SceneBlock = {
   slider?: number; // the slider's starting value
   base?: number; // the value steps without the slider use (default 1: e.g. no celebrity)
   source?: "simulator" | "book"; // where the scene's numbers come from (default simulator)
+  sourceNote?: string; // the legend's line on whose numbers these are, when a block mixes the book's with ours
 };
 export type ChapterOutline = { blocks: SceneBlock[] };

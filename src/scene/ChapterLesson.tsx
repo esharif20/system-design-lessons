@@ -25,6 +25,28 @@ import "./scene.css";
 const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Solution and recap" } as const;
 const CALLOUT_LABEL = { key: "Key idea", good: "Good to know", watch: "Watch out" } as const;
 
+const SPEED_KEY = "sdm.scene.speed";
+type Speed = 0.5 | 1 | 2;
+const speedListeners = new Set<() => void>();
+const readSpeed = (): Speed => {
+  try {
+    const raw = Number(window.localStorage.getItem(SPEED_KEY));
+    return raw === 0.5 || raw === 2 ? raw : 1;
+  } catch {
+    return 1;
+  }
+};
+const writeSpeed = (next: Speed) => {
+  try { window.localStorage.setItem(SPEED_KEY, String(next)); } catch { /* ignore private-mode quota */ }
+  for (const cb of speedListeners) cb();
+};
+const subscribeSpeed = (cb: () => void) => {
+  speedListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === SPEED_KEY) cb(); };
+  window.addEventListener("storage", onStorage);
+  return () => { speedListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+};
+
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (cb) => { const m = matchMedia(query); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
@@ -93,6 +115,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const [sliders, setSliders] = useState<number[]>(() => outline.blocks.map((b) => b.slider ?? 1));
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
+  const speed = useSyncExternalStore<Speed>(subscribeSpeed, readSpeed, () => 1);
+  const cycleSpeed = () => writeSpeed(speed === 0.5 ? 1 : speed === 1 ? 2 : 0.5);
   const [whole, setWhole] = useState(false);
   const [pane, setPane] = useState(0);
   const [treeOpen, setTreeOpen] = useState(false);
@@ -147,7 +171,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   if (block && step?.chart) {
     stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
   } else if (block && step && item.scene) {
-    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, maxPackets };
+    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets };
     const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
     stage = step.panes ? (
       <div className="scn-panes" data-split={isWide || undefined}>
@@ -241,9 +265,18 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
                 {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
-                <li className="scn-legend-note">{block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator."}</li>
+                <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
               </ul>
               <div className="scn-buttons">
+                <button
+                  type="button"
+                  className="scn-btn num"
+                  onClick={cycleSpeed}
+                  disabled={reduced}
+                  aria-label={`Animation speed ${speed}×`}
+                >
+                  {speed}×
+                </button>
                 <button type="button" className="scn-btn" onClick={() => setReplay((n) => n + 1)} disabled={reduced} aria-keyshortcuts="R">Replay</button>
                 <button type="button" className="scn-btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused} disabled={reduced} aria-keyshortcuts="Space">{paused ? "Play" : "Pause"}</button>
               </div>

@@ -31,4 +31,6 @@ export function segments(text: string, terms: Terms): Segment[] {
 
 // "ddia-1e" -> "DDIA 1e"
 export const bookShort = (id: string) => id.split("-").map((p, i) => (i === 0 ? p.toUpperCase() : p)).join(" ");
-export const citation = (ref: Terms[number]["ref"]) => `${bookShort(ref.book)}, ch. ${ref.chapter}, ${ref.section}, p. ${ref.page}`;
+// Cited by chapter and section only (ADR 0008 amendment, 9 Dec 2026): ref.page is a PDF index, which a
+// reader holding the printed book cannot find, so it stays in the data and is never rendered.
+export const citation = (ref: Terms[number]["ref"]) => `${bookShort(ref.book)}, ch. ${ref.chapter}, ${ref.section}`;

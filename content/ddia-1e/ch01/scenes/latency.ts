@@ -1,7 +1,9 @@
 // Scene "Measuring response time" (DDIA 1e, ch. 1, Describing Performance; lesson.md steps 3.7-3.15).
 // Steps hold names of metrics, never numbers. Simulator numbers come from a 20-second run of a client,
-// an app and a backend (model.ts percentilesRun); the 100 bars and the SLO are the book's example
-// figures from diagrams.json and lesson.md; the 1-in-100 slow share is an example, labelled as one.
+// an app and a backend (model.ts percentilesRun). The 100 bars are our example data (diagrams.json),
+// shaped like the book's Figure 1-4, which draws the bars but gives no values; the metric keys keep
+// the name "book" for that figure. The SLO is the book's own example agreement. The 1-in-100 slow
+// share is an example, labelled as one.
 import { chanceAtLeastOneSlow, markersOf, PCT_GRAPH, percentilesRun } from "@/src/explainer/model";
 import type { Metrics, SceneBlock, SceneSpec, Series } from "@/src/scene/types";
 import diagrams from "../diagrams.json";
@@ -52,7 +54,7 @@ export const latency: SceneSpec = {
     { id: "client", kind: "client", at: [0, 3], label: "Client", priority: 3 },
     { id: "app", kind: "app_server", at: [5, 3], label: "App", priority: 3 },
     { id: "backend", kind: "database", at: [10, 3], label: "Backend", priority: 3 },
-    { id: "backends", kind: "database", at: [10, 3], label: "Backend services", shards: 8, priority: 3 },
+    { id: "backends", kind: "database", at: [11.5, 3], label: "Backend services", shards: 8, priority: 3 },
   ],
   links: [
     { id: "req", from: "client", to: "app", ops: ["read"] },
@@ -117,18 +119,18 @@ export const latency: SceneSpec = {
       show: [], links: {}, flows: [], util: {},
       chart: { kind: "bars", series: "book", axis: "response time, ms", markers: [{ label: "mean", metric: "book.mean" }] },
       chips: [
-        { id: "n", label: "Requests (book example)", metric: "book.n", format: "int" },
+        { id: "n", label: "Requests (example, shaped like Figure 1-4)", metric: "book.n", format: "int" },
         { id: "mean", label: "Mean", metric: "book.mean", format: "ms" },
         { id: "max", label: "Slowest", metric: "book.max", format: "ms", level: "warn" },
       ],
       camera: { focus: [] },
       body: [
-        "Here are {book.n} requests from the book's example, one bar each, in the order they arrived.",
+        "Here are {book.n} example requests, one bar each, in the order they arrived. The book's Figure 1-4 has this shape but gives no values.",
         "Most finish in about a tenth of a second. A few take far longer, the slowest {book.max|ms}.",
-        "Nothing was different about those requests. A pause, a lost packet or a disk read can strike any of them.",
+        "Some slow requests simply do more work. Others are unlucky: a pause, a lost packet, a disk read.",
       ],
       callout: { kind: "key", text: "Response time is a distribution, so measure it as one." },
-      changed: [{ sign: "+", text: "One bar per request, from the book's example" }],
+      changed: [{ sign: "+", text: "One bar per request (example data)" }],
     },
     {
       id: "percentiles",
@@ -174,7 +176,7 @@ export const latency: SceneSpec = {
       camera: { focus: [] },
       body: [
         "This is the simulated service from the first step, counted into a histogram. The long thin tail on the right is the slow 1%.",
-        "Those slow requests often come from your heaviest users, who make the most requests and have the most data.",
+        "Those slow requests often come from your biggest buyers, whose accounts hold the most data.",
         "Shrinking the tail pays, up to a point. Past it, each extra bit of tail costs more than it returns.",
       ],
       callout: { kind: "good", text: "Amazon set internal targets at p99.9, because its slowest requests came from its best customers." },
@@ -204,7 +206,7 @@ export const latency: SceneSpec = {
         "Against it, the example requests pass: a median of {book.p50|ms} and a p99 of {book.p99|ms}.",
         "The target is a **service level objective**. Written into a contract with refunds, it becomes a **service level agreement**.",
       ],
-      callout: { kind: "key", text: "A reply slower than the target counts as the service being down." },
+      callout: { kind: "key", text: "Break the median or p99 threshold and the agreement treats the service as down." },
       changed: [{ sign: "+", text: "Dashed lines for the targets" }, { sign: "−", text: "p95 and mean lines" }],
     },
     {
@@ -276,6 +278,7 @@ export const latency: SceneSpec = {
         "If one call in a hundred is slow, {chance|pct} of user requests include at least one slow call. That is **tail latency amplification**.",
         "Drag the slider: at a hundred calls, most requests are slow even though most calls are fast.",
       ],
+      card: { label: "Book's Figure 1-5", text: "Seven backend calls: six finish in 76 to 143 ms, one takes 487 ms, and the user waits 487 ms." },
       callout: { kind: "watch", text: "To combine machines' percentiles, add their histograms; never average the percentiles." },
       changed: [{ sign: "+", text: "Parallel calls to several backends" }, { sign: "+", text: "A slider for calls per request" }],
     },

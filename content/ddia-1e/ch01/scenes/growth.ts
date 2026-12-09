@@ -53,7 +53,7 @@ export const growth: SceneSpec = {
       body: [
         "This small service handles {rps} requests a second with the database {db.util|pct} busy. Today it is fine.",
         "Drag the load up. Somewhere the database runs out of room and p99 jumps from milliseconds to seconds.",
-        "So 'it scales' says nothing on its own. The useful question is: if this particular load grows, what are our options?",
+        "So 'it scales' says nothing on its own. Ask it two ways: keep the machines and see what happens to p99, or keep p99 and ask how many more machines you need.",
       ],
       callout: { kind: "key", text: "**Scalability** is how a system copes with one particular kind of growth." },
       changed: [{ sign: "+", text: "Users, an app and a database" }, { sign: "+", text: "A slider for the load" }],

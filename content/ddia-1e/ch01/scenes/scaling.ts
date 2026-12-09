@@ -31,7 +31,7 @@ export const scaling: SceneSpec = {
     { id: "apis", kind: "app_server", at: [4, 3], label: "API servers", instances: 16, priority: 3 },
     { id: "uploader", kind: "client", at: [-1, 7], label: "Uploader", priority: 3 },
     { id: "blobq", kind: "queue", at: [4, 3], label: "Upload queue", priority: 3 },
-    { id: "blobs", kind: "database", at: [10, 3], label: "File store", priority: 3 },
+    { id: "blobs", kind: "database", at: [11.5, 3], label: "File store", priority: 3 },
   ],
   links: [
     { id: "in", from: "users", to: "app", ops: ["read"] },
@@ -105,7 +105,7 @@ export const scaling: SceneSpec = {
         "**Scaling out** splits the data across two shards that share nothing: each is {out.util|pct} busy, and p99 is {out.p99|ms}.",
         "Here both work. Out goes further, but a database split across machines is much harder to run than one big box. Most real systems mix the two.",
       ],
-      callout: { kind: "good", text: "Machines that share nothing can be added without limit; one machine can only grow so far." },
+      callout: { kind: "good", text: "Scaling out can go further than one machine, but a database spread over machines is much harder to run." },
       changed: [{ sign: "+", text: "Scale up: one faster database" }, { sign: "+", text: "Scale out: two shards" }],
     },
     {

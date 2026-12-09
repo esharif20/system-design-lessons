@@ -6,25 +6,26 @@ import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/t
 
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
 export const compositeEntities: Entity[] = [
-  { id: "client", kind: "client", at: [0, 3.8], label: "A user", priority: 2 },
-  { id: "api", kind: "app_server", at: [5.5, 2.5], label: "API", priority: 4 },
-  { id: "db", kind: "database", at: [14.5, -0.5], label: "Database", priority: 3 },
-  { id: "cache", kind: "cache", at: [11, 3], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", at: [7.8, 6.2], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [3.2, 9.4], label: "Message queue", priority: 3 },
+  { id: "client", kind: "client", at: [-3.2, 3.2], label: "A user", priority: 2 },
+  { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4 },
+  { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3 },
+  { id: "cache", kind: "cache", at: [11, 2.8], label: "Cache", priority: 3 },
+  { id: "index", kind: "database", tone: "async", at: [14.2, 11.5], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [5.5, 13], label: "Message queue", priority: 3 },
 ];
 
 export const compositeLinks: Link[] = [
   { id: "c-api", from: "client", to: "api", ops: ["read"] },
   { id: "api-db", from: "api", to: "db", ops: ["read"] },
-  { id: "api-cache", from: "api", to: "cache", ops: ["read"] },
-  { id: "api-index", from: "api", to: "index", ops: ["read"] },
+  // Reads and searches, and (Figure 1-1) the application code's updates after a write.
+  { id: "api-cache", from: "api", to: "cache", ops: ["read", "write"] },
+  { id: "api-index", from: "api", to: "index", ops: ["read", "write"] },
   { id: "api-queue", from: "api", to: "queue", ops: ["write"] },
 ];
 
 export const datasystemsMetrics: Metrics = {
   rps: 600, // example request rate: it sets how many packets are drawn and is never shown as a number
-  tools: 4, // database, cache, search index, message queue (the book's own list)
+  tools: 4, // database, cache, search index, message queue: Figure 1-1's components
   lenses: 3, // reliability, scalability, maintainability
   "util.normal": 0.45, // examples for the scalability pane: traffic doubles, the API runs twice as busy
   "util.doubled": 0.9,
@@ -67,24 +68,30 @@ export const datasystems: SceneSpec = {
       title: "Tools used to be separate. Now one service needs several",
       tag: "problem",
       show: ["client", "api", "db", "cache", "index", "queue"],
-      links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "active" },
+      // Drawn as the book's Figure 1-1: the cache first, misses and writes to the database, searches to
+      // the index, slow jobs to the queue, and the application code carrying each change on to the
+      // cache and the index.
+      links: { "c-api": "active", "api-cache": "active", "api-db": "active", "api-index": "active", "api-queue": "active" },
       flows: [
         { link: "c-api", op: "read", rate: "rps" },
-        { link: "api-db", op: "read", rate: "rps" },
         { link: "api-cache", op: "read", rate: "rps" },
+        { link: "api-db", op: "write", rate: "rps" },
         { link: "api-index", op: "read", rate: "rps" },
         { link: "api-queue", op: "write", rate: "rps" },
+        { link: "api-cache", op: "write", rate: "rps" },
+        { link: "api-index", op: "write", rate: "rps" },
       ],
       util: {},
-      chips: [{ id: "tools", label: "Tools behind one API", metric: "tools", format: "int" }],
+      chips: [{ id: "tools", label: "Tools behind one API (Figure 1-1)", metric: "tools", format: "int" }],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
       body: [
         "Databases, caches, search servers and queues were separate kinds of tool. The lines between them blur now.",
         "A key-value store can act as a queue, and a queue can promise database-like durability.",
-        "One request touches all {tools} tools. The application code has to keep the cache and the index in step with the database.",
+        "Reads try the cache first; misses and writes go to the database.",
+        "Searches go to the index and slow jobs to the queue. Application code carries each change on to the cache and the index.",
       ],
       callout: { kind: "key", text: "Combine tools behind an API and you become a data system designer." },
-      changed: [{ sign: "+", text: "Database, cache, search index and queue" }, { sign: "~", text: "One request reaches all four" }],
+      changed: [{ sign: "+", text: "Database, cache, search index and queue" }, { sign: "+", text: "After a write, the API updates the cache and the index" }],
     },
     {
       id: "lenses",
@@ -120,7 +127,7 @@ export const datasystems: SceneSpec = {
           flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps" }],
           util: { api: "util.doubled" },
           flags: [],
-          tags: { client: "traffic doubles" },
+          tags: { client: "traffic doubles (example)" },
         },
         {
           label: "Maintainability",

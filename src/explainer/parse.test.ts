@@ -18,8 +18,9 @@ describe("book terms", () => {
     expect(findTerm("scale up", terms)?.term).toBe("scaling up");
     expect(findTerm("banana split", terms)).toBeNull();
   });
-  it("cites book, chapter, section and page", () => {
+  it("cites book, chapter and section, never the PDF page", () => {
     expect(bookShort("ddia-1e")).toBe("DDIA 1e");
-    expect(citation(terms.find((t) => t.term === "load parameters")!.ref)).toBe("DDIA 1e, ch. 1, Describing Load, p. 29");
+    expect(citation(terms.find((t) => t.term === "load parameters")!.ref)).toBe("DDIA 1e, ch. 1, Describing Load");
+    for (const t of terms) expect(citation(t.ref)).not.toMatch(/\bp\. ?\d/);
   });
 });

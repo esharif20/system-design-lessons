@@ -1,6 +1,8 @@
 // React Bits (https://github.com/DavidHDev/react-bits), MIT + Commons Clause, (c) 2026 David Haz.
 // Copied into this project as part of an application, not redistributed as a component pack.
 // Source: src/ts-tailwind/Backgrounds/DotGrid/DotGrid.tsx. Local edits are listed below the licence lines, if any.
+// Local edit: `align="start"` puts the first dot at (0, 0) instead of centring the grid, so the dots can
+// sit on the intersections of a CSS background grid of the same pitch (dotSize + gap).
 'use client';
 
 import { useEffect, useRef, type CSSProperties } from 'react';
@@ -99,6 +101,7 @@ type Shape = 'circle' | 'square';
 interface DotGridProps {
   dotSize?: number;
   gap?: number;
+  align?: 'center' | 'start';
   baseColor?: string;
   activeColor?: string;
   proximity?: number;
@@ -157,6 +160,7 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
 const DotGrid = ({
   dotSize = 5,
   gap = 18,
+  align = 'center',
   baseColor = '#3a3446',
   activeColor = '#ffffff',
   proximity = 140,
@@ -185,6 +189,7 @@ const DotGrid = ({
   const settings = {
     dotSize,
     gap,
+    align,
     baseColor,
     activeColor,
     proximity,
@@ -275,10 +280,11 @@ const DotGrid = ({
     const rebuild = () => {
       const { dotSize: size, gap: spacing } = settingsRef.current;
       const cell = Math.max(2, size + spacing);
-      const cols = Math.max(1, Math.floor((view.width + spacing) / cell));
-      const rows = Math.max(1, Math.floor((view.height + spacing) / cell));
-      const startX = (view.width - (cols * cell - spacing)) / 2 + size / 2;
-      const startY = (view.height - (rows * cell - spacing)) / 2 + size / 2;
+      const start = settingsRef.current.align === 'start';
+      const cols = start ? Math.floor(view.width / cell) + 1 : Math.max(1, Math.floor((view.width + spacing) / cell));
+      const rows = start ? Math.floor(view.height / cell) + 1 : Math.max(1, Math.floor((view.height + spacing) / cell));
+      const startX = start ? 0 : (view.width - (cols * cell - spacing)) / 2 + size / 2;
+      const startY = start ? 0 : (view.height - (rows * cell - spacing)) / 2 + size / 2;
       const count = cols * rows;
       rest = new Float32Array(count * 2);
       offset = new Float32Array(count * 2);
@@ -662,7 +668,7 @@ const DotGrid = ({
 
   useEffect(() => {
     engineRef.current?.rebuild();
-  }, [dotSize, gap]);
+  }, [dotSize, gap, align]);
 
   useEffect(() => {
     engineRef.current?.refresh();
