@@ -1,7 +1,7 @@
 // Postgres schema. The first four tables are Better Auth's core tables (user, session, account,
 // verification) with the column names its Drizzle adapter expects; the rest are ours.
 import { sql } from "drizzle-orm";
-import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -12,9 +12,8 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  // Set from the GitHub profile at sign-in. githubId is GitHub's numeric id, which never changes,
-  // unlike the login; the owner gate compares it with OWNER_GITHUB_ID.
-  githubId: text("github_id"),
+  // The GitHub login, for display only: a user can edit it through Better Auth's update-user, so
+  // nothing may trust it. The owner gate reads account.account_id instead.
   login: text("login"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -56,7 +55,9 @@ export const account = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("account_user_idx").on(t.userId)],
+  // One row per provider identity. For GitHub, account_id is the numeric user id from the verified
+  // profile, which the owner gate trusts.
+  (t) => [index("account_user_idx").on(t.userId), uniqueIndex("account_provider_account_uq").on(t.providerId, t.accountId)],
 );
 
 export const verification = pgTable("verification", {

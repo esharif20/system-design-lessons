@@ -1,6 +1,6 @@
 // Errors that cross the HTTP boundary. Services throw ApiFailure with a contract code; route handlers
 // turn it into { error, message } with the status from ERROR_STATUS. Anything else is a bug and gets
-// a plain 500 without details.
+// a 500 with code "internal" and no details.
 import { ERROR_STATUS, type ApiError, type ErrorCode } from "@/src/contracts";
 
 export class ApiFailure extends Error {
@@ -21,7 +21,8 @@ export const apiError = (code: ErrorCode, message: string): ApiError => ({ error
 export function errorResponse(e: unknown): Response {
   if (e instanceof ApiFailure) return Response.json(e.toJSON(), { status: ERROR_STATUS[e.code] });
   console.error(e);
-  return Response.json({ error: "internal", message: "Something went wrong." }, { status: 500 });
+  const body: ApiError = { error: "internal", message: "Something went wrong." };
+  return Response.json(body, { status: ERROR_STATUS.internal });
 }
 
 // Parses a JSON body with a contract schema; a bad body is bad_request, not a crash.
