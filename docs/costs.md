@@ -48,3 +48,9 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 | Me alone: 30 sessions, 100 Ask the book questions, 2 books indexed | about $1.60 (£1.25) |
 | Me plus 30 visitors × 3 sessions | about $4.30 (£3.30) |
 | Worst case, held by the caps | £30 |
+
+## Neon checker (Antigravity CLI, Gemini 4 Neon)
+
+Runs on the owner's Google AI Pro subscription quota, not the Gemini API key: £0 extra. One full site
+check (4 pages, 2 widths, 18 findings, 9 Dec 2026) used 1% of the weekly and 5% of the five-hour quota.
+Used once per milestone batch and for redesign critiques only.
