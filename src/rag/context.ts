@@ -18,15 +18,23 @@ export const passagePrompt = (c: Pick<Chunk, "section" | "text">) => `<passage s
 
 export type ContextDeps = {
   model: LanguageModel;
-  // Called with each call's usage as soon as it returns; may throw to stop the run (the spend cap).
-  onUsage: (u: Usage) => void;
+  // Called with each reply as soon as it returns, so the caller can store the paid-for sentence and
+  // count its cost; may throw to stop the run (the spend cap) once the sentence is stored.
+  onReply: (chunk: Omit<Chunk, "context">, sentence: string, usage: Usage) => Promise<void>;
   concurrency?: number;
 };
 
-// One chapter's chunks in, their context sentences out, in order. The first call writes the cache;
-// the rest run a few at a time and read it.
-export async function contextualiseChapter(deps: ContextDeps, title: string, chunks: Omit<Chunk, "context">[]): Promise<string[]> {
-  const prefix = chapterPrompt(title, chunks);
+// Context sentences for `todo` (default: every chunk of the chapter), in order, with the whole
+// chapter as the cached prefix. The first call writes the cache; the rest run a few at a time and
+// read it.
+export async function contextualiseChapter(
+  deps: ContextDeps,
+  title: string,
+  chapter: Omit<Chunk, "context">[],
+  todo: Omit<Chunk, "context">[] = chapter,
+): Promise<string[]> {
+  const prefix = chapterPrompt(title, chapter);
+  const chunks = todo;
   const one = async (c: Omit<Chunk, "context">) => {
     const r = await generateText({
       model: deps.model,
@@ -38,14 +46,15 @@ export async function contextualiseChapter(deps: ContextDeps, title: string, chu
       maxOutputTokens: CONTEXT_MAX_OUTPUT,
       maxRetries: 2,
     });
-    deps.onUsage(r.usage as Usage);
-    return r.text.replace(/\s+/g, " ").trim();
+    const sentence = r.text.replace(/\s+/g, " ").trim();
+    await deps.onReply(c, sentence, r.usage as Usage);
+    return sentence;
   };
   if (chunks.length === 0) return [];
   const out: string[] = [await one(chunks[0])];
   const limit = Math.max(1, deps.concurrency ?? 4);
   for (let i = 1; i < chunks.length; i += limit) {
-    // Wait for every call in the group before failing, so each billed reply reaches onUsage first.
+    // Wait for every call in the group before failing, so each billed reply reaches onReply first.
     const group = await Promise.allSettled(chunks.slice(i, i + limit).map(one));
     const failed = group.find((g) => g.status === "rejected");
     if (failed) throw failed.reason;

@@ -1,6 +1,6 @@
 // The book index in Postgres: write a book's chunks, and retrieve by keyword (full-text search),
 // by vector (cosine on the halfvec embedding) or both fused by reciprocal rank (ADR 0006).
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/src/db";
 import { bookChunk } from "@/src/db/schema";
 import { RRF_K, type Chunk, type Hit, type RetrieveOpts, type Retriever } from "./types";
@@ -39,6 +39,45 @@ export async function replaceBook(db: Db, book: string, chunks: IndexedChunk[]):
       );
     }
   });
+}
+
+// For a resumable ingest: what is stored for a book, keyed by chunk id.
+export async function storedChunks(db: Db, book: string): Promise<Map<string, { text: string; section: string; context: string; embedded: boolean }>> {
+  const rows = await db
+    .select({ id: bookChunk.id, text: bookChunk.text, section: bookChunk.section, context: bookChunk.context, embedded: sql<boolean>`${bookChunk.embedding} is not null` })
+    .from(bookChunk)
+    .where(eq(bookChunk.book, book));
+  return new Map(rows.map((r) => [r.id, { text: r.text, section: r.section, context: r.context, embedded: Boolean(r.embedded) }]));
+}
+
+// Writes one chunk with its context sentence and no embedding yet, replacing any row with its id.
+export async function saveChunk(db: Db, c: Chunk): Promise<void> {
+  const row = { book: c.book, chapter: c.chapter, section: c.section, pageStart: c.pageStart, pageEnd: c.pageEnd, printedPage: c.printedPage ?? null, text: c.text, context: c.context, embedding: null };
+  await db.insert(bookChunk).values({ id: c.id, ...row }).onConflictDoUpdate({ target: bookChunk.id, set: row });
+}
+
+// Updates the stored rows' page data (the chunker may have improved) without touching sentences.
+export async function savePages(db: Db, chunks: Omit<Chunk, "context">[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const c of chunks) {
+      await tx.update(bookChunk).set({ chapter: c.chapter, pageStart: c.pageStart, pageEnd: c.pageEnd, printedPage: c.printedPage ?? null }).where(eq(bookChunk.id, c.id));
+    }
+  });
+}
+
+export async function saveEmbeddings(db: Db, rows: { id: string; embedding: number[] }[]): Promise<void> {
+  for (const r of rows) if (r.embedding.length !== EMBED_DIMS) throw new Error(`chunk ${r.id} has ${r.embedding.length} dimensions, not ${EMBED_DIMS}`);
+  await db.transaction(async (tx) => {
+    for (const r of rows) await tx.update(bookChunk).set({ embedding: r.embedding }).where(eq(bookChunk.id, r.id));
+  });
+}
+
+// Deletes a book's rows whose ids are not in `keep`: chunks the chunker no longer makes.
+export async function pruneBook(db: Db, book: string, keep: string[]): Promise<number> {
+  const keepSet = new Set(keep);
+  const ids = [...(await storedChunks(db, book)).keys()].filter((id) => !keepSet.has(id));
+  if (ids.length) await db.delete(bookChunk).where(and(eq(bookChunk.book, book), inArray(bookChunk.id, ids)));
+  return ids.length;
 }
 
 // The query embedding comes from outside, so tests use a fake and the app uses Gemini.

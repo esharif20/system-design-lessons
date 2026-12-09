@@ -80,7 +80,7 @@ describe("runIngest", () => {
     expect(r.spentMicros).toBe(6 * 245 + 100);
   });
 
-  it("stops at the cap mid-run, settles what was billed and leaves the index alone", async () => {
+  it("stops at the cap mid-run, settles what was billed and keeps the sentences it paid for", async () => {
     const tiny = 0.0012; // £0.0012 = 1,566 micros: room for the first replies only, once embeddings are allowed for
     const before = await runIngest(deps(), { book: "demo", yes: false, maxGbp: tiny });
     expect(before.status).toBe("estimated"); // the upper estimate fits under this cap...
@@ -90,10 +90,60 @@ describe("runIngest", () => {
     ); // ...but each reply costs $0.00123 (200 + 30 + 1,000 micros), far above it
     expect(r.status).toBe("stopped");
     expect(embedCalls).toEqual([]);
-    expect(await db.select().from(bookChunk)).toEqual([]);
+    const kept = await db.select().from(bookChunk);
+    expect(kept).toHaveLength(calls);
+    expect(kept.every((c) => c.context === "S." && c.embedding === null)).toBe(true);
     const [row] = await db.select().from(ledger);
     expect(row).toMatchObject({ purpose: "ingest", status: "settled", costMicros: calls * 1_230 });
     expect(printed.at(-1)).toMatch(/stopped at the --max-gbp cap/);
+  });
+});
+
+describe("runIngest resumes", () => {
+  it("writes each sentence once paid for, so a failed embedding run never pays Haiku twice", async () => {
+    await expect(runIngest(deps({ embedDocs: async () => Promise.reject(new Error("batch failed")) }), { book: "demo", yes: true, maxGbp: 3 })).rejects.toThrow("batch failed");
+    expect(calls).toBe(6);
+    expect((await db.select().from(bookChunk)).map((c) => [c.id, /^Sentence \d\.$/.test(c.context), c.embedding])).toEqual(
+      ["demo.ch1.001", "demo.ch1.002", "demo.ch1.003", "demo.ch1.004", "demo.ch2.001", "demo.ch2.002"].map((id) => [id, true, null]),
+    );
+    printed = [];
+    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    expect(r.status).toBe("indexed");
+    expect(calls).toBe(6); // no new Haiku calls
+    expect(embedCalls.at(-1)).toHaveLength(6);
+    expect((await db.select().from(bookChunk)).every((c) => c.embedding?.length === 768)).toBe(true);
+    expect(printed.join("\n")).toMatch(/6 of 6 context sentences already paid for/);
+    const haikuRows = (await db.select().from(ledger)).filter((x) => x.model === "claude-haiku-5-5");
+    expect(haikuRows.map((x) => x.costMicros)).toEqual([6 * 245]);
+  });
+
+  it("does nothing and spends nothing when the index is complete", async () => {
+    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    const before = await db.select().from(ledger);
+    printed = [];
+    const r = await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    expect(r).toMatchObject({ status: "indexed", estimateMicros: 0, spentMicros: 0 });
+    expect(calls).toBe(6);
+    expect(embedCalls).toHaveLength(1);
+    expect(await db.select().from(ledger)).toEqual(before);
+  });
+
+  it("pays again only for chunks whose text changed, and drops chunks that no longer exist", async () => {
+    await runIngest(deps(), { book: "demo", yes: true, maxGbp: 3 });
+    await db.insert(bookChunk).values({ id: "demo.ch9.001", book: "demo", chapter: 9, section: "Gone", pageStart: 1, pageEnd: 1, text: "old", context: "old" });
+    const changed = deps({
+      readBook: async () => {
+        const src = fixtureBook();
+        src.pages[6] = src.pages[6].replace("The hashing example number 6", "The hashing example number six");
+        return src;
+      },
+    });
+    await runIngest(changed, { book: "demo", yes: true, maxGbp: 3 });
+    expect(calls).toBe(7);
+    expect(embedCalls.at(-1)).toHaveLength(1);
+    expect(embedCalls.at(-1)![0]).toMatch(/number six/);
+    const rows = await db.select().from(bookChunk);
+    expect(rows.map((c) => c.id).sort()).toEqual(["demo.ch1.001", "demo.ch1.002", "demo.ch1.003", "demo.ch1.004", "demo.ch2.001", "demo.ch2.002"]);
   });
 });
 
