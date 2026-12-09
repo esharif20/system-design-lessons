@@ -38,7 +38,9 @@ describe("parseOutline", () => {
 describe("readBookPdf", () => {
   it("fails with the tool and exit code only, never the tool's output", async () => {
     const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
-    const dir = await mkdtemp("/private/tmp/sdm-book-test-");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "sdm-book-test-"));
     const bad = `${dir}/not-a.pdf`;
     await writeFile(bad, "SECRET-PASSAGE this is not a PDF");
     const { readBookPdf } = await import("./pdf");
