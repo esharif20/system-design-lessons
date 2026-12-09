@@ -1,0 +1,41 @@
+// Every block on every chapter 1 stage renders at least MIN_BLOCK_PX wide: stacked panes where they
+// fit, else one pane at a time under the segmented control, and every single-stage step.
+import { describe, expect, it } from "vitest";
+import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { bindStep } from "./bind";
+import { DESKTOP_STAGE, MIN_BLOCK_PX, minBlockPx, panesFitStacked, PHONE_STAGE, stackedPaneStage, TABS_H } from "./fit";
+import type { StepState } from "./types";
+
+type Case = { name: string; px: () => number; min: number };
+
+function cases(): Case[] {
+  const out: Case[] = [];
+  for (const block of ch01.blocks) {
+    const { entities, links } = block.scene;
+    const plain = block.metrics(block.base ?? 1), slid = block.metrics(block.slider ?? 1), series = block.series?.() ?? {};
+    const bound: StepState[] = [];
+    block.scene.steps.forEach((s, k) => bound.push(bindStep(s, s.control ? slid : plain, bound[k - 1], series)));
+    for (const step of bound) {
+      if (step.chart) continue;
+      const name = `${block.scene.id}/${step.id}`;
+      if (step.panes?.length) {
+        const stacked = panesFitStacked(step, entities, links);
+        const desk = stacked ? stackedPaneStage(step.panes.length) : { w: DESKTOP_STAGE.w, h: DESKTOP_STAGE.h - TABS_H };
+        for (const p of step.panes) {
+          out.push({ name: `${name} [${p.label}] at 1440 (${stacked ? "stacked" : "tabs"})`, min: MIN_BLOCK_PX.desktop, px: () => minBlockPx(entities, links, p, p.show, desk) });
+          out.push({ name: `${name} [${p.label}] at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, p, p.show, { w: PHONE_STAGE.w, h: PHONE_STAGE.h - TABS_H }) });
+        }
+      } else {
+        out.push({ name: `${name} at 1440`, min: MIN_BLOCK_PX.desktop, px: () => minBlockPx(entities, links, step, step.camera.focus, DESKTOP_STAGE) });
+        out.push({ name: `${name} at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, step, step.camera.phoneFocus ?? step.camera.focus, PHONE_STAGE) });
+      }
+    }
+  }
+  return out;
+}
+
+describe("blocks render large enough to read", () => {
+  it.each(cases())("$name", ({ px, min }) => {
+    expect(Math.round(px())).toBeGreaterThanOrEqual(min);
+  });
+});

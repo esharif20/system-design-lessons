@@ -22,13 +22,13 @@ export const maintainabilityMetrics: Metrics = {
 // Compact wide-aspect layout of the composite system so blocks stay large and legible inside
 // half-height stacked split panes (simplicity and evolvability) as well as full-stage steps.
 const maintEntities: Entity[] = [
-  { id: "client", kind: "client", at: [-7.4, 4.8], label: "A user", priority: 2 },
+  { id: "client", kind: "client", at: [-5.2, 5.0], label: "A user", priority: 2 },
   { id: "api", kind: "app_server", at: [3.4, 5.4], label: "API", priority: 4 },
-  { id: "db", kind: "database", at: [2.8, -5.4], label: "Database", priority: 3 },
-  { id: "cache", kind: "cache", at: [12.5, 5.4], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", variant: "search", at: [10, 9.5], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [2.4, 13], label: "Message queue", priority: 3 },
-  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", scale: 0.85, at: [12.65, -5.25], label: "Monitoring", priority: 3 },
+  { id: "db", kind: "database", at: [2.92, -3.24], label: "Database", priority: 3 },
+  { id: "cache", kind: "cache", at: [10.68, 5.4], label: "Cache", priority: 3 },
+  { id: "index", kind: "database", tone: "async", variant: "search", at: [8.68, 8.68], label: "Search index", priority: 3 },
+  { id: "queue", kind: "queue", at: [2.4, 11.56], label: "Message queue", priority: 3 },
+  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", scale: 0.85, at: [10.83, -3.09], label: "Monitoring", priority: 3 },
 ];
 
 const starLinks: Link[] = [
@@ -59,6 +59,8 @@ const monitorLinks: Link[] = [
   { id: "m-cache", from: "cache", to: "monitor", ops: ["metrics"] },
 ];
 const all = ["client", "api", "db", "cache", "index", "queue"];
+// The comparison panes count links between the five boxes only, so they leave the user out.
+const boxes = all.filter((id) => id !== "client");
 const starActive = { "c-api": "active", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "active" } as const;
 const tangled = Object.fromEntries(meshLinks.map((l) => [l.id, "warn" as const]));
 
@@ -159,19 +161,18 @@ export const maintainability: SceneSpec = {
       panes: [
         {
           label: "Tangled (illustration)",
-          show: all,
+          show: boxes,
           links: { ...starActive, ...tangled },
-          flows: [{ link: "c-api", op: "read", rate: "rps" }],
+          flows: [],
           util: {},
           queueFill: { queue: 3 },
           flags: [{ at: "api", text: "Big ball of mud", level: "bad" }],
         },
         {
           label: "Behind one API (illustration)",
-          show: all,
+          show: boxes,
           links: { ...starActive },
           flows: [
-            { link: "c-api", op: "read", rate: "rps" },
             { link: "api-db", op: "read", rate: "rps" },
             { link: "api-cache", op: "read", rate: "rps" },
             { link: "api-queue", op: "write", rate: "rps" },
@@ -208,9 +209,8 @@ export const maintainability: SceneSpec = {
       panes: [
         {
           label: "Tangled (illustration)",
-          show: all,
+          show: boxes,
           links: {
-            "c-api": "idle",
             "api-db": "idle",
             "api-cache": "idle",
             "api-queue": "idle",
@@ -241,10 +241,9 @@ export const maintainability: SceneSpec = {
         },
         {
           label: "Behind one API (illustration)",
-          show: all,
-          links: { "c-api": "active", "api-db": "active", "api-cache": "active", "api-queue": "active", "api-index": "async" },
+          show: boxes,
+          links: { "api-db": "active", "api-cache": "active", "api-queue": "active", "api-index": "async" },
           flows: [
-            { link: "c-api", op: "read", rate: "rps" },
             { link: "api-db", op: "read", rate: "rps" },
             { link: "api-cache", op: "read", rate: "rps" },
             { link: "api-queue", op: "write", rate: "rps" },

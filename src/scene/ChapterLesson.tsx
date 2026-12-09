@@ -15,6 +15,7 @@ import { bindStep, format, sliderPosition, sliderValue } from "./bind";
 import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
+import { panesFitStacked } from "./fit";
 import { offStageTags } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
@@ -135,6 +136,9 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const step = item.scene ? bound[item.scene.block][item.scene.step] : undefined;
   const prevStep = item.scene && item.scene.step > 0 ? bound[item.scene.block][item.scene.step - 1] : undefined;
   const section = sections[item.section];
+  // Panes stack on a wide screen only while every pane keeps its blocks readable (fit.ts).
+  const fits = useMemo(() => !!(step?.panes && block && panesFitStacked(step, block.scene.entities, block.scene.links)), [step, block]);
+  const stacked = isWide && fits;
   // Tags too long for a one-line stage caption are shown as chips instead (labels.ts TAG_MAX).
   const notes = useMemo(
     () => (step && block && !step.chart ? offStageTags(step.panes?.length ? step.panes : [step], block.scene.entities) : []),
@@ -159,7 +163,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : document.body; // events fired on window have no element
-      if (t.closest("input, textarea, [role=slider]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest("input, textarea, [role=slider], [role=tablist]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowRight") { go(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft") { go(i - 1); e.preventDefault(); }
       else if (e.key === "r" || e.key === "R") setReplay((n) => n + 1);
@@ -179,16 +183,29 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   } else if (block && step && item.scene) {
     const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets };
     const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
-    stage = step.panes ? (
-      <div className="scn-panes" data-split={isWide || undefined}>
-        {!isWide && (
-          <div className="scn-tabs" role="tablist" aria-label="Design">
-            {step.panes.map((p, k) => <button key={p.label} type="button" role="tab" aria-selected={pane === k} className="scn-tab" onClick={() => setPane(k)}>{p.label}</button>)}
+    const panes = step.panes;
+    const onTabKey = (e: React.KeyboardEvent) => {
+      if (!panes || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+      const n = (pane + (e.key === "ArrowRight" ? 1 : panes.length - 1)) % panes.length;
+      setPane(n);
+      (e.currentTarget.children[n] as HTMLElement | undefined)?.focus();
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    stage = panes ? (
+      <div className="scn-panes" data-split={stacked || undefined}>
+        {!stacked && (
+          <div className="scn-tabs" role="tablist" aria-label="Design" onKeyDown={onTabKey}>
+            {panes.map((p, k) => (
+              <button key={p.label} type="button" role="tab" id={`pane-tab-${k}`} aria-selected={pane === k} aria-controls={`pane-${k}`} tabIndex={pane === k ? 0 : -1} className="scn-tab" onClick={() => setPane(k)}>
+                {p.label}
+              </button>
+            ))}
           </div>
         )}
-        {step.panes.map((p, k) => (isWide || pane === k) && (
-          <figure key={p.label} className="scn-pane">
-            {isWide && <figcaption className="scn-pane-label">{p.label}</figcaption>}
+        {panes.map((p, k) => (stacked || pane === k) && (
+          <figure key={p.label} className="scn-pane" {...(stacked ? {} : { id: `pane-${k}`, role: "tabpanel", "aria-labelledby": `pane-tab-${k}` })}>
+            {stacked && <figcaption className="scn-pane-label">{p.label}</figcaption>}
             <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={p} focus={p.show} label={`${block.title}: ${p.label}`} />
           </figure>
         ))}

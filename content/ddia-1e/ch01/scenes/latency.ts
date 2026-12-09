@@ -51,7 +51,7 @@ export const latency: SceneSpec = {
   id: "latency",
   title: "Measuring response time",
   entities: [
-    { id: "client", kind: "client", at: [0, 3], label: "Client", priority: 3 },
+    { id: "client", kind: "client", scale: 1.25, at: [-0.4, 2.75], label: "Client", priority: 3 },
     { id: "app", kind: "app_server", at: [5.8, 3], label: "App", priority: 3 },
     { id: "bqueue", kind: "queue", scale: 0.78, at: [9.8, 3.3], label: "Request queue", priority: 3 },
     { id: "backend", kind: "database", at: [11.4, 3], label: "Backend", priority: 3 },
