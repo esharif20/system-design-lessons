@@ -155,12 +155,12 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       // The wrapper is a 0x0 anchor; its first child is the visible card.
       const rects = [...labelEls.current.entries()].map(([id, el]) => {
         const r = (el.firstElementChild ?? el).getBoundingClientRect();
-        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority: id.startsWith("flow:") ? 2.5 : byId.get(id)?.priority ?? 0 };
+        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority: id.startsWith("flow:") ? 2.5 : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0) };
       });
       setCollapsed(collide(rects.filter((r) => r.w > 0)));
     }, reduced ? 250 : CAMERA_S * 1000 + 50);
     return () => clearTimeout(t);
-  }, [target, reduced, byId, view]);
+  }, [target, reduced, byId, view, focus]);
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
@@ -227,6 +227,9 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       const a = anchors.current.get(id);
       if (!a) continue;
       let [px, py] = toScreen(vb.current, W, H, a);
+      // An entity outside the frame keeps no label: a clamped label would point at nothing.
+      const outside = px < -8 || px > W + 8 || py < -8 || py > H + 40;
+      el.style.visibility = outside ? "hidden" : "";
       const c = cardSize.current.get(id);
       if (c && W > c.w + 8) {
         px = Math.min(W - c.w / 2 - 4, Math.max(c.w / 2 + 4, px));
@@ -251,7 +254,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     }
     for (const f of view.flows) {
       const t = tracks.get(f.link);
-      if (t) anchors.current.set(`flow:${f.link}`, pointAt(t, t.length / 2));
+      if (t) anchors.current.set(`flow:${f.link}`, pointAt(t, t.length * 0.4)); // off-centre: the far end is where the target label sits
     }
     // Place once synchronously so labels never flash at the origin.
     place();
@@ -356,7 +359,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           );
         })}
         {linkTags.map((f) => (
-          <div key={`flow:${f.link}`} ref={(el) => { const k = `flow:${f.link}`; if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag">
+          <div key={`flow:${f.link}`} ref={(el) => { const k = `flow:${f.link}`; if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag" data-collapsed={collapsed.has(`flow:${f.link}`) || undefined}>
             <span className="num" data-op={f.op}>
               {(f.fanout ?? 1) > 1 ? `×${format(f.fanout!, "int")}` : `${format(f.perSecond, "int")}/s`}
               {reduced && (f.fanout ?? 1) > 1 && <> per {f.op === "fanout" ? "post" : "read"}</>}

@@ -188,7 +188,6 @@ export const fanout: SceneSpec = {
       util: { cache: "write.cache.util" },
       stacks: { cache: "write.cache.util" },
       flags: [{ at: "cache", text: "{write.over|times} over capacity", level: "bad", when: "write.util" }],
-      tags: { celebrity: "{audience} followers" },
       control: { id: "audience", label: "Celebrity's followers", min: 1, max: 1_000_000, scale: "log", input: "celebrityAudience" },
       chips: [
         { id: "audience", label: "Celebrity's followers", metric: "audience", format: "int" },
@@ -222,7 +221,6 @@ export const fanout: SceneSpec = {
         { link: "merge", op: "reply", rate: "reads" },
       ],
       util: { cache: "hybrid.cache.util", store: "hybrid.db.util" },
-      tags: { celebrity: "{audience} followers" },
       control: { id: "audience", label: "Celebrity's followers", min: 1, max: 1_000_000, scale: "log", input: "celebrityAudience" },
       chips: [
         { id: "read-design", label: "Fan-out on read", metric: "read.util", format: "pct", levelFrom: "read.util" },

@@ -2,7 +2,7 @@
 
 // The chapter page shell for one scene: chips, stage, legend and controls, a named stepper, and the
 // step panel with Back and Next. Layout per redesign spec §4; step text pattern per §6.
-import { MotionConfig, useReducedMotion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import CountUp from "@/src/ui/bits/CountUp";
@@ -59,7 +59,8 @@ const Arrow = ({ dir }: { dir: "left" | "right" }) => (
 );
 
 export function SceneLesson({ scene, base, chapterHref, chapterTitle }: { scene: SceneSpec; base: FanoutBase; chapterHref: string; chapterTitle: string }) {
-  const reducedPref = useReducedMotion() ?? false;
+  // Through useSyncExternalStore, so the server render (motion on) hydrates without a mismatch.
+  const reducedPref = useMedia("(prefers-reduced-motion: reduce)");
   const isPhone = useMedia("(max-width: 639px)");
   const isWide = useMedia("(min-width: 1024px)");
   const [i, setI] = useState(0);
