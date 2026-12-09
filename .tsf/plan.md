@@ -9,6 +9,8 @@ lane h: GH-24 GH-27 GH-30
 lane i: GH-25 GH-27(parts 3-4)
 lane j: GH-26 GH-29
 lane k: GH-28
+lane r: GH-31 GH-34
+lane s: GH-32 GH-33
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
@@ -17,6 +19,9 @@ skills h: frontend motion polish
 skills i: frontend polish
 skills j: frontend
 skills k: frontend motion landing
+seat r: lane-builder (book data access rules, spend, retrieval logic)
+skills r: backend ai
+skills s: ai
 seat j: Neon (agy, Gemini 4 Neon) at the owner's request
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
@@ -159,3 +164,22 @@ prose:
   word for word, page citations, never a copied sentence.
 - docs/costs.md: one row per new service or model call before it ships, in pounds with the dollar
   price beside it.
+
+## M4: RAG before chapter 2 (issues/M4/)
+
+- lane r owns `src/rag/**`, `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
+- lane s owns `evals/**`, `src/rag/eval/**`, `src/rag/cite/**`, `.github/workflows/*` (the citation step).
+
+### M4 contract (src/rag/types.ts, lane r writes it first)
+
+```ts
+export type Chunk = { id: string; book: string; chapter: number; section: string; pageStart: number; pageEnd: number;
+  printedPage?: string; text: string; context: string };            // pages are PDF pages, as PageRef.page
+export type Hit = Omit<Chunk, "context"> & { score: number; rank: number };
+export type RetrieveOpts = { book: string; chapter?: number; k?: number; mode?: "hybrid" | "keyword" | "vector" };
+export interface Retriever { retrieve(query: string, opts: RetrieveOpts): Promise<Hit[]> }
+export const RRF_K = 60;
+```
+Table `book_chunk(id text pk, book text, chapter int, section text, page_start int, page_end int, printed_page text,
+text text, context text, embedding halfvec(768), tsv tsvector generated from context || ' ' || text)`.
+Book text lives only in the database and in /private/tmp/sdm-book; never in files, logs, CI or traces.

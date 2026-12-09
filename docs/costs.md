@@ -54,3 +54,14 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 Runs on the owner's Google AI Pro subscription quota, not the Gemini API key: £0 extra. One full site
 check (4 pages, 2 widths, 18 findings, 9 Dec 2026) used 1% of the weekly and 5% of the five-hour quota.
 Used once per milestone batch and for redesign critiques only.
+
+## RAG over the books (M4, owner approved 9 Dec 2026)
+
+| Item | Cost | When |
+|---|---|---|
+| Embeddings, gemini-embedding-2 batch, all of DDIA (about 300K tokens) | about 3p | once per book |
+| Context sentences, Claude Haiku 5.5 with the chapter cached | about £1-3 per book, capped by `--max-gbp` | once per book |
+| Storage, Neon pgvector (about 12 MB per book) | £0 inside the free tier | monthly |
+| Gemini File Search baseline index (eval only) | about 80p | once |
+| Ask the book answers (owner only) | about 1p each, through the ledger | per question |
+| Citation check in CI (Haiku judge) | about 5-10p per full run | per run on content changes |
