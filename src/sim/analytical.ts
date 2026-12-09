@@ -4,6 +4,7 @@
 // distributions are built on a lattice (series = convolution, parallel = max, cache = mixture), so
 // percentiles come out as well as means. Sojourn times along a path are taken as independent, which
 // holds exactly for tandem M/M/1 queues (Jackson networks) and approximately elsewhere.
+import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
 import { evaluateInvariants, histogramEdges, markBottlenecks, round, saturationWarnings } from "./metrics";
@@ -16,7 +17,7 @@ const TAIL_FACTOR = 14; // grid reaches this many mean response times per node: 
 type Kind = "read" | "write";
 type Visit = { d: D.Dist; pMiss: number; hitD: D.Dist; missD: D.Dist };
 
-export function analyse(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
+function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const model = buildModel(graph, pick);
@@ -257,4 +258,9 @@ function histogramFromDist(grid: D.Grid, d: D.Dist, p99: number) {
   }
   // Shares of requests, in parts per million, so the histogram stays integer like the DES one.
   return { binEdgesMs: edges, counts: counts.map((c) => Math.round(c * 1e6)) };
+}
+
+// Every engine result goes through the no-route rule (src/sim/noroute.ts).
+export function analyse(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
+  return failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), analyseRaw(graphIn, testCaseIn, pick));
 }

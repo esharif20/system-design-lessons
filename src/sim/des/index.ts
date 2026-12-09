@@ -3,6 +3,7 @@
 // src/contracts/graph.ts: order groups in sequence, parallel calls within a group, fanout, async
 // fire-and-forget, cache misses, missOf for cache-aside, queues replying after enqueue with
 // consumers draining later (queue lag), maxQueue rejections, bursts and failures.
+import { failUnrouted } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { buildModel, computeFlows, groupsFor, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
@@ -31,7 +32,7 @@ type NodeState = {
 
 export type SimulateOptions = { seed?: number; maxRequests?: number };
 
-export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
+function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const seed = opts.seed ?? tc.seed;
@@ -358,3 +359,8 @@ export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: Simul
 }
 
 const arrivalsInWindow = (lat: number[][], err: number[]) => lat.reduce((s, l) => s + l.length, 0) + err.reduce((s, e) => s + e, 0);
+
+// Every engine result goes through the no-route rule (src/sim/noroute.ts).
+export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
+  return failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), simulateRaw(graphIn, testCaseIn, opts, pick));
+}
