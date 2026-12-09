@@ -61,3 +61,12 @@ describe("chapter 1 explainer", () => {
     expect(screen.getByText("30:00")).toBeTruthy();
   });
 });
+
+describe("keyboard", () => {
+  it("leaves up and down arrows to page scrolling", () => {
+    mount();
+    const notPrevented = fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(notPrevented).toBe(true);
+    expect(screen.getByRole("button", { name: /01/ }).getAttribute("aria-current")).toBe("step");
+  });
+});

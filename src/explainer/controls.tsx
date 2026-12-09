@@ -40,9 +40,9 @@ export function useReplay(key: unknown, durationMs = 1600) {
 export function Slider({ label, value, min, max, step, onChange, format }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; format: (v: number) => string }) {
   return (
     <label className="flex items-center gap-3 text-sm">
-      <span className="w-32 shrink-0 text-muted">{label}</span>
+      <span className="w-24 shrink-0 text-muted sm:w-32">{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-[#004add]" />
-      <span className="num w-24 text-right">{format(value)}</span>
+      <span className="num w-20 text-right sm:w-24">{format(value)}</span>
     </label>
   );
 }

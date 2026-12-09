@@ -19,6 +19,7 @@ const ACCENT = "#004add";
 const BAD = "#c2410c";
 const H = 220;
 const NODE_W = 96;
+const SHORT: Record<string, string> = { client: "Client", lb: "LB", app: "App", db: "DB" };
 const NODE_H = 76;
 
 type Dot = { born: number; life: number; slow: boolean };
@@ -62,6 +63,7 @@ export function HeroSim() {
     if (!cv || !ctx) return;
     const dots: Dot[] = [];
     let w = 0;
+    let nw: number = NODE_W; // node width: shrinks on a phone so four boxes fit
     let raf = 0;
     let last = performance.now();
     let carry = 0;
@@ -70,6 +72,7 @@ export function HeroSim() {
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
       w = cv.clientWidth;
+      nw = Math.max(48, Math.min(NODE_W, (w - 24) / 4 - 8));
       cv.width = w * dpr;
       cv.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -81,7 +84,7 @@ export function HeroSim() {
     });
     ro.observe(cv);
 
-    const xs = () => MINI_GRAPH.nodes.map((_, i) => 24 + NODE_W / 2 + (i * (w - 48 - NODE_W)) / (MINI_GRAPH.nodes.length - 1));
+    const xs = () => MINI_GRAPH.nodes.map((_, i) => 24 + nw / 2 + (i * (w - 48 - nw)) / (MINI_GRAPH.nodes.length - 1));
     const cy = H / 2;
 
     function draw(now: number) {
@@ -100,15 +103,15 @@ export function HeroSim() {
         ctx!.fillStyle = "#fcfdff";
         ctx!.strokeStyle = hot ? BAD : INK;
         ctx!.lineWidth = hot ? 2 : 1;
-        ctx!.fillRect(x[i] - NODE_W / 2, cy - NODE_H / 2, NODE_W, NODE_H);
-        ctx!.strokeRect(x[i] - NODE_W / 2 + 0.5, cy - NODE_H / 2 + 0.5, NODE_W - 1, NODE_H - 1);
+        ctx!.fillRect(x[i] - nw / 2, cy - NODE_H / 2, nw, NODE_H);
+        ctx!.strokeRect(x[i] - nw / 2 + 0.5, cy - NODE_H / 2 + 0.5, nw - 1, NODE_H - 1);
         ctx!.fillStyle = INK;
         ctx!.font = "500 12px var(--font-inter), system-ui, sans-serif";
         ctx!.textAlign = "center";
-        ctx!.fillText(n.label ?? n.id, x[i], cy - 12);
+        ctx!.fillText(nw < 80 ? SHORT[n.id] ?? n.id : n.label ?? n.id, x[i], cy - 12);
         if (n.id !== "client") {
           // utilisation bar, filled to 100% and then flagged
-          const bw = NODE_W - 20;
+          const bw = nw - 20;
           ctx!.fillStyle = MAJOR;
           ctx!.fillRect(x[i] - bw / 2, cy + 4, bw, 4);
           ctx!.fillStyle = hot ? BAD : ACCENT;

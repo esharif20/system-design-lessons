@@ -32,7 +32,8 @@ export function chapterScenarios(book: string, chapter: number): ScenarioCard[] 
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "classic" ? -1 : 1));
 }
 
+// "ch01" and "1" both name chapter 1 (the scenario routes use the number).
 export const chapterNumber = (slug: string): number | null => {
-  const m = /^ch(\d{2})$/.exec(slug);
+  const m = /^(?:ch)?0*(\d{1,2})$/.exec(slug);
   return m ? Number(m[1]) : null;
 };
