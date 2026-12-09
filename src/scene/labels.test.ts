@@ -7,8 +7,7 @@ import { HERO_ENTITIES, HERO_LINKS, heroView } from "@/src/home/heroModel";
 import { RPS_RANGE } from "@/src/home/miniSim";
 import { bindStep } from "./bind";
 import { fitFramed } from "./camera";
-import { buildTracks, footprintPad, sizeOf } from "./geometry";
-import { project } from "./iso";
+import { bodySilhouette, buildTracks, distToSilhouette } from "./geometry";
 import {
   describeEntityLabel,
   frameAndPlace,
@@ -249,28 +248,25 @@ describe("label placement primitives", () => {
     expect(placed.labels.get("flow:ab")?.hidden).toBe(false);
   });
 
-  it("clips link tracks cleanly to source and target footprint edges", () => {
-    const byId = new Map(fanout.entities.map((e) => [e.id, e]));
-    const tracks = buildTracks(byId, fanout.links);
-    for (const linkId of ["read", "store-read", "store-write", "deliver"]) {
-      const link = fanout.links.find((l) => l.id === linkId)!;
-      const dst = byId.get(link.to)!;
-      const t = tracks.get(linkId)!;
-      const end = t.pts[t.pts.length - 1];
-      // Inverse of 2:1 dimetric project(x, y, 0) = [(x-y)*28, (x+y)*14]
-      const wx = end[0] / 56 + end[1] / 28;
-      const wy = end[1] / 28 - end[0] / 56;
-      const s = sizeOf(dst);
-      const pad = footprintPad(dst);
-      // Distance outside the target's footprint rectangle (back-face entry clears tall block height).
-      const dx = Math.max(dst.at[0] - pad - wx, 0, wx - (dst.at[0] + s.w + pad));
-      const dy = Math.max(dst.at[1] - pad - wy, 0, wy - (dst.at[1] + s.d + pad));
-      const dist = Math.hypot(dx, dy);
-      expect(dist, `${linkId} arrowhead does not hide inside target`).toBeGreaterThan(0.05);
-      expect(dist, `${linkId} arrowhead does not float far from target`).toBeLessThan(Math.max(0.35, s.h * 0.85));
-      // Confirm projected end matches track endpoint.
-      expect(project(wx, wy)[0]).toBeCloseTo(end[0], 1);
-    }
+  it("clips link tracks cleanly to source and target visible faces in scenes and hero", () => {
+    const checkScene = (entities: Entity[], links: Link[], ids: string[], label: string) => {
+      const byId = new Map(entities.map((e) => [e.id, e]));
+      const tracks = buildTracks(byId, links);
+      for (const linkId of ids) {
+        const link = links.find((l) => l.id === linkId)!;
+        const src = byId.get(link.from)!;
+        const dst = byId.get(link.to)!;
+        const t = tracks.get(linkId)!;
+        const startDist = distToSilhouette(t.pts[0], bodySilhouette(src));
+        const endDist = distToSilhouette(t.pts[t.pts.length - 1], bodySilhouette(dst));
+        expect(startDist, `${label}:${linkId} starts outside source face`).toBeGreaterThanOrEqual(3);
+        expect(startDist, `${label}:${linkId} starts close to source face`).toBeLessThanOrEqual(8);
+        expect(endDist, `${label}:${linkId} arrowhead stays outside target face`).toBeGreaterThanOrEqual(4);
+        expect(endDist, `${label}:${linkId} arrowhead meets target face cleanly`).toBeLessThanOrEqual(9);
+      }
+    };
+    checkScene(fanout.entities, fanout.links, ["read", "store-read", "store-write", "deliver"], "fanout");
+    checkScene(HERO_ENTITIES, HERO_LINKS, ["e1", "e2", "e3"], "hero");
   });
 });
 

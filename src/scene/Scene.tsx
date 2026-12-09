@@ -46,22 +46,63 @@ export type SceneProps = {
   label?: string; // accessible name of the stage
 };
 
-const PACKET_Z = 0.12;
+const PACKET_Z = 0.06; // slight lift so directional tokens ride cleanly on the ink wire
 const DEFAULT_STAGE = { w: 648, h: 480 };
 const CARD_POS_STYLE = { top: 0, bottom: "auto", left: 0, translate: "none", width: "max-content" } as const;
 const FLOW_POS_STYLE = { top: 0, left: 0, translate: "none", width: "max-content" } as const;
 
-// Packet shapes: the op is carried by shape as well as colour.
+// Packet tokens: directional capsules/blocks/shards with a highlight and soft wake, toned by op.
 function PacketDefs({ prefix }: { prefix: string }) {
-  const s = { stroke: "#14181f", strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
+  const s = { stroke: "#14181f", strokeWidth: 1.1, vectorEffect: "non-scaling-stroke" as const };
+  const trailOps: Op[] = ["read", "write", "fanout", "reply"];
   const shape: Record<Op, React.ReactNode> = {
-    read: <circle r={4} fill={OP_COLOUR.read} {...s} />,
-    write: <rect x={-4} y={-4} width={8} height={8} fill={OP_COLOUR.write} {...s} />,
-    fanout: <path d="M0 -5L5 0L0 5L-5 0Z" fill={OP_COLOUR.fanout} {...s} />,
-    reply: <circle r={3.5} fill="#fff" stroke="#14181f" strokeWidth={2} vectorEffect="non-scaling-stroke" />,
-    fail: <path d="M-4 -4L4 4M4 -4L-4 4" stroke={OP_COLOUR.fail} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />,
+    read: (
+      <>
+        <path d="M-15 0L-3 -2.2L-3 2.2Z" fill={`url(#${prefix}-trail-read)`} />
+        <rect x={-5} y={-2.7} width={10} height={5.4} rx={2.7} fill={OP_COLOUR.read} {...s} />
+        <rect x={-2.2} y={-1.5} width={4.8} height={1.2} rx={0.6} fill="#e0f7fa" opacity={0.85} />
+      </>
+    ),
+    write: (
+      <>
+        <path d="M-14 0L-3 -2.5L-3 2.5Z" fill={`url(#${prefix}-trail-write)`} />
+        <rect x={-4.6} y={-3.3} width={9.2} height={6.6} rx={1.6} fill={OP_COLOUR.write} {...s} />
+        <rect x={-2.8} y={-2} width={5.6} height={1.4} rx={0.6} fill="#f3e8ff" opacity={0.9} />
+        <rect x={-2.8} y={0.5} width={3.6} height={1.1} rx={0.5} fill="#e9d5ff" opacity={0.55} />
+      </>
+    ),
+    fanout: (
+      <>
+        <path d="M-14 0L-3 -2.4L-3 2.4Z" fill={`url(#${prefix}-trail-fanout)`} />
+        <path d="M5.6 0L-0.5 -3.6L-4.8 0L-0.5 3.6Z" fill={OP_COLOUR.fanout} {...s} />
+        <path d="M4.2 0L-0.5 -2.2L-2.8 0Z" fill="#fef3c7" opacity={0.85} />
+      </>
+    ),
+    reply: (
+      <>
+        <path d="M-13 0L-3 -1.9L-3 1.9Z" fill={`url(#${prefix}-trail-reply)`} />
+        <rect x={-4.8} y={-2.5} width={9.6} height={5} rx={2.5} fill="#ffffff" stroke="#14181f" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+        <circle cx={1.8} cy={0} r={1.1} fill="#14181f" />
+      </>
+    ),
+    fail: (
+      <>
+        <circle r={5.2} fill="#fee2e2" opacity={0.9} />
+        <path d="M-3.3 -3.3L3.3 3.3M3.3 -3.3L-3.3 3.3" stroke={OP_COLOUR.fail} strokeWidth={2.2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </>
+    ),
   };
-  return <defs>{(Object.keys(shape) as Op[]).map((op) => <g key={op} id={`${prefix}-pkt-${op}`}>{shape[op]}</g>)}</defs>;
+  return (
+    <defs>
+      {trailOps.map((op) => (
+        <linearGradient key={op} id={`${prefix}-trail-${op}`} gradientUnits="userSpaceOnUse" x1={-15} y1={0} x2={-3} y2={0}>
+          <stop offset="0%" stopColor={OP_COLOUR[op]} stopOpacity={0} />
+          <stop offset="100%" stopColor={OP_COLOUR[op]} stopOpacity={op === "reply" ? 0.25 : 0.45} />
+        </linearGradient>
+      ))}
+      {(Object.keys(shape) as Op[]).map((op) => <g key={op} id={`${prefix}-pkt-${op}`}>{shape[op]}</g>)}
+    </defs>
+  );
 }
 
 function Floor({ box }: { box: { x0: number; y0: number; x1: number; y1: number } }) {

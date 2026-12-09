@@ -1,6 +1,6 @@
 // Size and anchor points of each entity kind, in cells. Primitives draw to these sizes and the
 // camera, links and labels read them, so one table keeps them in step.
-import { boundsOf, tile, track, type Box, type P3, type Pt, type Track } from "./iso";
+import { boundsOf, ellipseRadii, project, tile, type Box, type P3, type Pt, type Track } from "./iso";
 import type { Entity, EntityKind, Link, Tone } from "./types";
 
 export type Size = { w: number; d: number; h: number };
@@ -73,20 +73,195 @@ export function screenBox(e: Entity): Box {
 export const trim = (e: Entity, alongX: boolean): number => (alongX ? sizeOf(e).w : sizeOf(e).d) / 2 + 0.35;
 
 type Rect2 = { x0: number; y0: number; x1: number; y1: number };
+type HullEdge = { p: Pt; n: Pt };
 
-function paddedFootprint(e: Entity, extra = 0.14, accountHeight = false): Rect2 {
+const SRC_FACE_GAP = 4; // scene units outside source visible silhouette
+const DST_FACE_GAP = 5; // scene units outside destination visible silhouette (arrowhead tip)
+
+function paddedFootprint(e: Entity, extra = 0.14): Rect2 {
   const s = sizeOf(e);
   const pad = footprintPad(e) + extra;
-  // In 2:1 dimetric projection, a block of height h visually covers the floor behind its back edges
-  // (x0, y0) by up to h cells. Expanding back edges for destination clipping keeps arrowheads visible
-  // at the top-back silhouette of tall stacks (e.g. 4-slab app_server) instead of hiding behind them.
-  const backPad = accountHeight ? Math.max(pad, s.h * 0.72) : pad;
-  return { x0: e.at[0] - backPad, y0: e.at[1] - backPad, x1: e.at[0] + s.w + pad, y1: e.at[1] + s.d + pad };
+  return { x0: e.at[0] - pad, y0: e.at[1] - pad, x1: e.at[0] + s.w + pad, y1: e.at[1] + s.d + pad };
+}
+
+// 2D Andrew's monotone-chain convex hull.
+function convexHull(points: Pt[]): Pt[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length <= 2) return pts;
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Pt[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Pt[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return [...lower, ...upper];
+}
+
+function ellipsePoints(cx: number, cy: number, r: number, z: number, count = 16): Pt[] {
+  const [sx, sy] = project(cx, cy, z);
+  const [rx, ry] = ellipseRadii(r);
+  const out: Pt[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    out.push([sx + Math.cos(a) * rx, sy + Math.sin(a) * ry]);
+  }
+  return out;
+}
+
+// Exact 2D screen-space convex silhouette of the entity's drawn 3D body (matching primitives/entity.tsx
+// and primitives/people.tsx), used to clip link endpoints cleanly to every visible face and rim.
+export function bodySilhouette(e: Entity): Pt[] {
+  const s = sizeOf(e);
+  const [x, y] = e.at;
+  const cx = x + s.w / 2, cy = y + s.d / 2;
+
+  switch (e.kind) {
+    case "queue":
+      return convexHull(tile(x, y, s.w, s.d, 0, 0));
+    case "crowd":
+    case "author":
+      return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, 0.12)]);
+    case "followers":
+      return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, 0.22)]);
+    case "client":
+      return convexHull([
+        ...tile(x, y, s.w, s.d, 0, 0),
+        ...tile(x, y, s.w, s.d, 0, 0.25),
+        ...tile(x + 0.25, y + 0.2, s.w - 0.5, 0.18, 0, s.h),
+      ]);
+    case "database": {
+      const shards = Math.min(8, e.shards ?? 1);
+      if (shards <= 1) {
+        return convexHull([...ellipsePoints(cx, cy, 0.95, 0), ...ellipsePoints(cx, cy, 0.95, s.h)]);
+      }
+      const cols = Math.min(4, shards), rows = Math.ceil(shards / cols);
+      const pts: Pt[] = [...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, 0.14)];
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols && j * cols + i < shards; i++) {
+          const px = x + 0.45 + i * ((s.w - 0.9) / Math.max(1, cols - 1));
+          const py = y + 0.5 + j * ((s.d - 1) / Math.max(1, rows - 1));
+          pts.push(...ellipsePoints(px, py, 0.36, s.h, 12));
+        }
+      }
+      return convexHull(pts);
+    }
+    case "app_server": {
+      const n = Math.min(MAX_SLABS, Math.max(1, e.instances ?? 1));
+      return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, n * SLAB_H - 0.04)]);
+    }
+    default:
+      return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, s.h)]);
+  }
+}
+
+function hullEdges(hull: Pt[]): HullEdge[] {
+  const n = hull.length;
+  let cx = 0, cy = 0;
+  for (const [px, py] of hull) { cx += px; cy += py; }
+  cx /= n; cy /= n;
+  const edges: HullEdge[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = hull[i], q = hull[(i + 1) % n];
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    let nx = -dy / len, ny = dx / len;
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    edges.push({ p, n: [nx, ny] });
+  }
+  return edges;
+}
+
+const inInflatedHull = (pt: Pt, edges: HullEdge[], margin: number): boolean =>
+  edges.every((e) => (pt[0] - e.p[0]) * e.n[0] + (pt[1] - e.p[1]) * e.n[1] <= margin);
+
+// Signed distance from point p to a convex hull (> 0 outside, <= 0 inside).
+export function distToSilhouette(pt: Pt, hull: Pt[]): number {
+  const edges = hullEdges(hull);
+  let maxHalfSpace = -Infinity;
+  for (const e of edges) {
+    const d = (pt[0] - e.p[0]) * e.n[0] + (pt[1] - e.p[1]) * e.n[1];
+    if (d > maxHalfSpace) maxHalfSpace = d;
+  }
+  if (maxHalfSpace <= 0) return maxHalfSpace;
+  // Exact Euclidean distance to the closest boundary segment.
+  let best = Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    const vx = b[0] - a[0], vy = b[1] - a[1];
+    const len2 = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * vx + (pt[1] - a[1]) * vy) / len2));
+    const d = Math.hypot(pt[0] - (a[0] + vx * t), pt[1] - (a[1] + vy * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+// Cyrus-Beck exact exit point of segment a -> b (where a is inside and b is outside the inflated hull).
+function exitInflatedHull(a: Pt, b: Pt, edges: HullEdge[], margin: number): Pt {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  let tBest = 1;
+  for (const e of edges) {
+    const den = dx * e.n[0] + dy * e.n[1];
+    if (den > 1e-6) {
+      const num = margin - ((a[0] - e.p[0]) * e.n[0] + (a[1] - e.p[1]) * e.n[1]);
+      tBest = Math.min(tBest, num / den);
+    }
+  }
+  const t = Math.max(0, Math.min(1, tBest));
+  return [a[0] + dx * t, a[1] + dy * t];
+}
+
+// Clip a projected 2D screen polyline so it leaves the source's exact visible silhouette and arrives
+// cleanly at the target's exact visible silhouette (never overlapping top edges or hiding behind blocks).
+function clipToSilhouettes(world: Pt[], src: Entity, dst: Entity): Track {
+  let pts = world.map(([wx, wy]) => project(wx, wy, 0));
+  const srcEdges = hullEdges(bodySilhouette(src));
+  const dstEdges = hullEdges(bodySilhouette(dst));
+
+  while (pts.length >= 2 && inInflatedHull(pts[0], srcEdges, SRC_FACE_GAP) && inInflatedHull(pts[1], srcEdges, SRC_FACE_GAP)) {
+    pts.shift();
+  }
+  if (pts.length >= 2 && inInflatedHull(pts[0], srcEdges, SRC_FACE_GAP) && !inInflatedHull(pts[1], srcEdges, SRC_FACE_GAP)) {
+    pts[0] = exitInflatedHull(pts[0], pts[1], srcEdges, SRC_FACE_GAP);
+  }
+
+  while (
+    pts.length >= 2 &&
+    inInflatedHull(pts[pts.length - 1], dstEdges, DST_FACE_GAP) &&
+    inInflatedHull(pts[pts.length - 2], dstEdges, DST_FACE_GAP)
+  ) {
+    pts.pop();
+  }
+  if (
+    pts.length >= 2 &&
+    inInflatedHull(pts[pts.length - 1], dstEdges, DST_FACE_GAP) &&
+    !inInflatedHull(pts[pts.length - 2], dstEdges, DST_FACE_GAP)
+  ) {
+    const n = pts.length - 1;
+    pts[n] = exitInflatedHull(pts[n], pts[n - 1], dstEdges, DST_FACE_GAP);
+  }
+
+  // Drop degenerate duplicate points created when an elbow sat right on a face edge.
+  pts = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1.5);
+  if (pts.length < 2) pts = world.map(([wx, wy]) => project(wx, wy, 0));
+
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, length: cum[cum.length - 1] };
 }
 
 const inRect = ([x, y]: Pt, r: Rect2) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
 
-// Exact point where segment a -> b crosses the boundary of rectangle r (assuming a is inside and b outside).
 function exitRect(a: Pt, b: Pt, r: Rect2): Pt {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -99,29 +274,19 @@ function exitRect(a: Pt, b: Pt, r: Rect2): Pt {
   return [a[0] + dx * t, a[1] + dy * t];
 }
 
-// Clip a world polyline so it starts at the source footprint edge and ends cleanly at the target
-// visible edge (arrowheads never float in empty grid or hide underneath/behind a block).
-function clipToFootprints(pts: Pt[], src: Entity, dst: Entity): Pt[] {
-  const srcR = paddedFootprint(src, 0.14, false);
-  const dstR = paddedFootprint(dst, 0.14, true);
-  let out = [...pts];
-
-  // Trim start: advance until outside srcR.
+// World-space footprint trim used only to test intermediate block crossings when picking an L-bend.
+function clipWorldForCrossings(pts: Pt[], src: Entity, dst: Entity): Pt[] {
+  const srcR = paddedFootprint(src, 0.14);
+  const dstR = paddedFootprint(dst, 0.14);
+  const out = [...pts];
   while (out.length >= 2 && inRect(out[0], srcR) && inRect(out[1], srcR)) out.shift();
-  if (out.length >= 2 && inRect(out[0], srcR) && !inRect(out[1], srcR)) {
-    out[0] = exitRect(out[0], out[1], srcR);
-  }
-
-  // Trim end: walk back from end until outside dstR.
+  if (out.length >= 2 && inRect(out[0], srcR) && !inRect(out[1], srcR)) out[0] = exitRect(out[0], out[1], srcR);
   while (out.length >= 2 && inRect(out[out.length - 1], dstR) && inRect(out[out.length - 2], dstR)) out.pop();
   if (out.length >= 2 && inRect(out[out.length - 1], dstR) && !inRect(out[out.length - 2], dstR)) {
     const n = out.length - 1;
     out[n] = exitRect(out[n], out[n - 1], dstR);
   }
-
-  // Drop degenerate duplicate points created when an elbow sat right on the footprint edge.
-  out = out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 0.05);
-  return out.length >= 2 ? out : pts;
+  return out;
 }
 
 // Does an axis-aligned segment a -> b pass through rectangle r?
@@ -170,17 +335,17 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
     } else {
       const blockers = visible
         .filter((e) => e.id !== a.id && e.id !== b.id)
-        .map((e) => paddedFootprint(e, 0.1, false));
+        .map((e) => paddedFootprint(e, 0.1));
       const xFirst: Pt[] = [[ca[0], ca[1] + o], [cb[0] + o, ca[1] + o], [cb[0] + o, cb[1]]];
       const yFirst: Pt[] = [[ca[0] + o, ca[1]], [ca[0] + o, cb[1] + o], [cb[0], cb[1] + o]];
       const defaultFirst = dx >= dy ? xFirst : yFirst;
       const altFirst = dx >= dy ? yFirst : xFirst;
-      const cDefault = clipToFootprints(defaultFirst, a, b);
-      const cAlt = clipToFootprints(altFirst, a, b);
+      const cDefault = clipWorldForCrossings(defaultFirst, a, b);
+      const cAlt = clipWorldForCrossings(altFirst, a, b);
       world = countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
     }
 
-    out.set(l.id, track(clipToFootprints(world, a, b)));
+    out.set(l.id, clipToSilhouettes(world, a, b));
   }
   return out;
 }

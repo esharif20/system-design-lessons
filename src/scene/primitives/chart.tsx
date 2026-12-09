@@ -314,6 +314,7 @@ export function ChartView({ chart, reduced, label }: { chart: Chart; reduced: bo
         {layout.overflow && (
           <g>
             <rect
+              data-backing="true"
               x={layout.overflow.box.x - 2}
               y={layout.overflow.box.y}
               width={layout.overflow.box.w + 4}

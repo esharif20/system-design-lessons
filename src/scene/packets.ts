@@ -7,7 +7,10 @@ import type { Op } from "./types";
 export const MAX_PACKETS = 120;
 export const MAX_PACKETS_PHONE = 40;
 const SPEED = 140; // scene units per second
-const MIN_GAP = 22; // minimum spacing in scene units between packets on the same track
+const MIN_GAP = 24; // minimum spacing in scene units between packets on the same track
+const START_INSET = 3; // start clear of the source face
+const END_INSET = 13; // retire cleanly before the arrowhead base so packets never sit on the tip
+const FADE_SPAN = 8; // scene units for smooth fade-in at source and fade-out at target
 const FAN_COPIES = 4; // single-track fan-out draws a crisp, evenly spaced fan of 4 packets
 const FAN_STAGGER = 0.14; // ~20 scene units along the track between packets of one fan-out burst
 const MULTI_STAGGER = 0.07; // stagger across distinct follower-tile tracks
@@ -35,14 +38,15 @@ type Packet = {
   live: boolean;
 };
 
-// Unit normal perpendicular to the track segment at distance `dist`, for fanning bursts sideways.
-function normalAt(t: Track, dist: number): [number, number] {
+// Unit tangent and normal along the track segment at distance `dist`.
+function frameAt(t: Track, dist: number): { ux: number; uy: number; nx: number; ny: number } {
   const d = Math.max(0, Math.min(t.length, dist));
   let i = 1;
   while (i < t.cum.length - 1 && t.cum[i] < d) i++;
   const [ax, ay] = t.pts[i - 1], [bx, by] = t.pts[i];
   const len = Math.hypot(bx - ax, by - ay) || 1;
-  return [-(by - ay) / len, (bx - ax) / len];
+  const ux = (bx - ax) / len, uy = (by - ay) / len;
+  return { ux, uy, nx: -uy, ny: ux };
 }
 
 export class PacketField {
@@ -98,22 +102,33 @@ export class PacketField {
       if (p.delay > 0) { p.delay -= dt; continue; }
       const lane = this.lanes[p.lane];
       const t = lane.tracks[Math.min(p.copy, lane.tracks.length - 1)];
+      const endDist = Math.max(START_INSET + 2, t.length - END_INSET);
       p.dist += SPEED * dt;
-      if (p.dist >= t.length) {
+      if (p.dist >= endDist) {
         lane.onArrive?.(p.copy);
         this.hide(p);
         continue;
       }
       let [x, y] = pointAt(t, p.dist);
+      const { ux, uy, nx, ny } = frameAt(t, p.dist);
       // Fan single-track bursts smoothly sideways mid-flight so packets never overlap each other.
-      if (p.fanCount > 1 && t.length > 1) {
-        const spread = Math.sin((p.dist / t.length) * Math.PI);
-        const offset = (p.copy - (p.fanCount - 1) / 2) * 7.5 * spread;
-        const [nx, ny] = normalAt(t, p.dist);
+      if (p.fanCount > 1 && endDist > START_INSET + 2) {
+        const frac = (p.dist - START_INSET) / (endDist - START_INSET);
+        const spread = Math.sin(Math.max(0, Math.min(1, frac)) * Math.PI);
+        const offset = (p.copy - (p.fanCount - 1) / 2) * 8 * spread;
         x += nx * offset;
         y += ny * offset;
       }
-      p.el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      const deg = (Math.atan2(uy, ux) * 180) / Math.PI;
+      const transform =
+        lane.op === "fail"
+          ? `translate(${x.toFixed(1)} ${y.toFixed(1)})`
+          : `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})`;
+      const fadeIn = Math.min(1, (p.dist - START_INSET + 2) / FADE_SPAN);
+      const fadeOut = Math.min(1, (endDist - p.dist) / FADE_SPAN);
+      const opacity = Math.max(0.15, Math.min(fadeIn, fadeOut));
+      p.el.setAttribute("transform", transform);
+      p.el.setAttribute("opacity", opacity.toFixed(2));
       p.el.setAttribute("visibility", "visible");
     }
   }
@@ -130,7 +145,7 @@ export class PacketField {
   private spawn(lane: number, copy: number, fanCount: number, delay: number) {
     const p = this.pool.find((x) => !x.live);
     if (!p) return; // at the cap: drop the packet rather than grow
-    p.live = true; p.lane = lane; p.copy = copy; p.fanCount = fanCount; p.dist = 0; p.delay = delay;
+    p.live = true; p.lane = lane; p.copy = copy; p.fanCount = fanCount; p.dist = START_INSET; p.delay = delay;
     p.el.setAttribute("href", `#${this.prefix}-pkt-${this.lanes[lane].op}`);
   }
 
