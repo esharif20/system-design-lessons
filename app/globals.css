@@ -1,26 +1,102 @@
 @import "tailwindcss";
 
+/* Blueprint paper tokens. Values from .tsf/research/ui-references.md section 1 (devmaxx). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #fcfdff;
+  --page: #f6f6f8;
+  --ink: #14181f;
+  --muted: #5e6e82;
+  --faint: #a3b1c6;
+  --grid-fine: #ebf0f5;
+  --grid-major: #d4dce8;
+  --accent: #004add;
+  --accent-hover: #0036a3;
+  --accent-tint: #004add0d;
+  --gold: #9a6700;
+  --gold-fill: #e0a100;
+  --good: #15803d;
+  --good-bg: #f3faf5;
+  --bad: #c2410c;
+  --locked-bg: #f8fafc;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-grid-fine: var(--grid-fine);
+  --color-grid-major: var(--grid-major);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-gold: var(--gold);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--paper);
+  color: var(--ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* Every number and unit is mono with tabular figures. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Graph paper: 20px fine lines over 100px major lines. */
+.paper-grid {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+}
+
+/* Square 1px box, the unit of the layout. */
+.box {
+  background: var(--paper);
+  border: 1px solid var(--grid-major);
+  border-radius: 0;
+}
+
+.rise {
+  animation: rise 300ms var(--ease-out) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
