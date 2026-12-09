@@ -11,7 +11,7 @@ import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
-import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
+import { inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
@@ -52,17 +52,21 @@ export type SubmitPort = {
 
 export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; step: Step; port: SubmitPort }) {
   const reduced = useReducedMotion();
-  const [initial, setInitial] = useState<unknown[] | null>(null);
+  // The board renders only after the person reaches Draw, never on the server, so the saved attempt
+  // can be read once while the state is created rather than in an effect.
+  const [saved] = useState(() => load(window.localStorage, scenario.id));
+  const initial = saved.elements;
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
   const [drill, setDrill] = useState<string | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [overall, setOverall] = useState("");
+  const [notes, setNotes] = useState<Record<string, string>>(saved.componentNotes);
+  const [overall, setOverall] = useState(saved.notes);
   const [bottleneck, setBottleneck] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "grade">("chat");
-  const [sheet, setSheet] = useState<"add" | "details" | null>(null);
+  const sheetFor = (s: Step) => (s === "reason" || s === "reveal" || s === "review" ? "details" : null);
+  const [sheet, setSheet] = useState<"add" | "details" | null>(() => sheetFor(step));
   const layout = useLayout();
   const desktop = layout === "desktop";
   const [submitting, setSubmitting] = useState(false);
@@ -70,13 +74,6 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
   const handle = useRef<BoardHandle | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const s = load(window.localStorage, scenario.id);
-    setNotes(s.componentNotes);
-    setOverall(s.notes);
-    setInitial(s.elements);
-  }, [scenario.id]);
 
   const onGraph = useCallback(
     (g: DesignGraph, _w: string[], els: readonly BoardElement[]) => {
@@ -89,8 +86,14 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     [scenario.id],
   );
   // On a phone the details sheet opens when a component is picked and when a step needs the panel.
-  useEffect(() => { if (selection) setSheet("details"); }, [selection]);
-  useEffect(() => { setSheet(step === "reason" || step === "reveal" || step === "review" ? "details" : null); }, [step]);
+  // Adjusted while rendering when the selection or step changes (React's pattern for state that
+  // follows a prop), instead of an effect that renders twice.
+  const [seen, setSeen] = useState({ selection, step });
+  if (seen.selection !== selection || seen.step !== step) {
+    if (seen.step !== step) setSheet(sheetFor(step));
+    else if (selection) setSheet("details");
+    setSeen({ selection, step });
+  }
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
@@ -107,10 +110,10 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   }, [graph, scenario.testCases]);
 
   const elementOf = (sdmId: string) => elements.find((e) => !e.isDeleted && sdmOf(e).id === sdmId);
-  const editNode = (sdmId: string, fn: (e: BoardElement) => BoardElement) => {
-    const el = elementOf(sdmId);
+  const editNode = useCallback((sdmId: string, fn: (e: BoardElement) => BoardElement) => {
+    const el = elements.find((e) => !e.isDeleted && sdmOf(e).id === sdmId);
     if (el) handle.current?.patch(el.id, fn);
-  };
+  }, [elements]);
   const setNote = (id: string, t: string) => {
     setNotes((n) => {
       const next = { ...n, [id]: t };
@@ -131,8 +134,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const selEdge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
   // The names the person sees on the board, so warnings say "Load balancer", never an id.
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
-  const onNodeParam = (id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v));
-  const onNodeProfile = (id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p }));
+  const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
+  const onNodeProfile = useCallback((id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p })), [editNode]);
 
   async function submit() {
     setSubmitting(true);
@@ -155,7 +158,6 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const openRef = after.refs?.find((r) => r.id === open) ?? null;
   const bestRef = after.refs?.length ? [...after.refs].sort((a, b) => b.rank - a.rank)[0].id : undefined;
 
-  if (initial === null) return <div className="grid flex-1 place-items-center font-mono text-sm text-neutral-500">Loading your board</div>;
 
   const inspector = (
     <>

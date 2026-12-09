@@ -16,13 +16,13 @@ export function DrillPanel({
   return (
     <div className="space-y-5">
       <button type="button" onClick={onBack} className="text-sm text-[#004add] underline underline-offset-4">← Back to the whole design</button>
-      <h2 className="text-xl font-semibold tracking-tight">{TYPE_LABEL[node.type]} <span className="font-mono text-xs font-normal text-neutral-500">{node.id}</span></h2>
+      <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">{TYPE_LABEL[node.type]} <span className="font-mono text-xs font-normal text-neutral-500">{node.id}</span></h2>
       <section aria-labelledby="sim-settings" className="border border-neutral-300 p-3">
-        <h3 id="sim-settings" className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">The simulator runs these</h3>
+        <h3 id="sim-settings" className="text-sm font-medium text-muted">The simulator runs these</h3>
         <div className="mt-3"><NodeSettings node={node} onProfile={onProfile} onParam={onParam} /></div>
       </section>
       <section aria-labelledby="reason-note" className="border border-dashed border-neutral-400 p-3">
-        <h3 id="reason-note" className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">Your reasoning (read by the grader, changes no numbers)</h3>
+        <h3 id="reason-note" className="text-sm font-medium text-muted">Your reasoning (read by the grader, changes no numbers)</h3>
         <textarea
           value={note}
           onChange={(e) => onNote(e.target.value.slice(0, 1000))}

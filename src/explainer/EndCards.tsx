@@ -11,8 +11,8 @@ function Card({ s }: { s: ScenarioCard }) {
   return (
     <SpotlightCard theme="light" className="h-full p-6">
       <Link href={s.href} className="block h-full">
-        <p className="num text-xs uppercase text-accent">{s.kind === "classic" ? "Classic" : "AI-native"}</p>
-        <h3 className="mt-2 text-xl font-semibold">{s.title}</h3>
+        <p className="t-label text-accent">{s.kind === "classic" ? "Classic scenario" : "AI-native scenario"}</p>
+        <h3 className="t-h3 mt-1.5">{s.title}</h3>
         <div className="mt-6 flex items-center justify-between text-sm text-muted">
           <span>Time limit <span className="num text-ink">{s.timeLimitMin}:00</span></span>
           <span className="num" aria-label={stars === null ? "Not attempted" : `${stars} of 3 stars`}>{[0, 1, 2].map((i) => (stars !== null && i < stars ? "★" : "☆")).join("")}</span>

@@ -32,10 +32,10 @@ export function Markdown({ md }: { md: string }) {
 export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
   return (
     <div>
-      <p className="text-[13px] font-semibold text-neutral-600">
-        {scenario.kind === "classic" ? "Classic" : "AI-native"} · {scenario.timeLimitMin} minutes
+      <p className="text-sm font-medium text-muted">
+        {scenario.kind === "classic" ? "Classic scenario" : "AI-native scenario"} · <span className="num">{scenario.timeLimitMin}</span> minutes
       </p>
-      <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance">{scenario.title}</h1>
+      <h1 className="mt-2 text-balance font-[family-name:var(--font-display)] text-[2.25rem] font-normal leading-[1.06] tracking-[-0.02em] lg:text-[2.625rem]">{scenario.title}</h1>
       <div className="mt-3 max-w-[34rem] text-[17px] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
     </div>
   );

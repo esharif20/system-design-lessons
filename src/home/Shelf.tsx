@@ -13,7 +13,7 @@ function Book({ b, chapters }: { b: ShelfBook; chapters: ChapterRow[] }) {
   const { done } = useProgress(b.id);
   const coming = !b.href;
   const pct = b.scenarios ? Math.min(100, Math.round((done / b.scenarios) * 100)) : 0;
-  const cover = <BookCover title={b.title} edition={b.edition} author={b.author} dim={coming} />;
+  const cover = <BookCover id={b.id} title={b.title} edition={b.edition} author={b.author} dim={coming} />;
   return (
     <article className="bk" data-coming={coming || undefined}>
       <div className="bk-cover">

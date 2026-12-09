@@ -75,7 +75,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
         aria-label="Main"
         className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-[clamp(16px,2.5vw,40px)] sm:gap-6"
       >
-        <Link href="/" className="shrink-0 whitespace-nowrap font-semibold tracking-tight text-ink">
+        <Link href="/" className="wordmark shrink-0 whitespace-nowrap text-ink">
           System design<span className="text-accent">.</span>
         </Link>
 
@@ -184,7 +184,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
             className="fixed inset-y-0 end-0 z-50 flex w-[min(20rem,88vw)] flex-col bg-paper p-5 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-grid-fine pb-4">
-              <Link href="/" onClick={closeMenu} className="font-semibold tracking-tight text-ink">
+              <Link href="/" onClick={closeMenu} className="wordmark text-ink">
                 System design<span className="text-accent">.</span>
               </Link>
               <button

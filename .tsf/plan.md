@@ -5,12 +5,13 @@ lane d: GH-13 GH-14 GH-15 GH-16
 lane e: GH-17 GH-18 GH-19 GH-20
 lane f: GH-22
 lane g: GH-23
-lane h: GH-24 GH-27 GH-30
+lane h: GH-24 GH-27 GH-30 GH-35
 lane i: GH-25 GH-27(parts 3-4)
-lane j: GH-26 GH-29
+lane j: GH-26 GH-29 GH-36
 lane k: GH-28
 lane r: GH-31 GH-34
 lane s: GH-32 GH-33
+lane t: GH-37
 skills a: backend
 skills c: ai
 skills d: frontend motion landing
@@ -22,6 +23,7 @@ skills k: frontend motion landing
 seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
+seat t: lane-builder (simulator semantics for six new components)
 seat j: Neon (agy, Gemini 4 Neon) at the owner's request
 seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
@@ -167,7 +169,7 @@ prose:
 
 ## M4: RAG before chapter 2 (issues/M4/)
 
-- lane r owns `src/rag/**`, `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
+- lane r owns `src/rag/**`, `src/budget/**` (purpose and price additions for M4), `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
 - lane s owns `evals/**`, `src/rag/eval/**`, `src/rag/cite/**`, `.github/workflows/*` (the citation step).
 
 ### M4 contract (src/rag/types.ts, lane r writes it first)
