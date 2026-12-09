@@ -9,7 +9,7 @@ import type {
   SubmitRequest,
 } from "@/src/contracts";
 import type { z } from "zod";
-import type { ScenarioPublic } from "@/src/contracts";
+import type { PublicReference } from "@/src/content/public";
 
 export class ScenarioApiError extends Error {
   constructor(
@@ -74,7 +74,7 @@ export function createScenarioApi(f: Fetch = (...a) => fetch(...a)) {
     // Names and explanations of the references. Signed out: no session. With one, the server checks it was submitted.
     reveal: (scenarioId: string, sessionId?: string) => {
       const [book, chapter, slug] = scenarioId.split(".");
-      return call<{ references: ScenarioPublic["referenceSolutions"] }>(f, `/books/${book}/${chapter}/${slug}/reveal`, { sessionId });
+      return call<{ references: PublicReference[] }>(f, `/books/${book}/${chapter}/${slug}/reveal`, { sessionId });
     },
   };
 }

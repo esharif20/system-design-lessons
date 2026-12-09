@@ -1,11 +1,12 @@
 "use client";
+import type { PublicReference } from "@/src/content/public";
 import { useEffect, useRef, useState } from "react";
-import type { CompareResult, DesignGraph, GradeResponse, ScenarioPublic, SimResult } from "@/src/contracts";
+import type { CompareResult, DesignGraph, GradeResponse, SimResult } from "@/src/contracts";
 import type { ScenarioApi } from "./api";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
 
-type Ref = ScenarioPublic["referenceSolutions"][number];
+type Ref = PublicReference; // no PDF pages in the browser (src/content/public.ts)
 export type After = {
   refs: Ref[] | null;
   mine: SimResult | null;

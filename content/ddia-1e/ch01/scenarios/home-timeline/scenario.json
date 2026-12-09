@@ -293,7 +293,7 @@
           }
         ]
       },
-      "whyMd": "Posting is one insert, which is cheap. Reading is the problem: every timeline request fans out into a lookup per account followed, and reads outnumber posts by dozens to one. This design batches the lookups into about ten store calls per read (one per batch of followed accounts, not one per account), and the store still saturates first and the p99 climbs well before the app servers notice. Fine for a prototype; it loses once reads dominate. The test cases use this scenario's own mix, 97 reads to 3 posts; it is not the book's. Twitter's 2012 figures in the book come to about one post for every 65 timeline reads.",
+      "whyMd": "Posting is one insert, which is cheap. Reading is the problem: every timeline request has to gather the posts of every account followed, and reads outnumber posts by dozens to one. Twitter's 2012 figures in the book come to about one post for every 65 timeline reads, and its first version, built this way, struggled to keep up with timeline reads. In this scenario's model the lookups are batched into about ten store calls per read (one per batch of followed accounts), and the store still saturates first, so p99 climbs well before the app servers notice. In this scenario's model the test cases use their own mix, 97 reads to 3 posts, which is not the book's.",
       "refs": [
         {
           "book": "ddia-1e",
@@ -647,7 +647,7 @@
           }
         ]
       },
-      "whyMd": "Fan out to followers for ordinary accounts, but skip it for very large ones and merge their tweets in when the timeline is read. The read pays a small extra cache call; the write path loses its worst case. In this model the celebrity merge is a second call to the cache, because celebrity tweets are cached too. Ordinary accounts here are those under the celebrity cut-off, whose average reach (about 30) is below the overall 75 that the few huge accounts pull up. It keeps both the read fast and the write bounded.",
+      "whyMd": "Fan out to followers for ordinary accounts, but skip it for very large ones and merge their tweets in when the timeline is read. Reads stay fast and the write path loses its worst case. In this scenario's model the celebrity merge is a second call to the cache, because celebrity tweets are cached too. In this scenario's model the ordinary accounts, those under the celebrity cut-off, reach about 30 followers on average, below the overall 75 that a few huge accounts pull up.",
       "refs": [
         {
           "book": "ddia-1e",

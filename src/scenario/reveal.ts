@@ -3,6 +3,7 @@
 // a session is checked on the server: it must be the caller's own and already submitted.
 import { ApiFailure } from "@/src/auth/errors";
 import type { ScenarioPublic } from "@/src/contracts";
+import { publicReferences } from "@/src/content/public";
 
 export type RevealDeps = {
   userId: string | null; // null = signed out
@@ -17,5 +18,5 @@ export async function reveal(deps: RevealDeps, scenarioId: string, sessionId?: s
     const s = await deps.submittedSession(deps.userId, sessionId);
     if (s.scenarioId !== scenarioId) throw new ApiFailure("not_found", "No such session.");
   }
-  return { references: scenario.referenceSolutions };
+  return { references: publicReferences(scenario.referenceSolutions) };
 }

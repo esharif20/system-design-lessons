@@ -16,7 +16,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Combine tools behind an API and you become a data system designer.
 
-**Book example.** For most applications today the limit is not processor speed but the data: how much of it there is, how complex it is and how quickly it changes. The book's standard building blocks are five: databases, caches, search indexes, stream processing and batch processing. Products blur the categories: a key-value store can double as a queue (Redis does), and a queue can promise database-like durability (Kafka does). A typical app keeps a cache such as Memcached and a search index such as Elasticsearch beside its main database, and its own code keeps both in step. Behind one API, the combination makes promises of its own, for example that the cache is updated or cleared on every write, which makes you a data system designer.
+**Book example.** For many applications today the limit is not processor speed but the data: how much of it there is, how complex it is and how quickly it changes. The book's standard building blocks are five: databases, caches, search indexes, stream processing and batch processing. Products blur the categories: a key-value store can double as a queue (Redis does), and a queue can promise database-like durability (Kafka does). A typical app keeps a cache such as Memcached and a search index such as Elasticsearch beside its main database, and its own code keeps both in step. Behind one API, the combination makes promises of its own, for example that the cache is updated or cleared on every write, which makes you a data system designer.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -252,7 +252,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Optimise the tail up to the point where the benefit runs out.
 
-**Book example.** Amazon sets internal response-time targets at the 99.9th percentile, though that affects only 1 request in 1,000, because the slowest requests come from customers with the most purchases. It has seen a 100 ms slowdown cut sales by 1%. Others report a 1 second slowdown cutting a satisfaction measure by 16%. Amazon judged the 99.99th percentile too costly to chase.
+**Book example.** Amazon sets internal response-time targets at the 99.9th percentile, though that affects only 1 request in 1,000, because the slowest requests often come from customers with the most purchases. It has seen a 100 ms slowdown cut sales by 1%. Others report a 1 second slowdown cutting a satisfaction measure by 16%. Amazon judged the 99.99th percentile too costly to chase.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -276,7 +276,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Queueing delay dominates high percentiles, so measure response time at the client.
 
-**Book example.** The book says queueing often accounts for a large part of response time at high percentiles, limited by things like CPU core count. Even fast requests behind a slow one look slow to the caller.
+**Book example.** The book says queueing often accounts for a large part of response time at high percentiles: a server handles only a few requests at once (limited by its CPU cores), so a few slow ones hold up the rest. Even fast requests behind a slow one look slow to the caller.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
