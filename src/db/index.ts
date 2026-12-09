@@ -17,11 +17,11 @@ export { schema };
 // instances on one data directory would corrupt it.
 type LocalDb = Awaited<ReturnType<typeof import("./local").openLocalDb>>;
 type LocalState = { opening: Promise<LocalDb>; open?: LocalDb };
-const g = globalThis as { __sdlLocalDb?: LocalState };
+const g = globalThis as { __sdlLocalDbState?: LocalState };
 const usesLocalDb = () => process.env.NODE_ENV === "development" && !process.env.DATABASE_URL;
 
 function openLocal(): LocalState {
-  if (g.__sdlLocalDb) return g.__sdlLocalDb;
+  if (g.__sdlLocalDbState) return g.__sdlLocalDbState;
   const state: LocalState = {
     // The check is repeated here, in a form bundlers evaluate, so the import leaves production builds.
     opening: (process.env.NODE_ENV === "development" ? import("./local") : Promise.reject(new Error("dev only")))
@@ -29,12 +29,12 @@ function openLocal(): LocalState {
       .then(
         (local) => (state.open = local),
         (e) => {
-          g.__sdlLocalDb = undefined; // let the next request try again
+          g.__sdlLocalDbState = undefined; // let the next request try again
           throw e;
         },
       ),
   };
-  return (g.__sdlLocalDb = state);
+  return (g.__sdlLocalDbState = state);
 }
 
 // Resolves once getDb() can take queries: at once outside `next dev`.
