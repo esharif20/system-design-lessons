@@ -119,7 +119,9 @@ export async function withBudget<T>(
 // run leaves its spend up to the last update and nothing reserved. Admission and spend are not one
 // transaction: an app call in between can take the last of the month, which the owner accepts for a
 // one-off CLI run.
-export const INGEST = "ingest";
+// The same rules hold for the owner's retrieval eval runs (src/rag/eval), recorded as "eval".
+export const OFFLINE_PURPOSES = ["ingest", "eval"] as const;
+export type OfflinePurpose = (typeof OFFLINE_PURPOSES)[number];
 
 export async function admitIngest(deps: LedgerDeps, input: { userId: string | null; worstCaseMicros: number }): Promise<void> {
   const now = deps.now?.() ?? new Date();
@@ -143,14 +145,14 @@ export async function admitIngest(deps: LedgerDeps, input: { userId: string | nu
 // that model and the id returned by the first call.
 export async function recordIngest(
   deps: LedgerDeps,
-  input: { id?: string; userId: string | null; model: string; usage: Usage[] },
+  input: { id?: string; userId: string | null; model: string; usage: Usage[]; purpose?: OfflinePurpose },
 ): Promise<{ id: string; costMicros: number }> {
   const now = deps.now?.() ?? new Date();
   const cost = input.usage.length ? costMicros(input.model, input.usage) : 0;
   const id = input.id ?? randomUUID();
   await deps.db
     .insert(ledger)
-    .values({ id, userId: input.userId, purpose: INGEST, model: input.model, reservedMicros: cost, costMicros: cost, status: "settled", usage: { calls: input.usage.length }, createdAt: now, settledAt: now })
+    .values({ id, userId: input.userId, purpose: input.purpose ?? "ingest", model: input.model, reservedMicros: cost, costMicros: cost, status: "settled", usage: { calls: input.usage.length }, createdAt: now, settledAt: now })
     .onConflictDoUpdate({ target: ledger.id, set: { reservedMicros: cost, costMicros: cost, usage: { calls: input.usage.length }, settledAt: now } });
   await checkAlerts(deps.db, deps.mailer, deps.limits ?? BUDGET, now, false, deps.alertTimeoutMs);
   return { id, costMicros: cost };

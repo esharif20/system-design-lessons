@@ -8,6 +8,7 @@ import { main } from "./cli";
 import { closeRagDb, ragDb } from "./db";
 import { CONTEXT_MODEL } from "./context";
 import { EMBED_MODEL, geminiBatchEmbedder, queryEmbedder } from "./embed";
+import { evalMain } from "./eval/main";
 import { serveStdio } from "./mcp";
 import { readBookPdf } from "./pdf";
 import { createRetriever } from "./store";
@@ -28,6 +29,13 @@ const retrieverFor = (db: Awaited<ReturnType<typeof ragDb>>) =>
 
 async function run(): Promise<number> {
   const db = await ragDb();
+  if (process.argv[2] === "eval") {
+    try {
+      return await evalMain(process.argv.slice(3), db);
+    } finally {
+      await closeRagDb();
+    }
+  }
   // rag:mcp: stdout is the protocol channel, so nothing else may print there.
   if (process.argv[2] === "mcp") {
     try {

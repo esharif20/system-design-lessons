@@ -113,6 +113,13 @@ describe("book ingest spend", () => {
     ]);
   });
 
+  it("records an eval run the same way, under its own purpose, outside today's total", async () => {
+    await recordIngest(deps, { ...who, purpose: "eval", model: "gemini-3.1-flash-lite", usage: [{ inputTokens: 1_000_000, outputTokens: 0 }] });
+    const [row] = await db.select().from(ledger);
+    expect(row).toMatchObject({ purpose: "eval", status: "settled", costMicros: 250_000 });
+    expect(await spendMicros(db, NOW)).toEqual({ month: 250_000, day: 0 });
+  });
+
   it("counts in the month but leaves today's cap to the app", async () => {
     await recordIngest(deps, { ...who, model: "gemini-embedding-2", usage: [{ inputTokens: 9_000_000, outputTokens: 0 }] }); // 900,000 micros
     expect(await spendMicros(db, NOW)).toEqual({ month: 900_000, day: 0 });
