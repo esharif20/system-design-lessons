@@ -40,6 +40,8 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
   const [boxes, setBoxes] = useState<{ sdmId: string; x: number; y: number; w: number; h: number }[]>([]);
   const selected = useRef<Selection>(null);
+  // Excalidraw's style panel covers the board, so it stays closed until the person asks for it.
+  const [styleOpen, setStyleOpen] = useState(false);
 
   const refresh = useCallback(
     (els: readonly BoardElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; selectedElementIds: Record<string, boolean> }) => {
@@ -117,7 +119,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   return (
     <div
       ref={wrap}
-      className="relative h-full w-full"
+      className={`relative h-full w-full ${styleOpen ? "" : "sdm-style-closed"}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const t = e.dataTransfer.getData(DRAG_TYPE) as ComponentType;
@@ -137,8 +139,14 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }}
         onChange={onChange as never}
       />
+      <style>{".sdm-style-closed .App-menu__left{display:none}"}</style>
+      {!locked && (
+        <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="absolute bottom-3 start-[148px] z-10 hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] sm:block">
+          {styleOpen ? "Hide style" : "Style"}
+        </button>
+      )}
       {/* Utilisation badges follow their component as the camera moves. */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden={false}>
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
@@ -158,7 +166,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
               {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
               {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
               <span
-                className="absolute bottom-0 left-1/2 flex -translate-x-1/2 translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
+                className="absolute right-0 top-0 flex -translate-y-[calc(100%+6px)] items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
                 style={{ borderColor: tone, color: tone }}
                 title="Utilisation at the busiest test case"
               >
