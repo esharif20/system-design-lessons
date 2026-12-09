@@ -8,6 +8,7 @@ lane g: GH-23
 lane h: GH-24 GH-27 GH-30 GH-35 GH-39 GH-40 GH-42 GH-43
 lane i: GH-25 GH-27(parts 3-4)
 lane j: GH-26 GH-29 GH-36 GH-41
+lane p: GH-44
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -205,3 +206,5 @@ Owner decision 9 Dec 2026: practice graded by cost counts + requirements + AI re
 Lane h owns content/ddia-1e/ch02/{lesson.md,chapter.ts,terms.json,scenarios/**}, src/contracts/scenario.ts, src/sim/counts.ts, docs/adr/0009*.
 Lane j owns content/ddia-1e/ch02/scenes/** and src/scene/** (kit additions).
 Checklist for both: ~/dev/projects/system_design_maxing.hidden/ch02-outline.md (outside the repo; never copy it in).
+
+Lane p (GH-44) owns src/scenario/{ScenarioShell,SplitView,BriefPanel,LoadScene,ClarifyPanel,EstimatePanel}.tsx. Skills p: frontend (impeccable, better-layout, DESIGN.md).
