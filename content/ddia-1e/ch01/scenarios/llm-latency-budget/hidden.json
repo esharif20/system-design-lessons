@@ -1,0 +1,107 @@
+{
+  "id": "ddia-1e.1.llm-latency-budget",
+  "facts": [
+    {
+      "id": "f_target",
+      "topic": "latency target and what it measures",
+      "answer": "p99 under 8 seconds, measured from the user's question to the finished answer.",
+      "matters": true
+    },
+    {
+      "id": "f_dependencies",
+      "topic": "which calls depend on which",
+      "answer": "The safety check and the plan only need the question. The draft needs the plan and must wait for the safety result before anything is shown.",
+      "matters": true
+    },
+    {
+      "id": "f_streaming",
+      "topic": "whether the answer can stream",
+      "answer": "Yes. The interface can show words as they arrive, and users judge speed by when the first words appear.",
+      "matters": true
+    },
+    {
+      "id": "f_models",
+      "topic": "can a smaller model do a step",
+      "answer": "The safety check and the plan both work on a smaller, faster model. The draft needs the large model for quality.",
+      "matters": true
+    },
+    {
+      "id": "f_limits",
+      "topic": "provider rate limits",
+      "answer": "150 calls in flight per model. Exceeding it queues or fails requests.",
+      "matters": true
+    },
+    {
+      "id": "f_cost",
+      "topic": "budget for cost",
+      "answer": "No hard cost limit, but doubling the monthly model bill needs a reason.",
+      "matters": false
+    },
+    {
+      "id": "f_languages",
+      "topic": "languages supported",
+      "answer": "English only for now.",
+      "matters": false
+    },
+    {
+      "id": "f_history",
+      "topic": "conversation history",
+      "answer": "Each question stands alone; no history is sent.",
+      "matters": false
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "mean_chain_s",
+      "low": 4.2,
+      "high": 4.8
+    },
+    {
+      "id": "in_flight",
+      "low": 80,
+      "high": 110
+    },
+    {
+      "id": "calls_per_day",
+      "low": 1200000,
+      "high": 1450000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_percentile",
+      "check": "The answer states the target as a high percentile and does not rely on the mean.",
+      "guide": "A pass uses p99 and notes that the sum of means says little about the tail."
+    },
+    {
+      "id": "r_independent",
+      "check": "The answer runs independent calls in parallel.",
+      "guide": "A pass runs the safety check and the plan together."
+    },
+    {
+      "id": "r_amplification",
+      "check": "The answer notes that waiting for several parallel calls makes slow outcomes more likely.",
+      "guide": "A pass says a parallel group is as slow as its slowest call, or names tail latency amplification."
+    },
+    {
+      "id": "r_ttft",
+      "check": "The answer uses streaming so the user sees output before the full answer is done.",
+      "guide": "A pass streams the draft and measures time to first token."
+    },
+    {
+      "id": "r_smaller",
+      "check": "The answer moves at least one step to a smaller model and says what is given up.",
+      "guide": "A pass names quality or capability risk for the cheaper step."
+    },
+    {
+      "id": "r_littles",
+      "check": "The answer checks concurrency against the provider limit.",
+      "guide": "A pass multiplies rate by response time to get questions in flight and compares it to 150."
+    },
+    {
+      "id": "r_numbers",
+      "check": "The answer works from numbers: per-call times, rate and a total.",
+      "guide": "A pass adds or maxes the per-call times to estimate the chain."
+    }
+  ]
+}

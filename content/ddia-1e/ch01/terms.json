@@ -1,0 +1,245 @@
+[
+  {
+    "term": "reliability",
+    "definitionMd": "Carrying on working correctly when things go wrong: the right function, tolerance of user mistakes, good enough speed, and no unauthorised access.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 23
+    }
+  },
+  {
+    "term": "fault",
+    "definitionMd": "One component drifting from its specification. Faults are expected; the aim is that they do not become failures.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 23
+    }
+  },
+  {
+    "term": "failure",
+    "definitionMd": "The whole system stops giving users the service they need. A fault in one part may or may not cause one.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 23
+    }
+  },
+  {
+    "term": "fault-tolerant",
+    "definitionMd": "Built to cope with certain kinds of fault. No system tolerates every fault, so the useful question is which ones.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 23
+    }
+  },
+  {
+    "term": "scalability",
+    "definitionMd": "How well a system copes as load grows. It is never a yes or no label; it is an answer to a specific growth question.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 28
+    }
+  },
+  {
+    "term": "load parameters",
+    "definitionMd": "The few numbers that describe current load, such as requests per second, the read to write ratio or a cache hit rate. The right ones depend on the system.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 29
+    }
+  },
+  {
+    "term": "fan-out",
+    "definitionMd": "One incoming request causing many requests onwards. A user who posts to many followers is the standard example.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 29
+    }
+  },
+  {
+    "term": "throughput",
+    "definitionMd": "How much work is finished per second. It is the number that matters most for batch jobs.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 32
+    }
+  },
+  {
+    "term": "response time",
+    "definitionMd": "What the client sees between sending a request and getting the reply: processing plus network and queueing delays.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 32
+    }
+  },
+  {
+    "term": "service time",
+    "definitionMd": "The time spent actually processing a request, leaving out waiting.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 32
+    }
+  },
+  {
+    "term": "latency",
+    "definitionMd": "The time a request spends waiting to be handled. It is not a synonym for response time.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 32
+    }
+  },
+  {
+    "term": "queueing delays",
+    "definitionMd": "Waiting behind earlier requests. They often make up most of the response time at high percentiles.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 35
+    }
+  },
+  {
+    "term": "median",
+    "definitionMd": "The middle response time once the values are sorted: half of requests are faster, half slower. Also called p50.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 33
+    }
+  },
+  {
+    "term": "percentiles",
+    "definitionMd": "Thresholds read off the sorted response times. The 99th percentile is the time that 99% of requests beat.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 33
+    }
+  },
+  {
+    "term": "p99",
+    "definitionMd": "The response time that 99 out of 100 requests come in under. One request in a hundred is slower.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34
+    }
+  },
+  {
+    "term": "tail latencies",
+    "definitionMd": "The high percentiles of response time (p95, p99, p999). They hit the users who ask for the most, so they matter.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34
+    }
+  },
+  {
+    "term": "head-of-line blocking",
+    "definitionMd": "A few slow requests holding up fast ones queued behind them, so the client sees a slow reply anyway.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 35
+    }
+  },
+  {
+    "term": "tail latency amplification",
+    "definitionMd": "When one user request needs several backend calls, the chance that at least one is slow rises with the number of calls.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 36
+    }
+  },
+  {
+    "term": "service level objectives",
+    "definitionMd": "Targets for a service such as a median under 200 ms and a p99 under 1 s. Percentiles are the usual way to state them.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34
+    }
+  },
+  {
+    "term": "service level agreements",
+    "definitionMd": "Contracts built on those targets, with consequences such as refunds when they are missed.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34
+    }
+  },
+  {
+    "term": "scaling up",
+    "definitionMd": "Moving to a more powerful machine. Also called vertical scaling.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37
+    }
+  },
+  {
+    "term": "scaling out",
+    "definitionMd": "Spreading load over several smaller machines. Also called horizontal scaling.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37
+    }
+  },
+  {
+    "term": "shared-nothing architecture",
+    "definitionMd": "Scaling out where each machine keeps its own CPU, memory and disk and machines talk only over the network.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37
+    }
+  },
+  {
+    "term": "elastic",
+    "definitionMd": "Adding resources automatically when load rises, instead of a person deciding.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37
+    }
+  },
+  {
+    "term": "operability",
+    "definitionMd": "Making it easy for the operations team to keep the system healthy.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 39
+    }
+  },
+  {
+    "term": "simplicity",
+    "definitionMd": "Making the system easy for a new engineer to understand by removing complexity that is not needed.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 39
+    }
+  },
+  {
+    "term": "evolvability",
+    "definitionMd": "Making it easy to change the system later as requirements shift.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 40
+    }
+  }
+]
