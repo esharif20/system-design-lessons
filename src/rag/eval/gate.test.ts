@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { gateLines, pickThreshold } from "./gate";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 describe("pickThreshold", () => {
   it("sits halfway between the weakest in-book score and the strongest off-topic one when they separate", () => {

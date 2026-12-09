@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import type { SimEngine, TestCase } from "@/src/contracts";
 import { SIM_LIMITS } from "@/src/contracts";
 import { aiSession, ledger } from "@/src/db/schema";
@@ -10,6 +11,9 @@ import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
 import { engine as simEngine } from "@/src/sim";
 import { submit } from "./submit";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 const post = (body: unknown) => new Request("http://test/api/review", { method: "POST", body: JSON.stringify(body) });

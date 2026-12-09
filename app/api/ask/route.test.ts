@@ -1,13 +1,16 @@
 // POST /api/ask: owner only, answers cite retrieved passages, weak retrieval says "not in the book",
 // and passages never reach a non-owner or the logs.
 import { MockLanguageModelV4 } from "ai/test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
-import { createTestDb, insertUser } from "@/src/db/testing";
+import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { askRoute, type AskCtx } from "@/src/rag/ask";
 import { fakeEmbed } from "@/src/rag/fixture";
 import { replaceBook } from "@/src/rag/store";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const OWNER = { id: "owner", githubId: "9999" };
 const STRANGER = { id: "someone", githubId: "1234" };

@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { warmTestDb, WARM_MS } from "@/src/db/testing";
 import { ApiFailure } from "@/src/auth/errors";
 import { alice, bob, makeDeps, NOW } from "./__fixtures__/deps";
 import { getOwnSession, getSubmittedSession, remainingToday, startSession } from "./sessions";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "test-book.1.counter";
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof ApiFailure ? e.code : String(e)));

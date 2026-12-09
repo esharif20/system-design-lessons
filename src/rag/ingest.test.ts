@@ -1,13 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/src/db";
 import { bookChunk, ledger } from "@/src/db/schema";
-import { createTestDb } from "@/src/db/testing";
+import { createTestDb, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { ASK_PREVIEW_CHARS, main, type CliEnv } from "./cli";
 import { fakeEmbed, fixtureBook } from "./fixture";
 import { runIngest, type IngestDeps } from "./ingest";
 import { createRetriever } from "./store";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 // Each context reply: 20,000 cached prompt tokens read, 300 fresh, 30 out = $0.000245 at Haiku rates (200 + 30 + 15 micros).
 const usage = { inputTokens: { total: 20_300, noCache: 300, cacheRead: 20_000, cacheWrite: 0 }, outputTokens: { total: 30, text: 30, reasoning: undefined } };

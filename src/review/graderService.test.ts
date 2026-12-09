@@ -1,12 +1,15 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ApiFailure } from "@/src/auth/errors";
 import { loadScenario } from "@/src/content";
 import { loadHidden } from "@/src/content/hidden";
 import type { Db } from "@/src/db";
 import { aiSession, ledger } from "@/src/db/schema";
-import { createTestDb, insertUser } from "@/src/db/testing";
+import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { gradeSession, type CodeGrade, type GradeServiceDeps } from "./graderService";
+
+// One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
+beforeAll(warmTestDb, WARM_MS);
 
 const ID = "ddia-1e.1.home-timeline";
 const usage = { inputTokens: { total: 900, noCache: 900, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 300, text: 300, reasoning: undefined } };
