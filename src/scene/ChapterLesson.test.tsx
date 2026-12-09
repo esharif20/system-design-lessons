@@ -28,11 +28,21 @@ const scenarios = chapterScenarios("ddia-1e", 1);
 const items = chapterItems(sections, ch01.blocks);
 const mount = (startAt?: string) =>
   render(<ChapterLesson chapter="ddia-1e/1" sections={sections} terms={terms} title="Chapter 1" scenarios={scenarios} startAt={startAt} />);
+// At most six steps per test, within one section (Scalability has twenty).
+const batches = sections.flatMap((sec, si) => {
+  const own = items.filter((x) => x.section === si);
+  return Array.from({ length: Math.ceil(own.length / 6) }, (_, b) => {
+    const steps = own.slice(b * 6, b * 6 + 6);
+    return { name: `${sec.title} steps ${b * 6 + 1}-${b * 6 + steps.length}`, steps };
+  });
+});
 const current = () => document.querySelector(".scn-step-title")!.textContent;
 
 describe("chapter 1 page", () => {
-  it("renders every step with a scene or chart on the stage and the book's example", () => {
-    for (const it of items) {
+  // Batches of steps: no single test nears the timeout
+  // when the whole suite shares the machine.
+  it.each(batches)("renders $name with a scene or chart and the book's example", ({ steps }) => {
+    for (const it of steps) {
       const { container, unmount } = mount(it.key);
       expect(container.querySelector(".scn-stagebox svg"), it.key).toBeTruthy();
       expect(container.querySelector(".scn-pending"), it.key).toBeNull();
