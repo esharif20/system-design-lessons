@@ -16,7 +16,7 @@
       "book": "ddia-1e",
       "chapter": 2,
       "page": 51,
-      "section": "Data Models and Query Languages"
+      "section": "Relational Model Versus Document Model"
     }
   },
   {
@@ -151,7 +151,7 @@
   },
   {
     "term": "shredding",
-    "definitionMd": "Splitting a document-like structure across several tables. It can make schemas and code clumsy.",
+    "definitionMd": "The relational habit of splitting a document-like structure, such as a résumé's positions, education and contact info, across several tables. For a tree loaded whole, it means clumsy schemas and needlessly complicated application code.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 2,
