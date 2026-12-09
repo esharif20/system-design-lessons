@@ -56,7 +56,7 @@ export const submitRoute = (req: Request, ctx: RouteCtx) =>
 export async function reviewRoute(req: Request, ctx: RouteCtx): Promise<Response> {
   try {
     const { user, owner } = await signedIn(req, ctx);
-    return await reviewTurn(ctx.deps, user.id, owner, await parseBody(req, ReviewRequest));
+    return await reviewTurn(ctx.deps, user.id, owner, await parseBody(req, ReviewRequest), req.signal);
   } catch (e) {
     return errorResponse(e);
   }

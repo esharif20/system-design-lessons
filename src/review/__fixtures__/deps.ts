@@ -1,10 +1,10 @@
-// Test dependencies: PGlite, a mailer that records, mock models and the simulator stub.
+// Test dependencies: PGlite, a mailer that records, mock models and the real simulator.
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Mailer } from "@/src/budget/alerts";
 import { createTestDb, insertUser } from "@/src/db/testing";
 import type { ReviewDeps } from "../deps";
-import { simEngine } from "../simStub";
+import { engine as simEngine } from "@/src/sim";
 import { content } from "./scenario";
 
 export const usage = (input = 100, output = 20) => ({
@@ -52,28 +52,39 @@ export const alice = { id: "alice", githubId: "1001", login: "alice" };
 export const bob = { id: "bob", githubId: "1002", login: "bob" };
 
 // A streaming model whose calls play these steps in turn: a tool call or a text reply.
-type Step = { tool: string; input: unknown } | { text: string };
+// One model step: tool calls (one or several in the same step), a text reply, an error part
+// mid-stream, or a call that rejects outright. `delayMs` slows each chunk, for abort tests.
+type Call = { tool: string; input: unknown };
+type Step = Call | { calls: Call[] } | { text: string; delayMs?: number } | { error: string } | { reject: string };
 export function streamModel(...steps: Step[]) {
+  let i = 0;
   return new MockLanguageModelV4({
-    doStream: steps.map((s, i) => ({
-      stream: simulateReadableStream({
-        // The two branches are different unions of stream parts; the mock takes either.
-        chunks: (
-          "tool" in s
+    doStream: async () => {
+      const n = i++;
+      const s = steps[Math.min(n, steps.length - 1)];
+      if ("reject" in s) throw new Error(s.reject);
+      const start = { type: "stream-start" as const, warnings: [] };
+      const calls = "calls" in s ? s.calls : "tool" in s ? [s] : [];
+      const chunks =
+        "error" in s
+          ? [start, { type: "error" as const, error: new Error(s.error) }]
+          : calls.length
             ? [
-                { type: "stream-start" as const, warnings: [] },
-                { type: "tool-call" as const, toolCallId: `call-${i}`, toolName: s.tool, input: JSON.stringify(s.input) },
+                start,
+                ...calls.map((c, k) => ({ type: "tool-call" as const, toolCallId: `call-${n}-${k}`, toolName: c.tool, input: JSON.stringify(c.input) })),
                 { type: "finish" as const, finishReason: { unified: "tool-calls" as const, raw: undefined }, usage: usage(1_000, 50) },
               ]
             : [
-                { type: "stream-start" as const, warnings: [] },
+                start,
                 { type: "text-start" as const, id: "t" },
-                { type: "text-delta" as const, id: "t", delta: s.text },
+                { type: "text-delta" as const, id: "t", delta: (s as { text: string }).text },
                 { type: "text-end" as const, id: "t" },
                 { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage: usage(1_200, 80) },
-              ]) as never[],
-      }),
-    })),
+              ];
+      const delay = "delayMs" in s ? s.delayMs : undefined;
+      // The branches are different unions of stream parts; the mock takes any of them.
+      return { stream: simulateReadableStream({ chunks: chunks as never[], ...(delay ? { chunkDelayInMs: delay } : {}) }) };
+    },
   });
 }
 

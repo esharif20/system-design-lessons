@@ -34,8 +34,11 @@ const verdicts = (ids: string[], pass = true) => JSON.stringify({ checks: ids.ma
 let db: Db;
 let deps: LedgerDeps;
 beforeEach(async () => {
-  db = (await createTestDb()).db;
-  await insertUser(db, "u1");
+  // Set up a local database and publish it only when ready: a hook that timed out under load keeps
+  // running, and must not write into the next test's database through the shared variable.
+  const fresh = (await createTestDb()).db;
+  await insertUser(fresh, "u1");
+  db = fresh;
   deps = { db, mailer: { send: async () => {} }, now: () => new Date("2026-12-09T12:00:00Z") };
 });
 
@@ -109,5 +112,50 @@ describe("gradeRubric", () => {
     const err = await gradeRubric({ model: modelReturning(verdicts(["r1", "r2", "r3"]), calls), ledger: { ...deps, limits } }, input).catch((e) => e);
     expect((err as ApiFailure).code).toBe("budget_exhausted");
     expect(calls).toHaveLength(0);
+  });
+
+  describe("component checks", () => {
+    const graph = {
+      version: 1 as const,
+      nodes: [
+        { id: "web", type: "client" as const, profile: "browser", params: {} },
+        { id: "cache-a", type: "cache" as const, profile: "redis", label: "Timeline cache", params: {} },
+        { id: "cache-b", type: "cache" as const, profile: "redis", params: {} },
+        { id: "db", type: "database" as const, profile: "postgres", params: {} },
+      ],
+      edges: [],
+    };
+    const withComponents: GraderInput = {
+      ...input,
+      graph,
+      rubric: [
+        { id: "r1", check: "Explains the cache.", guide: "Says what is cached.", component: "cache" },
+        { id: "r2", check: "Explains the store.", guide: "Names the store.", component: "database" },
+        { id: "r3", check: "Uses p99.", guide: "Names a percentile." },
+      ],
+      componentNotes: { "cache-a": "Holds each user's last 800 tweets.", ghost: "A note for a deleted node." },
+    };
+    const answer = (picks: Record<string, string | null>) =>
+      JSON.stringify({ checks: Object.entries(picks).map(([id, component]) => ({ id, pass: true, critique: `On ${id}.`, component })) });
+
+    it("puts component notes in the prompt with each node's type, and drops notes for missing nodes", async () => {
+      const calls: { prompt?: unknown }[] = [];
+      await gradeRubric({ model: modelReturning(answer({ r1: "cache-a", r2: "db", r3: null }), calls), ledger: deps }, withComponents);
+      const prompt = JSON.stringify(calls[0].prompt);
+      expect(prompt).toContain("cache-a (cache, \\\"Timeline cache\\\"): Holds each user's last 800 tweets.");
+      expect(prompt).toContain("component type: cache");
+      expect(prompt).not.toContain("deleted node");
+    });
+
+    it("returns the node a component check is about, and none for other checks", async () => {
+      const out = await gradeRubric({ model: modelReturning(answer({ r1: "cache-b", r2: "db", r3: "db" })), ledger: deps }, withComponents);
+      expect(out.map((r) => [r.id, r.component])).toEqual([["r1", "cache-b"], ["r2", "db"], ["r3", undefined]]);
+    });
+
+    it("drops a pick of the wrong type, falling back to the only node of that type", async () => {
+      const out = await gradeRubric({ model: modelReturning(answer({ r1: "db", r2: "web", r3: null })), ledger: deps }, withComponents);
+      expect(out.find((r) => r.id === "r1")!.component).toBeUndefined(); // two caches: no guess
+      expect(out.find((r) => r.id === "r2")!.component).toBe("db"); // one database
+    });
   });
 });

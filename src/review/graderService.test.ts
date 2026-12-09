@@ -15,18 +15,24 @@ const code = { estimates: [{ id: "peak_read_rps", pass: true }], invariantsPasse
 let db: Db;
 let deps: GradeServiceDeps;
 let modelCalls: number;
+let prompts: string[];
 let codeGrade: CodeGrade;
 
 beforeEach(async () => {
-  db = (await createTestDb()).db;
-  await insertUser(db, "u1");
-  await insertUser(db, "u2");
+  // Set up a local database and publish it only when ready: a hook that timed out under load keeps
+  // running, and must not write into the next test's database through the shared variable.
+  const fresh = (await createTestDb()).db;
+  await insertUser(fresh, "u1");
+  await insertUser(fresh, "u2");
+  db = fresh;
   modelCalls = 0;
+  prompts = [];
   codeGrade = async () => code;
   const rubricIds = loadHidden(ID).rubric.map((r) => r.id);
   const model = new MockLanguageModelV4({
-    doGenerate: async () => {
+    doGenerate: async (opts) => {
       modelCalls++;
+      prompts.push(JSON.stringify(opts.prompt));
       const checks = rubricIds.map((id, i) => ({ id, pass: i % 2 === 0, critique: `Because of ${id}.` }));
       return { content: [{ type: "text", text: JSON.stringify({ checks }) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
     },
@@ -58,6 +64,13 @@ describe("gradeSession", () => {
     expect(res.rubric.map((r) => r.id)).toEqual(loadHidden(ID).rubric.map((r) => r.id));
     expect(res.rubric[0]).toMatchObject({ pass: true, critique: expect.any(String) });
     expect((await db.select().from(ledger))[0].purpose).toBe("grade");
+  });
+
+  it("passes the stored component notes to the grader", async () => {
+    const graph = { version: 1, nodes: [{ id: "tl-cache", type: "cache", profile: "redis", params: {} }], edges: [] };
+    await insertSession({ graph, componentNotes: { "tl-cache": "Keeps each home timeline ready." } });
+    await gradeSession(deps, who, "s1");
+    expect(prompts[0]).toContain("tl-cache (cache): Keeps each home timeline ready.");
   });
 
   it("does not leak rubric text or bands in the response", async () => {

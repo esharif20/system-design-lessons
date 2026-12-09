@@ -108,6 +108,6 @@ export interface SimEngine {
   compareDesigns(
     designs: { id: string; graph: DesignGraph }[],
     testCase: TestCase,
-    opts: { seed?: number; runs: number },
+    opts: { seed?: number; runs: number; maxRequests?: number }, // server callers pass SIM_LIMITS.server
   ): CompareResult;
 }

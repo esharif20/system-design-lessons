@@ -1,8 +1,10 @@
 // Everything that can be graded without a model (ADR 0005): estimates against their bands,
-// simulator invariants on the submitted design, and which facts that matter were asked about.
+// simulator invariants on the submitted design, which facts that matter were asked about, and how
+// the design does against the reference solutions.
 import { DesignGraph, SIM_LIMITS, type GradeResponse, type ScenarioHidden, type ScenarioPublic, type SimEngine } from "@/src/contracts";
 import type { AiSession } from "./sessions";
 import { verdictFor } from "./estimate";
+import { referenceShares } from "./references";
 
 export function codeGrade(sim: SimEngine, scenario: ScenarioPublic, hidden: ScenarioHidden, session: AiSession): GradeResponse["code"] {
   const values = session.estimates ?? {};
@@ -27,5 +29,6 @@ export function codeGrade(sim: SimEngine, scenario: ScenarioPublic, hidden: Scen
     invariantsTotal,
     factsAsked: [...matter].filter((id) => asked.has(id)).length,
     factsThatMatter: matter.size,
+    references: referenceShares(sim, scenario, graph),
   };
 }

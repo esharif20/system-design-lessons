@@ -3,12 +3,12 @@ import type { SimEngine } from "@/src/contracts";
 import { SIM_LIMITS } from "@/src/contracts";
 import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
 import { codeGrade } from "./codeGrade";
-import { simEngine } from "./simStub";
+import { engine as simEngine } from "@/src/sim";
 import type { AiSession } from "./sessions";
 
 const session = (over: Partial<AiSession>): AiSession => ({
   id: "s", userId: "u", scenarioId: scenarioPublic.id, day: "2026-12-09", createdAt: new Date(), submittedAt: new Date(),
-  graph, notesMd: "", estimates: {}, factsAsked: [], transcript: [], ...over,
+  graph, notesMd: "", componentNotes: {}, estimates: {}, factsAsked: [], reviewTurns: 0, transcript: [], ...over,
 });
 
 describe("codeGrade", () => {
@@ -32,5 +32,11 @@ describe("codeGrade", () => {
     const res = codeGrade(sim, scenarioPublic, scenarioHidden, session({}));
     expect(calls).toEqual([{ seed: 1, maxRequests: SIM_LIMITS.server.maxRequests }]);
     expect(res).toMatchObject({ invariantsPassed: 1, invariantsTotal: 2 });
+  });
+
+  it("reports how the design does against each reference, worst first, from the real engine", () => {
+    const res = codeGrade(simEngine, scenarioPublic, scenarioHidden, session({}));
+    // The fixture's only reference is the submitted graph itself, so it ties.
+    expect(res.references).toEqual([{ id: "one", youBeatShare: 0.5 }]);
   });
 });

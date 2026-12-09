@@ -13,6 +13,7 @@ export type SubmittedSession = {
   scenarioId: string;
   graph: DesignGraph;
   notesMd: string;
+  componentNotes: Record<string, string>;
   estimates: Record<string, number>;
   factsAsked: string[];
   transcript: { role: "user" | "assistant"; text: string }[];
@@ -37,6 +38,7 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
     scenarioId: row.scenarioId,
     graph: DesignGraph.parse(row.graph),
     notesMd: row.notesMd ?? "",
+    componentNotes: row.componentNotes ?? {},
     estimates: row.estimates ?? {},
     factsAsked: row.factsAsked,
     transcript: row.transcript,
@@ -51,6 +53,7 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
     owner: who.owner,
     rubric: hidden.rubric,
     notesMd: session.notesMd,
+    componentNotes: session.componentNotes,
     graph: session.graph,
     transcript: session.transcript,
   });

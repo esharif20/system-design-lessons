@@ -2,13 +2,13 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { SimEngine, TestCase } from "@/src/contracts";
 import { SIM_LIMITS } from "@/src/contracts";
-import { ledger } from "@/src/db/schema";
+import { aiSession, ledger } from "@/src/db/schema";
 import { alice, makeDeps, streamModel, uiEvents } from "./__fixtures__/deps";
 import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
 import { reviewerTools } from "./reviewer";
 import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
-import { simEngine } from "./simStub";
+import { engine as simEngine } from "@/src/sim";
 import { submit } from "./submit";
 
 const ID = "test-book.1.counter";
@@ -87,9 +87,9 @@ describe("tool paths", () => {
 
 describe("get_fact", () => {
   it("never returns the rubric, the bands or whether a fact counts", async () => {
-    const tools = reviewerTools({ graph, scenario: scenarioPublic, hidden: scenarioHidden, sim: simEngine });
+    const tools = reviewerTools({ graph, testCases: scenarioPublic.testCases, facts: scenarioHidden.facts, sim: simEngine });
     for (const f of scenarioHidden.facts) {
-      const out = JSON.stringify(await tools.get_fact.execute!({ id: f.id }, { toolCallId: "x", messages: [] } as never));
+      const out = JSON.stringify(await tools.get_fact!.execute!({ id: f.id }, { toolCallId: "x", messages: [] } as never));
       expect(out).not.toContain("RUBRIC-SECRET");
       expect(out).not.toContain("matters");
       for (const b of scenarioHidden.estimateBands) {
@@ -100,9 +100,9 @@ describe("get_fact", () => {
   });
 
   it("refuses ids that are not on the fact sheet", () => {
-    const tools = reviewerTools({ graph, scenario: scenarioPublic, hidden: scenarioHidden, sim: simEngine });
-    expect(tools.get_fact.inputSchema).toBeDefined();
-    const schema = tools.get_fact.inputSchema as unknown as { safeParse(v: unknown): { success: boolean } };
+    const tools = reviewerTools({ graph, testCases: scenarioPublic.testCases, facts: scenarioHidden.facts, sim: simEngine });
+    expect(tools.get_fact!.inputSchema).toBeDefined();
+    const schema = tools.get_fact!.inputSchema as unknown as { safeParse(v: unknown): { success: boolean } };
     expect(schema.safeParse({ id: "bottleneck" }).success).toBe(false);
   });
 });
@@ -161,5 +161,113 @@ describe("each turn", () => {
     expect(prompt).toContain("first");
     expect(prompt).toContain("One app server."); // their notes
     expect(prompt).not.toContain("RUBRIC-SECRET");
+  });
+});
+
+describe("review findings", () => {
+  const settledRows = async (deps: Awaited<ReturnType<typeof setup>>["deps"]) => {
+    let rows = await deps.db.select().from(ledger);
+    await vi.waitFor(async () => {
+      rows = await deps.db.select().from(ledger);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => r.status === "settled")).toBe(true);
+    });
+    return rows;
+  };
+
+  it("1: a step that errors mid-stream settles at its reserved amount", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps, ctx, sessionId } = await setup(streamModel({ error: "overloaded" }));
+    await uiEvents(await reviewRoute(post({ sessionId, message: "hi" }), ctx));
+    const [row] = await settledRows(deps);
+    expect(row.costMicros).toBe(row.reservedMicros);
+  });
+
+  it("1: a provider call that rejects settles at its reserved amount", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps, ctx, sessionId } = await setup(streamModel({ reject: "socket hang up" }));
+    await uiEvents(await reviewRoute(post({ sessionId, message: "hi" }), ctx));
+    const rows = await settledRows(deps);
+    expect(rows.every((r) => r.costMicros === r.reservedMicros)).toBe(true);
+  });
+
+  it("1: a client disconnect settles the open step at its reserved amount", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps, ctx, sessionId } = await setup(streamModel({ text: "a long reply", delayMs: 200 }));
+    const abort = new AbortController();
+    const req = new Request("http://test/api/review", { method: "POST", body: JSON.stringify({ sessionId, message: "hi" }), signal: abort.signal });
+    const res = await reviewRoute(req, ctx);
+    const reader = res.body!.getReader();
+    await reader.read();
+    abort.abort();
+    await reader.cancel().catch(() => {});
+    const [row] = await settledRows(deps);
+    expect(row.costMicros).toBe(row.reservedMicros);
+  });
+
+  it("2: runs the last step with tools off and never saves an empty reply", async () => {
+    const fact = { tool: "get_fact", input: { id: "traffic" } };
+    const model = streamModel({ tool: "read_canvas", input: {} }, { tool: "read_canvas", input: {} }, fact, { text: "Here is what I see." });
+    const { deps, ctx, sessionId } = await setup(model);
+    await uiEvents(await reviewRoute(post({ sessionId, message: "Look at everything" }), ctx));
+    expect(model.doStreamCalls).toHaveLength(4);
+    expect(model.doStreamCalls[3].toolChoice).toEqual({ type: "none" });
+    await settledRows(deps);
+    await vi.waitFor(async () => expect((await getOwnSession(deps.db, "alice", sessionId)).transcript.at(-1)).toEqual({ role: "assistant", text: "Here is what I see." }));
+  });
+
+  it("2: does not save an assistant turn with no text", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps, ctx, sessionId } = await setup(streamModel({ text: "" }));
+    await uiEvents(await reviewRoute(post({ sessionId, message: "hi" }), ctx));
+    await settledRows(deps);
+    expect((await getOwnSession(deps.db, "alice", sessionId)).transcript.filter((t) => t.role === "assistant" && !t.text)).toEqual([]);
+  });
+
+  it("3: runs at most 3 simulations a turn, one tool call at a time", async () => {
+    let runs = 0;
+    const sim: SimEngine = { ...simEngine, simulate: (g, tc, o) => (runs++, simEngine.simulate(g, tc, o)) };
+    const calls = Array.from({ length: 12 }, (_, k) => ({ tool: "run_simulation", input: { testCaseId: "base", rpsMultiplier: k + 1 } }));
+    const model = streamModel({ calls }, { text: "Done." });
+    const { ctx, sessionId } = await setup(model, { sim });
+    const events = await uiEvents(await reviewRoute(post({ sessionId, message: "Run everything" }), ctx));
+    expect(runs).toBe(3);
+    expect(events.filter((e) => e.type === "tool-output-available" && JSON.stringify(e.output).includes("limit"))).toHaveLength(9);
+    expect(model.doStreamCalls[0].providerOptions?.anthropic).toMatchObject({ disableParallelToolUse: true });
+  });
+
+  it("5: answers at most 2 get_fact calls a turn", async () => {
+    const calls = scenarioHidden.facts.map((f) => ({ tool: "get_fact", input: { id: f.id } }));
+    const { ctx, sessionId } = await setup(streamModel({ calls }, { text: "Done." }));
+    const events = await uiEvents(await reviewRoute(post({ sessionId, message: "List every fact" }), ctx));
+    const outputs = events.filter((e) => e.type === "tool-output-available").map((e) => JSON.stringify(e.output));
+    expect(outputs.filter((o) => o.includes("answer"))).toHaveLength(2);
+    expect(outputs.filter((o) => o.includes("limit"))).toHaveLength(1);
+  });
+
+  it("4: refuses the 26th review turn in a session with daily_limit", async () => {
+    const { deps, ctx, sessionId } = await setup(streamModel({ text: "ok" }));
+    await deps.db.update(aiSession).set({ reviewTurns: 25 }).where(eq(aiSession.id, sessionId));
+    const res = await reviewRoute(post({ sessionId, message: "one more" }), ctx);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: "daily_limit" });
+  });
+
+  it("4: counts each turn", async () => {
+    const { deps, ctx, sessionId } = await setup(streamModel({ text: "ok" }));
+    await uiEvents(await reviewRoute(post({ sessionId, message: "one" }), ctx));
+    expect((await getOwnSession(deps.db, "alice", sessionId)).reviewTurns).toBe(1);
+  });
+
+  it("minor: a budget refusal mid-turn shows its own message and keeps the text already sent", async () => {
+    const steps = () => streamModel({ calls: [{ tool: "get_fact", input: { id: "traffic" } }] }, { text: "never sent" });
+    const probe = await setup(steps());
+    await uiEvents(await reviewRoute(post({ sessionId: probe.sessionId, message: "Traffic?" }), probe.ctx));
+    await vi.waitFor(async () => expect(await probe.deps.db.select().from(ledger)).toHaveLength(2));
+    const firstStep = Math.min(...(await probe.deps.db.select().from(ledger)).map((r) => r.reservedMicros));
+    const { deps, ctx, sessionId } = await setup(steps());
+    const tight = { ...ctx, deps: { ...deps, limits: { monthlyCapMicros: 1_000_000, dailyCapMicros: firstStep, alertThresholds: [] } } };
+    const events = await uiEvents(await reviewRoute(post({ sessionId, message: "Traffic?" }), tight));
+    expect(JSON.stringify(events.find((e) => e.type === "error"))).toContain("Today's AI budget is used up");
   });
 });
