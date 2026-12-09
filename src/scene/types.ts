@@ -138,6 +138,7 @@ export type SceneBlock = {
   metrics: (slider: number) => Metrics;
   series?: () => Series; // arrays for charts (fixed runs: they do not follow the slider)
   slider?: number; // the slider's starting value
+  base?: number; // the value steps without the slider use (default 1: e.g. no celebrity)
   source?: "simulator" | "book"; // where the scene's numbers come from (default simulator)
 };
 export type ChapterOutline = { blocks: SceneBlock[] };

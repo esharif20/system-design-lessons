@@ -5,6 +5,7 @@ import type { ChapterOutline } from "@/src/scene/types";
 import diagrams from "./diagrams.json";
 import { fanout } from "./scenes/fanout";
 import { datasystemsBlock } from "./scenes/datasystems";
+import { growthBlock } from "./scenes/growth";
 import { latencyBlock } from "./scenes/latency";
 import { scalingBlock } from "./scenes/scaling";
 import { maintainabilityBlock } from "./scenes/maintainability";
@@ -19,6 +20,7 @@ export const ch01: ChapterOutline = {
     { ...datasystemsBlock, source: "book" },
     { ...reliabilityBlock, source: "book" },
     { ...maintainabilityBlock, source: "book" },
+    growthBlock,
     { scene: fanout, title: "Twitter's home timelines", covers: ["3.3", "3.4", "3.5", "3.6"], featured: true, metrics: (audience) => fanoutMetrics(twitter, audience), slider: 10_000 },
     latencyBlock,
     scalingBlock,

@@ -77,8 +77,8 @@ export const latency: SceneSpec = {
       ],
       camera: { focus: ["client", "app", "backend"] },
       body: [
-        "A batch job is judged by throughput: how many records it finishes each second.",
-        "An online service is judged by response time: how long one client waits for its reply.",
+        "A batch job is judged by **throughput**: how many records it finishes each second.",
+        "An online service is judged by **response time**: how long one client waits for its reply.",
         "This small service handles about {run.rps} requests a second. A client waits {run.mean|ms} on average.",
       ],
       callout: { kind: "key", text: "Pick the measure that matches the job." },
@@ -101,9 +101,9 @@ export const latency: SceneSpec = {
       ],
       camera: { focus: ["client", "app", "backend"] },
       body: [
-        "On average the app and backend spend {svc.total|ms} actually working on a request. That is the service time.",
+        "On average the app and backend spend {svc.total|ms} actually working on a request. That is the **service time**.",
         "Yet the slowest 1% of clients wait {run.p99|ms} or more. The difference is time spent queued behind other requests, plus the network.",
-        "Latency, strictly, is that waiting part. It is not another word for response time.",
+        "**Latency**, strictly, is that waiting part. It is not another word for response time.",
       ],
       callout: { kind: "key", text: "Response time is service time plus queueing plus the network." },
       changed: [{ sign: "~", text: "Each box shows its own work time" }, { sign: "+", text: "Backend busy level" }],
@@ -150,7 +150,7 @@ export const latency: SceneSpec = {
       camera: { focus: [] },
       body: [
         "Sorted from fastest to slowest, the bars tell a clearer story.",
-        "Half the requests finish within {book.p50|ms}: that is the median. One in twenty takes {book.p95|ms} or longer.",
+        "Half the requests finish within {book.p50|ms}: that is the **median**. One in twenty takes {book.p95|ms} or longer.",
         "The mean, {book.mean|ms}, matches no one's experience. It is pulled up by a few slow requests and still hides how slow they are.",
       ],
       callout: { kind: "key", text: "Report the median and high percentiles, not the mean." },
@@ -202,7 +202,7 @@ export const latency: SceneSpec = {
       body: [
         "The book's example agreement: a median under {slo.p50|ms} and a p99 under {slo.p99|ms}.",
         "Against it, the example requests pass: a median of {book.p50|ms} and a p99 of {book.p99|ms}.",
-        "The target is a service level objective. Written into a contract with refunds, it becomes a service level agreement.",
+        "The target is a **service level objective**. Written into a contract with refunds, it becomes a **service level agreement**.",
       ],
       callout: { kind: "key", text: "A reply slower than the target counts as the service being down." },
       changed: [{ sign: "+", text: "Dashed lines for the targets" }, { sign: "−", text: "p95 and mean lines" }],
@@ -229,7 +229,7 @@ export const latency: SceneSpec = {
         "The median barely moves, but p99 rises from {run.p99|ms} to {slow.p99|ms}. Quick requests that arrived during the slow spell sat in the queue behind slow ones.",
         "The server's own timer shows them as quick. Only the client sees the wait, so measure there.",
       ],
-      callout: { kind: "watch", text: "Head-of-line blocking: a few slow requests hold up everything queued behind them." },
+      callout: { kind: "watch", text: "**Head-of-line blocking**: a few slow requests hold up everything queued behind them." },
       changed: [{ sign: "~", text: "Backend slows down for 0.4 s" }, { sign: "~", text: "p99 grows; the median hardly moves" }],
     },
     {
@@ -273,7 +273,7 @@ export const latency: SceneSpec = {
       camera: { focus: ["client", "app", "backends"] },
       body: [
         "One user request now calls the backends {calls} times in parallel, and the reply waits for the slowest call.",
-        "If one call in a hundred is slow, {chance|pct} of user requests include at least one slow call.",
+        "If one call in a hundred is slow, {chance|pct} of user requests include at least one slow call. That is **tail latency amplification**.",
         "Drag the slider: at a hundred calls, most requests are slow even though most calls are fast.",
       ],
       callout: { kind: "watch", text: "To combine machines' percentiles, add their histograms; never average the percentiles." },

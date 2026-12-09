@@ -92,16 +92,8 @@ describe("citations", () => {
   });
 });
 
-describe("explainer and diagrams", () => {
-  const mdx = readFileSync(path.join(CH, "explainer.mdx"), "utf8");
+describe("diagram data", () => {
   const diagrams = JSON.parse(readFileSync(path.join(CH, "diagrams.json"), "utf8"));
-
-  it("has the three diagram placeholders, each with data", () => {
-    for (const id of ["load-parameters", "percentiles", "fanout"]) {
-      expect(mdx).toContain(`<Diagram id="${id}" />`);
-      expect(diagrams[id]).toBeDefined();
-    }
-  });
 
   it("has diagram numbers that agree with themselves", () => {
     const p = diagrams.percentiles;

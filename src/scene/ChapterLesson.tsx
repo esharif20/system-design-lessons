@@ -4,8 +4,8 @@
 // the current section's stepper, and the step panel with Back and Next. Layout per redesign spec §4;
 // step pattern per §6. lesson.md gives the order; scene blocks take over the steps they cover.
 import { MotionConfig } from "motion/react";
-import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { EndCards, type ScenarioCard } from "@/src/explainer/EndCards";
 import { TermHover } from "@/src/explainer/TermHover";
 import { segments, type Terms } from "@/src/explainer/parse";
 import CountUp from "@/src/ui/bits/CountUp";
@@ -19,7 +19,7 @@ import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
 import { OP_COLOUR, OP_LABEL } from "./tones";
-import type { Chip, Op, SceneBlock, StepState } from "./types";
+import type { Chip, Op, StepState } from "./types";
 import "./scene.css";
 
 const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Solution and recap" } as const;
@@ -76,12 +76,12 @@ const Arrow = ({ dir }: { dir: "left" | "right" }) => (
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 }); // "30M", not en-GB's "30m"
 
-export function ChapterLesson({ chapter, sections, terms, title, classicHref, startAt }: {
+export function ChapterLesson({ chapter, sections, terms, title, scenarios = [], startAt }: {
   chapter: string; // "ddia-1e/1"
   sections: LessonSection[];
   terms: Terms;
   title: string;
-  classicHref: string;
+  scenarios?: ScenarioCard[]; // practice, offered at the end of the chapter
   startAt?: string;
 }) {
   const outline = CHAPTERS[chapter];
@@ -99,7 +99,7 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
 
   // Bound steps per block. Steps without the slider show the plain load (slider at 1).
   const bound = useMemo(() => outline.blocks.map((b, bi) => {
-    const plain = b.metrics(1), slid = b.metrics(sliders[bi]), series = b.series?.() ?? {};
+    const plain = b.metrics(b.base ?? 1), slid = b.metrics(sliders[bi]), series = b.series?.() ?? {};
     const out: StepState[] = [];
     b.scene.steps.forEach((s, k) => out.push(bindStep(s, s.control ? slid : plain, out[k - 1], series)));
     return out;
@@ -128,7 +128,7 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
+      const t = e.target instanceof Element ? e.target : document.body; // events fired on window have no element
       if (t.closest("input, textarea, [role=slider]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowRight") { go(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft") { go(i - 1); e.preventDefault(); }
@@ -222,7 +222,6 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
                 </div>
               );
             })}
-            <Link href={classicHref} className="scn-tree-back">The previous version of this chapter</Link>
           </nav>
         </aside>
         {treeOpen && <button type="button" className="scn-scrim" aria-label="Close chapter" onClick={() => setTreeOpen(false)} />}
@@ -308,6 +307,12 @@ export function ChapterLesson({ chapter, sections, terms, title, classicHref, st
                 <ul>
                   {step.changed.map((c, k) => <li key={k} data-sign={c.sign}><span className="num" aria-hidden>{c.sign}</span><span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "−" ? "Removed: " : "Changed: "}</span>{c.text}</li>)}
                 </ul>
+              </div>
+            )}
+            {!next && scenarios.length > 0 && (
+              <div className="scn-practice">
+                <h3 className="scn-practice-title">Practise this chapter</h3>
+                <EndCards scenarios={scenarios} />
               </div>
             )}
             <p className="scn-keys">← → step · R replay · Space pause</p>
