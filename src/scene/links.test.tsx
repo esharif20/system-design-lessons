@@ -77,3 +77,32 @@ describe("arrowheads", () => {
     }
   });
 });
+
+// Two collinear segments within 3 units of each other that overlap for more than 4 units read as one
+// merged link.
+function shareStretch(a1: number[], a2: number[], b1: number[], b2: number[]): boolean {
+  const ax = a2[0] - a1[0], ay = a2[1] - a1[1], bx = b2[0] - b1[0], by = b2[1] - b1[1];
+  const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+  if (la < 1 || lb < 1 || Math.abs(ax * by - ay * bx) / (la * lb) > 0.05) return false;
+  const ux = ax / la, uy = ay / la;
+  if (Math.abs((b1[0] - a1[0]) * -uy + (b1[1] - a1[1]) * ux) > 3) return false;
+  const p1 = (b1[0] - a1[0]) * ux + (b1[1] - a1[1]) * uy, p2 = (b2[0] - a1[0]) * ux + (b2[1] - a1[1]) * uy;
+  return Math.min(la, Math.max(p1, p2)) - Math.max(0, Math.min(p1, p2)) > 4;
+}
+
+describe("links never merge", () => {
+  it.each(all)("$name: no two drawn links share a segment", (c) => {
+    const byId = new Map(c.entities.map((e) => [e.id, e]));
+    const tracks = buildTracks(byId, c.links, c.view.show, c.view.ghost);
+    const ls = drawn(c).map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts }));
+    for (let i = 0; i < ls.length; i++) {
+      for (let j = i + 1; j < ls.length; j++) {
+        let shared = false;
+        for (let a = 1; a < ls[i].pts.length && !shared; a++) {
+          for (let b = 1; b < ls[j].pts.length && !shared; b++) shared = shareStretch(ls[i].pts[a - 1], ls[i].pts[a], ls[j].pts[b - 1], ls[j].pts[b]);
+        }
+        expect(shared, `${ls[i].id} and ${ls[j].id} share a segment`).toBe(false);
+      }
+    }
+  });
+});

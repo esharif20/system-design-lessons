@@ -14,10 +14,12 @@ import {
   LABEL_GAP,
   measureEntityCard,
   placeLabels,
+  polylineHitsBox,
   STAGE_EDGE,
   type PlacedScene,
 } from "./labels";
-import { boxesOverlap } from "./overlay";
+import { panesFitStacked } from "./fit";
+import { boxesOverlap, projectAnchor } from "./overlay";
 import { packetPosition } from "./packets";
 import { layoutChart } from "./primitives/chart";
 import { arrowHead } from "./primitives/link";
@@ -77,6 +79,18 @@ function tracksShareSegment(a: Track, b: Track): boolean {
     }
   }
   return false;
+}
+
+// No visible entity label sits on a drawn link line ("off" links render faint, so they count).
+function assertLabelsOffLinks(c: { entities: Entity[]; links: Link[]; view: View }, placed: PlacedScene, vb: Box, stage: { w: number; h: number }, context: string) {
+  const tracks = buildTracks(new Map(c.entities.map((e) => [e.id, e])), c.links, c.view.show, c.view.ghost);
+  const lines = c.links
+    .filter((l) => c.view.links[l.id] && c.view.show.includes(l.from) && c.view.show.includes(l.to))
+    .map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)) }));
+  for (const label of placed.labels.values()) {
+    if (label.hidden || label.kind !== "entity") continue;
+    for (const line of lines) expect(polylineHitsBox(line.pts, label.box), `${context}: label "${label.id}" on link "${line.id}"`).toBe(false);
+  }
 }
 
 function assertNoCollisions(
@@ -195,7 +209,9 @@ function collectChapterCases(): Case[] {
     const emitStep = (step: StepState, suffix = "") => {
       if (step.chart) return; // chart steps render ChartView, not Scene
       if (step.panes && step.panes.length > 0) {
-        const paneH = Math.floor((DESKTOP_STAGE.h - (step.panes.length - 1) * 2) / step.panes.length);
+        // Panes stack only when every pane keeps readable blocks (fit.ts); otherwise tabs, one at a time.
+        const stacked = panesFitStacked(step, block.scene.entities, block.scene.links);
+        const paneH = stacked ? Math.floor((DESKTOP_STAGE.h - (step.panes.length - 1) * 2) / step.panes.length) : DESKTOP_STAGE.h - 54;
         for (const pane of step.panes) {
           // Desktop splits panes vertically with a top-left caption; phone shows one pane under tabs.
           const captionW = Math.ceil(pane.label.length * 8 + 16);
@@ -208,7 +224,7 @@ function collectChapterCases(): Case[] {
             focusPhone: pane.show,
             desktopStage: { w: DESKTOP_STAGE.w, h: paneH },
             phoneStage: { w: PHONE_STAGE.w, h: PHONE_STAGE.h - 54 },
-            desktopObstacles: [{ x: 14, y: 12, w: captionW, h: 18 }],
+            desktopObstacles: stacked ? [{ x: 14, y: 12, w: captionW, h: 18 }] : [],
             phoneObstacles: [],
           });
         }
@@ -387,7 +403,7 @@ describe("label placement primitives", () => {
 
 describe("every chapter scene step has zero label collisions", () => {
   it.each(chapterCases)("$name at 1440 (desktop)", (c) => {
-    const { placed } = frameAndPlace({
+    const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
       view: c.view,
@@ -396,6 +412,7 @@ describe("every chapter scene step has zero label collisions", () => {
       obstacles: c.desktopObstacles,
     });
     assertNoCollisions(placed, c.desktopStage, c.focusDesktop, `${c.name} @1440`, c.desktopObstacles);
+    assertLabelsOffLinks(c, placed, viewBox, c.desktopStage, `${c.name} @1440`);
 
     // Check vertical framing: no multi-block scene leaves large empty bands at desktop.
     if (c.checkVerticalFill) {
@@ -415,7 +432,7 @@ describe("every chapter scene step has zero label collisions", () => {
   });
 
   it.each(chapterCases)("$name at 390 (phone)", (c) => {
-    const { placed } = frameAndPlace({
+    const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
       view: c.view,
@@ -424,6 +441,7 @@ describe("every chapter scene step has zero label collisions", () => {
       obstacles: c.phoneObstacles,
     });
     assertNoCollisions(placed, c.phoneStage, c.focusPhone, `${c.name} @390`, c.phoneObstacles);
+    assertLabelsOffLinks(c, placed, viewBox, c.phoneStage, `${c.name} @390`);
   });
 });
 

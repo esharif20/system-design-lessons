@@ -42,16 +42,16 @@ const starLinks: Link[] = [
 const meshLinks: Link[] = [
   { id: "db-cache", from: "db", to: "cache", ops: ["read"] },
   { id: "db-index", from: "db", to: "index", ops: ["read"] },
-  { id: "db-queue", from: "db", to: "queue", ops: ["read"] },
+  { id: "db-queue", from: "db", to: "queue", ops: ["read"], offset: 1.4 },
   { id: "cache-index", from: "cache", to: "index", ops: ["read"] },
   { id: "cache-queue", from: "cache", to: "queue", ops: ["read"] },
-  { id: "index-queue", from: "index", to: "queue", ops: ["read"] },
+  { id: "index-queue", from: "index", to: "queue", ops: ["read"], bend: "y" },
 ];
 // Outward ripple links from Search index when a requirement change propagates in a tangled mesh.
 const rippleLinks: Link[] = [
-  { id: "idx-api", from: "index", to: "api", ops: ["change"] },
+  { id: "idx-api", from: "index", to: "api", ops: ["change"], offset: 0.5, bend: "y" },
   { id: "idx-db", from: "index", to: "db", ops: ["change"] },
-  { id: "idx-cache", from: "index", to: "cache", ops: ["change"] },
+  { id: "idx-cache", from: "index", to: "cache", ops: ["change"], bend: "x" },
   { id: "idx-queue", from: "index", to: "queue", ops: ["change"] },
 ];
 const monitorLinks: Link[] = [
@@ -96,7 +96,7 @@ export const maintainability: SceneSpec = {
         { id: "work", label: "Kinds of maintenance work", metric: "work.kinds", format: "int" },
         { id: "principles", label: "Principles to guard against legacy", metric: "principles", format: "int" },
       ],
-      camera: { focus: all, phoneFocus: ["api", "db", "queue"] },
+      camera: { focus: all, phoneFocus: ["api", "queue"] },
       body: [
         "The system is live. Now the work begins: fixing bugs, keeping it running, investigating failures and moving to new platforms.",
         "Add new use cases, repay technical debt and ship features, and that is {work.kinds} kinds of work.",
@@ -214,9 +214,6 @@ export const maintainability: SceneSpec = {
             "api-db": "idle",
             "api-cache": "idle",
             "api-queue": "idle",
-            "db-cache": "idle",
-            "db-queue": "idle",
-            "cache-queue": "idle",
             "idx-api": "warn",
             "idx-db": "warn",
             "idx-cache": "warn",

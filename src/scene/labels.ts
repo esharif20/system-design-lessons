@@ -501,9 +501,9 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       const box = slotBox(block, card.w, card.h, s.name, gap);
       if (!(allowOverflow && inFocus) && !insideStage(box, stage, edge)) continue;
       if (intersectsAny(box, fixedObstacles, gap)) continue;
-      const onLink = hitsLink(box);
+      if (hitsLink(box)) continue;
       const hitsArrow = intersectsAny(box, arrowObstacles, 2);
-      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0) + (onLink ? 6 : 0), box });
+      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0), box });
     }
     cands.sort((a, b) => a.cost - b.cost);
     const priority = (e.priority ?? 0) + (inFocus ? 10 : 0);
