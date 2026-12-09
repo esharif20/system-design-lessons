@@ -10,7 +10,15 @@ review: GH-9 GH-8 GH-11
 # Plan: chapter 1 slice, core logic (M1)
 
 UI pages are not in M1. They start as lane d after the owner agrees the UI (book page, explainer,
-scenario screen). Issues: `issues/M1/GH-n.md` (no GitHub remote yet; lanes land locally).
+scenario screen). Issues: `issues/M1/GH-n.md`. Repo: https://github.com/esharif20/system-design-lessons (public).
+
+## Landing: one PR per lane
+
+- First `git merge main` (CI was added after your branch was cut).
+- After your first green commit: `git push -u origin lane/<l>`, then `gh pr create --base main --head lane/<l>`
+  with a body of exactly `## Why`, `## What`, `## Verification` (real check status, plain prose).
+- Push each green issue commit; send the Lead `lane <l> ready <sha>` when an issue is done. The Lead merges.
+- Force-push only your own lane branch, with `--force-with-lease`. CI logs must never contain book text.
 
 ## Every builder, first
 
