@@ -32,7 +32,16 @@ describe("labels", () => {
       { id: "b", x: 50, y: 10, w: 100, h: 20, priority: 3 },
       { id: "c", x: 400, y: 0, w: 100, h: 20, priority: 0 },
     ]);
-    expect([...out]).toEqual(["a"]);
+    expect([...out.collapsed]).toEqual(["a"]);
+  });
+
+  it("a label that can move tries its other spots before it collapses", () => {
+    const out = collide([
+      { id: "name", x: 0, y: 0, w: 100, h: 20, priority: 14 },
+      { id: "tag", x: 40, y: 5, w: 50, h: 20, priority: 3, alts: [{ dx: 0, dy: 10 }, { dx: 120, dy: 0 }] },
+    ]);
+    expect(out.collapsed.size).toBe(0);
+    expect(out.moved.get("tag")).toBe(1); // the first alternative still overlaps; the second is clear
   });
 });
 

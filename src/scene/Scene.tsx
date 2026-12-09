@@ -34,6 +34,10 @@ export type SceneProps = {
 };
 
 const PACKET_Z = 0.12;
+// Where a link's tag may sit, as a fraction of the link's length. Off-centre first: the far end is
+// where the target's label sits.
+// Each spot may also sit just below or above the line (dy, CSS pixels) when the line itself is crowded.
+const TAG_SPOTS = [0, 24, -24].flatMap((dy) => [0.4, 0.25, 0.6, 0.15, 0.75].map((t) => ({ t, dy })));
 
 // Packet shapes: the op is carried by shape as well as colour.
 function PacketDefs({ prefix }: { prefix: string }) {
@@ -81,6 +85,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const field = useRef<PacketField | null>(null);
   const labelEls = useRef(new Map<string, HTMLElement>());
   const anchors = useRef(new Map<string, Pt>()); // scene-unit anchor of each overlay element
+  const tagAt = useRef(new Map<string, { t: number; dy: number }>()); // link tags moved off their first spot
   const size = useRef({ w: 0, h: 0 });
   const vb = useRef<Box | null>(null);
   const dirty = useRef(true);
@@ -152,15 +157,43 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   // ---- label collisions, once the camera settles -------------------------------------------
   useEffect(() => {
     const t = setTimeout(() => {
-      // The wrapper is a 0x0 anchor; its first child is the visible card.
+      // The wrapper is a 0x0 anchor; its first child is the visible card. Link tags start at
+      // TAG_SPOTS[0] and may move to the other spots along their link before they give way.
+      // Measure every tag from its first spot: put back any tag a previous pass moved.
+      for (const id of tagAt.current.keys()) {
+        const f = view.flows.find((x) => `flow:${x.link}` === id);
+        const t = f && tracks.get(f.link);
+        if (t) anchors.current.set(id, pointAt(t, t.length * TAG_SPOTS[0].t));
+      }
+      tagAt.current.clear();
+      placeRef.current();
+      const { w: W, h: H } = size.current;
       const rects = [...labelEls.current.entries()].map(([id, el]) => {
         const r = (el.firstElementChild ?? el).getBoundingClientRect();
-        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority: id.startsWith("flow:") ? ((view.flows.find((f) => `flow:${f.link}` === id)?.fanout ?? 1) > 1 ? 3 : 2.5) : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0) };
+        const flow = id.startsWith("flow:") ? view.flows.find((f) => `flow:${f.link}` === id) : undefined;
+        const t = flow && tracks.get(flow.link);
+        const alts = t && vb.current ? TAG_SPOTS.slice(1).map((k) => {
+          const [ax, ay] = toScreen(vb.current!, W, H, pointAt(t, t.length * TAG_SPOTS[0].t));
+          const [bx, by] = toScreen(vb.current!, W, H, pointAt(t, t.length * k.t));
+          return { dx: bx - ax, dy: by - ay + k.dy };
+        }) : undefined;
+        const priority = flow ? ((flow.fanout ?? 1) > 1 ? 3 : 2.5) : (byId.get(id)?.priority ?? 0) + (focus.includes(id) ? 10 : 0);
+        return { id, x: r.left, y: r.top, w: r.width, h: r.height, priority, alts };
       });
-      setCollapsed(collide(rects.filter((r) => r.w > 0)));
+      const layout = collide(rects.filter((r) => r.w > 0));
+      for (const [id, k] of layout.moved) {
+        const f = view.flows.find((x) => `flow:${x.link}` === id);
+        const t = f && tracks.get(f.link);
+        if (!t) continue;
+        const spot = TAG_SPOTS[k + 1];
+        tagAt.current.set(id, spot);
+        anchors.current.set(id, pointAt(t, t.length * spot.t));
+      }
+      dirty.current = true;
+      setCollapsed(layout.collapsed);
     }, reduced ? 250 : CAMERA_S * 1000 + 50);
     return () => clearTimeout(t);
-  }, [target, reduced, byId, view, focus]);
+  }, [target, reduced, byId, view, focus, tracks]);
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
@@ -227,6 +260,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       const a = anchors.current.get(id);
       if (!a) continue;
       let [px, py] = toScreen(vb.current, W, H, a);
+      py += tagAt.current.get(id)?.dy ?? 0;
       // An entity outside the frame keeps no label: a clamped label would point at nothing.
       const outside = px < -8 || px > W + 8 || py < -8 || py > H + 40;
       el.style.visibility = outside ? "hidden" : "";
@@ -254,7 +288,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     }
     for (const f of view.flows) {
       const t = tracks.get(f.link);
-      if (t) anchors.current.set(`flow:${f.link}`, pointAt(t, t.length * 0.4)); // off-centre: the far end is where the target label sits
+      const id = `flow:${f.link}`;
+      if (t) anchors.current.set(id, pointAt(t, t.length * (tagAt.current.get(id) ?? TAG_SPOTS[0]).t));
     }
     // Place once synchronously so labels never flash at the origin.
     place();
@@ -362,7 +397,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           <div key={`flow:${f.link}`} ref={(el) => { const k = `flow:${f.link}`; if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag" data-collapsed={collapsed.has(`flow:${f.link}`) || undefined}>
             <span className="num" data-op={f.op}>
               {(f.fanout ?? 1) > 1 ? `×${format(f.fanout!, "int")}` : `${format(f.perSecond, "int")}/s`}
-              {reduced && (f.fanout ?? 1) > 1 && <> per {f.op === "fanout" ? "post" : "read"}</>}
+              {reduced && (f.fanout ?? 1) > 1 && <> per {links.find((l) => l.id === f.link)?.ops.includes("read") ? "read" : "post"}</>}
             </span>
           </div>
         ))}
