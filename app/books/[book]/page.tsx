@@ -1,11 +1,10 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ChapterBento } from "@/src/book/ChapterBento";
-import { BookTitle, StatsStrip } from "@/src/book/Header";
-import { chapterCards } from "@/src/book/chapters";
+import { ChapterList } from "@/src/book/ChapterList";
+import { BookSidebar } from "@/src/book/Header";
+import { bookAuthor, chapterCards } from "@/src/book/chapters";
 import { loadBook } from "@/src/content";
 import { bookIds, countScenarios } from "@/src/home/counts";
-import DotGrid from "@/src/ui/bits/DotGrid";
 
 export function generateStaticParams() {
   return bookIds().map((book) => ({ book }));
@@ -16,21 +15,32 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
   if (!bookIds().includes(id)) notFound();
   const book = loadBook(id);
   const scenarios = countScenarios(undefined, id);
-  const live = book.chapters.filter((c) => c.status === "live").length;
+  const cards = chapterCards(book);
+  const live = cards.filter((c) => c.live);
+  const continueHref = live[0]?.href;
+
   return (
-    <main className="relative flex-1 overflow-hidden">
-      {/* Cursor-reactive dots, on this page only. Kept faint so the text stays first. */}
-      <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden="true">
-        <DotGrid baseColor="#d4dce8" activeColor="#004add" dotSize={4} gap={26} />
-      </div>
-      <div className="relative mx-auto max-w-5xl px-4 pb-8 pt-16">
-        <p className="num mb-2 text-sm text-muted">{book.edition}</p>
-        <BookTitle title={book.title} />
-        <div className="mt-8">
-          <StatsStrip bookId={id} scenarios={scenarios} chaptersLive={live} chapters={book.chapters.length} maxStars={scenarios * 3} />
+    <main className="flex-1 bg-[#f3f5f9]">
+      <div className="mx-auto w-full max-w-[1600px] px-[clamp(16px,2.5vw,40px)] py-6 sm:py-8 lg:py-10">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
+          <div className="lg:sticky lg:top-20 lg:col-span-4">
+            <BookSidebar
+              bookId={id}
+              title={book.title}
+              edition={book.edition}
+              author={bookAuthor(id)}
+              scenarios={scenarios}
+              chaptersLive={live.length}
+              chapters={book.chapters.length}
+              maxStars={scenarios * 3}
+              continueHref={continueHref}
+            />
+          </div>
+
+          <div className="min-w-0 lg:col-span-8">
+            <ChapterList chapters={cards} scenarioCount={scenarios} />
+          </div>
         </div>
-        <h2 className="mb-4 mt-12 text-2xl">Chapters</h2>
-        <ChapterBento chapters={chapterCards(book)} />
       </div>
     </main>
   );
@@ -39,7 +49,7 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
 // params is read inside Suspense so the shell can be served instantly; the book itself is static.
 export default function BookPage({ params }: { params: Promise<{ book: string }> }) {
   return (
-    <Suspense fallback={<main className="flex-1" />}>
+    <Suspense fallback={<main className="flex-1 bg-[#f3f5f9]" />}>
       <BookContent params={params} />
     </Suspense>
   );

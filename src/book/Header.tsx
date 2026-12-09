@@ -1,18 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import CountUp from "@/src/ui/bits/CountUp";
 import SplitText from "@/src/ui/bits/SplitText";
 import { useProgress } from "./progress";
 
 export function BookTitle({ title }: { title: string }) {
-  return <SplitText text={title} tag="h1" className="text-4xl font-bold tracking-[-0.03em] sm:text-5xl" splitType="words" textAlign="left" trigger="load" />;
+  return (
+    <SplitText
+      text={title}
+      tag="h1"
+      className="text-balance text-2xl font-bold leading-[1.08] tracking-[-0.03em] text-ink sm:text-[26px] lg:text-[28px]"
+      splitType="words"
+      textAlign="left"
+      trigger="load"
+    />
+  );
 }
 
 function Stat({ label, value, of }: { label: string; value: number; of?: number }) {
   return (
-    <div>
-      <div className="text-xs text-muted">{label}</div>
-      <div className="num text-xl">
+    <div className="min-w-0">
+      <div className="text-[13px] font-medium text-muted">{label}</div>
+      <div className="num mt-0.5 text-xl font-semibold text-ink">
         <CountUp to={value} duration={1.2} />
         {of !== undefined && <span className="text-muted"> / {of}</span>}
       </div>
@@ -21,13 +31,92 @@ function Stat({ label, value, of }: { label: string; value: number; of?: number 
 }
 
 // Stars and scenarios done come from localStorage until accounts store them.
-export function StatsStrip({ bookId, scenarios, chaptersLive, chapters, maxStars }: { bookId: string; scenarios: number; chaptersLive: number; chapters: number; maxStars: number }) {
+export function StatsStrip({
+  bookId,
+  scenarios,
+  chaptersLive,
+  chapters,
+  maxStars,
+}: {
+  bookId: string;
+  scenarios: number;
+  chaptersLive: number;
+  chapters: number;
+  maxStars: number;
+}) {
   const { done, stars } = useProgress(bookId);
   return (
-    <div className="flex gap-8 border-b-2 border-ink pb-3" aria-label="Book stats">
+    <div className="grid grid-cols-3 gap-3" aria-label="Book stats">
       <Stat label="Stars" value={stars} of={maxStars} />
-      <Stat label="Scenarios done" value={done} of={scenarios} />
-      <Stat label="Chapters live" value={chaptersLive} of={chapters} />
+      <Stat label="Scenarios" value={done} of={scenarios} />
+      <Stat label="Live" value={chaptersLive} of={chapters} />
     </div>
+  );
+}
+
+export function BookSidebar({
+  bookId,
+  title,
+  edition,
+  author,
+  scenarios,
+  chaptersLive,
+  chapters,
+  maxStars,
+  continueHref,
+}: {
+  bookId: string;
+  title: string;
+  edition: string;
+  author: string;
+  scenarios: number;
+  chaptersLive: number;
+  chapters: number;
+  maxStars: number;
+  continueHref?: string;
+}) {
+  const { done } = useProgress(bookId);
+  const ctaLabel = done > 0 ? "Continue reading" : "Start chapter 1";
+
+  return (
+    <aside className="rounded-[10px] bg-paper p-4 sm:grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-stretch sm:gap-6 sm:p-5 lg:sticky lg:top-20 lg:block lg:p-6">
+      {/* Typographic cover: compact strip on phone, portrait plate on tablet, top plate on desktop. */}
+      <div className="flex flex-col justify-between rounded-[10px] bg-[#f3f5f9] p-4 sm:min-h-[240px] sm:p-5 lg:min-h-[220px]">
+        <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-muted">
+          <span>{edition}</span>
+          <span className="h-1 w-8 shrink-0 bg-accent" aria-hidden="true" />
+        </div>
+        <div className="mt-3 sm:mt-8">
+          <BookTitle title={title} />
+          {author && <p className="mt-2 text-sm text-muted">{author}</p>}
+        </div>
+      </div>
+
+      {/* Stats + primary action */}
+      <div className="mt-4 flex flex-col justify-between gap-5 sm:mt-0 lg:mt-6">
+        <div className="space-y-4">
+          <p className="hidden text-sm leading-relaxed text-muted text-pretty sm:block">
+            Step through visual system diagrams built on the real simulator, then design and test each scenario yourself.
+          </p>
+          <StatsStrip
+            bookId={bookId}
+            scenarios={scenarios}
+            chaptersLive={chaptersLive}
+            chapters={chapters}
+            maxStars={maxStars}
+          />
+        </div>
+
+        {continueHref && (
+          <Link
+            href={continueHref}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-paper shadow-[2px_2px_0_0_#14181f] transition-[background-color,transform] hover:bg-accent-hover active:translate-y-px"
+          >
+            <span>{ctaLabel}</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+      </div>
+    </aside>
   );
 }
