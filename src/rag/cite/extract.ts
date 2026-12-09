@@ -18,6 +18,7 @@ export type Claim = {
   kind: "text" | "number";
   text: string; // our own words, sent to the judge; never printed
   ref?: Ref;
+  ours?: boolean; // flagged in content as our own (sample data, reasoning beyond the book): reported, not judged
 };
 
 type PageRef = { book: string; chapter: number; page: number; section?: string };
@@ -28,7 +29,7 @@ export type ChapterContent = {
   dir: string; // e.g. content/ddia-1e/ch01
   lessonMd?: string;
   terms?: { term: string; definitionMd: string; ref: PageRef }[];
-  scenarios?: { id: string; folder?: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[] }[] }[];
+  scenarios?: { id: string; folder?: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[]; ours?: boolean }[] }[];
   diagrams?: Record<string, unknown>;
   scenes?: { file: string; scene: { id: string; steps: StepLike[] } }[];
 };
@@ -71,7 +72,7 @@ export function extractClaims(c: ChapterContent): Claim[] {
     for (const k of s.concepts) out.push({ id: `scenario:${s.id}:concept:${slug(k.term)}`, file, chapter: k.ref.chapter, kind: "text", text: `The book discusses ${k.term}.`, ref: toRef(k.ref) });
     for (const r of s.referenceSolutions) {
       if (!r.refs.length) continue;
-      out.push({ id: `scenario:${s.id}:solution:${r.id}`, file, chapter: r.refs[0].chapter, kind: "text", text: `${r.title}: ${r.whyMd}`, ref: { section: r.refs[0].section, page: r.refs[0].page } });
+      out.push({ id: `scenario:${s.id}:solution:${r.id}`, file, chapter: r.refs[0].chapter, kind: "text", text: `${r.title}: ${r.whyMd}`, ref: { section: r.refs[0].section, page: r.refs[0].page }, ...(r.ours ? { ours: true } : {}) });
     }
   }
   const bySection = sectionsByStep(lesson);
@@ -85,7 +86,8 @@ export function extractClaims(c: ChapterContent): Claim[] {
   }
   for (const [name, d] of Object.entries(c.diagrams ?? {})) {
     const figures = scalars(d);
-    if (figures.length) out.push({ id: `diagram:${name}`, file: `${c.dir}/diagrams.json`, chapter: c.chapter, kind: "number", text: `Figures in the "${name}" diagram: ${figures.join("; ")}` });
+    const ours = (d as { ours?: unknown } | null)?.ours === true;
+    if (figures.length) out.push({ id: `diagram:${name}`, file: `${c.dir}/diagrams.json`, chapter: c.chapter, kind: "number", text: `Figures in the "${name}" diagram: ${figures.join("; ")}`, ...(ours ? { ours: true } : {}) });
   }
   return out;
 }

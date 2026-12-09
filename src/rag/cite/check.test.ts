@@ -83,7 +83,7 @@ describe("runCite", () => {
   it("caches the judge's answer, not the verdict, so the rules apply afresh on every run", async () => {
     await runCite(deps(), opts);
     const cached = Object.values(store as Record<string, unknown>);
-    expect(cached.every((c) => typeof c === "object" && c !== null && "supported" in c && !("verdict" in c))).toBe(true);
+    expect(cached.every((c) => Array.isArray(c) && c.every((j) => "supported" in j && !("verdict" in j)))).toBe(true);
     // A claim whose ref changes section is re-decided from the cached answer, with no new call.
     const moved = claims.map((c) => (c.id === "term:percentile" ? { ...c, ref: { section: "Describing Performance" } } : c));
     const before = calls;
@@ -94,11 +94,58 @@ describe("runCite", () => {
 
   it("records its spend as eval rows and judges nothing again when the content is unchanged", async () => {
     await runCite(deps(), opts);
-    expect(calls).toBe(3);
+    expect(calls).toBe(7); // one each, plus two more for each of the two failing claims
     const rows = await db.select().from(ledger);
     expect(rows.map((x) => [x.purpose, x.model]).sort()).toEqual([["eval", "claude-haiku-5-5"], ["eval", "gemini-embedding-2-online"]]);
     await runCite(deps(), opts);
-    expect(calls).toBe(3);
+    expect(calls).toBe(7);
+  });
+});
+
+describe("runCite on our own content and borderline claims", () => {
+  const answers = (seq: boolean[]) => {
+    let n = 0;
+    const seen: unknown[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: async (o) => {
+        calls++;
+        seen.push(o.temperature);
+        const supported = seq[Math.min(n++, seq.length - 1)];
+        return { content: [{ type: "text", text: JSON.stringify({ factual: true, supported, supportingIds: supported ? ["demo.ch1.001"] : [], numbersMatch: null }) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
+      },
+    });
+    return { model, seen };
+  };
+
+  it("reports content flagged as ours without judging it, and does not fail on it", async () => {
+    const r = await runCite(deps(), { ...opts, claims: [{ ...claims[2], ours: true }] });
+    expect(r.rows.map((x) => x.verdict)).toEqual(["ours"]);
+    expect(r.failures).toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  it("judges once when the first answer passes, and sends no temperature (Haiku 5.5 ignores it)", async () => {
+    const { model, seen } = answers([true]);
+    const r = await runCite({ ...deps(), model }, { ...opts, claims: [claims[0]] });
+    expect(r.rows[0].verdict).toBe("supported");
+    expect(seen).toEqual([undefined]);
+  });
+
+  it("asks twice more when the first answer fails, and takes the majority", async () => {
+    const pass = answers([false, true, true]);
+    expect((await runCite({ ...deps(), model: pass.model }, { ...opts, claims: [claims[0]] })).rows[0].verdict).toBe("supported");
+    expect(pass.seen).toHaveLength(3);
+    store = {};
+    const fail = answers([false, true, false]);
+    expect((await runCite({ ...deps(), model: fail.model }, { ...opts, claims: [claims[0]] })).rows[0].verdict).toBe("unsupported");
+  });
+
+  it("caches all three answers, so the majority holds on the next run without a call", async () => {
+    const { model } = answers([false, true, true]);
+    await runCite({ ...deps(), model }, { ...opts, claims: [claims[0]] });
+    const before = calls;
+    expect((await runCite({ ...deps(), model }, { ...opts, claims: [claims[0]] })).rows[0].verdict).toBe("supported");
+    expect(calls).toBe(before);
   });
 });
 
