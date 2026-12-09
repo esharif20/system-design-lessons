@@ -28,7 +28,7 @@ export type ChapterContent = {
   dir: string; // e.g. content/ddia-1e/ch01
   lessonMd?: string;
   terms?: { term: string; definitionMd: string; ref: PageRef }[];
-  scenarios?: { id: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[] }[] }[];
+  scenarios?: { id: string; folder?: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[] }[] }[];
   diagrams?: Record<string, unknown>;
   scenes?: { file: string; scene: { id: string; steps: StepLike[] } }[];
 };
@@ -67,7 +67,7 @@ export function extractClaims(c: ChapterContent): Claim[] {
     out.push({ id: `term:${slug(t.term)}`, file: `${c.dir}/terms.json`, chapter: t.ref.chapter, kind: "text", text: `${t.term}: ${t.definitionMd}`, ref: toRef(t.ref) });
   }
   for (const s of c.scenarios ?? []) {
-    const file = `${c.dir}/scenarios/${s.id}/scenario.json`;
+    const file = `${c.dir}/scenarios/${s.folder ?? s.id}/scenario.json`;
     for (const k of s.concepts) out.push({ id: `scenario:${s.id}:concept:${slug(k.term)}`, file, chapter: k.ref.chapter, kind: "text", text: `The book discusses ${k.term}.`, ref: toRef(k.ref) });
     for (const r of s.referenceSolutions) {
       if (!r.refs.length) continue;

@@ -90,3 +90,19 @@ describe("chapter 1 content", () => {
     expect(steps.filter((s) => !s.ref?.section).map((s) => s.id)).toEqual([]);
   });
 });
+
+describe("loadChapters on the real content", () => {
+  it("finds chapter 1's lesson, terms, scenarios, diagrams and scenes, every claim with a file", async () => {
+    const { loadChapters } = await import("./load");
+    const [ch1] = await loadChapters(process.cwd(), "ddia-1e", [1]);
+    expect(ch1.chapter).toBe(1);
+    expect(ch1.scenarios!.map((s) => s.folder).sort()).toEqual(["home-timeline", "llm-latency-budget"]);
+    expect(ch1.scenes!.map((s) => s.scene.id)).toContain("fanout");
+    const claims = extractClaims(ch1);
+    expect(new Set(claims.map((c) => c.id)).size).toBe(claims.length);
+    const { existsSync } = await import("node:fs");
+    expect([...new Set(claims.map((c) => c.file))].filter((f) => !existsSync(f))).toEqual([]);
+    expect(claims.filter((c) => c.id.startsWith("scene:")).length).toBeGreaterThan(10);
+    expect(claims.some((c) => c.id === "diagram:load-parameters")).toBe(true);
+  });
+});
