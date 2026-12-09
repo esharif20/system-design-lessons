@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
 import { createTestDb } from "@/src/db/testing";
+import { BatchRefused } from "../embed";
 import { fakeEmbed } from "../fixture";
 import { replaceBook, type IndexedChunk } from "../store";
 import { renderReport } from "./report";
@@ -104,6 +105,12 @@ describe("runEval", () => {
     const r = await runEval(deps({ embedQuery: async (q) => ({ vector: fakeEmbed(q), tokens: Number.NaN }) }), { ...opts, fileSearch: false });
     expect(r.status).toBe("done");
     expect((await db.select().from(ledger)).every((x) => Number.isFinite(x.costMicros))).toBe(true);
+  });
+
+  it("records nothing for a batch that was refused, since it never ran", async () => {
+    const refused = deps({ embedDocs: async () => Promise.reject(new BatchRefused("embedding batch was refused: HTTP 429")) });
+    await expect(runEval(refused, { ...opts, fileSearch: false })).rejects.toThrow(/refused/);
+    expect((await db.select().from(ledger)).map((x) => x.model)).toEqual(["gemini-embedding-2-online"]);
   });
 
   it("reuses cached text-only embeddings on the next run", async () => {

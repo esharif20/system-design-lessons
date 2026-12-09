@@ -12,7 +12,7 @@ import { approxTokens, costMicros, priceOf, type Usage } from "@/src/budget/pric
 import { formatGbp } from "@/src/contracts";
 import { chunkBook, type BookSource } from "./chunk";
 import { CONTEXT_INSTRUCTIONS, CONTEXT_MAX_OUTPUT, CONTEXT_MODEL, chapterPrompt, contextualiseChapter, passagePrompt } from "./context";
-import { EMBED_MODEL, documentText, type DocEmbedder } from "./embed";
+import { BatchRefused, EMBED_MODEL, documentText, type DocEmbedder } from "./embed";
 import { pruneBook, saveChunk, saveEmbeddings, savePages, storedChunks } from "./store";
 import type { Chunk } from "./types";
 
@@ -164,8 +164,8 @@ export async function runIngest(deps: IngestDeps, opts: IngestOpts): Promise<Ing
     try {
       embedded = await deps.embedDocs(toEmbed.map(documentText));
     } catch (e) {
-      // The batch may have run before the failure: record its estimate.
-      await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
+      // The batch may have run before the failure: record its estimate. A refused one never ran.
+      if (!(e instanceof BatchRefused)) await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: est.embedTokens, outputTokens: 0 }] });
       throw e;
     }
     spent += (await recordIngest(deps, { userId: null, model: EMBED_MODEL, usage: [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : est.embedTokens, outputTokens: 0 }] })).costMicros;

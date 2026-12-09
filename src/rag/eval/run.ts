@@ -8,7 +8,7 @@ import { admitIngest, recordIngest, type LedgerDeps } from "@/src/budget/ledger"
 import { approxTokens, costMicros, priceOf, type Usage } from "@/src/budget/prices";
 import { formatGbp } from "@/src/contracts";
 import { bookChunk } from "@/src/db/schema";
-import { EMBED_MODEL, documentText, type DocEmbedder } from "../embed";
+import { BatchRefused, EMBED_MODEL, documentText, type DocEmbedder } from "../embed";
 import { createRetriever, fuseRrf } from "../store";
 import type { Hit } from "../types";
 import { FILE_SEARCH_INDEX_MODEL, FILE_SEARCH_MODEL, type fileSearchClient } from "./fileSearch";
@@ -113,7 +113,8 @@ export async function runEval(deps: EvalDeps, opts: EvalOpts): Promise<EvalResul
     try {
       embedded = await deps.embedDocs(uncached.map((r) => documentText({ ...r, context: "" })));
     } catch (e) {
-      await record(EMBED_MODEL, [{ inputTokens: docTokens, outputTokens: 0 }]);
+      // A batch that ran before failing may be billed: record its estimate. A refused one never ran.
+      if (!(e instanceof BatchRefused)) await record(EMBED_MODEL, [{ inputTokens: docTokens, outputTokens: 0 }]);
       throw e;
     }
     await record(EMBED_MODEL, [{ inputTokens: Number.isFinite(embedded.tokens) ? embedded.tokens! : docTokens, outputTokens: 0 }]);
