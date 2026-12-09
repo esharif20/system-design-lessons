@@ -148,6 +148,8 @@ All limits live in one config file. See ADR 0007 and `docs/costs.md`.
 | Red-team mode (find planted faults) | After the DDIA chapters | Still the one gap nobody else covers. Its planted faults give the grader an answer key |
 | Hint cost | With the reviewer, if hints are added | The evidence on hint penalties is mixed. Retest scores carry the weight instead |
 | Grading the delayed retest | With spaced retests | The research says in-session scores mislead. This is where learning is measured |
+| Seeded scenario variants (same brief, new numbers; bands and reference runs recomputed by code) | With spaced retests | A retest on the identical scenario tests memory of the answer. Model-written scenarios stay an authoring aid the owner reviews, never generated live |
+| Hidden scenario files (fact sheets, bands, rubrics) out of the public repo | With public rankings | Until then, reading them on GitHub only spoils your own practice |
 
 ## Stack
 

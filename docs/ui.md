@@ -36,11 +36,18 @@ and `.tsf/research/ui-skills.md`. The UI lane builds from this file.
   - Book terms underlined; hover shows our own definition and the page ("DDIA 1e, p. 13").
   - Ends with two scenario cards (classic, AI-native) as React Bits `SpotlightCard`, with time limit
     and stars.
+- **Homepage (NeetCode-style, light blueprint paper like the rest):** floating nav (Books, Practice,
+  How it works, Sign in with GitHub); hero with a large Inter 700 headline and a blue full stop
+  ("Design the system. Then run it."), Start chapter 1 and Browse books buttons, a mono proof line
+  from live counts; hero visual is a live mini-simulation on the real engine (requests as dots, a
+  ticking p99, a load slider that tips it over); books shelf (DDIA live, AI Engineering coming) with
+  our own typographic covers, progress bars and FREE pills; "How it works" as React Bits
+  `ScrollStack` over the 8 steps; footer.
 
 ## Open
 
 - Progress: stars or scores.
 - "Admeon": which site or person.
 - Which "deck components" the owner means, and which parts of the alternatives.
-- Homepage (round 3b) and scenario screen (round 4). Hero proof line uses live counts, not targets.
+- Scenario screen (round 4).
 - Stats strip: kept on the assumption that "wrapped up" meant keep it; confirm.
