@@ -7,6 +7,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "app/**/*.test.ts", "app/**/*.test.tsx"],
     exclude: ["node_modules", ".tsf/**", ".next/**"],
     environment: "node",
+    testTimeout: 30_000, // PGlite takes 5-7 s to boot when test files run in parallel
     // Excalidraw imports open-color JSON with an import attribute that Node's loader rejects in vitest.
     server: { deps: { inline: [/@excalidraw/, /open-color/] } },
     alias: { "server-only": new URL("./src/test/server-only-stub.ts", import.meta.url).pathname },
