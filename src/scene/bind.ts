@@ -71,6 +71,7 @@ export function bindStep(s: StepSpec, m: Metrics, previous?: StepState): StepSta
     ...(s.card ? { card: { label: s.card.label, text: fill(s.card.text, m) } } : {}),
     ...(s.control ? { control: s.control } : {}),
     ...(panes ? { panes } : {}),
+    ...(s.lesson ? { lesson: s.lesson } : {}),
   };
 }
 

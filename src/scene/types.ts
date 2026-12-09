@@ -61,6 +61,7 @@ export type StepSpec = ViewSpec & {
   card?: { label: string; text: string }; // requirement card, HTML in the step panel
   control?: SliderSpec;
   panes?: PaneSpec[]; // side-by-side compare
+  lesson?: string; // lesson.md step this belongs to ("3.3"): the panel shows its book example
 };
 
 export type SceneSpec = {
@@ -103,4 +104,16 @@ export type StepState = View & {
   card?: { label: string; text: string };
   control?: SliderSpec;
   panes?: Pane[];
+  lesson?: string;
 };
+
+// A chapter: lesson.md gives the order and the text; scene blocks replace runs of lesson steps.
+export type SceneBlock = {
+  scene: SceneSpec;
+  title: string; // the tree's name for the block, e.g. "Twitter's home timelines"
+  covers: string[]; // lesson step ids this scene teaches, in order
+  featured?: boolean; // a book example worth finding from the tree
+  metrics: (slider: number) => Metrics;
+  slider?: number; // the slider's starting value
+};
+export type ChapterOutline = { blocks: SceneBlock[] };

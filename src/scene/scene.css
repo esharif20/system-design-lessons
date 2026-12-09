@@ -17,6 +17,7 @@
   gap: var(--gap);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  overflow-x: clip; /* a term card hidden near the right edge must not widen the page */
 }
 
 /* ---- tree --------------------------------------------------------------------------------------- */
@@ -31,6 +32,7 @@
   background: var(--sheet);
   border-radius: var(--radius);
 }
+.scn-tree-back { margin-top: 12px; }
 .scn-tree-back {
   font-size: 14px;
   color: var(--muted);
@@ -39,10 +41,51 @@
   text-decoration-color: var(--faint);
   margin-bottom: 8px;
 }
-.scn-tree-section { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 4px; }
-.scn-tree-scene { font-size: 15px; font-weight: 600; }
-.scn-tree-later { color: var(--muted); font-weight: 500; }
-.scn-tree-steps { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 8px; }
+.scn-tree-title { font-size: 15px; font-weight: 600; line-height: 1.3; margin-bottom: 6px; text-wrap: balance; }
+.scn-tree-group { display: flex; flex-direction: column; gap: 2px; }
+.scn-tree-section {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 7px 8px;
+  border-radius: 8px;
+  transition: background-color 150ms;
+}
+.scn-tree-section .num { color: var(--muted); font-weight: 500; }
+.scn-tree-section[aria-expanded="true"] .num { color: var(--accent); }
+.scn-tree-feature {
+  text-align: left;
+  margin-left: 26px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  padding: 2px 8px 6px;
+}
+.scn-tree-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.scn-tree-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--warn-tint);
+  color: var(--gold);
+}
+.scn-tree-block[data-featured] { padding: 6px 8px; margin-left: 0; border-radius: 8px; background: var(--warn-tint); }
+@media (hover: hover) and (pointer: fine) {
+  .scn-tree-section:hover, .scn-tree-feature:hover { background: var(--tint); }
+}
+.scn-tree-steps { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 8px 18px; }
 .scn-tree-steps button {
   display: flex;
   gap: 10px;
@@ -379,6 +422,30 @@
 .scn-changed li[data-sign="~"] > .num { color: var(--gold); }
 .scn-control { display: flex; flex-direction: column; gap: 4px; }
 .scn-control-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.scn-book {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--warn-tint);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.scn-book-label { display: block; font-size: 13px; font-weight: 600; color: var(--gold); margin-bottom: 4px; }
+.scn-book-ref { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.scn-step-count { display: inline-flex; align-items: center; gap: 4px; }
+.scn-pending {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: clamp(20px, 6%, 56px);
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid-fine) 1px, transparent 1px), linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.scn-pending-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.scn-pending-text { font-size: 17px; line-height: 1.6; max-inline-size: 34rem; text-wrap: pretty; }
 .scn-keys { display: none; font-size: 13px; color: var(--muted); }
 
 .scn-foot { display: none; }
@@ -425,6 +492,8 @@
 .scn-dots-row > span { width: 7px; height: 7px; border-radius: 50%; background: var(--grid-major); }
 .scn-dots-row > span[data-done] { background: var(--muted); }
 .scn-dots-row > span[data-on] { background: var(--accent); box-shadow: 1px 1px 0 var(--ink); }
+.scn-dots-bar { width: min(140px, 100%); height: 4px; border-radius: 2px; background: var(--grid-major); overflow: hidden; }
+.scn-dots-bar > span { display: block; height: 100%; background: var(--accent); transform-origin: left center; transition: transform 200ms ease-out; }
 .scn-dots-name { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scn-dots-name .num { color: var(--muted); font-weight: 500; }
 
@@ -517,7 +586,7 @@
 @media (min-width: 1280px) {
   .scn-shell { grid-template-columns: 248px minmax(0, 1fr) 400px; }
   .scn-tree { position: static; translate: none; width: auto; padding: 0; transition: none; min-height: 0; }
-  .scn-tree-inner { height: auto; max-height: 100%; }
+  .scn-tree-inner { height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .scn-tree-toggle, .scn-scrim { display: none; }
 }
 @media (min-width: 1440px) {

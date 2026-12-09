@@ -4,18 +4,18 @@
     "operations": [
       {
         "name": "timeline reads",
-        "perSecond": 5820.0
+        "perSecond": 300000
       },
       {
         "name": "posts",
-        "perSecond": 174
+        "perSecond": 4600
       }
     ],
     "fanout": {
       "averageFollowers": 75,
-      "postsPerSecond": 174,
-      "cacheWritesPerSecond": 13050,
-      "largestAudience": 1000000
+      "postsPerSecond": 4600,
+      "cacheWritesPerSecond": 345000,
+      "largestAudience": 30000000
     }
   },
   "percentiles": {

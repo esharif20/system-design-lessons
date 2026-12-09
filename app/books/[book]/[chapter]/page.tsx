@@ -4,8 +4,9 @@ import { loadBook } from "@/src/content";
 import { bookIds } from "@/src/home/counts";
 import { chapterNumber, chapterScenarios, loadExplainer } from "@/src/explainer/data";
 import { Explainer } from "@/src/explainer/Explainer";
-import { SceneLesson } from "@/src/scene/SceneLesson";
-import { fanout } from "@/content/ddia-1e/ch01/scenes/fanout";
+import { ChapterLesson } from "@/src/scene/ChapterLesson";
+import { CHAPTERS } from "@/src/scene/chapters";
+import { loadLesson } from "@/src/scene/load";
 
 type Params = Promise<{ book: string; chapter: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -21,11 +22,21 @@ async function ChapterContent({ params, searchParams }: { params: Params; search
   const n = chapterNumber(chapter);
   if (!bookIds().includes(book) || n === null || loadBook(book).chapters.find((c) => c.n === n)?.status !== "live") notFound();
   const { explainer, diagrams, terms } = loadExplainer(book, n);
-  // Prototype behind a flag (GH-24): the scene kit's fan-out scene beside the current explainer.
-  if (search.scene === "fanout" && book === "ddia-1e" && n === 1) {
-    const lp = diagrams["load-parameters"];
-    const base = { readsPerSecond: lp.operations[0].perSecond, postsPerSecond: lp.fanout.postsPerSecond, averageFollowers: lp.fanout.averageFollowers };
-    return <SceneLesson scene={fanout} base={base} chapterHref={`/books/${book}/${chapter}`} chapterTitle={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`} />;
+  // The scene-led lesson is the chapter page (GH-27). ?view=classic keeps the previous explainer
+  // reachable until every section is ported; ?scene=fanout is the GH-24 prototype's old address.
+  const lesson = loadLesson(book, n);
+  if (lesson && CHAPTERS[`${book}/${n}`] && search.view !== "classic") {
+    const step = typeof search.step === "string" ? search.step : search.scene === "fanout" ? "fanout-load" : undefined;
+    return (
+      <ChapterLesson
+        chapter={`${book}/${n}`}
+        sections={lesson}
+        terms={terms}
+        title={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`}
+        classicHref={`/books/${book}/${chapter}?view=classic`}
+        startAt={step}
+      />
+    );
   }
   return <Explainer explainer={explainer} diagrams={diagrams} terms={terms} scenarios={chapterScenarios(book, n)} />;
 }
