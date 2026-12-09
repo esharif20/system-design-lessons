@@ -15,6 +15,12 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
   database: "Database",
   queue: "Queue",
   llm_call: "LLM call",
+  cdn: "CDN",
+  object_store: "Object store",
+  search_index: "Search index",
+  api_gateway: "API gateway",
+  worker: "Worker",
+  rate_limiter: "Rate limiter",
 };
 
 // A new component gets a real profile, never "generic" (no cost), so a running database is never 0.0p.
@@ -26,6 +32,12 @@ export const DEFAULT_PROFILE: Record<ComponentType, (typeof PROFILES)[ComponentT
   database: "postgres",
   queue: "kafka",
   llm_call: "claude_haiku",
+  cdn: "cloudfront",
+  object_store: "s3",
+  search_index: "elasticsearch",
+  api_gateway: "aws_api_gateway",
+  worker: "node",
+  rate_limiter: "redis_token_bucket",
 };
 
 // One tone per category, matching the scene kit (spec section 5): neutral, compute, memory, storage, async, model.
@@ -45,6 +57,14 @@ export const TYPE_TONE: Record<ComponentType, keyof typeof TONE> = {
   database: "storage",
   queue: "async",
   llm_call: "model",
+  // A tone says what a part does: the CDN is an edge cache (memory); blobs and the index persist
+  // (storage); the gateway, worker pool and limiter handle requests (compute).
+  cdn: "memory",
+  object_store: "storage",
+  search_index: "storage",
+  api_gateway: "compute",
+  worker: "compute",
+  rate_limiter: "compute",
 };
 
 const INK = "#14181f";
@@ -57,6 +77,12 @@ export const SIZE: Record<ComponentType, { w: number; h: number }> = {
   database: { w: 150, h: 104 },
   queue: { w: 176, h: 84 },
   llm_call: { w: 168, h: 104 },
+  cdn: { w: 168, h: 96 },
+  object_store: { w: 150, h: 104 },
+  search_index: { w: 176, h: 96 },
+  api_gateway: { w: 176, h: 96 },
+  worker: { w: 168, h: 96 },
+  rate_limiter: { w: 168, h: 96 },
 };
 
 type Pt = [number, number];
@@ -83,6 +109,13 @@ function line(pts: Pt[], o: { fill?: string; stroke?: string; width?: number } =
   };
 }
 const rectPts = (x: number, y: number, w: number, h: number): Pt[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+// A gear: `teeth` square teeth around a hub, as one closed outline.
+const gearPts = (cx: number, cy: number, r: number, teeth = 8): Pt[] =>
+  Array.from({ length: teeth * 4 }, (_, i) => {
+    const a = ((Math.floor(i / 2) + (i % 2 ? 0.5 : 0)) / (teeth * 2)) * 2 * Math.PI;
+    const rr = Math.floor(i / 2) % 2 === 0 ? r : r * 0.72;
+    return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] as Pt;
+  });
 const ellipsePts = (cx: number, cy: number, rx: number, ry: number, n = 22): Pt[] =>
   Array.from({ length: n }, (_, i) => [cx + rx * Math.cos((i / n) * 2 * Math.PI), cy + ry * Math.sin((i / n) * 2 * Math.PI)] as Pt);
 
@@ -142,6 +175,43 @@ function draft(type: ComponentType): Draft[] {
         ...[34, 52, 70].flatMap((y) => [line([[2, y], [18, y]]), line([[150, y], [166, y]])]),
         main("rectangle", 16, 16, 136, 72, t.body),
       ];
+    // The new parts follow the cache's pattern: a plain body that carries the label, and one mark on
+    // the top-right corner that names the part, so a label is never drawn across a mark.
+    case "cdn": // an edge node: a box with a globe
+      return [
+        main("rectangle", 0, 14, 160, 82, t.body),
+        line(ellipsePts(146, 20, 20, 20), { fill: t.light }),
+        line(ellipsePts(146, 20, 8, 20, 16), { fill: t.light }),
+        line([[126, 20], [166, 20]]),
+      ];
+    case "object_store": // a bucket: rim, tapered sides, then the invisible outline for the label
+      return [
+        line([[0, 14], [16, 98], [134, 98], [150, 14]], { fill: t.body }),
+        line(ellipsePts(75, 14, 75, 12), { fill: t.light }),
+        main("rectangle", 0, 0, 150, 104, t.body, { transparent: true }),
+      ];
+    case "search_index": // a stack of pages with a magnifier
+      return [
+        line(rectPts(16, 0, 144, 80), { fill: t.light }),
+        line(rectPts(8, 8, 144, 80), { fill: t.dark }),
+        main("rectangle", 0, 16, 144, 80, t.body),
+        line([[160, 40], [172, 54]], { width: 4 }),
+        line(ellipsePts(152, 30, 14, 14), { fill: "#ffffff" }),
+      ];
+    case "api_gateway": // a box under a gate: two posts and a beam
+      return [
+        main("rectangle", 0, 22, 176, 74, t.body),
+        line(rectPts(12, 4, 10, 18), { fill: t.dark }),
+        line(rectPts(154, 4, 10, 18), { fill: t.dark }),
+        line([[4, 4], [172, 4]], { width: 4 }),
+      ];
+    case "worker": // a server with a gear
+      return [main("rectangle", 0, 14, 160, 82, t.body), line(gearPts(148, 20, 20), { fill: t.dark }), line(ellipsePts(148, 20, 7, 7, 12), { fill: "#ffffff" })];
+    case "rate_limiter": // a box with a funnel: wide in, narrow out
+      return [
+        main("rectangle", 0, 14, 160, 82, t.body),
+        line([[124, 0], [168, 0], [152, 22], [152, 40], [140, 40], [140, 22]], { fill: t.light }),
+      ];
   }
 }
 
@@ -169,7 +239,9 @@ export function createComponentGroup(type: ComponentType, x: number, y: number, 
       groupIds: [group],
       customData: isMain ? { sdm: sdmFor(type, id) } : { sdmPart: { of: id } },
     };
-    if (isMain && label !== null) el.label = { text: label, fontSize: 16, fontFamily: 1, verticalAlign: vertical ?? "middle", textAlign: "center" };
+    // Ink set here, not inherited: bound text takes its container's stroke, and the cylinder's and the
+    // bucket's outlines are transparent, which hid their labels.
+    if (isMain && label !== null) el.label = { text: label, fontSize: 16, fontFamily: 1, verticalAlign: vertical ?? "middle", textAlign: "center", strokeColor: INK };
     return el;
   });
 }

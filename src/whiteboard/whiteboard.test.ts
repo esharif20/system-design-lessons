@@ -106,7 +106,17 @@ describe("whiteboard", () => {
     }
   });
 
-  it("a kit board survives save and reload", () => {
+  it("every label is drawn in ink, even on an invisible outline", () => {
+    for (const type of COMPONENT_TYPES) {
+      const els = toCanvas(createComponentGroup(type, 0, 0, "n")) as { id: string; type: string; strokeColor: string; containerId?: string; customData?: { sdm?: unknown } }[];
+      const outline = els.find((e) => e.customData?.sdm)!;
+      const text = els.find((e) => e.type === "text" && e.containerId === outline.id);
+      expect(text, type).toBeTruthy();
+      expect(["transparent", "#ffffff00"], type).not.toContain(text!.strokeColor);
+    }
+  });
+
+    it("a kit board survives save and reload", () => {
     const els = toCanvas(COMPONENT_TYPES.flatMap((t, i) => createComponentGroup(t, i * 220, 0, `n${i}`)));
     const json = JSON.parse(serializeAsJSON(els, {} as never, {}, "local"));
     const back = canvasToGraph(restoreElements(json.elements, null) as never[]);

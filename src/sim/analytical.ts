@@ -7,8 +7,8 @@
 import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
-import { evaluateInvariants, histogramEdges, markBottlenecks, round, saturationWarnings } from "./metrics";
-import { buildModel, computeFlows, groupsFor, MAX_DEPTH, monthlyCost, opLoads, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
+import { evaluateInvariants, histogramEdges, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
+import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
 import { station, type Station } from "./queueing";
 
 const GRID_POINTS = 4096;
@@ -67,7 +67,7 @@ function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typ
       const extra = s.wait.kind === "uniform" ? s.wait.toMs : s.wait.kind === "fixed" ? s.wait.ms : 0;
       worst = Math.max(worst, extra + (TAIL_FACTOR + Math.log(maxFan)) * (s.meanWaitMs + svc));
     }
-    tmax += worst * Math.max(1, inDegree.get(n.id) ?? 0);
+    tmax += (worst + n.missPenaltyMs) * Math.max(1, inDegree.get(n.id) ?? 0);
   }
   const grid: D.Grid = { dt: tmax / GRID_POINTS, n: GRID_POINTS };
   const zero = D.delta(grid, 0);
@@ -101,8 +101,9 @@ function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typ
     let v: Visit;
     if (depth > MAX_DEPTH) v = { d: zero, pMiss: 0, hitD: zero, missD: zero };
     else if (n.type === "queue") v = { d: resp, pMiss: 0, hitD: resp, missD: resp };
-    else if (n.type === "cache") {
-      const missD = D.convolve(grid, resp, seq(nodeId, op, depth));
+    else if (isCacheLike(n.type)) {
+      // A CDN miss first travels back to the origin region (missPenaltyMs; 0 for an in-region cache).
+      const missD = D.shift(grid, D.convolve(grid, resp, seq(nodeId, op, depth)), n.missPenaltyMs);
       const pMiss = op.kind === "write" ? 1 : 1 - n.hitRate;
       v = { d: D.mix([[1 - pMiss, resp], [pMiss, missD]]), pMiss, hitD: resp, missD };
     } else {
@@ -171,6 +172,7 @@ function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typ
     for (const id of vis) {
       ok *= 1 - blockOf(id);
       const n = model.nodes.get(id)!;
+      ok *= n.pass; // a rate limiter rejects what it does not let through
       if (n.maxQueue === undefined) rhoMax = Math.max(rhoMax, ...stations.get(id)!.map((s) => s.rho));
     }
     const p99 = D.quantile(grid, d, 0.99);
@@ -220,6 +222,10 @@ function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typ
       return { id: gn.id, utilisation: round(nodeRho.get(gn.id) ?? 0, 6), throughputRps: round(rate), bottleneck: false };
     }),
   );
+  warnings.push(...limiterWarnings([...model.nodes.values()].map((n) => {
+    const c = flows.calls.get(n.id)!;
+    return { n, offered: c.read + c.write, rejected: (c.read + c.write) * (1 - n.pass), writes: c.write };
+  })));
   const sat = saturationWarnings(nodes);
   warnings.push(...sat);
   if (sat.length) warnings.push("unstable: saturated queues grow without bound; latencies are a fluid estimate over the test window");

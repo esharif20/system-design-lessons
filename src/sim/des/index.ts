@@ -2,11 +2,12 @@
 // coordinated omission), each unit a FIFO queue with c workers, edge semantics as in
 // src/contracts/graph.ts: order groups in sequence, parallel calls within a group, fanout, async
 // fire-and-forget, cache misses, missOf for cache-aside, queues replying after enqueue with
-// consumers draining later (queue lag), maxQueue rejections, bursts and failures.
+// consumers draining later (queue lag), maxQueue rejections, rate limiters (a token bucket: requests
+// without a token fail at once), CDN misses paying the origin trip, bursts and failures.
 import { failUnrouted } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
-import { emptyOp, evaluateInvariants, histogramFromSorted, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
-import { buildModel, computeFlows, groupsFor, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
+import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
+import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 
@@ -28,7 +29,16 @@ type NodeState = {
   free: number;
   consumerWork: number; // processing ms of messages enqueued in the window
   windows: { from: number; to: number; down: boolean; factor: number }[];
+  tokens: number; // rate limiters: the bucket
+  refilledAt: number;
+  offered: number; // rate limiters: arrivals in the window, and those turned away
+  rejected: number;
+  writes: number; // search indexes: writes in the window (for the index-lag note)
 };
+
+// A limiter's bucket holds a tenth of a second of its rate (at least 5 tokens): short clumps of
+// Poisson arrivals pass, a sustained rate above the limit is turned away.
+const bucketOf = (n: ResolvedNode) => Math.max(5, n.limitRps * 0.1);
 
 export type SimulateOptions = { seed?: number; maxRequests?: number };
 
@@ -74,6 +84,11 @@ function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateO
       free: n.consumers,
       consumerWork: 0,
       windows: [],
+      tokens: Number.isFinite(n.limitRps) ? bucketOf(n) : 0,
+      refilledAt: 0,
+      offered: 0,
+      rejected: 0,
+      writes: 0,
     });
   }
   for (const fl of tc.failures) {
@@ -120,6 +135,18 @@ function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateO
         factor *= w.factor;
       }
     }
+    if (Number.isFinite(n.limitRps)) {
+      s.tokens = Math.min(bucketOf(n), s.tokens + ((now - s.refilledAt) * n.limitRps) / 1000);
+      s.refilledAt = now;
+      if (inWindow(now)) s.offered++;
+      if (s.tokens < 1) {
+        if (inWindow(now)) s.rejected++;
+        cb(false, false); // HTTP 429: fails at once, no service time
+        return;
+      }
+      s.tokens -= 1;
+    }
+    if (n.type === "search_index" && op.kind === "write" && inWindow(now)) s.writes++;
     const after = () => afterService(s, op, depth, cb);
     if (n.units === 0) {
       after();
@@ -149,8 +176,9 @@ function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateO
 
   const afterService = (s: NodeState, op: Op, depth: number, cb: Done) => {
     const n = s.n;
-    if (n.type === "cache") {
+    if (isCacheLike(n.type)) {
       if (op.kind === "read" && s.hitRng() < n.hitRate) cb(true, false);
+      else if (n.missPenaltyMs > 0) heap.push(now + n.missPenaltyMs, () => runSeq(n.id, op, depth, (ok) => cb(ok, true)));
       else runSeq(n.id, op, depth, (ok) => cb(ok, true));
     } else if (n.type === "queue") {
       cb(true, false);
@@ -333,6 +361,7 @@ function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateO
       return { id: gn.id, utilisation: round(util, 6), throughputRps: round(throughput), bottleneck: false };
     }),
   );
+  warnings.push(...limiterWarnings([...state.values()].map((s) => ({ n: s.n, offered: s.offered / windowS, rejected: s.rejected / windowS, writes: s.writes / windowS }))));
   warnings.push(...saturationWarnings(nodes));
 
   let queueLagMs: SimResult["queueLagMs"];
