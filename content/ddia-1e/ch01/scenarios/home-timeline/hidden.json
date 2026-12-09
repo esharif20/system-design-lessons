@@ -1,0 +1,129 @@
+{
+  "id": "ddia-1e.1.home-timeline",
+  "facts": [
+    {
+      "id": "f_read_write",
+      "topic": "read to write ratio",
+      "answer": "Timeline reads outnumber posts by about 40 to 1. Posts are about 2.5% of traffic at peak.",
+      "matters": true
+    },
+    {
+      "id": "f_followers",
+      "topic": "followers per account, distribution",
+      "answer": "The average is 75 followers. The distribution is very uneven: most accounts have a handful and a few have millions.",
+      "matters": true
+    },
+    {
+      "id": "f_freshness",
+      "topic": "how quickly a post must appear in followers' timelines",
+      "answer": "Within about five seconds is fine. Seconds of delay do not matter; minutes do.",
+      "matters": true
+    },
+    {
+      "id": "f_latency",
+      "topic": "latency target",
+      "answer": "The timeline read must have a p99 under 150 ms at the evening peak.",
+      "matters": true
+    },
+    {
+      "id": "f_consistency",
+      "topic": "consistency, stale timelines",
+      "answer": "A slightly stale timeline is acceptable. Showing your own post immediately is nice but not required.",
+      "matters": true
+    },
+    {
+      "id": "f_peak",
+      "topic": "peak traffic and growth",
+      "answer": "Peak is about three times the daily average. Plan for the load to double in a year.",
+      "matters": true
+    },
+    {
+      "id": "f_media",
+      "topic": "photos, video and attachments",
+      "answer": "Out of scope. Treat a message as text and ids.",
+      "matters": false
+    },
+    {
+      "id": "f_search",
+      "topic": "search and recommendations",
+      "answer": "Out of scope. Only the chronological home timeline is needed.",
+      "matters": false
+    },
+    {
+      "id": "f_regions",
+      "topic": "regions and data centres",
+      "answer": "One region. Surviving a whole region failing is out of scope.",
+      "matters": false
+    },
+    {
+      "id": "f_timeline_len",
+      "topic": "timeline length shown",
+      "answer": "Only the latest 800 entries per user are ever shown.",
+      "matters": false
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "peak_read_rps",
+      "low": 5000,
+      "high": 9000
+    },
+    {
+      "id": "avg_post_rps",
+      "low": 40,
+      "high": 80
+    },
+    {
+      "id": "fanout_write_rps",
+      "low": 9000,
+      "high": 18000
+    },
+    {
+      "id": "timeline_cache_gb",
+      "low": 200,
+      "high": 450
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_asymmetry",
+      "check": "The answer says reads far outnumber writes and uses that to choose where the work happens.",
+      "guide": "A pass states a ratio or says reads dominate, then links it to doing work at post time or read time."
+    },
+    {
+      "id": "r_fanout_param",
+      "check": "The answer treats followers per account, including the long tail, as a load parameter.",
+      "guide": "A pass mentions the distribution of followers or accounts with very large audiences, not just the average."
+    },
+    {
+      "id": "r_precompute",
+      "check": "The chosen design computes timelines ahead of time for ordinary accounts.",
+      "guide": "A pass has a cache or store of per-user timelines written when a post is made."
+    },
+    {
+      "id": "r_celebrity",
+      "check": "The answer handles very large accounts differently from ordinary ones.",
+      "guide": "A pass skips write fan-out for them and merges their posts at read time, or batches or throttles the fan-out."
+    },
+    {
+      "id": "r_percentile",
+      "check": "The latency target is stated as a percentile, not an average.",
+      "guide": "A pass uses p99 or similar for the timeline read."
+    },
+    {
+      "id": "r_async",
+      "check": "Fan-out is done asynchronously, for example through a queue, and the delay is discussed.",
+      "guide": "A pass puts a queue or background workers between the post and the timeline writes and mentions freshness."
+    },
+    {
+      "id": "r_numbers",
+      "check": "The answer sizes the system with numbers: requests per second and cache or store capacity.",
+      "guide": "A pass shows arithmetic from users to requests per second and from entries to gigabytes."
+    },
+    {
+      "id": "r_failure",
+      "check": "The answer names at least one failure or overload case and what the design does about it.",
+      "guide": "A pass covers a slow or lost store or cache, a spike, or a backlog in the queue."
+    }
+  ]
+}

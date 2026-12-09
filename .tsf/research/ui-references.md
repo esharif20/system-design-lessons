@@ -101,3 +101,43 @@ Patterns visible across the nine files: negative tracking scales with display si
 2. Warm paper and ink: cream background, all-mono UI with tone-coded categories and hard-offset shadows, light and dark themes (designed-to-scale).
 3. Illustrated workbench: warm cream, condensed-caps headings, large central scene with callout cards, side rail and bottom carousel (learn-arduino).
 4. Product-grade neutral: Inter or Geist with tight display tracking, 600 headings, near-monochrome plus one accent, dark-first (Linear, Vercel, Raycast, Mintlify).
+
+## Homepages (NeetCode and similar)
+
+Captured 2026-12-09, WebKit 1440x900 (Playwright 1.58.2; only WebKit is installed). Shots in `shots/home-<site>.png` (top) and `home-<site>-full.png` (full page); also `home-neetcourses*.png` and `home-neetcode-coursedetail.png`. Values are computed styles from the live pages.
+
+"Nico" is most likely NeetCode (neetcode.io), the only one with a system-design course. Other plausible reads: Hello Interview (hellointerview.com, the other well-known system-design site), ByteByteGo, or Educative (Grokking System Design). Not captured.
+
+### NeetCode (https://neetcode.io/, https://neetcode.io/courses)
+- Nav: floating rounded bar, 1px border. Logo | Courses, Practice, Roadmap, Versus (NEW pill) | theme toggle, purple "Pro" button, "Sign In" ghost button. No pricing or blog link.
+- Section order (page about 6,400px): 1 hero; 2 CTAs plus two stats; 3 "Trusted by engineers at" logo row (Google, Meta, Amazon, Microsoft, Netflix, OpenAI, Anthropic); 4 "Success Stories / Real results." testimonial cards (5, two rows); 5 "Learning Path / The roadmap." tree with a "Expand roadmap" button; 6 "Courses." grouped cards; 7 CTA panel "Start Practicing for Free" (tick list, NeetCode 150 progress preview, Discord button); 8 founder note "Hi, I'm Navi" with photo; 9 footer.
+- Hero: left column, mono pill "Trusted by 1M+ Engineers", "A better way to" over a huge "Prepare." with an accent-coloured full stop. h1 is Geist 112px/700, tight tracking. Sub-copy is 16px grey, one line of proof. Right column is a live roadmap tree (Arrays, Two Pointers, Stack, Linked List, Binary Search, Sliding Window, Trees, Tries, Heap, Backtracking), each node a purple-tinted box with a green progress bar. Elbow connectors link the nodes.
+- CTAs: filled purple "Get Pro" plus ghost "Start Free". Stats beneath: "1M+ Engineers prepared", "1,000+ Practice problems & Video Explanations" (about 28px bold number, 14px grey label, divider between).
+- Section headings: Geist 48px/700 with a purple full stop ("Real results.", "The roadmap.", "Courses."); small mono eyebrow above. The page title uses "Courses." at 32px.
+- Colour: near-black charcoal background (oklch 0.23, hue 308, so faintly violet), off-white text (oklch 0.967), one accent: indigo/purple, plus green for progress and "FREE", amber for Medium and red for Hard. Light theme toggle exists. Body is the system UI font; only headings use Geist; labels are mono (about 11px).
+- Courses page (/courses): left rail with "Courses" and "Lessons". Courses grouped by track: Data Structures & Algorithms, System Design, Python, Full Stack Development, Object Oriented Design. Each group has a 20px/600 heading, a hairline rule, a mono "2 courses" count on the right, and a one-line description. Cards are about 280px wide, laid out 2 to 3 across (left aligned, not stretched).
+- Course card anatomy: 16:9 illustrated cover (gradient with a black-label title and a diagram) on top; below it a 15px/600 title, 13px grey two-line blurb, then a footer row with clock icon, "25 hours" in mono and a difficulty pill (Medium amber, Hard red, Easy green). Rounded corners about 12px, 1px border, no shadow.
+- Home courses block repeats the cards, with grey placeholders until the covers load.
+- Opening a card goes to /courses/system-design-interview/0, the first lesson, not a chapter index. Breadcrumb "Courses > System Design Interview". A left panel shows "PROGRESS 0 / 10" with a bar, then collapsible chapters (Background, Interview Questions), each lesson numbered with a duration (17m, 29m) and a green "FREE" pill on previews. The main area is the video, then "Mark Complete" with previous/next arrows and a star rating. Only free lessons are marked; no lock icons were seen while logged out.
+- Motion: not measured (static captures); no motion was visible in the stills.
+- Footer: four columns (Links, Socials, Contact, Legal) plus copyright. Small and plain.
+
+### Hello Interview (https://www.hellointerview.com/)
+- Order: teal promo bar ("Up to 25% off Premium"); nav (Learn, Practice, Community, Pricing | Get Premium, Sign Up / In); centred hero; "Learn at your own pace, it's free" panel with tabs (Learning Tracks, Company Guides) over track cards (System Design, Coding, Low-Level Design, ML System Design, Behavioral, AI Enabled Coding); "See how others passed" quote cards (company, level, quote, Read more); pricing ($47, $89, $299); FAQ.
+- Hero: centred, 64px/700 two lines, second line in teal with a soft glow. A 16px grey sub-line ("loved by 250,000+ software engineers"), two buttons (outlined "Buy Premium", dark filled "Start With System Design" with arrow) and "Start free. Go deep when you're ready." Floating company logos (Google, Meta, Amazon, Uber, Netflix, OpenAI) sit in circles either side, over a dot grid.
+- Light theme: white, ink rgb(22,28,36), teal rgb(41,154,141), tinted panel for the tracks. Font is a custom "primaryFont" (looks like Open Sans), 33px for section headings. Pricing figures are teal 40px.
+
+### Boot.dev (https://www.boot.dev/)
+- Dark navy with a cracked-stone texture, fantasy-game styling. Order: slim top links (For Business, For Schools, Sign In); logo; h1 "Learn to code, but for real." (Arcuata display serif, 48px/800); 20px sub; gold "WRITE SOME CODE" button with glow and "(it takes 2 minutes)"; avatar stack and "Join 1,408,125 students" with logo row (Google, HashiCorp, Stripe, Microsoft); then 36px sections: "Pick a Learning Path" (Backend, DevOps, Data Analyst), "Meet Boots" (AI mentor), community, career path (12 months), pay data, practice, instructors, FAQ, footer with Platform and Languages columns. Page is about 12,300px.
+- Colour: navy rgb(37,41,54), text rgb(215,222,230), gold accent. Body DM Sans 16px. Gamified tone (a mascot, "Boots", is named in the headings); XP and ranks not checked.
+
+### roadmap.sh (https://roadmap.sh/)
+- No marketing hero. App-shell: left sidebar (Home, Roadmaps, AI Tutor, Courses, Videos, Projects, Guides, Newsletters), yellow "Roadmap Pro" box. Main: gradient h1 "Developer Roadmaps" (48px/700), a grey line, tabs (Roadmaps, Courses NEW, Project Ideas), then "Role-based" (31) as a 3-column grid of plain text tiles with a bookmark icon, the first tile a purple "Learn with AI". Then Skill-based, Best Practices, Guides. Tiles are about 307x54px, 1px border, 15px text. Navy rgb(~10,15,30) background.
+
+### Patterns shared by at least three of the four
+- One-line proof (a user count, 1M+, 250,000+, 1,408,125) beside the primary CTA, then a company-logo row.
+- A free entry path in the hero CTA pair (Start Free, Start With System Design, Write Some Code).
+- Content grouped by track, with a count per group; cards with a cover, title, blurb and a duration or level.
+- Free preview marked with a small "FREE" pill, not a lock; the paywall sits on the course sidebar and pricing.
+- Course opens straight into a two-pane reader: collapsible chapter list with progress on the left, content on the right.
+- Single accent, one display face for headings and body text in a neutral sans.

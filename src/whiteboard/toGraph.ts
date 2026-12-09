@@ -1,0 +1,74 @@
+import { DesignGraph, GraphEdge, GraphNode } from "@/src/contracts/graph";
+import type { CanvasElement } from "./types";
+
+// Graph ids come from customData.sdm.id, not Excalidraw element ids: Excalidraw regenerates element
+// ids when skeletons are converted, so only sdm.id survives save, reload and graphToElements.
+export function canvasToGraph(elements: readonly CanvasElement[]): { graph: DesignGraph; warnings: string[] } {
+  const warnings: string[] = [];
+  const nodes: GraphNode[] = [];
+  const nodeIdByElement = new Map<string, string>();
+
+  for (const el of elements) {
+    if (el.isDeleted) continue;
+    const sdm = el.customData?.sdm as Record<string, unknown> | undefined;
+    if (el.type === "arrow") continue;
+    if (!sdm || typeof sdm !== "object" || !("type" in sdm)) {
+      warnings.push(`Ignored a ${el.type} that is not a component (doodle).`);
+      continue;
+    }
+    const parsed = GraphNode.safeParse({ ...sdm, id: sdm.id ?? el.id });
+    if (!parsed.success) {
+      warnings.push(`Ignored a component with invalid data: ${parsed.error.issues[0]?.message ?? "unknown"}.`);
+      continue;
+    }
+    if (nodes.some((n) => n.id === parsed.data.id)) {
+      warnings.push(`Ignored a second component with id ${parsed.data.id}.`);
+      continue;
+    }
+    nodes.push(parsed.data);
+    nodeIdByElement.set(el.id, parsed.data.id);
+  }
+
+  const edges: GraphEdge[] = [];
+  for (const el of elements) {
+    if (el.isDeleted || el.type !== "arrow") continue;
+    const from = el.startBinding ? nodeIdByElement.get(el.startBinding.elementId) : undefined;
+    const to = el.endBinding ? nodeIdByElement.get(el.endBinding.elementId) : undefined;
+    if (!from || !to) {
+      warnings.push("Ignored an arrow that is not attached to a component at both ends.");
+      continue;
+    }
+    const sdm = (el.customData?.sdm ?? {}) as Record<string, unknown>;
+    const parsed = GraphEdge.safeParse({ ...sdm, id: sdm.id ?? el.id, from, to });
+    if (!parsed.success) {
+      warnings.push(`Ignored an arrow with invalid data: ${parsed.error.issues[0]?.message ?? "unknown"}.`);
+      continue;
+    }
+    edges.push(parsed.data);
+  }
+
+  return { graph: DesignGraph.parse({ version: 1, nodes, edges: inferCacheAside(nodes, edges) }), warnings };
+}
+
+// A node that calls a cache and a database, where the cache has no edge to that database, is doing
+// cache-aside: the database call becomes a later group that runs only on a cache miss.
+function inferCacheAside(nodes: GraphNode[], edges: GraphEdge[]): GraphEdge[] {
+  const type = new Map(nodes.map((n) => [n.id, n.type]));
+  const out = edges.map((e) => ({ ...e }));
+  const overlaps = (a: GraphEdge, b: GraphEdge) => !a.ops || !b.ops || a.ops.some((o) => b.ops!.includes(o));
+  for (const store of out) {
+    if (type.get(store.to) !== "database" || store.missOf) continue;
+    const cache = out.find(
+      (c) =>
+        c.from === store.from &&
+        type.get(c.to) === "cache" &&
+        !c.async &&
+        overlaps(c, store) &&
+        !out.some((x) => x.from === c.to && x.to === store.to),
+    );
+    if (!cache) continue;
+    store.order = cache.order + 1;
+    store.missOf = cache.id;
+  }
+  return out;
+}

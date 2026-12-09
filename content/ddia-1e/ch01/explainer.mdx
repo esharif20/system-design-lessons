@@ -1,0 +1,33 @@
+# Load, response time and the tail
+
+Page references are to DDIA 1e, chapter 1 (PDF page numbers).
+
+## Say what the load is
+
+Before asking whether a system can grow, say what it carries now. The book calls the numbers you pick **load parameters** (p. 29). Requests per second is one. The read to write ratio is another. For a cache it could be the hit rate. The right choice depends on where your bottleneck is.
+
+The book's example is a short-message service with two operations: posting, and reading a home timeline. Posts are rare and reads are common. Raw volume is not the hard part. The hard part is **fan-out** (p. 29): each post must reach every follower.
+
+<Diagram id="load-parameters" />
+
+You can do the work at read time, merging the posts of everyone a user follows, or at write time, keeping a ready-made timeline per user. Because reads outnumber posts so heavily, doing more at write time pays off (p. 31). The price is that a post to many followers becomes many writes, and the followers-per-account distribution becomes a load parameter in its own right. The usual answer is a hybrid: fan out for ordinary accounts and merge in the very large ones at read time (p. 31).
+
+## Describe performance with a distribution
+
+Response time is what the client sees. It adds queueing and network delay to the **service time** (p. 32). Repeat the same request and you will still get different numbers each time, so treat response time as a distribution, not a single value.
+
+The mean hides this. It does not tell you how many users waited how long. Sort the times instead. The **median**, or p50, tells you what a typical user waits (p. 33). The higher percentiles, p95, p99 and p999, tell you how bad the slow ones are (p. 34). Look at the diagram: a few slow requests move the mean a little and the p99 a lot.
+
+<Diagram id="percentiles" />
+
+These **tail latencies** matter because they hit the users who ask for the most (p. 34). They are also where **queueing delays** and **head-of-line blocking** do the most damage (p. 35). When you test, send requests independently of the replies. A client that waits for each reply before sending the next keeps queues artificially short (p. 35).
+
+## Many calls make the tail likely
+
+One user request often needs several backend calls. Even in parallel, the request waits for the slowest. If one call in a hundred is slow, the chance that at least one of ten calls is slow is nearly one in ten. The book calls this **tail latency amplification** (p. 36). It is why an assistant that chains model calls needs a budget for the slowest call, not for the average one.
+
+<Diagram id="fanout" />
+
+## Coping with growth
+
+An architecture that suits one load seldom suits ten times that (p. 37). You can **scale up** to a bigger machine or **scale out** across several, and in practice you will mix the two (p. 37). Design around the operations you expect to be common and the ones you expect to be rare. If those assumptions are wrong, the effort is wasted (p. 38).
