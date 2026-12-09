@@ -1,0 +1,106 @@
+// Scene data. A scene is a fixed cast of entities and links; each step says which of them are on
+// stage and how they behave. Steps are authored with metric names, never numbers: bind.ts turns a
+// StepSpec into a StepState by reading a Metrics map computed from the simulator (model.ts).
+import type { ComponentType } from "@/src/contracts/components";
+
+export type Tone = "neutral" | "compute" | "memory" | "storage" | "async" | "model";
+export type EntityKind = ComponentType | "crowd" | "followers" | "author";
+
+export type Entity = {
+  id: string;
+  kind: EntityKind;
+  at: [x: number, y: number]; // floor cell of the footprint's back corner
+  label: string;
+  tone?: Tone;
+  shards?: number; // database: up to 8 small cylinders
+  instances?: number; // app_server: up to 4 slabs, then a "×n" tag
+  variant?: "timelines" | "celebrity"; // cache with timeline slots; author with a spotlight
+  priority?: number; // label priority when two labels collide (higher stays expanded)
+};
+
+export type LinkStyle = "idle" | "active" | "async" | "cut" | "off";
+export type Link = { id: string; from: string; to: string; ops: string[]; offset?: number /* cells, sideways, for parallel links */ };
+export type Op = "read" | "write" | "fanout" | "reply" | "fail";
+
+// ---- authored (content/<book>/<ch>/scenes/*.ts) -------------------------------------------------
+
+export type Metrics = Record<string, number>;
+export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x";
+export type Level = "ok" | "warn" | "bad";
+
+export type ChipSpec = { id: string; label: string; metric: string; format: Format; level?: Level; levelFrom?: string /* a utilisation metric */ };
+export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string };
+// Text may hold "{metric}" or "{metric|format}" placeholders, filled by bind.ts.
+export type FlagSpec = { at: string; text: string; level: "warn" | "bad"; when?: string /* shown when this metric is >= 1 */ };
+export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */ };
+export type CalloutKind = "key" | "good" | "watch";
+export type Tag = "setup" | "problem" | "solution" | "insight" | "recap";
+
+export type ViewSpec = {
+  show: string[];
+  ghost?: string[]; // entities drawn as a dashed outline ("to be designed")
+  links: Record<string, LinkStyle>;
+  flows: FlowSpec[];
+  util: Record<string, string>; // entity id -> utilisation metric
+  flags?: FlagSpec[];
+  stacks?: Record<string, string>; // entity id -> metric: a node that holds work shows queued squares
+  tags?: Record<string, string>; // entity id -> short text beside the name, e.g. "{reads} reads/s"
+};
+export type PaneSpec = ViewSpec & { label: string };
+
+export type StepSpec = ViewSpec & {
+  id: string;
+  name: string; // short, for the stepper and "Next: <name>"
+  title: string;
+  tag: Tag;
+  chips: ChipSpec[];
+  camera: { focus: string[]; phoneFocus?: string[] };
+  body: string[];
+  callout: { kind: CalloutKind; text: string };
+  changed: { sign: "+" | "−" | "~"; text: string }[];
+  card?: { label: string; text: string }; // requirement card, HTML in the step panel
+  control?: SliderSpec;
+  panes?: PaneSpec[]; // side-by-side compare
+};
+
+export type SceneSpec = {
+  id: string;
+  title: string;
+  entities: Entity[];
+  links: Link[];
+  legend: Op[];
+  steps: StepSpec[];
+};
+
+// ---- bound (what the stage renders) -------------------------------------------------------------
+
+export type Flow = { link: string; op: Op; perSecond: number; fanout?: number };
+export type Chip = { id: string; label: string; value: string; raw: number; level: Level; changed?: boolean; before?: number };
+export type Flag = { at: string; text: string; level: "warn" | "bad" };
+
+export type View = {
+  show: string[];
+  ghost: string[];
+  links: Record<string, LinkStyle>;
+  flows: Flow[];
+  util: Record<string, number>;
+  flags: Flag[];
+  held: Record<string, number>; // entity id -> queued squares to draw
+  tags: Record<string, string>;
+};
+export type Pane = View & { label: string };
+
+export type StepState = View & {
+  id: string;
+  name: string;
+  title: string;
+  tag: Tag;
+  chips: Chip[];
+  camera: { focus: string[]; phoneFocus?: string[] };
+  body: string[];
+  callout: { kind: CalloutKind; text: string };
+  changed: { sign: "+" | "−" | "~"; text: string }[];
+  card?: { label: string; text: string };
+  control?: SliderSpec;
+  panes?: Pane[];
+};
