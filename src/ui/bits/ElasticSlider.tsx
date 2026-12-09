@@ -496,7 +496,10 @@ function ElasticSlider({
 
   useEffect(() => {
     const m = motion.current;
-    return () => cancelAnimationFrame(m.raf);
+    return () => {
+      cancelAnimationFrame(m.raf);
+      m.raf = 0; // StrictMode remounts: let kick() start the loop again
+    };
   }, []);
 
   const along = (event: ReactPointerEvent<HTMLDivElement>) => {
