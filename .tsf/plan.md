@@ -167,7 +167,7 @@ prose:
 
 ## M4: RAG before chapter 2 (issues/M4/)
 
-- lane r owns `src/rag/**`, `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
+- lane r owns `src/rag/**`, `src/budget/**` (purpose and price additions for M4), `src/db/{schema.ts,local.ts,testing.ts}`, `drizzle/0004_*`, `app/ask/**`, `app/api/ask/**`, package.json scripts `rag:*` and the pglite-pgvector dependency.
 - lane s owns `evals/**`, `src/rag/eval/**`, `src/rag/cite/**`, `.github/workflows/*` (the citation step).
 
 ### M4 contract (src/rag/types.ts, lane r writes it first)
