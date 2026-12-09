@@ -15,6 +15,7 @@
     "@ai-sdk/google": "^4.0.136",
     "@excalidraw/excalidraw": "^0.18.1",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
+    "@gsap/react": "^2.1.2",
     "@neondatabase/serverless": "^1.2.2",
     "@xyflow/react": "^13.0.3",
     "ai": "^7.1.3",
