@@ -170,7 +170,7 @@ export const fanout: SceneSpec = {
       camera: { focus: ["readers", "author", "api", "store", "cache", "followers"] },
       body: [
         "One design merges posts when someone reads; the other copies them when someone writes. The readers and authors are the same.",
-        "Posts are the rarer operation, so doing the heavy work there costs far less in total.",
+        "Posts are about a hundred times rarer than timeline reads, so do more work when a post is written and less on each read.",
         "In this model, the read design's store queue grows all run and timelines arrive far too late; the write design's p99 is {write.p99|ms}.",
       ],
       callout: { kind: "key", text: "Move work to the operation that happens less often." },
