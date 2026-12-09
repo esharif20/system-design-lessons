@@ -11,18 +11,24 @@ import { scalingBlock } from "./scenes/scaling";
 import { maintainabilityBlock } from "./scenes/maintainability";
 import { reliabilityBlock } from "./scenes/reliability";
 
+const BOOK_NOTE = "Packets illustrate. Numbers marked (example) or (illustration) are ours; the rest are the book's.";
+
 const lp = diagrams["load-parameters"];
 // The book's Twitter figures (DDIA 1e, ch. 1, Describing Load).
 const twitter = { readsPerSecond: lp.operations[0].perSecond, postsPerSecond: lp.fanout.postsPerSecond, averageFollowers: lp.fanout.averageFollowers };
 
 export const ch01: ChapterOutline = {
   blocks: [
-    { ...datasystemsBlock, source: "book" },
-    { ...reliabilityBlock, source: "book" },
-    { ...maintainabilityBlock, source: "book" },
+    // The legend says whose numbers a block shows (GH-35): book blocks mark every number of ours.
+    { ...datasystemsBlock, source: "book", sourceNote: BOOK_NOTE },
+    { ...reliabilityBlock, source: "book", sourceNote: BOOK_NOTE },
+    { ...maintainabilityBlock, source: "book", sourceNote: BOOK_NOTE },
     growthBlock,
-    { scene: fanout, title: "Twitter's home timelines", covers: ["3.3", "3.4", "3.5", "3.6"], featured: true, metrics: (audience) => fanoutMetrics(twitter, audience), slider: 10_000 },
-    latencyBlock,
+    {
+      scene: fanout, title: "Twitter's home timelines", covers: ["3.3", "3.4", "3.5", "3.6"], featured: true, metrics: (audience) => fanoutMetrics(twitter, audience), slider: 10_000,
+      sourceNote: "Packets illustrate. Twitter's rates and follower counts are the book's; loads and p99 come from the simulator.",
+    },
+    { ...latencyBlock, sourceNote: "Packets illustrate. The agreement's targets are the book's; numbers marked (example) are ours; the rest come from the simulator." },
     scalingBlock,
   ],
 };

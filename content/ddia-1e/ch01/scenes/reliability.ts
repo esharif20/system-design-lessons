@@ -7,7 +7,7 @@ import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 // Book facts: 10,000 disks with a mean time to failure of 10 to 50 years each (DDIA 1e, ch. 1,
 // Hardware Faults); hardware is involved in 10 to 25% of outages (Human Errors).
 const DISKS = 10_000;
-const LIFE_YEARS = 30; // the middle of 10 to 50, so the sum lands on the book's "about one a day"
+const LIFE_YEARS = 30; // an MTTF in the middle of the book's 10 to 50 years, so the sum lands on its "about one a day"
 const SERVERS = 3;
 const LOAD = 1.5; // example load in servers' worth, so three servers run at 50%
 
@@ -125,7 +125,7 @@ export const reliability: SceneSpec = {
       camera: { focus: ["lb", "s1", "s2", "s3"], phoneFocus: ["lb", "s1", "s2"] },
       body: [
         "Server 1 goes down. The load balancer stops sending it work.",
-        "The other two servers share the load, and each now runs at {util.one|pct}. Users notice nothing.",
+        "The other two servers share the load, and each now runs at {util.one|pct} (example load). Users notice nothing.",
         "One part broke and the service did not. That gap is the whole idea.",
       ],
       callout: { kind: "good", text: "Expect faults, and design so they do not turn into failures." },
@@ -200,12 +200,12 @@ export const reliability: SceneSpec = {
       tags: { fleet: "{disks} disks" },
       chips: [
         { id: "disks", label: "Disks in the fleet", metric: "disks", format: "int" },
-        { id: "per-year", label: "Disks lost a year (30-year life)", metric: "disks.perYear", format: "int", level: "warn" },
+        { id: "per-year", label: "Disks lost a year (MTTF 30 years, example)", metric: "disks.perYear", format: "int", level: "warn" },
       ],
       camera: { focus: ["fleet"], phoneFocus: ["fleet"] },
       body: [
-        "One disk lasts 10 to 50 years. That sounds safe.",
-        "Own {disks} of them and about {disks.perDay} will die every day, at a 30-year average life.",
+        "Each disk's mean time to failure is 10 to 50 years. That sounds safe.",
+        "Own {disks} of them and about {disks.perDay} will die every day, at a 30-year MTTF (the middle of the range).",
         "So hardware faults are not rare events. They are a routine part of running at scale.",
       ],
       callout: { kind: "key", text: "At scale, plan to lose machines." },
@@ -291,7 +291,7 @@ export const reliability: SceneSpec = {
       body: [
         "Service C slows down. Service B waits on it, so its own work piles up.",
         "Then A waits on B. Each service passes the delay back to whoever called it.",
-        "A runaway process or a slow dependency starts the same chain. Monitoring that raises an alert breaks it early.",
+        "A runaway process or a slow dependency starts the same chain. Monitoring, and checks that raise an alert, help catch it early.",
       ],
       callout: { kind: "watch", text: "A fault in one service can overload every service that depends on it." },
       changed: [{ sign: "+", text: "A chain of three services" }, { sign: "~", text: "Work piles up, back to front" }],
@@ -369,7 +369,7 @@ export const reliability: SceneSpec = {
       camera: { focus: ["photos", "album", "backup"], phoneFocus: ["album", "backup"] },
       body: [
         "A parent keeps every photo of their children in this app. The database is corrupted.",
-        "The dashed box is the backup nobody made. That is a real harm to a real person, not a bug report.",
+        "Could they get it back from a backup? Here, none exists. That is a real harm to a real person, not a bug report.",
         "You may trade reliability for cost on a prototype. Do it knowingly.",
       ],
       callout: { kind: "key", text: "Cut reliability corners only on purpose." },
