@@ -1,6 +1,7 @@
 // Scene "graph" (S7; DDIA 1e, ch. 2, Graph-Like Data Models, Property Graphs and The Cypher Query
-// Language; lesson.md 6.1, 6.2, 6.4, 6.5). Figure 2-5 on the floor: Lucy's places climb up-left to
-// North America, Alain's climb up-right to Europe, and both live in London. Cypher lights the path.
+// Language; lesson.md 6.1, 6.2, 6.4, 6.5). Figure 2-5 on the floor: Lucy's places climb to North
+// America, Alain's climb through Côte-d'Or and Bourgogne to France and Europe, and both live in
+// London. Cypher lights the path.
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
@@ -17,8 +18,14 @@ export const lucyGraph: Entity[] = [
   v("usa", "United States", 0.89, 6.96, "place", 4),
   v("namerica", "North America", -3.04, 3.04, "place"),
   v("beaune", "Beaune", 8.93, 6.79, "place"),
-  v("france", "France", 5.0, 2.86, "place"),
-  v("europe", "Europe", 1.07, -1.07, "place", 4),
+  // The département and région between Beaune and France: Figure 2-5 has them, and step 6.4's
+  // point about French régions against US states rests on them.
+  v("cotedor", "Côte-d'Or", 5.0, 2.86, "place"),
+  v("bourgogne", "Bourgogne", 1.07, -1.07, "place"),
+  // The top row runs across: Bourgogne, France, then Europe above the United Kingdom, so the figure
+  // keeps its original height and every edge stays straight.
+  v("france", "France", 3.13, -3.13, "place"),
+  v("europe", "Europe", 5.18, -5.18, "place", 4),
   v("london", "London", 14.73, 16.7, "place", 4),
   v("england", "England", 16.96, 6.61, "place"),
   v("uk", "United Kingdom", 13.04, 2.68, "place"),
@@ -30,7 +37,9 @@ export const lucyEdges: Link[] = [
   { id: "idaho-usa", from: "idaho", to: "usa", ops: ["read"], bend: "direct" },
   { id: "usa-na", from: "usa", to: "namerica", ops: ["read"], bend: "direct" },
   { id: "alain-born", from: "alain", to: "beaune", ops: ["read"], bend: "direct" },
-  { id: "beaune-france", from: "beaune", to: "france", ops: ["read"], bend: "direct" },
+  { id: "beaune-cotedor", from: "beaune", to: "cotedor", ops: ["read"], bend: "direct" },
+  { id: "cotedor-bourgogne", from: "cotedor", to: "bourgogne", ops: ["read"], bend: "direct" },
+  { id: "bourgogne-france", from: "bourgogne", to: "france", ops: ["read"], bend: "direct" },
   { id: "france-europe", from: "france", to: "europe", ops: ["read"], bend: "direct" },
   { id: "lucy-lives", from: "lucy", to: "london", ops: ["read"], bend: "direct" },
   { id: "alain-lives", from: "alain", to: "london", ops: ["read"], bend: "direct" },
@@ -77,7 +86,7 @@ export const graph: SceneSpec = {
       show: ["p1", "p2", "place", "event"],
       links: { friends: "active", checkin: "active", attended: "active", "held-at": "active" },
       linkTags: { friends: "friend of", attended: "attended" },
-      tags: { place: "checked in here" },
+      tags: { place: "check-in location" },
       camera: { focus: ["p1", "p2", "place", "event"] },
       body: [
         "Documents suit trees, and tables handle a few many-to-many links.",
@@ -85,7 +94,7 @@ export const graph: SceneSpec = {
         "One graph can mix kinds of thing, with different kinds of edge between them.",
       ],
       callout: { kind: "key", text: "The more connected your data, the more a graph fits." },
-      changed: [{ sign: "+", text: "People, a place and an event, linked by edges of different kinds" }],
+      changed: [{ sign: "+", text: "An example graph of our own: people, a place and an event, linked by different kinds of edge" }],
     }),
     step({
       id: "lucy",
@@ -99,10 +108,10 @@ export const graph: SceneSpec = {
       camera: { focus: ALL, phoneFocus: ["lucy", "alain", "idaho", "london", "beaune"] },
       body: [
         "The graph sections share one small example graph (Figure 2-5).",
-        "Lucy comes from Idaho, and Alain from Beaune in France. They are married and live in London.",
-        "Each place sits WITHIN a larger one, up to a continent.",
+        "Lucy comes from Idaho and Alain from Beaune, France. They are married and live in London.",
+        "It could come from a social network or a family-history database.",
       ],
-      callout: { kind: "key", text: "One example graph serves every graph model and language that follows." },
+      callout: { kind: "key", text: "The graph sections all use this one example." },
       changed: [{ sign: "+", text: "Figure 2-5: two people and the places they belong to" }],
     }),
     step({
@@ -113,11 +122,11 @@ export const graph: SceneSpec = {
       tag: "insight",
       show: ALL,
       links: { ...IDLE },
-      highlight: ["france", "usa", "england", "lucy"],
-      tags: { france: "régions", usa: "states", england: "in a country", lucy: "city vs state" },
-      camera: { focus: ALL, phoneFocus: ["lucy", "usa", "idaho", "london"] },
+      highlight: ["cotedor", "bourgogne", "idaho", "england", "lucy"],
+      tags: { cotedor: "département", bourgogne: "région", idaho: "state", england: "in a country", lucy: "city vs state" },
+      camera: { focus: ALL, phoneFocus: ["alain", "beaune", "cotedor", "bourgogne"] },
       body: [
-        "France has régions where the US has states. England is a country inside a country.",
+        "French places sit in départements and régions; American ones sit in states. England is a country inside a country.",
         "Lucy's home is known to the city, her birthplace only to the state.",
         "A new kind of fact, such as food allergies, is just more vertices and edges.",
       ],

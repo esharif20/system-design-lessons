@@ -85,7 +85,7 @@ export const declarative: SceneSpec = {
       ],
       body: [
         "Imperative code tells the computer which steps to take, in order.",
-        "A declarative language such as SQL states the pattern of results you want.",
+        "A declarative language such as SQL states the pattern of results you want, and how to sort, group or aggregate them.",
         "The database decides how to find them: which indexes, which join methods, which order.",
       ],
       callout: { kind: "key", text: "Declarative queries describe the result and leave the method to the optimiser." },
@@ -106,9 +106,11 @@ export const declarative: SceneSpec = {
           links: { "loop-animals": "warn" },
           flows: [],
           util: {},
-          scan: { animals: { mode: "loop", match: MOVED } },
-          tags: { animals: "rows moved" },
-          flags: [{ at: "loop", text: "Relied on the old order", level: "bad" }],
+          // The loop is not broken: the database just cannot tell whether it depends on the order,
+          // so it must leave the rows where they are.
+          scan: { animals: { mode: "loop", match: SHARKS } },
+          tags: { animals: "rows must stay put" },
+          flags: [{ at: "loop", text: "Might depend on the order", level: "warn" }],
         },
         {
           label: "Declarative SQL",
@@ -122,8 +124,8 @@ export const declarative: SceneSpec = {
       ],
       body: [
         "Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under old queries.",
-        "SQL promises no order, so the database can reorganise rows freely.",
-        "A pattern, unlike a sequence of steps, also splits easily across processor cores.",
+        "SQL promises no order, so the database may move rows freely. With a loop, it cannot tell whether the code relies on the order.",
+        "A pattern, unlike a fixed sequence of steps, gives the database a better chance to run in parallel across cores.",
       ],
       callout: { kind: "key", text: "Declarative languages leave room to optimise and to run in parallel." },
       changed: [{ sign: "~", text: "The database moves rows to reclaim space" }],
@@ -177,11 +179,11 @@ export const declarative: SceneSpec = {
       tags: { reduce: "key 1995-12", report: "1995-12: 7" },
       camera: { focus: ["s1", "s2", "reduce", "report"] },
       body: [
-        "MapReduce processes large amounts of data in bulk, across many machines.",
+        "Google popularised MapReduce for crunching huge datasets on clusters of machines. MongoDB and CouchDB offered a limited form for read-only queries.",
         "You supply two pure functions, map and reduce, and the framework calls them repeatedly.",
         "It is neither fully declarative nor fully imperative.",
       ],
-      callout: { kind: "key", text: "Purity lets the framework run map and reduce anywhere, in any order, and retry them after a crash." },
+      callout: { kind: "key", text: "Because map and reduce are pure, the database can schedule them freely and rerun them after a crash." },
       changed: [{ sign: "+", text: "Two sightings emit one key; reduce adds them" }],
     }),
     step({
@@ -213,7 +215,7 @@ export const declarative: SceneSpec = {
         "Two carefully matched functions are harder to write than one query, and give the optimiser less to work with.",
         "So MongoDB added a declarative aggregation pipeline for the same job: $match, then $group.",
       ],
-      callout: { kind: "watch", text: "A NoSQL system can end up reinventing SQL in disguise." },
+      callout: { kind: "watch", text: "A NoSQL query language can drift back towards SQL's features under a different syntax." },
       changed: [{ sign: "~", text: "The shark count as two pipeline stages" }],
     }),
   ],

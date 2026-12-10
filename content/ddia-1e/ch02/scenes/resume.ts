@@ -47,12 +47,12 @@ export const resume: SceneSpec = {
       tags: { users: "user_id 251", positions: "user_id", education: "user_id", contact: "user_id" },
       camera: { focus: TABLES, phoneFocus: ["app", "users", "education"] },
       body: [
-        "App code works with objects, but SQL stores tables, rows and columns.",
+        "When the book was written, most app code worked with objects, but SQL stores tables, rows and columns.",
         "So a translation layer sits between them: the impedance mismatch.",
         "ORM frameworks cut the boilerplate, but they cannot make the two models the same.",
       ],
       callout: { kind: "key", text: "Object code and relational tables do not line up, so some translation is always needed." },
-      changed: [{ sign: "+", text: "One résumé spread over four tables, joined by user_id" }],
+      changed: [{ sign: "+", text: "The résumé's own rows spread over four of Figure 2-1's six tables, joined by user_id" }],
     }),
     step({
       id: "document",
@@ -90,7 +90,7 @@ export const resume: SceneSpec = {
         "The nesting makes the one-to-many tree visible.",
       ],
       callout: { kind: "key", text: "For self-contained, tree-shaped data, the document model gives better locality: one read instead of many." },
-      changed: [{ sign: "~", text: "Four tables fold into one document" }],
+      changed: [{ sign: "~", text: "The users row and its three one-to-many tables fold into one document" }],
     }),
     step({
       id: "simpler",
@@ -106,8 +106,8 @@ export const resume: SceneSpec = {
       highlight: ["org"],
       camera: { focus: ["app", "doc", "org"] },
       body: [
-        "If data is a tree loaded all at once, documents keep code simple.",
-        "Once the app needs many-to-many links, you denormalise or join in the app, which is usually slower.",
+        "If data is a tree loaded all at once, documents keep code simple, and shredding it into tables makes the schema clumsy.",
+        "Once the app needs many-to-many links, you either denormalise and keep copies consistent yourself, or join in the app, which is usually slower.",
         "Neither model wins in general.",
       ],
       callout: { kind: "key", text: "The relationships in your data decide which model gives simpler code." },
@@ -126,12 +126,12 @@ export const resume: SceneSpec = {
       rows: { doc: 8 },
       camera: { focus: ["app", "doc"] },
       body: [
-        "A document is stored as one continuous string, so rendering a whole profile is one fetch.",
+        "Documents are usually saved as one continuous string, so rendering a whole profile takes one fetch.",
         "That locality only pays when you need most of the document.",
         "The database usually reads all of it, even for one field, and rewrites all of it on update.",
       ],
       callout: { kind: "watch", text: "Keep documents small and avoid writes that grow them." },
-      changed: [{ sign: "~", text: "A one-field update rewrites the whole document" }],
+      changed: [{ sign: "~", text: "A one-field update usually rewrites the whole document" }],
     }),
   ],
 };
@@ -141,7 +141,8 @@ export const resumeBlock: SceneBlock = {
   title: "The résumé example",
   covers: ["2.3", "2.4", "4.1", "4.5"],
   featured: true,
-  // Figure 2-1's four tables; the document needs one query.
+  // The four of Figure 2-1's six tables that hold the résumé's own rows, one query each by user_id;
+  // the document needs one query.
   metrics: () => ({ ...CH2_METRICS, "queries.tables": 4, "queries.doc": 1 }),
   source: "book",
   sourceNote: CH2_NOTE,

@@ -61,16 +61,16 @@ export const schema: SceneSpec = {
       panes: [
         onWrite({
           flows: [{ link: "src-gate", op: "write", rate: "rps" }, { link: "src-gate", op: "fail", rate: "rps" }, { link: "gate-table", op: "write", rate: "rps" }],
-          flags: [{ at: "gate", text: "No first_name: rejected", level: "warn" }],
+          flags: [{ at: "gate", text: "Unknown column: rejected (example)", level: "warn" }],
         }),
         onRead({ tags: { reader: "expects a shape" } }),
       ],
       body: [
-        "Calling document databases \"schemaless\" misleads: the code reading the data still expects a structure.",
+        "Calling document databases \"schemaless\" misleads: the code reading the data usually expects a structure.",
         "The difference is when the structure applies.",
-        "Schema-on-read interprets data when it is read. Schema-on-write checks every write.",
+        "Schema-on-read leaves the structure implicit and applies it when data is read. Schema-on-write makes it explicit and checks every write.",
       ],
-      callout: { kind: "key", text: "Reading code assumes a schema anyway. The choice is whether the database enforces it on write." },
+      callout: { kind: "key", text: "Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write." },
       changed: [{ sign: "+", text: "A write path with a schema check, and one without" }],
     }),
     step({
@@ -87,8 +87,8 @@ export const schema: SceneSpec = {
       ],
       body: [
         "With documents, you start writing first_name and last_name, and add read-time code for old records.",
-        "With a relational schema, you add the column and backfill it. ALTER TABLE is usually fast.",
-        "Rewriting every row is slow anywhere, so you can leave the column empty and fill it on read.",
+        "With a relational schema, you add the column (ALTER TABLE is usually fast) and backfill it.",
+        "Rewriting every row will probably take a long time, whatever the database. Instead, you can leave the column empty and fill it on read.",
       ],
       callout: { kind: "key", text: "Schema changes need not mean downtime; backfilling every row is the slow part on any database." },
       changed: [{ sign: "~", text: "A full name becomes first_name and last_name" }],
@@ -108,7 +108,7 @@ export const schema: SceneSpec = {
           links: { "p-gate": "warn", "gate-table": "idle" },
           flows: [{ link: "p-gate", op: "fail", rate: "rps" }],
           util: {},
-          flags: [{ at: "gate", text: "Rejects most shapes", level: "bad" }],
+          flags: [{ at: "gate", text: "Partner's new shape: rejected (example)", level: "bad" }],
         },
         {
           label: "Schema-on-read",
