@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { DesignGraph, SimResult } from "@/src/contracts";
+import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
+import { BreakIt } from "./BreakIt";
 import { ErrorNotice } from "./Notice";
 import { checkRunnable, friendlyWarnings } from "./runCheck";
 import { RunResults, Verdict } from "./RunResults";
@@ -9,6 +10,7 @@ import type { ScenarioView } from "./view";
 
 // 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
 const RUNS = 20;
+const OPTS = { runs: RUNS, maxRequests: 4000 };
 
 // Whether the results are folded away, kept in the browser like the board's side panels (panels.ts).
 export const DRAWER_KEY = "sdm:run-results-collapsed";
@@ -29,7 +31,7 @@ function saveOpen(open: boolean) {
 
 export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[] }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
-  const [state, setState] = useState<{ mine: SimResult; refs: SimResult[] } | null>(null);
+  const [state, setState] = useState<{ mine: SimResult; refs: SimResult[]; graph: DesignGraph } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -55,11 +57,11 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
     setBusy(true);
     setError(null);
     try {
-      const opts = { runs: RUNS, maxRequests: 4000 };
+      const opts = OPTS;
       const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts });
       const refs: SimResult[] = [];
       for (const r of scenario.references) refs.push(await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts }));
-      setState({ mine, refs });
+      setState({ mine, refs, graph }); // the graph that ran: probes compare against it, not later edits
       onBottleneck(mine.nodes.find((n) => n.bottleneck)?.id ?? null);
     } catch (e) {
       setError(e);
@@ -69,6 +71,8 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   }
 
   const tcNow = scenario.testCases.find((t) => t.id === caseId)!;
+  // A probe reruns this design with the same client and budget as the plain run.
+  const runProbe = (g: DesignGraph, tc: TestCase) => sim.current!.run<SimResult>({ kind: "monte_carlo", graph: g, testCase: tc, opts: OPTS });
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
     <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t border-[#004add] bg-white p-4">
@@ -93,6 +97,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
             <ul className="list-disc pl-5">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
           </details>
         )}
+        {state && scenario.grading === "sim" && <BreakIt key={`${state.mine.graphHash}:${state.mine.testCaseId}`} probes={scenario.probes ?? []} graph={state.graph} testCase={tcNow} before={state.mine} run={runProbe} labelOf={labelOf} />}
         {state && <p className="mt-2 text-xs text-neutral-600">Rankings between designs are reliable; absolute numbers are within roughly 20 to 50%.</p>}
         {error !== null && !(error instanceof Error) && <ErrorNotice error={error} />}
       </div>

@@ -1,0 +1,85 @@
+// Each "Break it" probe's lesson makes a claim about what happens; this checks the claim against the
+// reference designs, with a fixed seed and the run drawer's own budget (20 runs of 4,000 requests).
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { ScenarioPublic, type DesignGraph, type SimResult } from "@/src/contracts";
+import { monteCarlo } from "@/src/sim";
+import { applyProbe, missingTargets, probeTargets } from "@/src/sim/probe";
+
+const load = (slug: string) => ScenarioPublic.parse(JSON.parse(readFileSync(path.join(process.cwd(), "content/ddia-1e/ch01/scenarios", slug, "scenario.json"), "utf8")));
+const OPTS = { runs: 20, maxRequests: 4000, seed: 1 };
+const worst = (r: SimResult, k: "p99Ms" | "errorRate") => Math.max(...Object.values(r.ops).map((o) => o[k]));
+const util = (r: SimResult, id: string) => r.nodes.find((n) => n.id === id)!.utilisation;
+const passes = (r: SimResult, id: string) => r.invariants.find((i) => i.id === id)!.pass;
+const hasCache = (g: DesignGraph) => g.nodes.some((n) => n.type === "cache");
+
+type Claim = (before: SimResult, after: SimResult, ref: { id: string; graph: DesignGraph }) => void;
+function check(slug: string, claims: Record<string, Claim>) {
+  const s = load(slug);
+  const tc = s.testCases[0];
+  it("has a claim checked for every probe, and every probe fits some reference", () => {
+    expect(s.probes.map((p) => p.id).sort()).toEqual(Object.keys(claims).sort());
+    for (const p of s.probes) expect(s.referenceSolutions.some((r) => missingTargets(r.graph, p).length === 0), p.id).toBe(true);
+    for (const p of s.probes) for (const f of p.failures) expect(probeTargets(p)).toContain(f.nodeType);
+  });
+  for (const ref of s.referenceSolutions) {
+    const before = monteCarlo(ref.graph, tc, OPTS);
+    for (const p of s.probes) {
+      if (missingTargets(ref.graph, p).length) continue;
+      it(`${p.id} on ${ref.id} does what its lesson says`, () => {
+        const a = applyProbe(ref.graph, tc, p);
+        claims[p.id](before, monteCarlo(a.graph, a.testCase, OPTS), ref);
+      });
+    }
+  }
+}
+
+describe("home-timeline probes", () => {
+  check("home-timeline", {
+    // Reads sent to a down cache fail; the errors check flips.
+    "cache-down": (b, a) => {
+      expect(worst(a, "errorRate")).toBeGreaterThan(0.2);
+      expect(passes(b, "errors")).toBe(true);
+      expect(passes(a, "errors")).toBe(false);
+    },
+    // Hurts most with no cache; barely moves p99 behind one.
+    "db-slow": (b, a, r) => {
+      const rise = worst(a, "p99Ms") / worst(b, "p99Ms");
+      if (hasCache(r.graph)) expect(rise).toBeLessThan(1.5);
+      else expect(rise).toBeGreaterThan(2);
+    },
+    // A component near its limit queues and the tail grows; headroom takes it.
+    "burst-3x": (b, a, r) => {
+      const rise = worst(a, "p99Ms") / worst(b, "p99Ms");
+      if (hasCache(r.graph)) expect(rise).toBeLessThan(1.5);
+      else expect(rise).toBeGreaterThan(1.5);
+    },
+    // Four reads in five miss: the database's load rises many times over.
+    "cold-cache": (b, a, r) => {
+      const db = r.graph.nodes.find((n) => n.type === "database")!.id;
+      expect(util(a, db)).toBeGreaterThan(5 * util(b, db));
+    },
+  });
+});
+
+describe("llm-latency-budget probes", () => {
+  check("llm-latency-budget", {
+    // The chain's delays add up; the short-prompt design keeps room under the target.
+    "llm-slow": (b, a, r) => {
+      expect(worst(a, "p99Ms")).toBeGreaterThan(2 * worst(b, "p99Ms"));
+      expect(passes(a, "ask_p99")).toBe(r.id === "stream-and-shrink");
+    },
+    // Questions during the outage fail: about its share of the measured window (20 of 100 s).
+    "llm-down": (_b, a) => {
+      expect(worst(a, "errorRate")).toBeGreaterThan(0.1);
+      expect(worst(a, "errorRate")).toBeLessThan(0.35);
+    },
+    // Slow calls fill their slots and the tail grows; faster calls take the burst.
+    "burst-3x": (b, a, r) => {
+      const rise = worst(a, "p99Ms") / worst(b, "p99Ms");
+      if (r.id === "stream-and-shrink") expect(rise).toBeLessThan(1.2);
+      else expect(rise).toBeGreaterThan(1.4);
+    },
+  });
+});

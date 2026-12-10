@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ComponentType } from "./components";
 import { DesignGraph } from "./graph";
-import { TestCase } from "./sim";
+import { Failure, LoadProfile, TestCase } from "./sim";
 
 // `page` is the page in our PDF (books/<book>.pdf, a calibre ebook without print page numbers), used
 // by the citation check against the index. People see the chapter and `section` heading instead,
@@ -132,6 +132,22 @@ export const ReferenceSolution = z.object({
   ours: z.boolean().optional(),
 });
 
+// "Break it" (GH-57): one change run against the learner's own design after a normal run, so they see
+// what fails and why. Failures target a component type (`nodeType`), not a node id, because the
+// learner's board has its own ids; write `nodeId: "*"` with them. `patch` sets params on every node
+// of a type, e.g. a cache's hitRate at 0.2 for "steady state at a low hit rate". The same shape is
+// meant to drive approach feedback later (M9), so it stays plain data. See src/sim/probe.ts.
+export const Probe = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1), // "Kill the cache"
+  failures: z.array(Failure.extend({ nodeType: ComponentType })).default([]),
+  burst: LoadProfile.shape.burst,
+  patch: z.array(z.object({ nodeType: ComponentType, params: z.record(z.string(), z.number()) })).default([]),
+  lessonMd: z.string().min(1), // one or two plain sentences: what this shows; our words
+  ref: PageRef.optional(),
+});
+export type Probe = z.infer<typeof Probe>;
+
 export const ScenarioPublic = z
   .object({
   id: z.string(),
@@ -162,10 +178,12 @@ export const ScenarioPublic = z
     )
     .default([]),
   referenceSolutions: z.array(ReferenceSolution).min(1),
+  probes: z.array(Probe).default([]), // sim scenarios only: "Break it" on the learner's own design
   concepts: z.array(z.object({ term: z.string(), ref: PageRef })),
 })
   .superRefine((s, ctx) => {
     if (s.grading === "sim" && s.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator scenario needs a test case" });
+    if (s.grading !== "sim" && s.probes.length > 0) ctx.addIssue({ code: "custom", path: ["probes"], message: "probes run the simulator: sim scenarios only" });
     if (s.grading !== "model") return;
     if (!s.domain) return ctx.addIssue({ code: "custom", path: ["domain"], message: "a model scenario needs a domain" });
     if (!s.workload) return ctx.addIssue({ code: "custom", path: ["workload"], message: "a model scenario needs a workload" });
