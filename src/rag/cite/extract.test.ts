@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractClaims, lessonClaims, parseRefLine, type ChapterContent } from "./extract";
+import type { Problem } from "@/src/contracts";
+import { extractClaims, lessonClaims, parseRefLine, type ChapterContent, problemClaims } from "./extract";
 
 const lessonMd = `# Chapter
 
@@ -157,5 +158,46 @@ describe("hover explanations", () => {
       ["explain:s:db:model", "In this model it is the bottleneck.", "Describing Load", true],
       ["explain:s:queue", "A waiting line. Jobs wait here.", undefined, true],
     ]);
+  });
+});
+
+describe("problem claims", () => {
+  const ref = (section: string, chapter = 1) => ({ book: "ddia-1e", chapter, page: 29, section });
+  const problem = {
+    id: "p",
+    briefMd: "A shop takes orders.",
+    refs: [ref("Describing Load")],
+    approaches: [
+      {
+        id: "cache",
+        tradeoffsMd: "A cache absorbs reads. In this model it costs %{cost}.",
+        refs: [],
+        probes: [{ id: "cold", lessonMd: "A cold cache hits the database.", ref: ref("Reliability") }, { id: "spike", lessonMd: "A spike queues." }],
+        feedback: [{ md: "Your p99 is %{p99}." }],
+      },
+    ],
+    wrong: [{ id: "bigger", whyMd: "One machine runs out.", refs: [ref("Messaging Systems", 11)] }],
+  } as unknown as Problem;
+  const byId = new Map(problemClaims(problem, "content/problems/caching/p.json", "ddia-1e").map((c) => [c.id, c]));
+
+  it("cites the line's own ref, else the problem's", () => {
+    expect(byId.get("problem:p:brief")).toMatchObject({ chapter: 1, ref: { section: "Describing Load" } });
+    expect(byId.get("problem:p:approach:cache")).toMatchObject({ ref: { section: "Describing Load" }, text: "A cache absorbs reads." });
+    expect(byId.get("problem:p:probe:cache:cold")).toMatchObject({ ref: { section: "Reliability" } });
+    expect(byId.get("problem:p:wrong:bigger")).toMatchObject({ chapter: 11, ref: { section: "Messaging Systems" } });
+    expect(byId.get("problem:p:brief")!.ours).toBeUndefined();
+  });
+
+  it("reports lines with no ref, and sentences about our model, as ours", () => {
+    expect(byId.get("problem:p:probe:cache:spike")).toMatchObject({ ours: true, chapter: 1 });
+    expect(byId.get("problem:p:feedback:cache:1")).toMatchObject({ ours: true, text: "Your p99 is N." });
+    expect(byId.get("problem:p:approach:cache:model")).toMatchObject({ ours: true, text: "In this model it costs N." });
+  });
+
+  it("is loaded with its chapter", async () => {
+    const { loadClaims } = await import("./load");
+    const claims = await loadClaims(process.cwd(), "ddia-1e", [11]);
+    expect(claims.length).toBeGreaterThan(0);
+    expect(claims.every((c) => c.chapter === 11 && c.id.startsWith("problem:"))).toBe(true);
   });
 });

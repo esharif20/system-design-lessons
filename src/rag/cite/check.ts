@@ -105,6 +105,12 @@ export async function runCite(deps: CiteDeps, opts: CiteOpts): Promise<CiteResul
   const capMicros = Math.floor(opts.maxGbp * GBP_TO_USD * 1_000_000);
   deps.print(`${opts.book}: ${opts.claims.length} claims; estimate (upper, before the cache) ${(estimate / GBP_TO_USD / 10_000).toFixed(1)}p; cap ${(capMicros / GBP_TO_USD / 10_000).toFixed(0)}p`);
   if (!opts.yes) {
+    for (const n of [...new Set(opts.claims.map((c) => c.chapter))].sort((a, b) => a - b)) {
+      const of = opts.claims.filter((c) => c.chapter === n);
+      const problems = of.filter((c) => c.id.startsWith("problem:"));
+      const ours = (xs: Claim[]) => xs.filter((c) => c.ours).length;
+      deps.print(`chapter ${n}: ${of.length} claims, ${ours(of)} ours; from problems ${problems.length}, ${ours(problems)} ours`);
+    }
     deps.print("nothing spent: run again with --yes");
     return { status: "estimated", rows: [], failures: [], estimateMicros: estimate, spentMicros: 0 };
   }

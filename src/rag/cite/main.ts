@@ -1,6 +1,4 @@
-// `pnpm rag:cite [--book ddia-1e] [--chapter 1,2] [--yes] [--max-gbp 0.5] [--cache <file>] [--pages]`.
-// --pages prints PDF pages for the owner's local run; it is ignored when CI is set (public logs).
-// Exits 1 when any claim is unsupported or cites the wrong section or page.
+// `pnpm rag:cite`; HELP below lists the options. Exits 1 when any claim is unsupported or cites the wrong section or page.
 import { safeError } from "../errors";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -13,8 +11,14 @@ import { EMBED_MODEL, normalise, queryText } from "../embed";
 import { SCRATCH_DIR } from "../pdf";
 import { EMBED_DIMS } from "../store";
 import { JUDGE_MODEL, runCite } from "./check";
-import { extractClaims } from "./extract";
-import { loadChapters } from "./load";
+import { loadClaims } from "./load";
+
+export const HELP = `pnpm rag:cite [--book ddia-1e] [--chapter 1,2] [--yes] [--max-gbp 0.5] [--cache <file>] [--pages]
+
+Checks the claims in content/ against the book. Without --yes it only counts them and estimates the cost.
+--chapter  covers a chapter's lesson, terms, scenarios, scenes and diagrams, and every practice
+           problem line (content/problems) that cites that chapter.
+--pages    prints PDF pages for the owner's local run; ignored when CI is set (public logs).`;
 
 function need(name: string): string {
   const v = process.env[name];
@@ -27,6 +31,10 @@ export async function citeMain(argv: string[], db: Db): Promise<number> {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
+  if (argv.includes("--help")) {
+    console.log(HELP);
+    return 0;
+  }
   try {
     const book = value("book") ?? "ddia-1e";
     if (!/^[a-z0-9][a-z0-9-]*$/.test(book)) throw new Error("--book must be a book id");
@@ -34,7 +42,7 @@ export async function citeMain(argv: string[], db: Db): Promise<number> {
     if (!Number.isFinite(maxGbp) || maxGbp < 0) throw new Error("--max-gbp must be a number");
     const chapters = value("chapter")?.split(",").map(Number);
     if (chapters?.some((n) => !Number.isInteger(n) || n < 1)) throw new Error("--chapter must be chapter numbers, e.g. 1,2");
-    const claims = (await loadChapters(process.cwd(), book, chapters)).flatMap(extractClaims);
+    const claims = await loadClaims(process.cwd(), book, chapters);
     const cacheFile = path.resolve(value("cache") ?? path.join(SCRATCH_DIR, `cite-verdicts-${book}.json`)); // hashes and verdicts only
     const mailer: Mailer = process.env.RESEND_API_KEY ? resendMailer() : { send: async ({ subject }) => console.log(`budget alert: ${subject}`) };
     const yes = argv.includes("--yes");
