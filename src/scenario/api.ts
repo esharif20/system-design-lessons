@@ -86,6 +86,8 @@ export function describeError(e: unknown): { title: string; body: string; signIn
   switch (code) {
     case "auth_required":
       return { title: "Sign in to use the AI parts", body: "Estimates, the brief and the whiteboard work without an account. Questions to the client and the reviewer need a GitHub sign-in.", signIn: true };
+    case "owner_only":
+      return { title: "AI review is open to the site owner only for now", body: "You can still run your design and compare it with the reference designs. There is no AI review or grade." };
     case "daily_limit":
       return { title: "You have used today's AI sessions", body: "The limit resets tomorrow. You can still draw, run and compare designs." };
     case "global_cap":

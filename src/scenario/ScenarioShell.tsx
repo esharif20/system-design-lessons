@@ -27,7 +27,7 @@ import type { ScenarioView } from "./view";
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
 const CARD = "min-w-0 rounded-[10px] bg-paper p-5 sm:px-6 sm:py-[22px]";
 
-function HowThisGoes({ limitMin }: { limitMin: number }) {
+function HowThisGoes({ limitMin, byModel }: { limitMin: number; byModel: boolean }) {
   return (
     <div className="hidden lg:block">
       <h2 className="t-h2">How this goes</h2>
@@ -36,7 +36,7 @@ function HowThisGoes({ limitMin }: { limitMin: number }) {
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-baseline gap-3 py-2">
             <span className="num w-5 shrink-0 text-sm text-muted">{i + 1}</span>
-            <span><span className="font-semibold">{STEP_LABEL[s]}</span> <span className="text-muted">{STEP_HINT[s]}</span></span>
+            <span><span className="font-semibold">{STEP_LABEL[s]}</span> <span className="text-muted">{byModel && s === "run" ? "Check what each operation costs." : STEP_HINT[s]}</span></span>
           </li>
         ))}
       </ol>
@@ -61,7 +61,7 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
       <section className={`${CARD} @container`} aria-label={step === "brief" ? "How this goes" : STEP_LABEL[step]} data-pane="work">
         <div className="grid h-full content-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_34rem] @4xl:content-stretch">
           <LoadScene scenario={scenario} />
-          <div className="min-w-0">{step === "brief" ? <HowThisGoes limitMin={scenario.timeLimitMin} /> : task}</div>
+          <div className="min-w-0">{step === "brief" ? <HowThisGoes limitMin={scenario.timeLimitMin} byModel={scenario.grading === "model"} /> : task}</div>
         </div>
       </section>
     </div>

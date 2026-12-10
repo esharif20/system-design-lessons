@@ -34,12 +34,14 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         const { references } = await api.reveal(scenario.id, sessionId ?? undefined);
         set({ refs: references });
         const tc = scenario.testCases[0];
-        const so = { runs: 20, maxRequests: 4000 };
-        const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
-        const refResults: Record<string, SimResult> = {};
-        for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
-        const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
-        set({ mine, refResults, compare });
+        if (tc) {
+          const so = { runs: 20, maxRequests: 4000 };
+          const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
+          const refResults: Record<string, SimResult> = {};
+          for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
+          const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
+          set({ mine, refResults, compare });
+        }
       } catch (e) {
         set({ error: e });
       }
