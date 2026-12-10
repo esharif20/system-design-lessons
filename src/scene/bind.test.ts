@@ -164,3 +164,29 @@ describe("the fan-out scene", () => {
     }
   });
 });
+
+describe("what if and predict (GH-73, GH-74 contract)", () => {
+  const m = fanoutMetrics(base, 5_000_000);
+  const ref = { id: "ddia-1e/ch01#describing-load", title: "Describing Load" } as never;
+  const step: StepSpec = {
+    ...fanout.steps[2], whatIf: { label: "What if", base: "Fan-out on write", options: [
+      { id: "read", label: "Fan-out on read", note: "Store load {read.util|pct}", util: { store: "read.util" }, down: ["cache"], ref },
+      { id: "kept", label: "Same chips", note: "x", ours: true },
+    ] },
+    predict: { question: "Q", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], answer: "a", why: "Cache load {write.util|pct}", ref },
+  };
+  const s = bindStep(step, m);
+  it("binds an option as the step's view with its own fields laid over, on the same metrics", () => {
+    const [o, kept] = s.whatIf!.options;
+    expect(o.down).toEqual(["cache"]);
+    expect(o.util.store).toBe(m["read.util"]);
+    expect(o.show).toEqual(s.show);
+    expect(o.note).toBe(`Store load ${format(m["read.util"], "pct")}`);
+    expect(o.ref).toBe(ref);
+    expect(kept.chips).toEqual(s.chips);
+    expect(kept.ours).toBe(true);
+  });
+  it("fills the predict explanation from the metrics", () => {
+    expect(s.predict!.why).toBe(`Cache load ${format(m["write.util"], "pct")}`);
+  });
+});

@@ -28,7 +28,12 @@ export type Claim = {
 };
 
 type PageRef = { book: string; chapter: number; page: number; section?: string };
-type StepLike = { id: string; lesson?: string; title?: string; body?: string[]; card?: { text: string }; callout?: { text: string } };
+type CitedLike = { ref?: { chapter: number; section?: string }; ours?: boolean };
+type StepLike = {
+  id: string; lesson?: string; title?: string; body?: string[]; card?: { text: string }; callout?: { text: string };
+  whatIf?: { options: ({ id: string; label: string; note: string } & CitedLike)[] };
+  predict?: { question: string; options: { id: string; label: string }[]; answer: string; why: string; ref: { chapter: number; section?: string } };
+};
 type EntityLike = { id: string; explain?: { line: string; why: string[]; ref?: { chapter: number; section?: string }; ours?: boolean } };
 export type ChapterContent = {
   book: string;
@@ -107,10 +112,18 @@ export function extractClaims(c: ChapterContent): Claim[] {
       const { book, model } = splitModel(st.body ?? []);
       const fill = (xs: (string | undefined)[]) => xs.filter(Boolean).join("\n").replace(/\{[^}]+\}/g, "N");
       const words = fill([st.title, ...book, st.card?.text, st.callout?.text]);
-      if (!words.trim()) continue;
       const section = st.lesson ? bySection.get(st.lesson) : undefined;
-      out.push({ id: `scene:${scene.id}:${st.id}`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: words, ref: section ? { section } : undefined });
+      if (words.trim()) out.push({ id: `scene:${scene.id}:${st.id}`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: words, ref: section ? { section } : undefined });
       if (model.length) out.push({ id: `scene:${scene.id}:${st.id}:model`, file, step: st.lesson, chapter: c.chapter, kind: "text", text: fill(model), ref: section ? { section } : undefined, ours: true });
+      // "What if" options and the predict answer (GH-73, GH-74): each under its own ref, or ours.
+      for (const o of st.whatIf?.options ?? []) {
+        out.push({ id: `whatif:${scene.id}:${st.id}:${o.id}`, file, step: st.lesson, chapter: o.ref?.chapter ?? c.chapter, kind: "text", text: fill([`${o.label}.`, o.note]), ...(o.ref ? { ref: { section: o.ref.section } } : { ours: true }) });
+      }
+      const p = st.predict;
+      if (p) {
+        const answer = p.options.find((o) => o.id === p.answer)?.label;
+        out.push({ id: `predict:${scene.id}:${st.id}`, file, step: st.lesson, chapter: p.ref.chapter, kind: "text", text: fill([p.question, answer, p.why]), ref: { section: p.ref.section } });
+      }
     }
   }
   for (const [name, d] of Object.entries(c.diagrams ?? {})) {

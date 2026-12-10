@@ -205,3 +205,22 @@ describe("problem claims", () => {
     expect(claims.every((c) => c.chapter === 11 && c.id.startsWith("problem:"))).toBe(true);
   });
 });
+
+describe("what if and predict (GH-73, GH-74)", () => {
+  const ref = { book: "ddia-1e", chapter: 1, section: "Describing Load" };
+  const claims = extractClaims({
+    book: "ddia-1e", chapter: 1, dir: "content/ddia-1e/ch01",
+    scenes: [{ file: "f.ts", scene: { id: "s", steps: [{
+      id: "w", lesson: "3.4",
+      whatIf: { options: [{ id: "read", label: "Fan-out on read", note: "Each read merges {n} timelines.", ref }, { id: "down", label: "Cache down", note: "Reads fall back.", ours: true }] },
+      predict: { question: "Which gets busier?", options: [{ id: "a", label: "The cache" }, { id: "b", label: "The store" }], answer: "a", why: "Each post is copied {n} times.", ref },
+    }] } }],
+  });
+  it("claims each option under its ref or as ours, and the predict question, answer and why under its ref", () => {
+    expect(claims.filter((c) => !c.id.startsWith("scene:")).map((c) => [c.id, c.text, c.ref?.section, c.ours ?? false])).toEqual([
+      ["whatif:s:w:read", "Fan-out on read.\nEach read merges N timelines.", "Describing Load", false],
+      ["whatif:s:w:down", "Cache down.\nReads fall back.", undefined, true],
+      ["predict:s:w", "Which gets busier?\nThe cache\nEach post is copied N times.", "Describing Load", false],
+    ]);
+  });
+});

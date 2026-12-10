@@ -14,7 +14,8 @@ export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author" |
 
 // What a block says about itself on hover (GH-56): one plain line, then at most three sentences.
 // It cites the section that says so, or is marked ours: our example system or general knowledge.
-export type Explain = { line: string; why: string[] } & ({ ref: PublicRef; ours?: never } | { ours: true; ref?: never });
+export type Cited = { ref: PublicRef; ours?: never } | { ours: true; ref?: never };
+export type Explain = { line: string; why: string[] } & Cited;
 
 export type Entity = {
   id: string;
@@ -106,6 +107,15 @@ export type Chart = {
   axis: string;
 };
 
+// "What if" (GH-73): the reader switches a step to another mechanism the book describes, or breaks one
+// part. Each option overrides the step's view fields over the same metrics; `chips` replaces the
+// step's chips when given. `base` names the step as written ("Fan-out on write").
+export type WhatIfOption = Partial<ViewSpec> & { id: string; label: string; note: string; chips?: ChipSpec[] } & Cited;
+export type WhatIfSpec = { label: string; base: string; options: WhatIfOption[] };
+// Predict, then reveal (GH-74): one guess before the step's numbers show. The answer key is the
+// book's claim, so it always cites; `why` may name metrics ("{write.util|pct}").
+export type PredictSpec = { question: string; options: { id: string; label: string }[]; answer: string; why: string; ref: PublicRef };
+
 export type StepSpec = ViewSpec & {
   id: string;
   name: string; // short, for the stepper and "Next: <name>"
@@ -125,6 +135,8 @@ export type StepSpec = ViewSpec & {
   chart?: ChartSpec;
   opLabels?: Partial<Record<Op, string>>; // this step's names for packet kinds in the legend ("Lookup")
   timeline?: TimelineSpec; // rows of bars under the stage (TimeBars.tsx)
+  whatIf?: WhatIfSpec;
+  predict?: PredictSpec;
 };
 
 // `value` and `when` are metric names (or a literal width); a row shows when `when` is at least 1.
@@ -192,7 +204,10 @@ export type StepState = View & {
   panes?: Pane[];
   lesson?: string;
   chart?: Chart;
+  whatIf?: { label: string; base: string; options: WhatIf[] };
+  predict?: PredictSpec;
 };
+export type WhatIf = View & { id: string; label: string; note: string; chips: Chip[] } & Cited;
 
 // A chapter: lesson.md gives the order and the text; scene blocks replace runs of lesson steps.
 export type SceneBlock = {

@@ -5,7 +5,7 @@ import {
   type FanoutDesign, type FanoutInput,
 } from "@/src/explainer/model";
 import type {
-  Chart, ChartSpec, Series, Chip, ChipSpec, Flow, FlagSpec, Format, Level, Metrics, Pane, SliderSpec, StepSpec, StepState, View, ViewSpec,
+  Chart, ChartSpec, Series, Chip, ChipSpec, Flow, FlagSpec, Format, Level, Metrics, Pane, SliderSpec, StepSpec, StepState, View, ViewSpec, WhatIf,
 } from "./types";
 
 const int = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
@@ -101,6 +101,18 @@ export function bindStep(s: StepSpec, m: Metrics, previous?: StepState, series: 
     ...(panes ? { panes } : {}),
     ...(s.lesson ? { lesson: s.lesson } : {}),
     ...(s.chart ? { chart: bindChart(s.chart, m, series) } : {}),
+    ...(s.whatIf ? { whatIf: { label: s.whatIf.label, base: s.whatIf.base, options: s.whatIf.options.map((o) => bindWhatIf(s, o, m, chips)) } } : {}),
+    ...(s.predict ? { predict: { ...s.predict, why: fill(s.predict.why, m) } } : {}),
+  };
+}
+
+// An option is the step's view with the option's fields laid over it, bound to the same metrics.
+function bindWhatIf(s: StepSpec, o: NonNullable<StepSpec["whatIf"]>["options"][number], m: Metrics, stepChips: Chip[]): WhatIf {
+  const { id, label, note, chips, ref, ours, ...view } = o;
+  return {
+    ...bindView({ ...s, ...view }, m), id, label, note: fill(note, m),
+    chips: chips ? chips.map((c) => bindChip(c, m)) : stepChips,
+    ...(ref ? { ref } : { ours: true as const }),
   };
 }
 

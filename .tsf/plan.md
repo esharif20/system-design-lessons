@@ -24,6 +24,9 @@ lane b3: GH-64 GH-68 (done)
 lane b4: GH-72 (done)
 lane m9: GH-59 GH-62 GH-65 GH-66 GH-67 GH-70-fixes (done)
 lane q: GH-61 GH-60 GH-63 GH-69 GH-70 GH-71 (done)
+lane L: GH-73 GH-74
+lane c2: GH-75
+lane k: GH-76 GH-77
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -50,7 +53,12 @@ seat h: lane-builder (the signature visual the redesign stands on)
 seat f: lane-builder (auth: an owner bypass that must never reach production)
 seat a: lane-builder (hard logic: discrete-event engine whose accuracy claims are public)
 seat c: lane-builder (money and auth: ledger, caps, owner gate)
-review: GH-9 GH-8 GH-11
+review: GH-76
+skills L: frontend motion
+seat L: lane-builder (carries the contract UI on the 465-line ChapterLesson; book faithfulness)
+skills c2: none
+skills k: frontend
+review(old): GH-9 GH-8 GH-11
 
 # Plan: chapter 1 slice, core logic (M1)
 
@@ -274,3 +282,10 @@ GH-71 (lane q, worktree q4): src/whiteboard/kit.ts, palette.ts, src/scenario/Whi
 GH-72 (lane b4): src/scenario/RunResults.tsx, Histogram.tsx.
 
 Released 10 Dec 2026: main c297f06 to production; migrations 0006 and 0007 applied to prod Neon first.
+
+## M10: chapter interactivity (issues/M10/), owner yes 10 Dec 2026 ("yes build 1-3")
+Contract on main (scaffold): src/scene/types.ts `WhatIfSpec`/`WhatIfOption`/`PredictSpec`/`Cited`, StepState `whatIf`/`predict`; src/scene/bind.ts `bindWhatIf` (option = Partial<ViewSpec> over the step, same metrics; chips replace when given; note filled); cite extractor claims `whatif:<scene>:<step>:<opt>` (ref or ours) and `predict:<scene>:<step>` (ref). Lesson models are closed-form (src/explainer/model.ts), not the DES: "Break it" in lessons = `down`/cut links/flags with only numbers the model has.
+GH-73 GH-74 (lane L, lane-builder): owns src/scene/ChapterLesson.tsx, src/scene/scene.css, src/scene/bind.ts, src/scene/types.ts (additions only, tell the Lead), new src/scene/{WhatIf,Predict}*.tsx, content/ddia-1e/ch01/**. Gate: send the Lead the ch1 step list (step, options, sections; predict questions) before authoring. Verify `pnpm vitest run src/scene src/rag/cite && pnpm tsc --noEmit`; cite --chapter 1 zero unsupported/wrong_section; overlap.py clean.
+GH-75 (lane c2, lane-builder-standard): owns content/ddia-1e/ch02/** only. Same gate. Verify `pnpm vitest run src/scene content src/rag/cite && pnpm tsc --noEmit`; cite --chapter 2.
+GH-76 GH-77 (lane k, lane-builder-standard): owns src/scenario/{SplitView,compare,ReadOnlyBoard,ReadOnlyLoader,LoadScene}*, BoardScreen.tsx (the SplitView props line only), src/scene/load.ts (GH-77 only if the fit lives there; tell lane L). Verify `pnpm vitest run src/scenario app/practice && pnpm tsc --noEmit`.
+Cite (from a worktree): M=~/dev/projects/system_design_maxing; (set -a; . $M/.env; . $M/.vercel/prod.env; set +a; $M/node_modules/.bin/tsx src/rag/bin.ts cite --chapter N --yes --max-gbp 1). Copy check: cd /private/tmp/claude-501/s/463401490726/scratchpad && python3 -I overlap.py book/ddia.txt <files>. Book passages never in the repo, CI logs or commits.
