@@ -11,7 +11,7 @@ lane j: GH-26 GH-29 GH-36 GH-41 GH-47 GH-50 GH-53
 lane p: GH-44 GH-45 GH-46
 lane s: GH-48 GH-48b
 lane l: GH-49
-lane u: GH-51
+lane u: GH-51 GH-50(ch1 WEAK)
 lane v: GH-52
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
@@ -226,3 +226,8 @@ Owns app/page.tsx, app/layout.tsx, app/books/**/page.tsx (layout wrappers), src/
 
 ## GH-53 (lane j)
 Adds src/book/ChapterList.tsx and content/ddia-1e/ch0*/scenes/map.ts to lane j. GH-52 (lane v) also covers the shelf cover affordance (src/home).
+
+GH-52 lane v also owns: src/scenario layout files (ScenarioShell, BriefPanel, LoadScene; not RunDrawer, RunResults or Whiteboard), src/book/** except ChapterList.tsx, and src/scene/ChapterLesson.tsx plus scene.css (layout only).
+GH-52 lane v also owns src/ui/Nav.tsx and Footer.tsx (frame width token).
+
+GH-50 split, 10 Dec 2026. Lane u takes the remaining chapter 1 WEAK steps: 1.02 1.04 1.07 1.08 1.09 1.13 1.18 1.24 1.29 1.31 1.33 1.35 1.36 1.37 (content/ddia-1e/ch01/scenes/**, plus new files it adds under src/scene). Lane j keeps the existing src/scene files and does GH-53, then the chapter 2 WEAK steps: 2.03 2.10 2.16 2.21 2.24 2.30 2.32 2.35 2.38.
