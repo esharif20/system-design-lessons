@@ -886,7 +886,7 @@
           }
         ]
       },
-      "whyMd": "Adding machines helps only the part that is short of capacity; elsewhere it is effort spent in the wrong place. In this model three times the app servers pass the burst straight on to the same database, and during the sale the p99 is %{ticket-drop.p99} ms.",
+      "whyMd": "An architecture copes with load only where it was built for it: adding machines to a part that was never short of capacity is effort spent in the wrong place. In this model three times the app servers pass the burst straight on to the same database, and during the sale the p99 is %{ticket-drop.p99} ms.",
       "claims": [
         {
           "kind": "fails",

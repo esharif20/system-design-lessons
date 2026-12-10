@@ -136,7 +136,8 @@ export function problemClaims(p: Problem, file: string, book: string): Claim[] {
     if (said.length) out.push({ ...claim, id: `problem:${p.id}:${id}`, text: words(said), ...(ref ? {} : { ours: true }) });
     if (model.length) out.push({ ...claim, id: `problem:${p.id}:${id}:model`, text: words(model), ours: true });
   };
-  add("brief", p.briefMd, main);
+  // A brief sets our own exercise, with our numbers: ours, as scenario briefs are (they are no claim).
+  add("brief", p.briefMd, undefined);
   for (const a of p.approaches) {
     add(`approach:${a.id}`, a.tradeoffsMd, own(a.refs) ?? main);
     for (const x of a.probes) add(`probe:${a.id}:${x.id}`, x.lessonMd, x.ref && own([x.ref]));

@@ -8,7 +8,7 @@
   "tier": "core",
   "minutes": 10,
   "format": "pick",
-  "briefMd": "In this model, a social app's evening peak is about 6,000 requests a second. Nearly all of them read a home timeline: the latest posts from the accounts a user follows. The rest are new posts. An ordinary account has about 75 followers; a few have millions.\n\nPick how timelines are built, then defend it against two evenings: one with ordinary accounts only, and one where famous accounts post too. Timeline p99 under 150 ms, posting p99 under 200 ms, errors under 1%.",
+  "briefMd": "A social app's evening peak is about 6,000 requests a second. Nearly all of them read a home timeline: the latest posts from the accounts a user follows. The rest are new posts. An ordinary account has about 75 followers; a few have millions.\n\nPick how timelines are built, then defend it against two evenings: one with ordinary accounts only, and one where famous accounts post too. Timeline p99 under 150 ms, posting p99 under 200 ms, errors under 1%.",
   "refs": [
     {
       "book": "ddia-1e",

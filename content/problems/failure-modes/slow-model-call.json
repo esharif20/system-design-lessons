@@ -6,7 +6,7 @@
   "tier": "core",
   "minutes": 10,
   "format": "failure",
-  "briefMd": "In this model, a help assistant answers each question with three model calls, one after another (a quick safety check, a short plan, then the answer itself); the answer call is the slow one, about 3.5 seconds on average, and about 20 questions arrive a second.\n\nKeep the p99 under 5 seconds on a normal afternoon, and under 8 seconds while the model provider runs at half speed for half a minute. Errors under 1%.",
+  "briefMd": "A help assistant answers each question with three model calls, one after another: a quick safety check, a short plan, then the answer itself. The answer call is the slow one, about 3.5 seconds on average. About 20 questions arrive a second.\n\nKeep the p99 under 5 seconds on a normal afternoon, and under 8 seconds while the model provider runs at half speed for half a minute. Errors under 1%.",
   "refs": [
     {
       "book": "ddia-1e",
