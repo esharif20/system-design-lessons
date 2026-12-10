@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadProblems } from "@/src/problems/load";
 import { catalogue, problemPage } from "@/src/practice/data";
 import PracticePage from "./page";
 
@@ -38,5 +39,15 @@ describe("/practice", () => {
   it("never sends a PDF page number to the browser", () => {
     for (const p of problems) expect(JSON.stringify(problemPage(p.id))).not.toContain('"page":');
     expect(problemPage("no-such-problem")).toBeNull();
+  });
+});
+
+describe("problems the page cannot play yet", () => {
+  it("leaves count-graded problems out of the catalogue and their pages", () => {
+    const listed = new Set(catalogue().problems.map((p) => p.id));
+    for (const p of loadProblems().filter((x) => x.grading === "model")) {
+      expect(listed.has(p.id)).toBe(false);
+      expect(problemPage(p.id)).toBeNull();
+    }
   });
 });

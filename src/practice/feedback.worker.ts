@@ -10,7 +10,7 @@ export type FeedbackResponse = { id: number; feedback?: ProblemFeedback; why: Re
 self.onmessage = (e: MessageEvent<FeedbackRequest>) => {
   const { id, problem, graph } = e.data;
   try {
-    const why = Object.fromEntries(problem.wrong.map((w) => [w.id, renderTemplate(w.whyMd, problemFeedback(engine, problem, w.graph).values).md]));
+    const why = Object.fromEntries(problem.wrong.flatMap((w) => (w.graph ? [[w.id, renderTemplate(w.whyMd, problemFeedback(engine, problem, w.graph).values).md]] : [])));
     self.postMessage({ id, why, ...(graph && { feedback: problemFeedback(engine, problem, graph) }) } satisfies FeedbackResponse);
   } catch (err) {
     self.postMessage({ id, error: err instanceof Error ? err.message : "Feedback failed." } satisfies FeedbackResponse);

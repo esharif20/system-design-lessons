@@ -81,6 +81,7 @@ describe("approach card", () => {
   it("names each approach, with every number filled in", () => {
     for (const p of loadProblems()) {
       for (const a of p.approaches) {
+        if (!a.graph) continue; // count problems have no board yet
         const f = problemFeedback(engine, p, a.graph);
         const html = renderToStaticMarkup(createElement(ApproachCard, { feedback: f, unchanged: false, terms: [] }));
         expect(html).toContain(`Your approach: ${a.title}`);
