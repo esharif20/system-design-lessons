@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph } from "@/src/contracts";
 import { cacheAside, gateCase, load, mmc, readThrough, withQueue } from "./__fixtures__/graphs";
-import { analyse } from "./analytical";
+import { analyse, analyseRaw } from "./analytical";
 import { erlangC, mmcResponseQuantile } from "./queueing";
 import { validateSimResult } from "./validate";
 
@@ -50,7 +50,7 @@ describe("analyse", () => {
     expect(r.nodes.find((n) => n.bottleneck)!.id).toBe("b");
   });
   it("warns and marks the bottleneck when saturated", () => {
-    const r = analyse(mmc(1, 10), load(120, 100, 10));
+    const r = analyseRaw(mmc(1, 10), load(120, 100, 10));
     expect(r.warnings).toContain("saturated: app");
     expect(r.nodes.find((n) => n.id === "app")).toMatchObject({ bottleneck: true });
     expect(r.nodes[1].utilisation).toBeCloseTo(1.2, 9);

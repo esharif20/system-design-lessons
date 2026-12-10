@@ -1,12 +1,18 @@
 // Test cases the simulator runs, and the result it returns. Results are plain JSON: they cross the
 // Web Worker boundary and are passed to the reviewer model.
 import { z } from "zod";
+import { ComponentType } from "./components";
 import type { DesignGraph } from "./graph";
 
 export const Operation = z.object({
   name: z.string().min(1), // matched by GraphEdge.ops
   share: z.number().min(0).max(1), // fraction of arrivals; shares sum to 1
   kind: z.enum(["read", "write"]), // picks the profile's read or write service time
+  // Component types that can answer this operation: a request has to reach one of them to count.
+  // Absent: a read needs any store (cache, database, object store, search index), a write a
+  // database or object store. A cache counts only with a store behind it, unless this list names
+  // cache and no other store (the cache is then the source of truth). See src/sim/noroute.ts.
+  servedBy: z.array(ComponentType).min(1).optional(),
 });
 
 export const LoadProfile = z.object({

@@ -48,12 +48,14 @@
           {
             "name": "home_timeline",
             "share": 0.97,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["cache", "database"]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": ["database"]
           }
         ]
       },
@@ -84,12 +86,14 @@
           {
             "name": "home_timeline",
             "share": 0.97,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["cache", "database"]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": ["database"]
           }
         ],
         "burst": {
@@ -125,17 +129,20 @@
           {
             "name": "home_timeline",
             "share": 0.9695,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["cache", "database"]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": ["database"]
           },
           {
             "name": "celebrity_post",
             "share": 0.0005,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": ["database"]
           }
         ]
       },
@@ -166,12 +173,14 @@
           {
             "name": "home_timeline",
             "share": 0.97,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["cache", "database"]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": ["database"]
           }
         ]
       },
