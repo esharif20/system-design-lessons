@@ -27,6 +27,8 @@ lane q: GH-61 GH-60 GH-63 GH-69 GH-70 GH-71 (done)
 lane L: GH-73 GH-74 (done)
 lane c2: GH-75 (done)
 lane k: GH-76 GH-77 (done)
+lane c3l: GH-78
+lane c3s: GH-79
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -57,6 +59,10 @@ review: GH-76
 skills L: frontend motion
 seat L: lane-builder (carries the contract UI on the 465-line ChapterLesson; book faithfulness)
 skills c2: none
+skills c3l: none
+seat c3l: lane-builder (book faithfulness, 141 items)
+skills c3s: frontend motion
+seat c3s: lane-builder (new scene kit primitives, the signature visual)
 skills k: frontend
 review(old): GH-9 GH-8 GH-11
 
@@ -291,3 +297,20 @@ GH-76 GH-77 (lane k, lane-builder-standard): owns src/scenario/{SplitView,compar
 Cite (from a worktree): M=~/dev/projects/system_design_maxing; (set -a; . $M/.env; . $M/.vercel/prod.env; set +a; $M/node_modules/.bin/tsx src/rag/bin.ts cite --chapter N --yes --max-gbp 1). Copy check: cd /private/tmp/claude-501/s/463401490726/scratchpad && python3 -I overlap.py book/ddia.txt <files>. Book passages never in the repo, CI logs or commits.
 
 M10 released 10 Dec 2026: main e3faaa2 to production (no migrations).
+
+## M11: chapter 3, Storage and Retrieval (issues/M11/), owner "start chapter 3" 10 Dec 2026
+Checklist: ~/dev/projects/system_design_maxing.hidden/ch03-outline.md (T1-T141, S1-S11, PR1-PR10, hard parts). Never copy it into the repo.
+Lesson step ids (fixed; titles free). Scenes bind `covers` to these:
+- 1 Data structures that power your database: 1.1 the simplest database (bash log), 1.2 an index trades write speed for reads
+- 2 Hash indexes: 2.1 a hash map of byte offsets, 2.2 segments and compaction, 2.3 deletes, crashes, partial writes, concurrency, 2.4 why append-only, and the limits
+- 3 SSTables and LSM-trees: 3.1 sorted segments, 3.2 merging, 3.3 a sparse index, 3.4 the memtable, 3.5 LSM-tree and Bloom filters, 3.6 compaction strategies
+- 4 B-trees: 4.1 fixed-size pages, 4.2 a lookup, 4.3 a page split, 4.4 crash safety (WAL, latches), 4.5 optimisations
+- 5 Comparing B-trees and LSM-trees: 5.1 write amplification, 5.2 where LSM wins, 5.3 where LSM hurts
+- 6 Other indexing structures: 6.1 secondary indexes, 6.2 values in the index (heap, clustered, covering), 6.3 multi-column, 6.4 full-text and fuzzy, 6.5 keeping everything in memory
+- 7 Transaction processing or analytics: 7.1 OLTP versus OLAP, 7.2 data warehousing, 7.3 stars and snowflakes
+- 8 Column-oriented storage: 8.1 store by column, 8.2 compression, 8.3 memory bandwidth and vectorised processing, 8.4 sort order, 8.5 writing, 8.6 data cubes and materialised views
+- 9 Summary: 9.1
+GH-78 (lane c3l, lane-builder): owns content/ddia-1e/ch03/{lesson.md,terms.json}, content/ddia-1e/book.json (ch3 status, last commit). Verify `pnpm vitest run src/content src/rag/cite`.
+GH-79 (lane c3s, lane-builder): owns content/ddia-1e/ch03/{scenes/**,chapter.ts}, src/scene/** (sole owner), src/scene/chapters.ts. Gate 1: primitive list before kit work. Gate 2: what-if/predict list before authoring. Verify `pnpm vitest run src/scene src/rag/cite && pnpm tsc --noEmit`.
+GH-80 (held): storage count model + PR1-PR10; extends src/sim/counts.ts and ModelBoard; waits on the owner's choice for the third builder.
+Cite ch3 once per landing (first run uncached, up to ~50p). After both land: independent faithfulness audit (Opus, report in .hidden/), one Neon pass, then ask the owner before production.
