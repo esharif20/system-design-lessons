@@ -22,25 +22,35 @@ const subscribePhone = watch(PHONE);
 // shell's padding, grid, height or tint.
 const SHELL_RESET = { padding: 0, display: "block", height: "auto", background: "transparent", overflow: "visible" } as const;
 
-export function ChapterMap({ map }: { map: ChapterMapSpec }) {
+// phoneAt moves blocks for a phone card that is too narrow for the desktop layout; phoneNote says in
+// the caption what the phone figure has no room to draw.
+export type MapSpec = ChapterMapSpec & { phoneAt?: Record<string, [number, number]>; phoneNote?: string };
+
+// What a card draws. A phone card keeps the names only, without the captions under them.
+export function mapView(map: MapSpec, phone: boolean) {
+  const s = bindStep(map.scene.steps[0], map.metrics);
+  const { entities, links } = map.scene;
+  if (!phone) return { entities, links, view: s };
+  const show = map.phoneShow ? s.show.filter((id) => map.phoneShow!.includes(id)) : s.show;
+  return {
+    entities: entities.map((e) => (map.phoneAt?.[e.id] ? { ...e, at: map.phoneAt[e.id] } : e)),
+    links,
+    view: { ...s, show, camera: { ...s.camera, focus: show }, tags: {}, linkTags: {} },
+  };
+}
+
+export function ChapterMap({ map }: { map: MapSpec }) {
   // Server render and first paint are still; motion starts only once we know it is welcome.
   const reduced = useSyncExternalStore(subscribeReduced, () => matchMedia(REDUCED).matches, () => true);
-  // A phone card is too small for the captions under each name: it keeps the names only, and the
-  // caption below the card says what the map shows.
   const phone = useSyncExternalStore(subscribePhone, () => matchMedia(PHONE).matches, () => false);
-  const step = useMemo(() => {
-    const s = bindStep(map.scene.steps[0], map.metrics);
-    if (!phone) return s;
-    const show = map.phoneShow ? s.show.filter((id) => map.phoneShow!.includes(id)) : s.show;
-    return { ...s, show, camera: { ...s.camera, focus: show }, tags: {}, linkTags: {} };
-  }, [map, phone]);
+  const { entities, links, view } = useMemo(() => mapView(map, phone), [map, phone]);
   return (
     <div className="scn-shell absolute inset-0" style={SHELL_RESET} data-map={map.chapter}>
       <Scene
-        entities={map.scene.entities}
-        links={map.scene.links}
-        view={step}
-        focus={step.camera.focus}
+        entities={entities}
+        links={links}
+        view={view}
+        focus={view.camera.focus}
         reduced={reduced}
         paused={false}
         replay={0}
