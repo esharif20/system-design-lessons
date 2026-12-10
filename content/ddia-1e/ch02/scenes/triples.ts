@@ -103,6 +103,9 @@ export const triples: SceneSpec = {
       links: { "sparql-t": "active" },
       flows: [{ link: "sparql-t", op: "read", rate: "rps" }],
       scan: { triples: { mode: "sweep", match: [1, 3, 4] } },
+      // The pattern binds a variable: the lit rows are the ones it matched, and the caption says what
+      // ?person became.
+      linkTags: { "sparql-t": "?person = lucy" },
       tags: { sparql: "bornIn / within*" },
       camera: { focus: ["sparql", "triples"] },
       body: [
@@ -128,7 +131,8 @@ export const triples: SceneSpec = {
           links: { walk1: "active", walk2: "active" },
           flows: [{ link: "walk1", op: "read", rate: "rps" }, { link: "walk2", op: "read", rate: "rps" }],
           util: {},
-          tags: { root: "start here", child: "ordered list" },
+          // The four differences, one per caption across the two panes: schema, access, order, query.
+          tags: { root: "walk from the root", child: "ordered list", target: "schema fixes links" },
         },
         {
           label: "Graph",
@@ -136,7 +140,8 @@ export const triples: SceneSpec = {
           links: { jump: "active" },
           flows: [{ link: "jump", op: "read", rate: "rps" }],
           util: {},
-          tags: { any: "by ID or index" },
+          linkTags: { jump: "any link allowed" },
+          tags: { index: "declarative query", any: "direct, unordered" },
         },
       ],
       body: [
