@@ -18,7 +18,8 @@ lane x: GH-54 (9 10) (done)
 lane u: GH-51 GH-50(ch1 WEAK) (done)
 lane v: GH-52 (done)
 lane k: GH-28
-lane z: GH-56
+lane z: GH-56 (done)
+lane b2: GH-57 GH-58
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -31,6 +32,8 @@ skills i: frontend polish
 skills j: frontend
 skills k: frontend motion landing
 skills z: frontend motion polish
+skills b2: frontend
+seat b2: lane-builder (probe contract becomes the M9 approach-feedback engine)
 seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
 skills s: ai
@@ -248,3 +251,5 @@ Owns src/whiteboard/** and src/scenario/Whiteboard.tsx and board.ts. skills r: n
 
 ## M8: make it ours (issues/M8/)
 GH-56 (lane z, lane-builder-standard): hover-to-explain on scenes and chapter maps. Owns src/scene/**, src/explainer/TermHover.tsx (read only), content/ddia-1e/*/scenes/**, content/ddia-1e/*/chapter.ts (map entities only). Contract: `Entity.explain?: { line; why: string[]; ref }`.
+GH-57 GH-58 (lane b2, lane-builder): Break it probes, predict then run. Owns src/contracts/{scenario,sim}.ts (Probe only), src/scenario/Run*.tsx, runs.ts, simClient.ts, new src/scenario/{BreakIt,Predict}*.tsx, src/sim/probe*.ts, src/review/{reviewer,submit}.ts (prediction context), content/ddia-1e/ch01/scenarios/*/scenario.json (probes).
+review: GH-57
