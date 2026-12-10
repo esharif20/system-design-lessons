@@ -16,16 +16,17 @@ const DOTS = new Map(
   }),
 );
 const NAMED = new Set(["lucy", "alain", "london", "usa", "europe"]);
+const LEFT = new Set(["lucy", "usa"]); // labelled on their outer side, clear of the edges
 
 function GraphPreview() {
   const pts = [...DOTS.values()];
   const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
   const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
-  const pad = 60;
+  const pad = 200; // room for the labels at either side
   return (
     <div className="paper-grid relative mt-5 flex aspect-[16/9] w-full flex-col overflow-hidden rounded-[10px] border border-grid-major p-4 sm:aspect-[21/9]" aria-hidden="true" data-preview="ch2">
       <span className="self-start rounded-md bg-paper px-2.5 py-1 text-[13px] font-semibold text-ink">A graph of people and places</span>
-      <svg viewBox={`${x0 - pad} ${y0 - pad / 2} ${x1 - x0 + pad * 2} ${y1 - y0 + pad}`} className="min-h-0 w-full flex-1" fill="none">
+      <svg viewBox={`${x0 - pad} ${y0 - 30} ${x1 - x0 + pad * 2} ${y1 - y0 + 60}`} className="min-h-0 w-full flex-1" fill="none">
         {lucyEdges.map((l) => {
           const a = DOTS.get(l.from)!;
           const b = DOTS.get(l.to)!;
@@ -34,7 +35,8 @@ function GraphPreview() {
         {[...DOTS].map(([id, p]) => (
           <g key={id}>
             <circle cx={p.x} cy={p.y} r="13" fill={p.person ? "#dbe6ff" : "#d7f0e7"} stroke="#14181f" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            {NAMED.has(id) && <text x={p.x + 20} y={p.y + 7} fontSize="24" fill="#14181f">{p.label}</text>}
+            {/* Too small to read in a phone's thumbnail, so left out there. */}
+            {NAMED.has(id) && <text className="max-sm:hidden" x={p.x + (LEFT.has(id) ? -22 : 22)} y={p.y + 11} textAnchor={LEFT.has(id) ? "end" : "start"} fontSize="32" fill="#14181f">{p.label}</text>}
           </g>
         ))}
       </svg>
