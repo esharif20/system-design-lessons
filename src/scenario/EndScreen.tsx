@@ -1,4 +1,5 @@
-import type { GradeResponse } from "@/src/contracts";
+import type { DataModel, GradeResponse, ScenarioPublic } from "@/src/contracts";
+import { ModelResults } from "./ModelResults";
 import { structureStars } from "./runs";
 
 const Star = ({ on, gold }: { on: boolean; gold?: boolean }) => (
@@ -8,13 +9,17 @@ const Star = ({ on, gold }: { on: boolean; gold?: boolean }) => (
 );
 
 // Two gradings, kept apart: structure (code, stars) and details and reasoning (written critiques).
-export function EndScreen({ grade, bestReferenceId, nodeLabel }: { grade: GradeResponse; bestReferenceId?: string; nodeLabel: (id: string) => string }) {
+// `scenario` and `dataModel` (your submitted model) fill in references and charts for a scenario
+// graded by model (ADR 0009); a simulator scenario needs neither.
+export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataModel }: { grade: GradeResponse; bestReferenceId?: string; nodeLabel: (id: string) => string; scenario?: ScenarioPublic; dataModel?: DataModel | null }) {
   const s = structureStars(grade.code, bestReferenceId);
   return (
     <div className="space-y-6">
       <section aria-labelledby="structure">
         <h2 id="structure" className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Structure</h2>
-        <p className="mt-1 text-xs text-neutral-500">Marked by code from your estimates, the test cases and the questions you asked.</p>
+        <p className="mt-1 text-xs text-neutral-500">
+          {grade.code.model ? "Marked by code from your estimates, your data model's counts and the questions you asked." : "Marked by code from your estimates, the test cases and the questions you asked."}
+        </p>
         <div className="mt-2 flex items-center gap-1" role="img" aria-label={`${s.stars} of 3 stars${s.gold ? ", plus a gold star for beating the best reference" : ""}`}>
           {[0, 1, 2].map((i) => <Star key={i} on={i < s.stars} />)}
           {s.gold && <><span className="mx-1 text-neutral-300">+</span><Star on gold /></>}
@@ -23,6 +28,7 @@ export function EndScreen({ grade, bestReferenceId, nodeLabel }: { grade: GradeR
         <ul className="mt-3 space-y-1 text-sm">
           {s.parts.map((p) => <li key={p.label} className="flex justify-between border-b border-neutral-200 py-1"><span>{p.label}</span><span className="font-mono tabular-nums">{p.got}/{p.of}</span></li>)}
         </ul>
+        {grade.code.model && <div className="mt-4"><ModelResults model={grade.code.model} scenario={scenario} mine={dataModel} /></div>}
       </section>
       <section aria-labelledby="details">
         <h2 id="details" className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Details and reasoning</h2>

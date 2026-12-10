@@ -4,8 +4,9 @@ import { and, eq } from "drizzle-orm";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { aiSession } from "@/src/db/schema";
-import { DesignGraph, type GradeResponse, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
+import { DataModel, DesignGraph, type GradeResponse, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { gradeRubric, type GraderDeps } from "./grader";
+import { aiRequirementItems, mergeAiRequirements } from "./modelGrade";
 import type { AiSession } from "./sessions";
 
 export type SubmittedSession = {
@@ -48,14 +49,20 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
 
   // Code first: it costs nothing, and a model call is not worth paying for if it fails.
   const code = await deps.codeGrade({ session: row, scenario, hidden });
-  const rubric = await gradeRubric(deps.grader, {
+  // Requirements code cannot mark go to the grader in the same call as the rubric.
+  const byModel = scenario.grading === "model" && code.model;
+  const dataModel = DataModel.safeParse(row.dataModel);
+  const results = await gradeRubric(deps.grader, {
     userId: who.userId,
     owner: who.owner,
-    rubric: hidden.rubric,
+    rubric: byModel ? [...hidden.rubric, ...aiRequirementItems(hidden)] : hidden.rubric,
     notesMd: session.notesMd,
     componentNotes: session.componentNotes,
     graph: session.graph,
+    ...(byModel && dataModel.success ? { dataModel: dataModel.data } : {}),
     transcript: session.transcript,
   });
-  return { code, rubric, validated: false };
+  if (!byModel) return { code, rubric: results, validated: false };
+  const merged = mergeAiRequirements(hidden, code.model!, results);
+  return { code: { ...code, model: merged.model }, rubric: merged.rubric, validated: false };
 }

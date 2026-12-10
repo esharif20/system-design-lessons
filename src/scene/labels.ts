@@ -4,10 +4,12 @@
 import { format, levelOf } from "./bind";
 import { fitFramed, MIN_W, type AnchoredExtent, type EdgePad } from "./camera";
 import { buildTracks, screenBox } from "./geometry";
-import { pointAt, type Box, type Pt, type Track } from "./iso";
+import { boundsOf, pointAt, type Box, type Pt, type Track } from "./iso";
 import { boxesOverlap, entityAnchor, projectAnchor, projectBox } from "./overlay";
+import { arrowHead } from "./primitives/link";
 import type { Entity, Flow, Link, View } from "./types";
 
+export const LINK_CLEAR = 2; // CSS px between an entity label and any drawn link line
 export const LABEL_GAP = 6; // CSS px clearance around blocks, link tags and sibling labels
 export const STAGE_EDGE = 6; // minimum CSS px inset from the stage boundary
 export const MAX_TAG_WIDTH = 120; // CSS px before long secondary text wraps onto another line
@@ -17,6 +19,8 @@ const EPS = 0.05; // sub-pixel tolerance so exact 6px slot placement is not reje
 
 export type SlotName =
   | "above"
+  | "above-high"
+  | "below-low"
   | "above-start"
   | "above-end"
   | "above-left"
@@ -39,7 +43,9 @@ const SLOTS: { name: SlotName; cost: number }[] = [
   { name: "above-end", cost: 0.5 },
   { name: "above-left", cost: 1 },
   { name: "above-right", cost: 1 },
+  { name: "above-high", cost: 1.5 },
   { name: "below", cost: 2 },
+  { name: "below-low", cost: 2.6 },
   { name: "below-start", cost: 2.2 },
   { name: "below-end", cost: 2.2 },
   { name: "left", cost: 3 },
@@ -84,10 +90,29 @@ export type LabelParts = {
 };
 
 // Decide whether secondary text sits inline or drops to a second line so labels stay compact.
+// A stage tag fits on one short line under its block's name. Longer notes would grow the label to
+// three lines and swamp the block, so they leave the stage for the chips row (offStageTags).
+export const TAG_MAX = 18;
+export const stageTag = (view: View, id: string): string | null => {
+  const t = view.tags[id];
+  return t && t.length <= TAG_MAX ? t : null;
+};
+export function offStageTags(views: View[], entities: Entity[]): { id: string; label: string; text: string }[] {
+  const out = new Map<string, { id: string; label: string; text: string }>();
+  for (const v of views) {
+    for (const [id, text] of Object.entries(v.tags)) {
+      const e = entities.find((x) => x.id === id);
+      if (!e || !v.show.includes(id) || text.length <= TAG_MAX || out.has(`${id}:${text}`)) continue;
+      out.set(`${id}:${text}`, { id, label: e.label, text });
+    }
+  }
+  return [...out.values()];
+}
+
 export function describeEntityLabel(e: Entity, view: View): LabelParts {
   const isGhost = view.ghost.includes(e.id);
   const instancesTag = (e.instances ?? 1) > 4 && !isGhost ? `×${e.instances}` : null;
-  const secondary = isGhost ? "to be designed" : view.tags[e.id] ?? null;
+  const secondary = isGhost ? "to be designed" : stageTag(view, e.id);
   const primaryLen = e.label.length + (instancesTag ? instancesTag.length + 1 : 0);
   const stacked = secondary !== null && (secondary.length > 10 || primaryLen + secondary.length > 18);
   const util = view.util[e.id];
@@ -105,6 +130,31 @@ export function formatFlowTag(f: Flow, links: Link[], reduced: boolean): string 
     return reduced ? `×${format(f.fanout!, "int")} per ${unit}` : `×${format(f.fanout!, "int")}`;
   }
   return `${format(f.perSecond, "int")}/s`;
+}
+
+// Unified list of link midpoint tags (explicit linkTags plus fan-out / reduced-motion flow tags).
+export function collectLinkTags(view: View, links: Link[], reduced: boolean): { id: string; linkId: string; text: string; op?: Flow["op"] }[] {
+  const seen = new Set<string>();
+  const out: { id: string; linkId: string; text: string; op?: Flow["op"] }[] = [];
+  if (view.linkTags) {
+    for (const [linkId, text] of Object.entries(view.linkTags)) {
+      if (!text || seen.has(linkId)) continue;
+      const link = links.find((l) => l.id === linkId);
+      if (!link || !view.show.includes(link.from) || !view.show.includes(link.to) || !view.links[linkId]) continue;
+      seen.add(linkId);
+      const flow = view.flows.find((f) => f.link === linkId);
+      out.push({ id: `flow:${linkId}`, linkId, text, op: flow?.op });
+    }
+  }
+  for (const f of view.flows) {
+    if (!((f.fanout ?? 1) > 1 || reduced)) continue;
+    if (seen.has(f.link)) continue;
+    const link = links.find((l) => l.id === f.link);
+    if (!link || !view.show.includes(link.from) || !view.show.includes(link.to)) continue;
+    seen.add(f.link);
+    out.push({ id: `flow:${f.link}`, linkId: f.link, text: formatFlowTag(f, links, reduced), op: f.op });
+  }
+  return out;
 }
 
 // ---- deterministic text measurement calibrated to scene.css (13px name, 12px tag/pill/flag) ----
@@ -204,8 +254,15 @@ export function measureFlowTag(text: string): { w: number; h: number } {
 
 // ---- slot geometry -----------------------------------------------------------------------------
 
+// Extra lift for the high/low slots: clears links that leave a hub block's upper or lower faces.
+const LIFT = 14;
+
 export function slotBox(block: Box, w: number, h: number, slot: SlotName, gap = LABEL_GAP): Box {
   switch (slot) {
+    case "above-high":
+      return { x: block.x + block.w / 2 - w / 2, y: block.y - gap - LIFT - h, w, h };
+    case "below-low":
+      return { x: block.x + block.w / 2 - w / 2, y: block.y + block.h + gap + LIFT, w, h };
     case "above":
       return { x: block.x + block.w / 2 - w / 2, y: block.y - gap - h, w, h };
     case "above-start":
@@ -244,6 +301,10 @@ export function slotBox(block: Box, w: number, h: number, slot: SlotName, gap = 
 // Fixed-pixel camera extent for an entity's label sitting in `slot` around scene-unit box `sb`.
 function slotExtent(sb: Box, w: number, h: number, slot: SlotName, gap = LABEL_GAP): AnchoredExtent {
   switch (slot) {
+    case "above-high":
+      return { sx: sb.x + sb.w / 2, sy: sb.y, left: w / 2, right: w / 2, top: gap + LIFT + h, bottom: 0 };
+    case "below-low":
+      return { sx: sb.x + sb.w / 2, sy: sb.y + sb.h, left: w / 2, right: w / 2, top: 0, bottom: gap + LIFT + h };
     case "above":
       return { sx: sb.x + sb.w / 2, sy: sb.y, left: w / 2, right: w / 2, top: gap + h, bottom: 0 };
     case "above-start":
@@ -289,6 +350,22 @@ const insideStage = (b: Box, stage: { w: number; h: number }, edge: number): boo
 
 const intersectsAny = (box: Box, others: Box[], gap: number): boolean =>
   others.some((o) => boxesOverlap(box, o, gap - EPS));
+
+// Liang-Barsky: does segment a -> b pass through box (grown by pad on every side)?
+export function segmentHitsBox(a: Pt, b: Pt, box: Box, pad = 0): boolean {
+  const x0 = box.x - pad, x1 = box.x + box.w + pad, y0 = box.y - pad, y1 = box.y + box.h + pad;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]] as const) {
+    if (Math.abs(p) < 1e-9) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+
+export const polylineHitsBox = (pts: Pt[], box: Box, pad = 0): boolean =>
+  pts.some((p, i) => i > 0 && segmentHitsBox(pts[i - 1], p, box, pad));
 
 // ---- placement pass ----------------------------------------------------------------------------
 
@@ -356,7 +433,27 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     const hb: Box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     if (allowOverflow || boxesOverlap(hb, stageRect, 0)) heldObstacles.push(hb);
   }
+  // Keep entity labels clear of active incoming arrowheads too.
+  const arrowObstacles: Box[] = [];
+  for (const l of links) {
+    if (!view.links[l.id] || view.links[l.id] === "off" || !view.show.includes(l.from) || !view.show.includes(l.to)) continue;
+    const t = tracks.get(l.id);
+    if (!t || t.pts.length < 2) continue;
+    const ab = projectBox(vb, stage.w, stage.h, boundsOf(arrowHead(t.pts)));
+    if (allowOverflow || boxesOverlap(ab, stageRect, 0)) arrowObstacles.push(ab);
+  }
   const fixedObstacles = allowOverflow ? [...visibleBlocks, ...heldObstacles] : [...visibleBlocks, ...heldObstacles, ...obstacles];
+  // Drawn links in stage pixels: an entity label never sits on a link line.
+  // "warn" links draw a deliberately tangled mesh; a label may cross those, at a cost.
+  const linkLines: Pt[][] = [];
+  const meshLines: Pt[][] = [];
+  for (const l of links) {
+    if (!view.links[l.id] || !view.show.includes(l.from) || !view.show.includes(l.to)) continue;
+    const t = tracks.get(l.id);
+    if (t) (view.links[l.id] === "warn" ? meshLines : linkLines).push(t.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)));
+  }
+  const hitsLink = (box: Box) => linkLines.some((pts) => polylineHitsBox(pts, box, LINK_CLEAR));
+  const hitsMesh = (box: Box) => meshLines.some((pts) => polylineHitsBox(pts, box, LINK_CLEAR));
 
   // 2. Build candidate lists for every in-frame entity label and active link midpoint tag.
   type Candidate = {
@@ -407,8 +504,11 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       const box = slotBox(block, card.w, card.h, s.name, gap);
       if (!(allowOverflow && inFocus) && !insideStage(box, stage, edge)) continue;
       if (intersectsAny(box, fixedObstacles, gap)) continue;
-      cands.push({ slot: s.name, anchor, cost: s.cost, box });
+      if (hitsLink(box)) continue;
+      const hitsArrow = intersectsAny(box, arrowObstacles, 2);
+      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0) + (hitsMesh(box) ? 6 : 0), box });
     }
+    cands.sort((a, b) => a.cost - b.cost);
     const priority = (e.priority ?? 0) + (inFocus ? 10 : 0);
     active.push({
       id: e.id,
@@ -421,15 +521,13 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     });
   }
 
-  // Active link midpoint tags (fan-out tags always; rate tags under reduced motion) join the same
-  // solver so entity labels yield a slot whenever doing so keeps a link tag cleanly on its link.
-  const linkTags = view.flows.filter((f) => (f.fanout ?? 1) > 1 || reduced);
-  for (const f of linkTags) {
-    const link = links.find((l) => l.id === f.link);
-    const t = tracks.get(f.link);
-    if (!link || !t || !view.show.includes(link.from) || !view.show.includes(link.to)) continue;
-    const id = `flow:${f.link}`;
-    const text = formatFlowTag(f, links, reduced);
+  // Active link midpoint tags (explicit linkTags, fan-out tags, and reduced-motion rate tags) join
+  // the same solver so entity labels yield a slot whenever doing so keeps a link tag clear.
+  for (const tag of collectLinkTags(view, links, reduced)) {
+    const link = links.find((l) => l.id === tag.linkId);
+    const t = tracks.get(tag.linkId);
+    if (!link || !t) continue;
+    const { id, text } = tag;
     const card = measured?.get(id) ?? measureFlowTag(text);
     const midPt = projectAnchor(vb, stage.w, stage.h, pointAt(t, t.length * 0.5));
     const linkInFocus = focusSet.has(link.from) && focusSet.has(link.to);
@@ -492,7 +590,7 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   let bestWeight = -1;
   let bestCost = Infinity;
   let visits = 0;
-  const MAX_VISITS = 1200;
+  const MAX_VISITS = 4000;
 
   const current: (Candidate | null)[] = Array(solvable.length).fill(null);
   const placedBoxes: Box[] = [];

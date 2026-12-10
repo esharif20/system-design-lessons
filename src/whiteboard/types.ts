@@ -16,6 +16,14 @@ export type SdmEdgeData = {
   async?: boolean;
   missOf?: string;
 };
+// An entity card on a data-model board (ADR 0009), in customData.sdmEntity. `id` is a domain entity
+// id; `store` is the sdm id of the database component it is kept in; `storage` holds, for each domain
+// relationship from this entity, how it is stored. A database component's kind is its sdm `storeKind`.
+export type SdmEntityData = {
+  id: string;
+  store?: string;
+  storage?: Record<string, "embedded" | "reference" | "copied">;
+};
 export type CanvasElement = {
   id: string;
   type: string;

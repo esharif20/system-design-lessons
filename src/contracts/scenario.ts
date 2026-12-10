@@ -17,6 +17,108 @@ export const PageRef = z.object({
   section: z.string().optional(), // required for new content; optional only until chapter 1 is updated
 });
 
+// Data-model scenarios (ADR 0009). A learner states a data model: stores of a kind, entities kept
+// in them, and relationships, each stored by embedding, by reference or by copying. Sizes and fan-outs
+// are example values of ours, never the book's; the counts built from them are labelled so.
+export const DataModelKind = z.enum(["relational", "document", "graph"]);
+export type DataModelKind = z.infer<typeof DataModelKind>;
+// embedded: the `to` records live inside each `from` record (a nested list, a JSON column, properties).
+// reference: `from` holds an id of a `to` record (a foreign key, a document reference, a graph edge).
+// copied: `from` holds a copy of the `to` record's human-meaningful fields (denormalised).
+export const Storage = z.enum(["embedded", "reference", "copied"]);
+export const Cardinality = z.enum(["one_to_many", "many_to_one", "many_to_many"]);
+
+export const DataModel = z
+  .object({
+    stores: z.array(z.object({ id: z.string().min(1), kind: DataModelKind, label: z.string().optional() })).min(1),
+    entities: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          label: z.string(),
+          store: z.string(), // a store id
+          count: z.number().positive(), // how many records (example value, ours)
+        }),
+      )
+      .min(1),
+    relationships: z.array(
+      z.object({
+        id: z.string().min(1),
+        from: z.string(), // entity id
+        to: z.string(), // entity id; the same as `from` for a self-relationship, e.g. location within location
+        label: z.string().optional(),
+        cardinality: Cardinality,
+        per: z.number().positive(), // average `to` records per `from` record (example value, ours)
+        storage: Storage,
+      }),
+    ),
+  })
+  .superRefine((m, ctx) => {
+    const stores = new Set(m.stores.map((s) => s.id));
+    const entities = new Map(m.entities.map((e) => [e.id, e]));
+    m.entities.forEach((e, i) => {
+      if (!stores.has(e.store)) ctx.addIssue({ code: "custom", path: ["entities", i, "store"], message: `unknown store ${e.store}` });
+    });
+    m.relationships.forEach((r, i) => {
+      const a = entities.get(r.from);
+      const b = entities.get(r.to);
+      if (!a || !b) ctx.addIssue({ code: "custom", path: ["relationships", i], message: `unknown entity in ${r.id}` });
+      // Embedding puts one record inside another, so both have to be in the same store.
+      else if (r.storage === "embedded" && a.store !== b.store) ctx.addIssue({ code: "custom", path: ["relationships", i, "storage"], message: `${r.id} embeds across stores` });
+    });
+  });
+export type DataModel = z.infer<typeof DataModel>;
+
+// A model scenario fixes the domain: which entities and relationships exist, and their sizes
+// (example values, ours). The learner chooses the stores, where each entity lives and how each
+// relationship is stored; the workload names domain ids, so every learner's model answers it.
+export const Domain = z.object({
+  entities: z.array(z.object({ id: z.string().min(1), label: z.string(), count: z.number().positive() })).min(1),
+  relationships: z.array(z.object({ id: z.string().min(1), from: z.string(), to: z.string(), label: z.string().optional(), cardinality: Cardinality, per: z.number().positive() })),
+});
+export type Domain = z.infer<typeof Domain>;
+
+// Where a model departs from the domain: a missing or extra id, or a size or cardinality changed.
+export function domainGaps(model: DataModel, domain: Domain): string[] {
+  const gaps: string[] = [];
+  const ents = new Map(model.entities.map((e) => [e.id, e]));
+  const rels = new Map(model.relationships.map((r) => [r.id, r]));
+  for (const e of domain.entities) {
+    const m = ents.get(e.id);
+    if (!m) gaps.push(`entity ${e.id} is not placed in a store`);
+    else if (m.count !== e.count) gaps.push(`entity ${e.id} has count ${m.count}, not ${e.count}`);
+  }
+  for (const r of domain.relationships) {
+    const m = rels.get(r.id);
+    if (!m) gaps.push(`relationship ${r.id} has no storage`);
+    else if (m.from !== r.from || m.to !== r.to || m.cardinality !== r.cardinality || m.per !== r.per) gaps.push(`relationship ${r.id} differs from the domain`);
+  }
+  const known = new Set([...domain.entities.map((e) => e.id), ...domain.relationships.map((r) => r.id)]);
+  for (const id of [...ents.keys(), ...rels.keys()]) if (!known.has(id)) gaps.push(`${id} is not in the domain`);
+  return gaps;
+}
+
+// What the application does to the data, with rates (example values, ours).
+//   read:     fetch one `entity` record and the records reached through `follow`, in that order
+//   update:   change the human-meaningful fields of one `entity` record, everywhere they are kept
+//   traverse: from one `entity` record, follow the self-relationship `via` to `depth` levels
+const opBase = { id: z.string().min(1), label: z.string(), perSecond: z.number().nonnegative(), entity: z.string() };
+export const WorkloadOp = z.discriminatedUnion("kind", [
+  z.object({ ...opBase, kind: z.literal("read"), follow: z.array(z.string()).default([]) }),
+  z.object({ ...opBase, kind: z.literal("update") }),
+  z.object({ ...opBase, kind: z.literal("traverse"), via: z.string(), depth: z.number().int().positive(), maxDepth: z.number().int().positive().optional() }),
+]);
+export type WorkloadOp = z.infer<typeof WorkloadOp>;
+export const Workload = z.array(WorkloadOp).min(1);
+export type Workload = z.infer<typeof Workload>;
+
+// The counts for one operation on one data model (src/sim/counts.ts).
+export const COUNT_METRICS = ["lookups", "roundTrips", "copiesUpdated", "joinDepth", "hops"] as const;
+export type CountMetric = (typeof COUNT_METRICS)[number];
+export type Counts = Record<CountMetric, number>;
+// error: the model cannot answer this operation (a missing entity or relationship); counts are zero.
+export type OpCounts = Counts & { op: string; label: string; kind: WorkloadOp["kind"]; perSecond: number; error?: string };
+
 export const ReferenceSolution = z.object({
   id: z.string(),
   rank: z.number().int().positive(), // 1 = worst; the reveal runs from worst to best
@@ -24,12 +126,14 @@ export const ReferenceSolution = z.object({
   graph: DesignGraph,
   whyMd: z.string(), // original writing: why it wins or loses
   refs: z.array(PageRef).default([]),
+  model: DataModel.optional(), // the solution's data model; required when the scenario grades by model
   // Our own reasoning beyond the book (e.g. an AI-native design): the citation check (rag:cite)
   // reports it as "ours" instead of judging it against the book.
   ours: z.boolean().optional(),
 });
 
-export const ScenarioPublic = z.object({
+export const ScenarioPublic = z
+  .object({
   id: z.string(),
   book: z.string(), // "ddia-1e"
   chapter: z.number().int().positive(),
@@ -39,10 +143,54 @@ export const ScenarioPublic = z.object({
   briefMd: z.string(),
   palette: z.array(ComponentType), // components offered on the whiteboard
   estimates: z.array(z.object({ id: z.string(), label: z.string(), unit: z.string() })),
-  testCases: z.array(TestCase).min(1),
+  // "sim": the queue simulator runs the design against testCases (chapter 1). "model": the learner's
+  // data model is counted against `workload` and checked against the hidden requirements (ADR 0009).
+  grading: z.enum(["sim", "model"]).default("sim"),
+  testCases: z.array(TestCase),
+  domain: Domain.optional(),
+  workload: Workload.optional(),
+  // Charts on the results page: one operation's count across a range, yours against the references.
+  // depth: a traverse's depth; count: one entity's record count (example values, ours).
+  charts: z
+    .array(
+      z.object({
+        op: z.string(),
+        metric: z.enum(COUNT_METRICS),
+        axis: z.discriminatedUnion("kind", [z.object({ kind: z.literal("depth") }), z.object({ kind: z.literal("count"), entity: z.string() })]),
+        xs: z.array(z.number().positive()).min(2),
+      }),
+    )
+    .default([]),
   referenceSolutions: z.array(ReferenceSolution).min(1),
   concepts: z.array(z.object({ term: z.string(), ref: PageRef })),
-});
+})
+  .superRefine((s, ctx) => {
+    if (s.grading === "sim" && s.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator scenario needs a test case" });
+    if (s.grading !== "model") return;
+    if (!s.domain) return ctx.addIssue({ code: "custom", path: ["domain"], message: "a model scenario needs a domain" });
+    if (!s.workload) return ctx.addIssue({ code: "custom", path: ["workload"], message: "a model scenario needs a workload" });
+    const ents = new Set(s.domain.entities.map((e) => e.id));
+    const rels = new Map(s.domain.relationships.map((r) => [r.id, r]));
+    s.workload.forEach((op, i) => {
+      const names = [op.entity, ...(op.kind === "read" ? op.follow : op.kind === "traverse" ? [op.via] : [])];
+      for (const [k, id] of names.entries()) {
+        if (k === 0 ? !ents.has(id) : !rels.has(id)) ctx.addIssue({ code: "custom", path: ["workload", i], message: `${op.id} names ${id}, not in the domain` });
+      }
+    });
+    s.charts.forEach((c, i) => {
+      const op = s.workload!.find((o) => o.id === c.op);
+      if (!op) ctx.addIssue({ code: "custom", path: ["charts", i], message: `chart names unknown operation ${c.op}` });
+      else if (c.axis.kind === "depth" && op.kind !== "traverse") ctx.addIssue({ code: "custom", path: ["charts", i], message: `a depth chart needs a traverse, not ${op.id}` });
+      else if (c.axis.kind === "count" && !ents.has(c.axis.entity)) ctx.addIssue({ code: "custom", path: ["charts", i], message: `chart names unknown entity ${c.axis.entity}` });
+    });
+    s.referenceSolutions.forEach((r, i) => {
+      if (!r.model) return ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id} needs a data model` });
+      // A store is a database on the solution's board: the two must name the same thing (GH-42b).
+      const dbs = new Set(r.graph.nodes.filter((n) => n.type === "database").map((n) => n.id));
+      for (const st of r.model.stores) if (!dbs.has(st.id)) ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id}: store ${st.id} is not a database in its design` });
+      for (const gap of domainGaps(r.model, s.domain!)) ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id}: ${gap}` });
+    });
+  });
 export type ScenarioPublic = z.infer<typeof ScenarioPublic>;
 
 export const ScenarioHidden = z.object({
@@ -64,6 +212,18 @@ export const ScenarioHidden = z.object({
       component: ComponentType.optional(), // check is about this kind of component; the grader names the node
     }),
   ),
+  // Model scenarios: what the data model must do. With `code`, code marks it from the counts (ADR
+  // 0005: code grades what code can); without, the AI grader marks it like a rubric check.
+  requirements: z
+    .array(
+      z.object({
+        id: z.string(),
+        check: z.string(),
+        guide: z.string(),
+        code: z.object({ op: z.string(), metric: z.enum(COUNT_METRICS), max: z.number().nonnegative() }).optional(),
+      }),
+    )
+    .default([]),
 });
 export type ScenarioHidden = z.infer<typeof ScenarioHidden>;
 

@@ -52,7 +52,7 @@ const SLAB = 0.14;
 
 // 4 x 3 follower tiles; each holds a stack of slabs (posts in that follower's timeline). The stage
 // grows the stacks as fan-out copies land (data-slab visibility), or shows two each when static.
-export function Followers({ x, y, faces, staticFill }: { x: number; y: number; faces: Faces; staticFill: boolean }) {
+export function Followers({ x, y, z0 = 0, faces, staticFill }: { x: number; y: number; z0?: number; faces: Faces; staticFill: boolean }) {
   const tiles: { i: number; tx: number; ty: number }[] = [];
   for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) tiles.push({ i: j * 4 + i, tx: x + i * (TILE + GAP), ty: y + j * (TILE + GAP) });
   tiles.sort((a, b) => a.tx + a.ty - (b.tx + b.ty));
@@ -60,9 +60,9 @@ export function Followers({ x, y, faces, staticFill }: { x: number; y: number; f
     <g>
       {tiles.map(({ i, tx, ty }) => (
         <g key={i} data-tile={i}>
-          <Block x={tx} y={ty} w={TILE} d={TILE} h={0.22} faces={faces} chamfer={0.05} />
+          <Block x={tx} y={ty} w={TILE} d={TILE} h={0.22} z0={z0} faces={faces} chamfer={0.05} />
           {Array.from({ length: STACK_MAX }, (_, k) => {
-            const f = prism(tx + 0.12, ty + 0.12, TILE - 0.24, TILE - 0.24, SLAB * 0.8, 0, 0.22 + k * SLAB);
+            const f = prism(tx + 0.12, ty + 0.12, TILE - 0.24, TILE - 0.24, SLAB * 0.8, 0, z0 + 0.22 + k * SLAB);
             return (
               <g key={k} data-slab={k} visibility={staticFill && k < 2 ? "visible" : "hidden"}>
                 <path d={pathOf(f.left)} fill={TONES.storage.left} {...STROKE} strokeWidth={1} />

@@ -261,11 +261,24 @@ export function ChartView({ chart, reduced, label }: { chart: Chart; reduced: bo
             <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="scn-chart-tick">{v.toLocaleString("en-GB")}</text>
           </g>
         ))}
-        {chart.values.map((v, k) => (
-          <motion.rect key={k} initial={false} animate={{ x: PAD.left + xs[k] * bw + bw * 0.12 }} transition={t}
-            y={y(v)} width={Math.max(1, bw * 0.76)} height={Math.max(1, PAD.top + ih - y(v))} rx={Math.min(2, bw * 0.2)}
-            fill={v > (chart.markers.find((m) => /p9/.test(m.label))?.value ?? Infinity) ? OP_COLOUR.fail : OP_COLOUR.read} opacity={0.85} />
-        ))}
+        {chart.values.map((v, k) => {
+          const thresh = chart.highlightAbove ?? chart.markers.find((m) => /p9/.test(m.label))?.value ?? Infinity;
+          return (
+            <motion.rect key={k} initial={false} animate={{ x: PAD.left + xs[k] * bw + bw * 0.12 }} transition={t}
+              y={y(v)} width={Math.max(1, bw * 0.76)} height={Math.max(1, PAD.top + ih - y(v))} rx={Math.min(2, bw * 0.2)}
+              fill={v > thresh ? OP_COLOUR.fail : OP_COLOUR.read} opacity={0.85} />
+          );
+        })}
+        {chart.sorted && chart.values.length >= 20 && [0.5, 0.95].map((pct) => {
+          const rankIdx = Math.min(chart.values.length - 1, Math.floor(chart.values.length * pct));
+          const rx = PAD.left + (rankIdx + 0.5) * bw;
+          return (
+            <g key={pct} opacity={0.65}>
+              <line x1={rx} x2={rx} y1={PAD.top + ih} y2={PAD.top + ih + 5} stroke={INK} strokeWidth={1} />
+              <text x={rx} y={PAD.top + ih + 14} textAnchor="middle" className="scn-chart-tick" style={{ fontSize: 10 }}>{`${Math.round(pct * 100)}th`}</text>
+            </g>
+          );
+        })}
         {layout.marks.map((m, k) => (
           <motion.g key={m.label} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduced ? 0 : 0.6 + k * 0.15 }}>
             <line x1={PAD.left} x2={PAD.left + iw} y1={m.linePos} y2={m.linePos} stroke={m.dashed ? "var(--gold)" : INK} strokeWidth={1.5} strokeDasharray={m.dashed ? "6 4" : undefined} />
@@ -292,11 +305,16 @@ export function ChartView({ chart, reduced, label }: { chart: Chart; reduced: bo
         {ticks(right).map((v) => (
           <text key={v} x={x(v)} y={top0 + ih + 18} textAnchor="middle" className="scn-chart-tick">{v.toLocaleString("en-GB")}</text>
         ))}
-        {chart.values.map((c, k) => edges[k] < right && (
-          <motion.rect key={k} x={x(edges[k]) + 0.5} width={Math.max(1, x(Math.min(right, edges[k + 1])) - x(edges[k]) - 1)}
-            initial={reduced ? false : { y: top0 + ih, height: 0 }} animate={{ y: y(c), height: top0 + ih - y(c) }}
-            transition={{ ...t, delay: reduced ? 0 : k * 0.012 }} fill={OP_COLOUR.read} opacity={0.85} />
-        ))}
+        {chart.values.map((c, k) => {
+          if (edges[k] >= right) return null;
+          const tailThresh = chart.highlightAbove ?? chart.markers.find((m) => /p99/.test(m.label))?.value ?? Infinity;
+          const binMid = (edges[k] + (edges[k + 1] ?? edges[k])) / 2;
+          return (
+            <motion.rect key={k} x={x(edges[k]) + 0.5} width={Math.max(1, x(Math.min(right, edges[k + 1])) - x(edges[k]) - 1)}
+              initial={reduced ? false : { y: top0 + ih, height: 0 }} animate={{ y: y(c), height: top0 + ih - y(c) }}
+              transition={{ ...t, delay: reduced ? 0 : k * 0.012 }} fill={binMid >= tailThresh ? OP_COLOUR.fail : OP_COLOUR.read} opacity={0.85} />
+          );
+        })}
         {layout.marks.map((m, k) => (
           <motion.g key={m.label} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduced ? 0 : 0.7 + k * 0.15 }}>
             <line

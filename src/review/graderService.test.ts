@@ -7,6 +7,13 @@ import type { Db } from "@/src/db";
 import { aiSession, ledger } from "@/src/db/schema";
 import { createTestDb, insertUser, warmTestDb, WARM_MS } from "@/src/db/testing";
 import { gradeSession, type CodeGrade, type GradeServiceDeps } from "./graderService";
+import { codeGrade as realCodeGrade } from "./codeGrade";
+import { engine as simEngine } from "@/src/sim";
+import { hidden as modelHidden, modelOf, scenario as modelScenario } from "./__fixtures__/modelScenario";
+import { DataModel } from "@/src/contracts";
+import { boardToModel } from "@/src/scenario/board";
+import { modelToElements } from "@/src/whiteboard/palette";
+import { submit } from "./submit";
 
 // One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
 beforeAll(warmTestDb, WARM_MS);
@@ -104,3 +111,53 @@ describe("gradeSession", () => {
     expect(modelCalls).toBe(0);
   });
 });
+
+describe("gradeSession, data-model scenario (ADR 0009)", () => {
+  it("counts the stored model, sends the AI requirements with the rubric and the model, and splits the answers", async () => {
+    const seen: string[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: async (opts) => {
+        const p = JSON.stringify(opts.prompt);
+        seen.push(p);
+        const ids = [...p.matchAll(/- id: ([\w:-]+)/g)].map((m) => m[1]);
+        const checks = ids.map((id) => ({ id, pass: true, critique: `Met ${id}.` }));
+        return { content: [{ type: "text", text: JSON.stringify({ checks }) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
+      },
+    });
+    const d: GradeServiceDeps = {
+      ...deps,
+      grader: { ...deps.grader, model },
+      loadScenario: () => modelScenario,
+      loadHidden: () => modelHidden,
+      codeGrade: async ({ session, scenario, hidden }) => realCodeGrade(simEngine, scenario, hidden, session),
+    };
+    await insertSession({ scenarioId: modelScenario.id, estimates: {}, dataModel: modelOf("copied") });
+    const res = await gradeSession(d, who, "s1");
+    expect(seen[0]).toContain("requirement:company-page");
+    expect(seen[0]).toContain("<data_model>");
+    expect(res.rubric.map((r) => r.id)).toEqual(["locality"]);
+    expect(res.code.invariantsTotal).toBe(0);
+    expect(res.code.model?.requirements.map((r) => [r.id, r.by, r.pass])).toEqual([["one-trip", "code", true], ["company-page", "ai", true], ["cheap-rename", "code", false]]);
+    expect(res.code.model?.counts.find((c) => c.op === "rename-org")?.copiesUpdated).toBe(16);
+  });
+
+  it("grades a model drawn on the board and submitted, end to end (GH-42b)", async () => {
+    // The board a learner would leave: the design, its database marked document, cards with choices.
+    const ref = modelScenario.referenceSolutions[0];
+    const drawn = boardToModel(modelToElements(ref.graph, DataModel.parse(modelOf("copied"))) as never, modelScenario.domain!);
+    expect(drawn.warnings).toEqual([]);
+    const model = new MockLanguageModelV4({
+      doGenerate: async (opts) => {
+        const ids = [...JSON.stringify(opts.prompt).matchAll(/- id: ([\w:-]+)/g)].map((m) => m[1]);
+        return { content: [{ type: "text", text: JSON.stringify({ checks: ids.map((id) => ({ id, pass: false, critique: "No." })) }) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] };
+      },
+    });
+    const d: GradeServiceDeps = { ...deps, grader: { ...deps.grader, model }, loadScenario: () => modelScenario, loadHidden: () => modelHidden, codeGrade: async ({ session, scenario, hidden }) => realCodeGrade(simEngine, scenario, hidden, session) };
+    await insertSession({ scenarioId: modelScenario.id, submittedAt: null, graph: null });
+    await submit(db, "u1", { sessionId: "s1", graph: ref.graph, notesMd: "", componentNotes: {}, estimates: {}, dataModel: drawn.model! });
+    const res = await gradeSession(d, who, "s1");
+    expect(res.code.model?.gaps).toEqual([]);
+    expect(res.code.model?.requirements.map((r) => [r.id, r.by, r.pass])).toEqual([["one-trip", "code", true], ["company-page", "ai", false], ["cheap-rename", "code", false]]);
+  });
+});
+

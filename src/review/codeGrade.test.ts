@@ -8,7 +8,7 @@ import type { AiSession } from "./sessions";
 
 const session = (over: Partial<AiSession>): AiSession => ({
   id: "s", userId: "u", scenarioId: scenarioPublic.id, day: "2026-12-09", createdAt: new Date(), submittedAt: new Date(),
-  graph, notesMd: "", componentNotes: {}, estimates: {}, factsAsked: [], reviewTurns: 0, transcript: [], ...over,
+  graph, dataModel: null, notesMd: "", componentNotes: {}, estimates: {}, factsAsked: [], reviewTurns: 0, transcript: [], ...over,
 });
 
 describe("codeGrade", () => {

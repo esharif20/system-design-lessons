@@ -2,7 +2,7 @@
 // rough volume of work, never a count: chips and pills carry the real numbers.
 // Each frame writes `transform` on pooled <use> elements; there is no React state per frame.
 import { pointAt, type Track } from "./iso";
-import type { Op } from "./types";
+import type { Op, PacketTint } from "./types";
 
 export const MAX_PACKETS = 120;
 export const MAX_PACKETS_PHONE = 40;
@@ -12,8 +12,9 @@ const START_INSET = 3; // start clear of the source face
 const END_INSET = 13; // retire cleanly before the arrowhead base so packets never sit on the tip
 const FADE_SPAN = 8; // scene units for smooth fade-in at source and fade-out at target
 const FAN_COPIES = 4; // single-track fan-out draws a crisp, evenly spaced fan of 4 packets
+const FAN_SPREAD = 5.5; // max perpendicular spread per copy step (scene units) so bursts stay tight on the link
 const FAN_STAGGER = 0.14; // ~20 scene units along the track between packets of one fan-out burst
-const MULTI_STAGGER = 0.07; // stagger across distinct follower-tile tracks
+const MULTI_STAGGER = 0.07; // stagger across distinct tracks
 
 // Visual events per second on a link: clamp(1, 10, log10(perSecond)) (spec §5).
 export const visualRate = (perSecond: number): number => Math.min(10, Math.max(1, Math.log10(Math.max(1, perSecond))));
@@ -22,6 +23,8 @@ export const burstSize = (fanout = 1): number => Math.max(1, Math.min(12, Math.r
 
 export type Lane = {
   op: Op;
+  tint?: PacketTint;
+  speed?: number; // multiplier on SPEED (e.g. 0.45 for a slow straggler call)
   eventsPerSecond: number;
   burst: number;
   tracks: Track[]; // one per burst copy (followers tiles), or a single track for every copy
@@ -47,6 +50,26 @@ function frameAt(t: Track, dist: number): { ux: number; uy: number; nx: number; 
   const len = Math.hypot(bx - ax, by - ay) || 1;
   const ux = (bx - ax) / len, uy = (by - ay) / len;
   return { ux, uy, nx: -uy, ny: ux };
+}
+
+// Pure packet position & heading along a track, shared by PacketField and tests.
+export function packetPosition(t: Track, dist: number, copy: number, fanCount: number): { x: number; y: number; deg: number; opacity: number } | null {
+  const endDist = Math.max(START_INSET + 2, t.length - END_INSET);
+  if (dist < START_INSET || dist >= endDist) return null;
+  let [x, y] = pointAt(t, dist);
+  const { ux, uy, nx, ny } = frameAt(t, dist);
+  if (fanCount > 1 && endDist > START_INSET + 2) {
+    const frac = (dist - START_INSET) / (endDist - START_INSET);
+    const spread = Math.sin(Math.max(0, Math.min(1, frac)) * Math.PI);
+    const offset = (copy - (fanCount - 1) / 2) * FAN_SPREAD * spread;
+    x += nx * offset;
+    y += ny * offset;
+  }
+  const deg = (Math.atan2(uy, ux) * 180) / Math.PI;
+  const fadeIn = Math.min(1, (dist - START_INSET + 2) / FADE_SPAN);
+  const fadeOut = Math.min(1, (endDist - dist) / FADE_SPAN);
+  const opacity = Math.max(0.15, Math.min(fadeIn, fadeOut));
+  return { x, y, deg, opacity };
 }
 
 export class PacketField {
@@ -102,33 +125,19 @@ export class PacketField {
       if (p.delay > 0) { p.delay -= dt; continue; }
       const lane = this.lanes[p.lane];
       const t = lane.tracks[Math.min(p.copy, lane.tracks.length - 1)];
-      const endDist = Math.max(START_INSET + 2, t.length - END_INSET);
-      p.dist += SPEED * dt;
-      if (p.dist >= endDist) {
+      p.dist += SPEED * (lane.speed ?? 1) * dt;
+      const pos = packetPosition(t, p.dist, p.copy, p.fanCount);
+      if (!pos) {
         lane.onArrive?.(p.copy);
         this.hide(p);
         continue;
       }
-      let [x, y] = pointAt(t, p.dist);
-      const { ux, uy, nx, ny } = frameAt(t, p.dist);
-      // Fan single-track bursts smoothly sideways mid-flight so packets never overlap each other.
-      if (p.fanCount > 1 && endDist > START_INSET + 2) {
-        const frac = (p.dist - START_INSET) / (endDist - START_INSET);
-        const spread = Math.sin(Math.max(0, Math.min(1, frac)) * Math.PI);
-        const offset = (p.copy - (p.fanCount - 1) / 2) * 8 * spread;
-        x += nx * offset;
-        y += ny * offset;
-      }
-      const deg = (Math.atan2(uy, ux) * 180) / Math.PI;
       const transform =
         lane.op === "fail"
-          ? `translate(${x.toFixed(1)} ${y.toFixed(1)})`
-          : `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)})`;
-      const fadeIn = Math.min(1, (p.dist - START_INSET + 2) / FADE_SPAN);
-      const fadeOut = Math.min(1, (endDist - p.dist) / FADE_SPAN);
-      const opacity = Math.max(0.15, Math.min(fadeIn, fadeOut));
+          ? `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`
+          : `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)}) rotate(${pos.deg.toFixed(1)})`;
       p.el.setAttribute("transform", transform);
-      p.el.setAttribute("opacity", opacity.toFixed(2));
+      p.el.setAttribute("opacity", pos.opacity.toFixed(2));
       p.el.setAttribute("visibility", "visible");
     }
   }
@@ -146,7 +155,8 @@ export class PacketField {
     const p = this.pool.find((x) => !x.live);
     if (!p) return; // at the cap: drop the packet rather than grow
     p.live = true; p.lane = lane; p.copy = copy; p.fanCount = fanCount; p.dist = START_INSET; p.delay = delay;
-    p.el.setAttribute("href", `#${this.prefix}-pkt-${this.lanes[lane].op}`);
+    const laneObj = this.lanes[lane];
+    p.el.setAttribute("href", `#${this.prefix}-pkt-${laneObj.tint ?? laneObj.op}`);
   }
 
   private hide(p: Packet) {

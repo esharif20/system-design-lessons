@@ -36,6 +36,13 @@
       "when": 1796849829973,
       "tag": "0004_rag_book_chunk",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796860718271,
+      "tag": "0005_data_model",
+      "breakpoints": true
     }
   ]
 }
