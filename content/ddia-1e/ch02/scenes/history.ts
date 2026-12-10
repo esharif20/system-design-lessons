@@ -193,8 +193,9 @@ export const history: SceneSpec = {
       title: "Where documents stand",
       tag: "insight",
       show: ["ims", "rel", "docdb"],
+      // Each era's tag names what documents took from it (link captions shrink the phone figure).
       links: { "ims-doc": "active", "rel-doc": "active" },
-      tags: { ims: "nested tree", rel: "foreign key", docdb: "nested + IDs" },
+      tags: { ims: "gave: nesting", rel: "gave: IDs", docdb: "nested + IDs" },
       highlight: ["docdb"],
       camera: { focus: ["ims", "rel", "docdb"] },
       body: [
@@ -212,8 +213,10 @@ export const history: SceneSpec = {
       title: "The two models are converging",
       tag: "insight",
       show: ["rel", "docdb"],
+      // Features, not data: each arrow names what one model borrowed from the other.
       links: { "rel-doc": "active", "doc-rel": "active" },
-      tags: { rel: "JSON columns", docdb: "joins added" },
+      linkTags: { "doc-rel": "JSON columns", "rel-doc": "joins" },
+      tags: { rel: "now holds JSON", docdb: "now joins" },
       highlight: ["rel", "docdb"],
       camera: { focus: ["rel", "docdb"] },
       body: [
