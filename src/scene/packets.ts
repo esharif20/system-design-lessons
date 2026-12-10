@@ -18,6 +18,21 @@ const MULTI_STAGGER = 0.07; // stagger across distinct tracks
 
 // Visual events per second on a link: clamp(1, 10, log10(perSecond)) (spec §5).
 export const visualRate = (perSecond: number): number => Math.min(10, Math.max(1, Math.log10(Math.max(1, perSecond))));
+// Event rates for one step's flows. Each flow weighs its rate times its fan-out (the copies it
+// really makes). The heaviest flow keeps the log scale above, so more load still reads as more
+// beads, and every other flow is drawn in proportion to it: 97% reads against 3% writes looks like
+// 30:1, not 2:1. A fan-out event draws a burst of copies on top, so fan-out reads a little heavier
+// than it is; dividing by the burst left the step about fan-out with almost nothing moving. A
+// running flow never drops below MIN_RATE events a second.
+export const MIN_RATE = 0.08; // one event every ~12 s
+export function flowRates(perSecond: number[], fanout: (number | undefined)[] = []): number[] {
+  const weight = perSecond.map((p, i) => Math.max(0, p) * Math.max(1, fanout[i] ?? 1));
+  const max = Math.max(0, ...weight);
+  if (max <= 0) return perSecond.map(() => 0);
+  const top = visualRate(max);
+  return weight.map((w, i) => (w > 0 ? Math.max(MIN_RATE, (top * w) / max) : 0));
+}
+
 // Copies drawn per fan-out event.
 export const burstSize = (fanout = 1): number => Math.max(1, Math.min(12, Math.round(fanout)));
 
