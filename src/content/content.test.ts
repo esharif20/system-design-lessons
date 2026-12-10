@@ -17,10 +17,10 @@ const CH = path.join(process.cwd(), "content", BOOK, "ch01");
 const scenarioIds = readdirSync(path.join(CH, "scenarios")).map((s) => `${BOOK}.1.${s}`);
 
 describe("chapter 1 content", () => {
-  it("has the book with one live chapter", () => {
+  it("has the book with chapters 1 and 2 live", () => {
     const book = loadBook(BOOK);
     expect(book.chapters).toHaveLength(12);
-    expect(book.chapters.filter((c) => c.status === "live").map((c) => c.n)).toEqual([1]);
+    expect(book.chapters.filter((c) => c.status === "live").map((c) => c.n)).toEqual([1, 2]);
   });
 
   it("has terms that cite chapter 1 pages", () => {

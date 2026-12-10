@@ -97,7 +97,7 @@ describe("chapter 2 registration", () => {
   });
 
   // Chapter 2 goes live only after its scenes, scenarios and audit (Lead, 9 Dec 2026).
-  it("is not live yet", () => {
-    expect(loadBook(BOOK).chapters.find((c) => c.n === 2)?.status).not.toBe("live");
+  it("is live", () => {
+    expect(loadBook(BOOK).chapters.find((c) => c.n === 2)?.status).toBe("live");
   });
 });
