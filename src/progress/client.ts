@@ -57,7 +57,8 @@ function watch() {
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void flush());
 }
 
-export async function record(a: Omit<AttemptInput, "id" | "createdAt">): Promise<void> {
+// One practice run or capstone submit. The id and time are added here; sending is looked after.
+export async function recordAttempt(a: Omit<AttemptInput, "id" | "createdAt">): Promise<void> {
   const attempt = { ...a, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
   const mine = await signedIn();
   write(window.localStorage, add(read(window.localStorage), attempt, mine));

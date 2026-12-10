@@ -3,7 +3,7 @@
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { engine } from "@/src/sim";
 import { CAPSTONE_PATTERNS } from "./capstones";
-import { record } from "./client";
+import { recordAttempt } from "./client";
 
 export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, graph: DesignGraph): void {
   if (!scenario.testCases.length) return;
@@ -13,5 +13,5 @@ export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, 
   } catch {
     return; // a design the simulator cannot run says nothing about what is known
   }
-  void record({ itemKind: "capstone", itemId: scenario.id, patternIds: CAPSTONE_PATTERNS[scenario.id] ?? [], seed: 0, passed, ms: Math.round(performance.now()) });
+  void recordAttempt({ itemKind: "capstone", itemId: scenario.id, patternIds: CAPSTONE_PATTERNS[scenario.id] ?? [], seed: 0, passed, ms: Math.round(performance.now()) });
 }

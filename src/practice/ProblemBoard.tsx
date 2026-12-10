@@ -1,13 +1,10 @@
 "use client";
 // The problem's board: the lesson scenarios' whiteboard, component bar, inspector and run drawer,
 // without their submit and review steps.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type Problem } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
-import { variant } from "@/src/problems/variant";
-import { record } from "@/src/progress/client";
-import { variantValues } from "@/src/progress/today";
 import { analyse } from "@/src/sim";
 import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
@@ -26,32 +23,20 @@ import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
-const boardKey = (id: string, seed: number) => `problem:${id}${seed ? `:${seed}` : ""}`;
-
-// ?seed=N picks a variant of the problem's numbers; Today links to a fresh one at each review.
-const readSeed = () => {
-  const n = Number(new URLSearchParams(window.location.search).get("seed"));
-  return Number.isInteger(n) && n > 0 && n <= 1_000_000 ? n : 0;
-};
-const noSubscribe = () => () => {};
+const boardKey = (id: string) => `problem:${id}`;
 
 // The saved board, or the problem's start design. Excalidraw's converter touches window, so it is
 // fetched here rather than imported.
-async function initialElements(problem: Problem, key: string, start: DesignGraph | undefined): Promise<unknown[]> {
-  const saved = load(window.localStorage, key).elements;
+async function initialElements(problem: Problem): Promise<unknown[]> {
+  const saved = load(window.localStorage, boardKey(problem.id)).elements;
   if (saved.length) return saved;
-  if (!start) return [];
+  if (!problem.start) return [];
   const { convertToExcalidrawElements } = await import("@excalidraw/excalidraw");
-  return convertToExcalidrawElements(graphToElements(start, { labels: true }) as never) as unknown[];
+  return convertToExcalidrawElements(graphToElements(problem.start, { labels: true }) as never) as unknown[];
 }
 
 export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Terms }) {
   const reduced = useReducedMotion();
-  const seed = useSyncExternalStore(noSubscribe, readSeed, () => null);
-  const values = useMemo(() => variantValues(problem.params, seed ?? 0), [problem.params, seed]);
-  const v = useMemo(() => variant(problem, values), [problem, values]);
-  const key = boardKey(problem.id, seed ?? 0);
-  const since = useRef(0); // when the person started on this attempt
   const [initial, setInitial] = useState<{ n: number; elements: unknown[] } | null>(null);
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
@@ -69,14 +54,12 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   const fitted = useRef(false);
 
   useEffect(() => {
-    if (seed === null) return;
     let live = true;
-    since.current = performance.now();
-    initialElements(problem, key, v.start).then((els) => live && setInitial({ n: 0, elements: els }));
+    initialElements(problem).then((els) => live && setInitial({ n: 0, elements: els }));
     return () => {
       live = false;
     };
-  }, [problem, seed, key, v.start]);
+  }, [problem]);
 
   useEffect(() => () => worker.current?.terminate(), []);
 
@@ -93,14 +76,8 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       setWhy(e.data.why);
       const f = e.data.feedback;
       if (!f || !ran) return;
-      const unchanged = !!v.start && graphHash(v.start) === graphHash(ran);
-      setFeedback({ value: f, unchanged });
+      setFeedback({ value: f, unchanged: !!problem.start && graphHash(problem.start) === graphHash(ran) });
       saveResult(problem.id, f.match.kind === "approach" ? f.match.id : null, f.passed);
-      // Running the untouched start design is how you find the fault, not an attempt at fixing it.
-      if (unchanged) return;
-      const now = performance.now();
-      void record({ itemKind: "problem", itemId: problem.id, patternIds: [problem.pattern, ...problem.secondary].slice(0, 4), seed: seed ?? 0, passed: f.passed, ms: Math.round(now - since.current) });
-      since.current = now;
     };
     worker.current.onerror = () => {
       setChecking(false);
@@ -108,7 +85,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       worker.current?.terminate();
       worker.current = null;
     };
-    worker.current.postMessage({ id, problem, graph: ran, values } satisfies FeedbackRequest);
+    worker.current.postMessage({ id, problem, graph: ran } satisfies FeedbackRequest);
   }
 
   const onGraph = useCallback(
@@ -116,20 +93,20 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       setBoardWarnings((prev) => (prev.join("\n") === warnings.join("\n") ? prev : warnings));
       setGraph((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
       setElements((prev) => (prev.length === els.length && prev.every((e, i) => e === els[i]) ? prev : els));
-      save(window.localStorage, key, { elements: els.filter((e) => !e.isDeleted) });
+      save(window.localStorage, boardKey(problem.id), { elements: els.filter((e) => !e.isDeleted) });
       // A fresh board opens centred and whole, clear of the toolbar.
       if (!fitted.current && handle.current && els.length) {
         fitted.current = true;
         requestAnimationFrame(() => handle.current?.overview());
       }
     },
-    [key],
+    [problem.id],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   const reset = async () => {
-    save(window.localStorage, key, { elements: [] });
-    const els = await initialElements(problem, key, v.start);
+    save(window.localStorage, boardKey(problem.id), { elements: [] });
+    const els = await initialElements(problem);
     setInitial((i) => ({ n: (i?.n ?? 0) + 1, elements: els }));
     setGraph(boardToGraph(els as BoardElement[]).graph);
     setSelection(null);
@@ -142,17 +119,17 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     const out: Record<string, { u: number; bottleneck: boolean }> = {};
     if (!graph.nodes.length) return out;
     try {
-      for (const n of analyse(graph, v.testCases[0]).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
+      for (const n of analyse(graph, problem.testCases[0]).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
     } catch {
       // An unfinished design has no figures yet.
     }
     return out;
-  }, [graph, v.testCases, bottleneck]);
+  }, [graph, problem.testCases, bottleneck]);
 
   // The run drawer reads only the test cases and the reference graphs, which it draws as unlabelled ticks.
   const scenario = useMemo(
-    () => ({ testCases: v.testCases, references: problem.approaches.map((a) => ({ id: a.id, rank: a.rank, graph: a.graph })), grading: "sim", probes: [] }) as unknown as ScenarioView,
-    [problem, v.testCases],
+    () => ({ testCases: problem.testCases, references: problem.approaches.map((a) => ({ id: a.id, rank: a.rank, graph: a.graph })), grading: "sim", probes: [] }) as unknown as ScenarioView,
+    [problem],
   );
 
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
@@ -165,12 +142,6 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
 
   return (
     <div className="grid gap-6">
-      {!!seed && Object.keys(values).length > 0 && (
-        <p className="t-ui rounded-[10px] border border-accent bg-paper p-3">
-          A new variant, so the brief&rsquo;s numbers change:{" "}
-          {Object.entries(values).map(([k, n]) => `${problem.params[k].label.toLowerCase()} is ${n}${problem.params[k].unit === "x" ? " times" : ""}`).join("; ")}.
-        </p>
-      )}
       <section aria-label="Board" className="overflow-hidden rounded-[10px] border border-grid-major bg-paper">
         <div className="flex flex-col md:flex-row">
           <div className="hidden shrink-0 md:flex">

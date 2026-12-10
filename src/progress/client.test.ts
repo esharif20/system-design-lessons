@@ -17,12 +17,12 @@ describe("sending attempts", () => {
       posts.push(JSON.parse(init!.body as string).attempts.length);
       return new Response(JSON.stringify({ mastery: [] }));
     }));
-    const { record, flush } = await import("./client");
-    for (let i = 0; i < 4; i++) await record(a);
+    const { recordAttempt, flush } = await import("./client");
+    for (let i = 0; i < 4; i++) await recordAttempt(a);
     expect(posts).toEqual([]);
-    await record(a);
+    await recordAttempt(a);
     expect(posts).toEqual([5]);
-    await record(a);
+    await recordAttempt(a);
     window.dispatchEvent(new Event("pagehide"));
     await flush();
     expect(posts).toEqual([5, 1]);
@@ -32,8 +32,8 @@ describe("sending attempts", () => {
     vi.resetModules();
     const fetchMock = vi.fn(async (url: string) => (url === "/api/me" ? new Response(JSON.stringify({ signedIn: false })) : new Response("", { status: 500 })));
     vi.stubGlobal("fetch", fetchMock);
-    const { record, flush } = await import("./client");
-    for (let i = 0; i < 6; i++) await record(a);
+    const { recordAttempt, flush } = await import("./client");
+    for (let i = 0; i < 6; i++) await recordAttempt(a);
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
