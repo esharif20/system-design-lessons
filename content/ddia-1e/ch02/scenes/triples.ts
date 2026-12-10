@@ -168,7 +168,9 @@ export const triples: SceneSpec = {
       links: { "facts-rules": "active", "rules-derived": "active", "derived-rules": "active" },
       flows: [{ link: "facts-rules", op: "read", rate: "rps" }, { link: "rules-derived", op: "write", rate: "rps" }, { link: "derived-rules", op: "read", rate: "rps" }],
       scan: { derived: { mode: "loop", match: [0, 1, 2, 3, 4, 5] } },
-      tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "3 rounds" },
+      // Figure 2-6's rounds: rule 1 gives three rows, then each pass of rule 2 adds two, then one.
+      linkTags: { "derived-rules": "next round" },
+      tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "rows: 3, +2, +1" },
       camera: { focus: ["facts", "rules", "derived"] },
       body: [
         "Datalog is older than SPARQL and Cypher, and later languages build on it.",
