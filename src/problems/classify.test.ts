@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph } from "@/src/contracts";
 import { cacheAside, moreApp, problem, replicas, result, start } from "./__fixtures__/problem";
-import { classify, normalise, OTHER, pick, resultTags, structureTags } from "./classify";
+import { classify, classifyModel, modelTags, normalise, OTHER, pick, resultTags, structureTags } from "./classify";
+import { model, modelProblem } from "./__fixtures__/modelProblem";
+import { DataModel as DM } from "@/src/contracts";
 
 const g = (nodes: object[], edges: object[] = []) => DesignGraph.parse({ version: 1, nodes, edges });
 const n = (id: string, type: string, params: object = {}) => ({ id, type, profile: type === "client" ? "browser" : "generic", params });
@@ -92,5 +94,20 @@ describe("pick and classify", () => {
     expect(classify(problem, moreApp, slow).tags).toContain("fails:spike.p99");
     expect(classify(problem, start, [result({ util: { d: 1.2 } })]).match).toEqual({ kind: "wrong", id: "nothing" });
     expect(classify(problem, start, [result()]).match).toEqual(OTHER);
+  });
+});
+
+describe("modelTags and classifyModel", () => {
+  it("tags store kinds, several stores and each relationship's storage", () => {
+    expect(modelTags(DM.parse(model("copied")))).toEqual(["rel:author.copied", "store:relational"]);
+    const two = DM.parse({ ...model("reference"), stores: [{ id: "s", kind: "graph" }, { id: "t", kind: "document" }] });
+    expect(modelTags(two)).toEqual(["rel:author.reference", "store:document", "store:graph", "stores:many"]);
+  });
+
+  it("picks the most specific matching design, with failed checks as tags", () => {
+    expect(classifyModel(modelProblem, DM.parse(model("reference", "document")), []).match).toEqual({ kind: "approach", id: "refs-doc" });
+    const c = classifyModel(modelProblem, DM.parse(model("copied")), ["cheap-rename"]);
+    expect(c.match).toEqual({ kind: "wrong", id: "copy" });
+    expect(c.tags).toContain("fails:counts.cheap-rename");
   });
 });

@@ -57,7 +57,7 @@ describe("problemFeedback", () => {
 
   it("explains a wrong design with its own numbers and runs no probes", () => {
     const sim: Sim = { simulate: (_g, tc) => result({ testCaseId: tc.id, p99: 300 }) as SimResult };
-    const f = problemFeedback(sim, problem, problem.wrong[0].graph);
+    const f = problemFeedback(sim, problem, problem.wrong[0].graph!);
     expect(f.match).toEqual({ kind: "wrong", id: "more-app" });
     expect(f.whyMd).toBe("Still 300 ms.");
     expect(f.probes).toEqual([]);
