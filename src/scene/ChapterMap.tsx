@@ -30,7 +30,9 @@ export function ChapterMap({ map }: { map: ChapterMapSpec }) {
   const phone = useSyncExternalStore(subscribePhone, () => matchMedia(PHONE).matches, () => false);
   const step = useMemo(() => {
     const s = bindStep(map.scene.steps[0], map.metrics);
-    return phone ? { ...s, tags: {}, linkTags: {} } : s;
+    if (!phone) return s;
+    const show = map.phoneShow ? s.show.filter((id) => map.phoneShow!.includes(id)) : s.show;
+    return { ...s, show, camera: { ...s.camera, focus: show }, tags: {}, linkTags: {} };
   }, [map, phone]);
   return (
     <div className="scn-shell absolute inset-0" style={SHELL_RESET} data-map={map.chapter}>
