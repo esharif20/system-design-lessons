@@ -1,0 +1,139 @@
+{
+  "id": "ddia-1e.2.schema-evolution",
+  "facts": [
+    {
+      "id": "f_deadline",
+      "topic": "how many members and how soon the change must land",
+      "answer": "50 million members. The new name fields should be usable within a week, with no downtime.",
+      "matters": true
+    },
+    {
+      "id": "f_db",
+      "topic": "which database is used today",
+      "answer": "A relational database (MySQL) today. Nothing stops you adding another store or moving to PostgreSQL.",
+      "matters": true
+    },
+    {
+      "id": "f_shapes",
+      "topic": "what partner records look like",
+      "answer": "Each partner sends JSON with its own fields. Partners add fields without warning, and about 5 new partners join each month.",
+      "matters": true
+    },
+    {
+      "id": "f_activity_count",
+      "topic": "how many activities a member has",
+      "answer": "About 10 on average, up to a few hundred.",
+      "matters": true
+    },
+    {
+      "id": "f_partner_renames",
+      "topic": "how often partners are renamed",
+      "answer": "A few times a year, but every profile must show the new name within a day.",
+      "matters": true
+    },
+    {
+      "id": "f_names",
+      "topic": "how names split into first and last",
+      "answer": "Most split at the first space, but not all: some members have several given names, or write the family name first, so members can correct the split.",
+      "matters": true
+    },
+    {
+      "id": "f_views",
+      "topic": "profile traffic",
+      "answer": "About 3,000 profile views a second at peak.",
+      "matters": false
+    },
+    {
+      "id": "f_reporting",
+      "topic": "reporting and analytics",
+      "answer": "Analytics reads a nightly copy and is out of scope.",
+      "matters": false
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "backfill_rows",
+      "low": 40000000,
+      "high": 60000000
+    },
+    {
+      "id": "partner_copies",
+      "low": 2000000,
+      "high": 3000000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_schema_terms",
+      "check": "The answer explains schema-on-read against schema-on-write, or says that readers still assume a structure even without a declared schema.",
+      "guide": "A pass names the two approaches or the implicit schema, and ties one of them to this change."
+    },
+    {
+      "id": "r_backfill_cost",
+      "check": "The answer sees that rewriting every row is the slow part, not adding the column.",
+      "guide": "A pass says the column add is quick (MySQL's table copy aside) and the full UPDATE is what to avoid or spread out."
+    },
+    {
+      "id": "r_heterogeneous",
+      "check": "The answer gives a reason schema-on-read suits the partner records.",
+      "guide": "A pass points at the many shapes, or at partners deciding the structure and changing it without warning."
+    },
+    {
+      "id": "r_rename",
+      "check": "The answer weighs copying partner names into activities against keeping each partner once.",
+      "guide": "A pass mentions the cost of rewriting copies on a rename, or keeping partners in one place."
+    },
+    {
+      "id": "r_no_loss",
+      "check": "The answer keeps the original full name until the split has been checked, so names that do not split cleanly are not lost.",
+      "guide": "A pass keeps the old field, writes both shapes during the change, or flags names that do not split at the first space for members to correct."
+    },
+    {
+      "id": "r_rollback",
+      "check": "The answer has a way back if the split goes wrong.",
+      "guide": "A pass keeps the old field readable, or has code that accepts both shapes, so the change can be undone without another rewrite."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "one-query-view",
+      "check": "A profile view is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "view-profile",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "small-view",
+      "check": "A profile view reads at most 15 records.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "view-profile",
+        "metric": "lookups",
+        "max": 15
+      }
+    },
+    {
+      "id": "cheap-partner-rename",
+      "check": "Renaming a partner rewrites one record.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "rename-partner",
+        "metric": "copiesUpdated",
+        "max": 1
+      }
+    },
+    {
+      "id": "no-downtime-split",
+      "check": "The name split runs without downtime: the new fields are added, then existing records are filled in gradually or when read, not by one blocking rewrite.",
+      "guide": "A pass adds the column or field first and fills old records in the background or at read time, and avoids one big UPDATE (or MySQL's table copy) during traffic."
+    },
+    {
+      "id": "shapes-without-migrations",
+      "check": "Partner activities of differing and changing shape are stored without a schema change for each new shape.",
+      "guide": "A pass keeps activities as documents or in a JSON column, and does not add a table or columns per partner."
+    }
+  ]
+}

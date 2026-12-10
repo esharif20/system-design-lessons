@@ -40,7 +40,7 @@ function container(c: Ctx, entityId: string): string {
 // from a reached `from` entity, else backwards from a reached `to` entity.
 //   embedded or copied, forwards: the records are inside the ones already read: no extra work.
 //   embedded or copied, backwards: a query inside the records holding `from` (its container):
-//     one more round trip, unless this read already queried those records.
+//     one more round trip, unless this read already reached those records.
 //   reference, same relational store: a join, one level deeper, in the same query.
 //   reference, same graph store: one more hop, in the same query.
 //   reference, document store or across stores: the application joins with a follow-up query.
@@ -75,6 +75,9 @@ function read(c: Ctx, root: string, follow: string[]): Counts {
       if (same && kind === "relational") out.joinDepth = Math.max(out.joinDepth, depth);
       else if (same && kind === "graph") out.hops = Math.max(out.hops, depth);
       else out.roundTrips += 1;
+      // Reaching records by reference reads the records that hold them: joining into positions kept
+      // inside member rows reads those member rows, so stepping back to the members is free.
+      queried.add(container(c, b));
     }
     const prev = reached.get(b);
     reached.set(b, { items: (prev?.items ?? 0) + items, depth: Math.max(prev?.depth ?? 0, depth) });

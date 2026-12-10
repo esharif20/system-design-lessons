@@ -33,13 +33,17 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
       try {
         const { references } = await api.reveal(scenario.id, sessionId ?? undefined);
         set({ refs: references });
-        const tc = scenario.testCases[0];
-        const so = { runs: 20, maxRequests: 4000 };
-        const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
-        const refResults: Record<string, SimResult> = {};
-        for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
-        const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
-        set({ mine, refResults, compare });
+        // A data-model scenario has no test case to run (ADR 0009): its results are counts, worked
+        // out on the page from the references and the grade, so it skips straight to grading.
+        if (scenario.grading !== "model") {
+          const tc = scenario.testCases[0];
+          const so = { runs: 20, maxRequests: 4000 };
+          const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
+          const refResults: Record<string, SimResult> = {};
+          for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
+          const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
+          set({ mine, refResults, compare });
+        }
       } catch (e) {
         set({ error: e });
       }

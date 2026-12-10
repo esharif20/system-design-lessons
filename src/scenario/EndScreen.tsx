@@ -1,5 +1,5 @@
-import type { DataModel, GradeResponse, ScenarioPublic } from "@/src/contracts";
-import { ModelResults } from "./ModelResults";
+import type { DataModel, GradeResponse } from "@/src/contracts";
+import { ModelResults, type ModelScenario } from "./ModelResults";
 import { structureStars } from "./runs";
 
 const Star = ({ on, gold }: { on: boolean; gold?: boolean }) => (
@@ -11,7 +11,7 @@ const Star = ({ on, gold }: { on: boolean; gold?: boolean }) => (
 // Two gradings, kept apart: structure (code, stars) and details and reasoning (written critiques).
 // `scenario` and `dataModel` (your submitted model) fill in references and charts for a scenario
 // graded by model (ADR 0009); a simulator scenario needs neither.
-export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataModel }: { grade: GradeResponse; bestReferenceId?: string; nodeLabel: (id: string) => string; scenario?: ScenarioPublic; dataModel?: DataModel | null }) {
+export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataModel }: { grade: GradeResponse; bestReferenceId?: string; nodeLabel: (id: string) => string; scenario?: ModelScenario; dataModel?: DataModel | null }) {
   const s = structureStars(grade.code, bestReferenceId);
   return (
     <div className="space-y-6">

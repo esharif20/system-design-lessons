@@ -8,6 +8,7 @@ import { aiSession, ledger } from "@/src/db/schema";
 import { alice, makeDeps, streamModel, uiEvents, NOW } from "./__fixtures__/deps";
 import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
 import { reviewerTools } from "./reviewer";
+import { modelOf, scenario as modelScenario } from "./__fixtures__/modelScenario";
 import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
 import { engine as simEngine } from "@/src/sim";
@@ -102,6 +103,17 @@ describe("get_fact", () => {
         expect(out).not.toContain(String(b.high));
       }
     }
+  });
+
+  it("counts the submitted data model for a data-model scenario, and offers no simulator (ADR 0009)", async () => {
+    const workload = modelScenario.workload!;
+    const tools = reviewerTools({ graph, testCases: [], facts: scenarioHidden.facts, sim: simEngine, model: { dataModel: modelOf("copied"), workload } });
+    expect(tools.run_simulation).toBeUndefined();
+    const out = (await tools.count_costs!.execute!({}, { toolCallId: "t", messages: [] } as never)) as { counts: { op: string; copiesUpdated: number }[] };
+    expect(out.counts.find((c) => c.op === "rename-org")?.copiesUpdated).toBe(16);
+    const none = reviewerTools({ graph, testCases: [], facts: [], sim: simEngine, model: { dataModel: null, workload } });
+    expect(await none.count_costs!.execute!({}, { toolCallId: "t", messages: [] } as never)).toEqual({ error: "No data model was submitted." });
+    expect(reviewerTools({ graph, testCases: scenarioPublic.testCases, facts: [], sim: simEngine }).count_costs).toBeUndefined();
   });
 
   it("refuses ids that are not on the fact sheet", () => {

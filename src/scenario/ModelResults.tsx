@@ -6,6 +6,10 @@ import { countCosts, countSeries } from "@/src/sim/counts";
 import { grouped } from "./runs";
 
 type ModelGrade = NonNullable<GradeResponse["code"]["model"]>;
+// Only what these views read, so the page can pass its scenario view with the revealed references.
+export type ModelScenario = Pick<ScenarioPublic, "workload" | "domain" | "charts"> & {
+  referenceSolutions: { rank: number; title: string; model?: ScenarioPublic["referenceSolutions"][number]["model"] }[];
+};
 
 export const METRIC_LABEL: Record<CountMetric, string> = {
   lookups: "Records looked up",
@@ -127,7 +131,7 @@ function Chart({ title, xLabel, series }: { title: string; xLabel: string; serie
 
 // `scenario` adds the references and charts; without it only your counts and requirements show.
 // `mine` is your submitted model, for the charts (the grade carries counts, not the model).
-export function ModelResults({ model, scenario, mine }: { model: ModelGrade; scenario?: ScenarioPublic; mine?: Parameters<typeof countCosts>[0] | null }) {
+export function ModelResults({ model, scenario, mine }: { model: ModelGrade; scenario?: ModelScenario; mine?: Parameters<typeof countCosts>[0] | null }) {
   const workload = scenario?.workload ?? [];
   const refs = [...(scenario?.referenceSolutions ?? [])].sort((a, b) => b.rank - a.rank).flatMap((r) => (r.model ? [{ title: r.title, model: r.model, counts: countCosts(r.model, workload) }] : []));
   const entityLabel = (id: string) => scenario?.domain?.entities.find((e) => e.id === id)?.label ?? id;
@@ -158,7 +162,7 @@ export function ModelResults({ model, scenario, mine }: { model: ModelGrade; sce
 
 // While designing: your model's counts as you change it, and what is still to choose. References
 // stay hidden until you submit.
-export function LiveCounts({ model, scenario, warnings }: { model: Parameters<typeof countCosts>[0] | null; scenario: ScenarioPublic; warnings: string[] }) {
+export function LiveCounts({ model, scenario, warnings }: { model: Parameters<typeof countCosts>[0] | null; scenario: Pick<ScenarioPublic, "workload">; warnings: string[] }) {
   return (
     <section aria-labelledby="live-counts" className="space-y-2">
       <h3 id="live-counts" className="text-sm font-medium">Your model&rsquo;s costs so far</h3>

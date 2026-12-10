@@ -1,0 +1,149 @@
+{
+  "id": "ddia-1e.2.profile-store",
+  "facts": [
+    {
+      "id": "f_views",
+      "topic": "how often profiles are viewed",
+      "answer": "About 8 million members visit each day and view about 15 profiles each. The evening peak is about three times the daily average.",
+      "matters": true
+    },
+    {
+      "id": "f_changes",
+      "topic": "how often organisations, regions or photos change",
+      "answer": "An organisation is renamed somewhere a few times a day. A region is renamed a handful of times a year. Members change their photo about 50 times a second in total.",
+      "matters": true
+    },
+    {
+      "id": "f_org_page",
+      "topic": "what an organisation's page shows",
+      "answer": "Its name, its logo and the members who list it as an employer or as a school.",
+      "matters": true
+    },
+    {
+      "id": "f_recs",
+      "topic": "what a recommendation shows",
+      "answer": "The text, plus the current name and photo of the member who wrote it.",
+      "matters": true
+    },
+    {
+      "id": "f_sizes",
+      "topic": "how many positions, schools and recommendations a profile has",
+      "answer": "About 3 positions, 2 schools and 2 recommendations on average. Very few profiles have more than 30 items in all.",
+      "matters": true
+    },
+    {
+      "id": "f_regions",
+      "topic": "how members choose a region",
+      "answer": "From a standard list of about 2,000 regions in a drop-down. The list is translated into each viewer's language.",
+      "matters": true
+    },
+    {
+      "id": "f_fresh",
+      "topic": "how quickly a rename must show everywhere",
+      "answer": "A renamed organisation should show its new name on every profile within a minute.",
+      "matters": true
+    },
+    {
+      "id": "f_search",
+      "topic": "search",
+      "answer": "Search is run by another team and is out of scope.",
+      "matters": false
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "peak_views",
+      "low": 3000,
+      "high": 6000
+    },
+    {
+      "id": "region_copies",
+      "low": 8000,
+      "high": 12000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_locality",
+      "check": "The answer keeps each profile's own lists (positions, schools, recommendations) together and says why: a profile is read whole.",
+      "guide": "A pass names locality, one read for the profile, or the tree shape of the profile's own data."
+    },
+    {
+      "id": "r_ids",
+      "check": "The answer keeps organisations, schools, regions and authors once, referred to by id, and says why.",
+      "guide": "A pass gives a reason: one place to update, no copies that disagree, or consistent names in drop-downs."
+    },
+    {
+      "id": "r_growth",
+      "check": "The answer expects the data to become more connected as features arrive.",
+      "guide": "A pass points at organisation pages, recommendations or future links as reasons that plain strings will not last."
+    },
+    {
+      "id": "r_tradeoff",
+      "check": "The answer weighs a document model against a relational one for this data.",
+      "guide": "A pass compares the two on at least one concrete point (joins, locality, renames), rather than picking by habit."
+    },
+    {
+      "id": "r_hybrid",
+      "check": "The answer notes that relational databases can hold JSON, or that document stores can resolve references, so the two can be mixed.",
+      "guide": "A pass mentions JSON columns, a hybrid design or document references resolved by the driver."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "one-query-view",
+      "check": "A profile view is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "view-profile",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "small-view",
+      "check": "A profile view reads at most 10 records.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "view-profile",
+        "metric": "lookups",
+        "max": 10
+      }
+    },
+    {
+      "id": "cheap-org-rename",
+      "check": "Renaming an organisation rewrites one record.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "rename-org",
+        "metric": "copiesUpdated",
+        "max": 1
+      }
+    },
+    {
+      "id": "cheap-photo",
+      "check": "A new photo rewrites one record.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "new-photo",
+        "metric": "copiesUpdated",
+        "max": 1
+      }
+    },
+    {
+      "id": "one-query-org-page",
+      "check": "An organisation's page is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "org-people",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "orgs-are-entities",
+      "check": "Organisations and schools are things in their own right, with their own records, not names typed into profiles.",
+      "guide": "A pass gives organisations their own records (a table, documents or vertices) that profiles point at, so an organisation can have a page, a logo and a list of people."
+    }
+  ]
+}

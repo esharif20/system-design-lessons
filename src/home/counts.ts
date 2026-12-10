@@ -1,8 +1,8 @@
 // Live counts for the proof line and the shelf, read from content/ on the server.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { Book } from "@/src/contracts";
-import { loadBook } from "@/src/content";
+import { chapterDir, loadBook } from "@/src/content";
 
 const root = (dir?: string) => dir ?? path.join(process.cwd(), "content");
 
@@ -14,14 +14,22 @@ export function bookIds(dir?: string): string[] {
     .sort();
 }
 
-// Scenarios on disk: content/<book>/chNN/scenarios/<slug>/scenario.json
+// Folders of the chapters a learner can open. A chapter's scenarios are written before it goes
+// live, and must not be counted (or offered as stars to earn) until then.
+function liveChapterDirs(r: string, book: string): Set<string> {
+  const { chapters = [] } = JSON.parse(readFileSync(path.join(r, book, "book.json"), "utf8")) as { chapters?: { n: number; status: string }[] };
+  return new Set(chapters.filter((c) => c.status === "live").map((c) => chapterDir(c.n)));
+}
+
+// Scenarios in live chapters: content/<book>/chNN/scenarios/<slug>/scenario.json
 export function countScenarios(dir?: string, only?: string): number {
   const r = root(dir);
   let n = 0;
   for (const b of only ? [only] : bookIds(r)) {
+    const live = liveChapterDirs(r, b);
     for (const ch of readdirSync(path.join(r, b), { withFileTypes: true })) {
       const sc = path.join(r, b, ch.name, "scenarios");
-      if (ch.isDirectory() && existsSync(sc)) {
+      if (ch.isDirectory() && live.has(ch.name) && existsSync(sc)) {
         n += readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(path.join(sc, d.name, "scenario.json"))).length;
       }
     }

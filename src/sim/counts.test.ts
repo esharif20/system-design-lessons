@@ -94,6 +94,15 @@ describe("countCosts: walking a relationship backwards", () => {
   });
 });
 
+describe("countCosts: reaching embedded records by reference", () => {
+  it("a join into positions kept inside member rows reads those rows, so the step back to members is free", () => {
+    // Relational with JSON columns: positions embedded in users, organisations referenced.
+    const hybrid = resume({ kind: { pg: "relational" }, store: all("pg"), storage: { positions: "embedded", schools: "embedded", lives_in: "reference", works_at: "reference" } });
+    // 1 org + 15 positions found by the join (inside 15 user rows); the users are those rows.
+    expect(one(hybrid, employees)).toMatchObject({ lookups: 16, roundTrips: 1, joinDepth: 1 });
+  });
+});
+
 describe("countCosts: traversals", () => {
   const places = (kind: DataModelKind, storage: "reference" | "embedded") =>
     DataModel.parse({
