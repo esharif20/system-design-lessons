@@ -339,7 +339,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           const tileEl = svg.current?.querySelector(`[data-entity="${to.id}"] [data-tile="${i}"]`);
           tileEl?.querySelectorAll("[data-slab]").forEach((s, k) => s.setAttribute("visibility", k < tileCounts.current[i] ? "visible" : "hidden"));
         };
-      } else if (to.kind === "queue") {
+      } else if (to.kind === "queue" && view.queueFill?.[to.id] !== 0) {
+        // A queue set to 0 is one that drains as fast as work arrives: arrivals never stack in it.
         const baseFill = view.queueFill?.[to.id] ?? 3;
         onArrive = () => {
           const cur = queueCounts.current.get(to.id) ?? baseFill;
