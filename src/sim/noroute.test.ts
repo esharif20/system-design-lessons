@@ -102,7 +102,9 @@ describe("requests that stop before anything can serve them", () => {
 });
 
 const scenarios = [home, llm].map((s) => ScenarioPublic.parse(s));
-const verdicts = (g: DesignGraph, cases: TestCase[]) => cases.map((t) => analyse(g, t).invariants.map((i) => i.pass));
+// The analytical layer ignores failures, so test cases with one are judged by the DES.
+const verdicts = (g: DesignGraph, cases: TestCase[]) =>
+  cases.map((t) => (t.failures.length ? simulate(g, t, { maxRequests: 20_000 }) : analyse(g, t)).invariants.map((i) => i.pass));
 
 describe("chapter 1 reference solutions", () => {
   it("every operation declares what serves it", () => {
@@ -118,17 +120,32 @@ describe("chapter 1 reference solutions", () => {
         }
   });
 
+  it("pass more checks the higher they rank, and the store outage needs the cache", () => {
+    for (const s of scenarios) {
+      const passes = [...s.referenceSolutions].sort((x, y) => x.rank - y.rank).map((r) => verdicts(r.graph, s.testCases).flat().filter(Boolean).length);
+      expect(passes, s.id).toEqual([...passes].sort((x, y) => x - y));
+    }
+    const s = scenarios[0];
+    const outage = s.testCases.find((t) => t.id === "store-outage")!;
+    const hybrid = s.referenceSolutions.find((r) => r.id === "hybrid")!.graph;
+    const noCache = { ...hybrid, nodes: hybrid.nodes.filter((n) => n.id !== "cache"), edges: hybrid.edges.filter((e) => e.to !== "cache" && e.from !== "cache") };
+    expect(verdicts(hybrid, [outage])).toEqual([[true, true]]);
+    expect(verdicts(noCache, [outage])).toEqual([[true, false]]);
+  });
+
   // Ablation: take away one node (with its arrows) or one arrow. Either some verdict changes, or the
-  // part is listed here as one the marking cannot see. These come from the test cases, not the rule:
-  // at chapter 1 loads the database copes without the hybrid's cache, and any one LLM call is enough
-  // to answer `ask` inside the budget.
-  const BLIND: Record<string, string[]> = {
-    "fanout-on-read": [],
-    "fanout-on-write": ["edge e_fan"],
-    hybrid: ["node cache", "node queue", "edge e_read", "edge e_enqueue", "edge e_fan", "edge e_celeb"],
-    sequential: ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
-    parallel: ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
-    "stream-and-shrink": ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
+  // part is listed here, with why the test cases cannot see it.
+  const FRESHNESS = "fan-out keeps cached timelines fresh; the simulator measures latency, errors and cost, not how stale a timeline is (rubric r_async, r_precompute)";
+  const QUALITY = "guard, plan and draft are about answer quality and safety, not latency: any one call answers `ask` inside the budget, and the grader marks them (rubric); no latency penalty is invented";
+  const BLIND: Record<string, Record<string, string>> = {
+    "fanout-on-read": {},
+    "fanout-on-write": { "edge e_fan": FRESHNESS },
+    hybrid: { "node queue": FRESHNESS, "edge e_enqueue": FRESHNESS, "edge e_fan": FRESHNESS, "edge e_celeb": FRESHNESS },
+    // In the slow-drafter case a chain without plan or draft is fast enough to pass, so those
+    // removals change a verdict (they are still quality parts: the rubric marks them).
+    sequential: { "node guard": QUALITY, "edge e_guard": QUALITY },
+    parallel: { "node guard": QUALITY, "edge e_guard": QUALITY },
+    "stream-and-shrink": Object.fromEntries(["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"].map((k) => [k, QUALITY])),
   };
   it("notice every part except the listed ones", () => {
     for (const s of scenarios)
@@ -144,7 +161,7 @@ describe("chapter 1 reference solutions", () => {
           const less = { ...g, edges: g.edges.filter((x) => x !== e) };
           if (JSON.stringify(verdicts(less, s.testCases)) === base) blind.push(`edge ${e.id}`);
         }
-        expect(blind, ref.id).toEqual(BLIND[ref.id]);
+        expect(blind, ref.id).toEqual(Object.keys(BLIND[ref.id]));
       }
   });
 });

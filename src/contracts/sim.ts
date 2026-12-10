@@ -30,6 +30,9 @@ export const LoadProfile = z.object({
 
 export const Failure = z.object({
   nodeId: z.string(),
+  // A learner's board has its own node ids, so a failure written against a reference's "db" would
+  // miss it. When the design has no node `nodeId`, the failure hits every node of this type.
+  nodeType: ComponentType.optional(),
   atS: z.number().nonnegative(),
   durationS: z.number().positive(),
   kind: z.enum(["down", "slow"]),

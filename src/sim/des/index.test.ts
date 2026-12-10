@@ -149,3 +149,18 @@ describe("simulate", () => {
     expect(simulate(g, load(10, 10, 0)).monthlyCostUsd).toBeCloseTo(3 * 53, 6);
   });
 });
+
+describe("failures on a learner's board", () => {
+  it("fall back to every node of the named type when the id is not on the board", () => {
+    const g = DesignGraph.parse({
+      version: 1,
+      nodes: [{ id: "c", type: "client", profile: "browser" }, { id: "store_7", type: "database", profile: "generic", params: { serviceMs: 1 } }],
+      edges: [{ id: "e", from: "c", to: "store_7", protocol: "inproc" }],
+    });
+    const down = (nodeType?: "database") => load(50, 100, 0, { failures: [{ nodeId: "db", ...(nodeType ? { nodeType } : {}), atS: 50, durationS: 50, kind: "down" }] });
+    const missed = simulate(g, down());
+    expect(missed.ops.read.errorRate).toBe(0);
+    expect(missed.warnings).toContain("ignored failure: unknown node db");
+    within(simulate(g, down("database")).ops.read.errorRate, 0.5, 0.1);
+  });
+});
