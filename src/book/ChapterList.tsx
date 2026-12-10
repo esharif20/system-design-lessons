@@ -3,97 +3,23 @@
 import Link from "next/link";
 import DecryptedText from "@/src/ui/bits/DecryptedText";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
-import { lucyEdges, lucyGraph } from "@/content/ddia-1e/ch02/scenes/graph";
-import { project } from "@/src/scene/iso";
+import { ch01Map } from "@/content/ddia-1e/ch01/scenes/map";
+import { ch02Map } from "@/content/ddia-1e/ch02/scenes/map";
+import { ChapterMap } from "@/src/scene/ChapterMap";
+import type { ChapterMapSpec } from "@/src/scene/types";
 import type { ChapterCard } from "./chapters";
 
-// Chapter 2's own thumbnail: the graph of Lucy and Alain from its scene, drawn still from the same
-// vertices and edges, with the people picked out in blue.
-const DOTS = new Map(
-  lucyGraph.map((e) => {
-    const [x, y] = project(e.at[0] + 0.8, e.at[1] + 0.8); // a vertex is 1.6 cells, so this is its centre
-    return [e.id, { x, y, person: e.variant === "person", label: e.label }];
-  }),
-);
-const NAMED = new Set(["lucy", "alain", "london", "usa", "europe"]);
-const LEFT = new Set(["lucy", "usa"]); // labelled on their outer side, clear of the edges
+// Each live chapter's card shows the chapter at a glance, drawn with the lessons' own scene kit.
+const MAPS: Record<number, ChapterMapSpec> = { 1: ch01Map, 2: ch02Map };
 
-function GraphPreview() {
-  const pts = [...DOTS.values()];
-  const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
-  const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
-  const pad = 200; // room for the labels at either side
+function MapPreview({ map }: { map: ChapterMapSpec }) {
   return (
-    <div className="paper-grid relative mt-5 flex aspect-[16/9] w-full flex-col overflow-hidden rounded-[10px] border border-grid-major p-4 sm:aspect-[21/9]" aria-hidden="true" data-preview="ch2">
-      <span className="self-start rounded-md bg-paper px-2.5 py-1 text-[13px] font-semibold text-ink">A graph of people and places</span>
-      <svg viewBox={`${x0 - pad} ${y0 - 30} ${x1 - x0 + pad * 2} ${y1 - y0 + 60}`} className="min-h-0 w-full flex-1" fill="none">
-        {lucyEdges.map((l) => {
-          const a = DOTS.get(l.from)!;
-          const b = DOTS.get(l.to)!;
-          return <line key={l.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#14181f" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />;
-        })}
-        {[...DOTS].map(([id, p]) => (
-          <g key={id}>
-            <circle cx={p.x} cy={p.y} r="13" fill={p.person ? "#dbe6ff" : "#d7f0e7"} stroke="#14181f" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-            {/* Too small to read in a phone's thumbnail, so left out there. */}
-            {NAMED.has(id) && <text className="max-sm:hidden" x={p.x + (LEFT.has(id) ? -22 : 22)} y={p.y + 11} textAnchor={LEFT.has(id) ? "end" : "start"} fontSize="32" fill="#14181f">{p.label}</text>}
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-function ScenePreviewPlaceholder() {
-  return (
-    <div
-      className="paper-grid relative mt-5 flex aspect-[16/9] w-full flex-col justify-between overflow-hidden rounded-[10px] border border-grid-major p-4 sm:aspect-[21/9]"
-      aria-hidden="true"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="rounded-md bg-paper px-2.5 py-1 text-[13px] font-semibold text-ink">
-          Fan-out on write vs read
-        </span>
-        <span className="num shrink-0 whitespace-nowrap rounded-md bg-paper px-2.5 py-1 text-xs text-muted">
-          5,820 reads/s
-        </span>
+    <figure className="mt-5" data-preview={`ch${map.chapter}`}>
+      <div className="relative aspect-square bg-paper w-full overflow-hidden rounded-[10px] border border-grid-major sm:aspect-[2/1]">
+        <ChapterMap map={map} />
       </div>
-
-      {/* Static schematic silhouette marking where lane h mounts the looping step-3 scene thumbnail. */}
-      <svg
-        viewBox="0 0 420 110"
-        fill="none"
-        className="mx-auto my-auto h-20 w-full max-w-[380px] sm:h-24"
-      >
-        <path
-          d="M96 55H172M248 55H324"
-          stroke="#14181f"
-          strokeWidth="1.5"
-          strokeDasharray="4 4"
-        />
-        <polygon points="168,51 176,55 168,59" fill="#14181f" />
-        <polygon points="320,51 328,55 320,59" fill="#14181f" />
-
-        <polygon points="56,30 96,46 56,62 16,46" fill="#fcfdff" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="16,46 56,62 56,78 16,62" fill="#e9eef6" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="96,46 56,62 56,78 96,62" fill="#d9e2ef" stroke="#14181f" strokeWidth="1.5" />
-
-        <polygon points="210,26 250,42 210,58 170,42" fill="#edf3ff" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="170,42 210,58 210,76 170,60" fill="#dbe6ff" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="250,42 210,58 210,76 250,60" fill="#c7d8ff" stroke="#14181f" strokeWidth="1.5" />
-
-        <polygon points="364,30 404,46 364,62 324,46" fill="#eef9f5" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="324,46 364,62 364,78 324,62" fill="#d7f0e7" stroke="#14181f" strokeWidth="1.5" />
-        <polygon points="404,46 364,62 364,78 404,62" fill="#bfe6d8" stroke="#14181f" strokeWidth="1.5" />
-      </svg>
-
-      <div className="flex items-center justify-between text-xs text-muted">
-        <span>Interactive scene preview</span>
-        <span>
-          <span className="num">6</span> steps
-        </span>
-      </div>
-    </div>
+      <figcaption className="mt-2 text-xs text-muted">{map.caption}</figcaption>
+    </figure>
   );
 }
 
@@ -133,7 +59,7 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
               {c.summary}
             </p>
 
-            {c.n === 2 ? <GraphPreview /> : c.n === 1 ? <ScenePreviewPlaceholder /> : null}
+            {MAPS[c.n] && <MapPreview map={MAPS[c.n]} />}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted">
