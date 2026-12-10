@@ -12,6 +12,8 @@ const entities: Entity[] = [
   // Step 6.8: one graph, two file formats.
   { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4 },
   { id: "rdfxml", kind: "code", rows: 8, at: onScreen(0, 190, 3, 2), label: "RDF/XML", priority: 4 },
+  // The semantic web's hope: sites publish triples, and they merge into one web of data.
+  { id: "web", kind: "vertex", variant: "graph", scale: 1.25, at: onScreen(280, 95, 2, 2), label: "Web of data", priority: 4 },
   // Step 6.9: SPARQL matches patterns over the triples.
   { id: "sparql", kind: "code", rows: 2, at: onScreen(0, 0, 3, 2), label: "SPARQL", priority: 4 },
   // Step 6.10: CODASYL's ordered path from a root, against a graph's direct lookup.
@@ -32,6 +34,8 @@ const links: Link[] = [
   { id: "lucy-t", from: "lucy", to: "triples", ops: ["write"], bend: "direct" },
   { id: "alain-t", from: "alain", to: "triples", ops: ["write"], bend: "direct" },
   { id: "convert", from: "turtle", to: "rdfxml", ops: ["write"], bend: "direct" },
+  { id: "t-web", from: "turtle", to: "web", ops: ["write"], bend: "direct" },
+  { id: "x-web", from: "rdfxml", to: "web", ops: ["write"], bend: "direct" },
   { id: "sparql-t", from: "sparql", to: "triples", ops: ["read"], bend: "direct" },
   { id: "walk1", from: "root", to: "child", ops: ["read"], bend: "direct" },
   { id: "walk2", from: "child", to: "target", ops: ["read"], bend: "direct" },
@@ -79,19 +83,21 @@ export const triples: SceneSpec = {
       name: "RDF",
       title: "RDF and the semantic web",
       tag: "insight",
-      show: ["turtle", "rdfxml"],
-      links: { convert: "active" },
-      flows: [{ link: "convert", op: "write", rate: "rps" }],
+      // Two sites publish the same kind of triples in two formats (3 lines against 8); Jena converts
+      // between them, and both merge into one graph, the hoped-for web of data.
+      show: ["turtle", "rdfxml", "web"],
+      links: { convert: "active", "t-web": "active", "x-web": "active" },
+      flows: [{ link: "t-web", op: "write", rate: "rps" }, { link: "x-web", op: "write", rate: "rps" }],
       linkTags: { convert: "Apache Jena" },
-      tags: { turtle: "compact", rdfxml: "verbose" },
-      camera: { focus: ["turtle", "rdfxml"] },
+      tags: { turtle: "site A: compact", rdfxml: "site B: verbose", web: "merged triples" },
+      camera: { focus: ["turtle", "rdfxml", "web"] },
       body: [
         "The semantic web hoped sites would publish machine-readable data in RDF, forming a web of data.",
         "The hype peaked in the early 2000s; when the book was written, it had still not worked in practice.",
         "Triples still make a good internal data model.",
       ],
       callout: { kind: "key", text: "Judge triples on their own merits, separately from the semantic web's hype." },
-      changed: [{ sign: "+", text: "The same triples as Turtle and as RDF/XML" }],
+      changed: [{ sign: "+", text: "Triples from two sites, as Turtle and as RDF/XML, merging into one web of data" }],
     }),
     step({
       id: "sparql",
@@ -162,7 +168,9 @@ export const triples: SceneSpec = {
       links: { "facts-rules": "active", "rules-derived": "active", "derived-rules": "active" },
       flows: [{ link: "facts-rules", op: "read", rate: "rps" }, { link: "rules-derived", op: "write", rate: "rps" }, { link: "derived-rules", op: "read", rate: "rps" }],
       scan: { derived: { mode: "loop", match: [0, 1, 2, 3, 4, 5] } },
-      tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "3 rounds" },
+      // Figure 2-6's rounds: rule 1 gives three rows, then each pass of rule 2 adds two, then one.
+      linkTags: { "derived-rules": "next round" },
+      tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "rows: 3, +2, +1" },
       camera: { focus: ["facts", "rules", "derived"] },
       body: [
         "Datalog is older than SPARQL and Cypher, and later languages build on it.",

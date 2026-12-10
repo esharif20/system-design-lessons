@@ -18,6 +18,8 @@ const entities: Entity[] = [
   // Step 3.1: an IMS tree, every record under exactly one parent.
   { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
   { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
+  // A second parent that wants the same child: the tree has no way to say so.
+  { id: "ims2", kind: "document", tone: "async", rows: 4, at: [1.2, -4.9], label: "Another parent", priority: 3 },
   // Step 3.2: CODASYL records joined by stored pointers; one record has two parents.
   { id: "n1", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Root", priority: 3 },
   { id: "n2", kind: "vertex", tone: "async", variant: "person", at: [7.8, -3.4], label: "Resident", priority: 2 },
@@ -37,6 +39,9 @@ const entities: Entity[] = [
 const links: Link[] = [
   { id: "c-ims-1", from: "ims", to: "c1", ops: ["read"] },
   { id: "c-ims-2", from: "ims", to: "c2", ops: ["read"] },
+  { id: "c-ims2-2", from: "ims2", to: "c2", ops: ["read"], bend: "direct" },
+  // Step 2.1: the network model followed IMS; relational was its rival, so no arrow joins those two.
+  { id: "era-1", from: "ims", to: "net", ops: ["read"], bend: "direct" },
   { id: "n1-n2", from: "n1", to: "n2", ops: ["read"] },
   { id: "n1-n3", from: "n1", to: "n3", ops: ["read"] },
   { id: "n2-n4", from: "n2", to: "n4", ops: ["read"] },
@@ -80,7 +85,11 @@ export const history: SceneSpec = {
       title: "The relational model and its long reign",
       tag: "setup",
       show: ERAS,
-      tags: { ims: "1968", net: "1970s rival", rel: "1970, Codd" },
+      // The arrow reads "then", with no packets. Relational's rows are lit all at once, reached by
+      // what they hold, not by a stored path.
+      links: { "era-1": "active" },
+      scan: { rel: { mode: "sweep", match: [0, 1, 2, 3] } },
+      tags: { ims: "1968: one tree", net: "1970s: pointers", rel: "1970: rival, rows" },
       highlight: ["rel"],
       camera: { focus: ERAS },
       body: [
@@ -118,11 +127,12 @@ export const history: SceneSpec = {
       name: "IMS",
       title: "IMS, the tree of 1968",
       tag: "problem",
-      show: TREE,
-      links: { "c-ims-1": "active", "c-ims-2": "active" },
+      show: [...TREE, "ims2"],
+      links: { "c-ims-1": "active", "c-ims-2": "active", "c-ims2-2": "cut" },
       flows: [{ link: "c-ims-1", op: "read", rate: "rps" }, { link: "c-ims-2", op: "read", rate: "rps" }],
       tags: { ims: "one parent each" },
-      camera: { focus: TREE },
+      flags: [{ at: "c2", text: "2nd parent: copy it", level: "bad" }],
+      camera: { focus: [...TREE, "ims2"] },
       body: [
         "IBM's IMS stored every record inside one parent, as a tree: the hierarchical model.",
         "Like document databases, it handled one-to-many well, made many-to-many hard and had no joins.",
