@@ -6,7 +6,7 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 
 | Service | Plan | Monthly | Notes |
 |---|---|---|---|
-| Vercel | Hobby | £0 | Production at https://system-design-lessons.vercel.app (GH-39). Personal, non-commercial use only. Pauses at its limits instead of billing. The terms allow AI training on deployed content. 1M invocations, 4 CPU-hours and 100 GB transfer included. |
+| Vercel | Hobby | £0 | Production at https://systemdesignlessons.vercel.app (GH-39). Personal, non-commercial use only. Pauses at its limits instead of billing. The terms allow AI training on deployed content. 1M invocations, 4 CPU-hours and 100 GB transfer included. |
 | Neon Postgres | Free | £0 | Holds the app's tables and the book index (one book is well under the 1 GB). 100 CU-hours a month, 1 GB storage, scales to zero after 5 minutes idle. pgvector is included. No usage API on Free. |
 | Gemini API | Paid Tier 1 | £0 (a $5 one-off prepay) | Paid tier, so prompts are not used for training. The key lives in the Wavelength Google Cloud project (project limit reached), so Google billing alerts cover both apps; this app's ledger tracks its own share. |
 | Resend | Free | £0 | 100 emails a day, 3,000 a month. Used only for alerts. |

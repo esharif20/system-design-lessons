@@ -1,7 +1,7 @@
 # Deploying: Vercel and Neon
 
 The owner does the account steps; the code is ready for them (GH-39). Production is
-**https://system-design-lessons.vercel.app**.
+**https://systemdesignlessons.vercel.app**.
 
 Two rules hold throughout:
 
@@ -18,8 +18,8 @@ Two rules hold throughout:
 2. **Database.** Add Neon from the Vercel Marketplace. This sets `DATABASE_URL` for the project.
 3. **GitHub OAuth app (production).** Create a separate app from the local one, at
    github.com → Settings → Developer settings → OAuth Apps:
-   - Homepage URL: `https://system-design-lessons.vercel.app`
-   - Authorization callback URL: `https://system-design-lessons.vercel.app/api/auth/callback/github`
+   - Homepage URL: `https://systemdesignlessons.vercel.app`
+   - Authorization callback URL: `https://systemdesignlessons.vercel.app/api/auth/callback/github`
 4. **Environment variables** (Vercel → Settings → Environment Variables, Production; or `vercel env add`):
 
    | Name | Value |
@@ -27,7 +27,7 @@ Two rules hold throughout:
    | `ANTHROPIC_API_KEY` | Anthropic key |
    | `GEMINI_API_KEY` | Gemini key (paid tier) |
    | `BETTER_AUTH_SECRET` | 32+ random bytes, e.g. `openssl rand -base64 32` |
-   | `BETTER_AUTH_URL` | `https://system-design-lessons.vercel.app` |
+   | `BETTER_AUTH_URL` | `https://systemdesignlessons.vercel.app` |
    | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | from the production OAuth app |
    | `OWNER_GITHUB_ID` | the owner's numeric GitHub id (`gh api user --jq .id`) |
    | `RESEND_API_KEY` | Resend key, for budget alerts |
@@ -92,3 +92,9 @@ Two rules hold throughout:
 - **The CI citation job** runs on pushes to `main` and on PRs from this repo, never on fork PRs. It
   prints no PDF page numbers, keeps its verdict cache between runs, and stops at 20p a run
   (`--max-gbp 0.2`).
+
+## As deployed (10 December 2026)
+- Live at https://systemdesignlessons.vercel.app (system-design-lessons.vercel.app belongs to another Vercel account).
+- Production branch is `production`: merges to `main` make previews only; the Lead releases a milestone with `git push origin main:production`.
+- Functions in lhr1; Neon Free in eu-west-2; migrations applied with `pnpm db:migrate` using `.vercel/prod.env` (git-ignored, pulled with `vercel env pull .vercel/prod.env --environment=production`).
+- GitHub sign-in uses the GitHub App `systemdesignlessons-signin` (created by manifest; callback /api/auth/callback/github). The older app `system-design-lessons-esharif20` is unused and can be deleted.
