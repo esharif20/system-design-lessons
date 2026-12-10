@@ -4,7 +4,7 @@ import { createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStre
 import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { componentTypesPrompt } from "@/src/contracts/components";
-import { DataModel, DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase, type WorkloadOp } from "@/src/contracts";
+import { DataModel, DesignGraph, graphHash, SIM_LIMITS, type Prediction, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase, type WorkloadOp } from "@/src/contracts";
 import { countCosts } from "@/src/sim/counts";
 import { aiSession } from "@/src/db/schema";
 import { ApiFailure } from "@/src/auth/errors";
@@ -29,6 +29,7 @@ Ground what you say in evidence: read_canvas for their design, run_simulation to
 get_fact for the scenario's facts. Quote numbers from tool results, not from memory.
 You can run at most ${MAX_SIMULATIONS_PER_TURN} simulations and look up at most ${MAX_FACTS_PER_TURN} facts per reply, so choose them well.
 Never claim to know a correct answer, a reference solution or a marking scheme.
+If they guessed before running and missed by a lot, you may ask what they expected and why; never mark or score a guess.
 Use UK spelling and plain words. Keep each reply under 150 words.
 ${componentTypesPrompt()}`;
 
@@ -102,9 +103,29 @@ export function reviewerTools(ctx: { graph: DesignGraph; testCases: TestCase[]; 
   return tools;
 }
 
-function contextMessage(scenario: ScenarioPublic, notesMd: string | null, estimates: Record<string, number> | null): string {
+const PREDICTIONS_SHOWN = 8; // the latest few; older guesses add tokens and little else
+
+// Their guesses before runs (GH-58), one line each, newest last. Skipped ones carry no guess.
+export function predictionLines(predictions: Prediction[], graph: DesignGraph, scenario: ScenarioPublic): string {
+  const hash = graphHash(graph);
+  const name = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
+  const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+  const lines = predictions
+    .filter((p) => !p.skipped && p.guess && p.actual)
+    .slice(-PREDICTIONS_SHOWN)
+    .map((p) => {
+      const tc = scenario.testCases.find((t) => t.id === p.testCaseId)?.label ?? p.testCaseId;
+      const probe = p.probeId ? `, probe "${scenario.probes?.find((x) => x.id === p.probeId)?.label ?? p.probeId}"` : "";
+      const older = p.graphHash === hash ? "" : " (an earlier version of the design)";
+      return `- ${tc}${probe}${older}: guessed ${name(p.guess!.nodeId)} strains first and ${p.op} p99 ${ms(p.guess!.p99Ms)}; the run gave ${name(p.actual!.nodeId)} and ${ms(p.actual!.p99Ms)}.`;
+    });
+  return lines.join("\n");
+}
+
+function contextMessage(scenario: ScenarioPublic, notesMd: string | null, estimates: Record<string, number> | null, predictions = ""): string {
   const est = scenario.estimates.map((e) => `- ${e.label}: ${estimates?.[e.id] ?? "not given"} ${e.unit}`).join("\n");
-  return `Scenario: ${scenario.title}\n\n${scenario.briefMd}\n\nTheir estimates:\n${est}\n\nTheir notes:\n${notesMd || "(none)"}`;
+  const guesses = predictions ? `\n\nTheir guesses before running (context only, never graded):\n${predictions}` : "";
+  return `Scenario: ${scenario.title}\n\n${scenario.briefMd}\n\nTheir estimates:\n${est}\n\nTheir notes:\n${notesMd || "(none)"}${guesses}`;
 }
 
 // Counts the turn against the session's limit, atomically so two tabs cannot both take the last one.
@@ -145,7 +166,7 @@ export async function reviewTurn(
 
   const history: ModelMessage[] = session.transcript.slice(-HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
   const messages: ModelMessage[] = [
-    { role: "user", content: contextMessage(scenario, session.notesMd, session.estimates) },
+    { role: "user", content: contextMessage(scenario, session.notesMd, session.estimates, predictionLines(session.predictions ?? [], graph, scenario)) },
     ...history,
     { role: "user", content: body.message },
   ];

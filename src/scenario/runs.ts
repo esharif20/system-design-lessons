@@ -1,5 +1,5 @@
 // Pure helpers for the run drawer, the reveal and the end screen.
-import type { GradeResponse, SimResult } from "@/src/contracts";
+import type { GradeResponse, Prediction, SimResult, TestCase } from "@/src/contracts";
 
 export type Hist = { edges: number[]; counts: number[] };
 
@@ -115,3 +115,60 @@ export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeI
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "nothing measurable changed";
   return { before: b, after: a, flips, line: `${joined[0].toUpperCase()}${joined.slice(1)}.` };
 }
+
+// "Predict, then run" (GH-58). The p99 guess is for the operation the test case judges on latency,
+// else the one most requests make: the worst operation is not known until the run.
+export function predictionOp(tc: TestCase): string {
+  const judged = tc.invariants.find((i) => i.kind === "p99_below" && i.op);
+  if (judged && judged.kind === "p99_below" && judged.op) return judged.op;
+  return [...tc.load.operations].sort((a, b) => b.share - a.share)[0].name;
+}
+
+// The slider runs on a log scale from 1 ms to 10 s: 0..1 maps to 10^0..10^4 ms.
+export const sliderToMs = (t: number) => Math.round(10 ** (Math.min(1, Math.max(0, t)) * 4) * 10) / 10;
+export const msToSlider = (v: number) => Math.min(1, Math.max(0, Math.log10(Math.max(1, v)) / 4));
+
+export function actualOf(r: SimResult, op: string): NonNullable<Prediction["actual"]> {
+  const top = r.nodes.reduce((m, n) => (n.utilisation > m.utilisation ? n : m), r.nodes[0]);
+  const o = r.ops[op] ?? Object.values(r.ops).reduce((m, x) => (x.p99Ms > m.p99Ms ? x : m));
+  return { nodeId: top?.id ?? "", p99Ms: o.p99Ms };
+}
+
+// A miss worth asking about: the wrong node, or a p99 more than three times out either way.
+export function bigMiss(p: Prediction): boolean {
+  if (p.skipped || !p.guess || !p.actual) return false;
+  const ratio = p.actual.p99Ms / p.guess.p99Ms;
+  return p.guess.nodeId !== p.actual.nodeId || ratio > 3 || ratio < 1 / 3;
+}
+
+// Kept in the browser like the board itself. `why` is the learner's own words and never leaves it.
+export type LocalPrediction = Prediction & { why?: string };
+export const PREDICTIONS_KEPT = 40;
+export const predictionsKey = (scenarioId: string) => `sdm:predictions:${scenarioId}`;
+
+export function loadPredictions(store: Pick<Storage, "getItem">, scenarioId: string): LocalPrediction[] {
+  try {
+    const v = JSON.parse(store.getItem(predictionsKey(scenarioId)) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+// Adds or replaces (same `at`) one prediction, keeping the newest PREDICTIONS_KEPT.
+export function savePrediction(store: Pick<Storage, "getItem" | "setItem">, scenarioId: string, p: LocalPrediction): LocalPrediction[] {
+  const all = [...loadPredictions(store, scenarioId).filter((x) => x.at !== p.at), p].slice(-PREDICTIONS_KEPT);
+  try {
+    store.setItem(predictionsKey(scenarioId), JSON.stringify(all));
+  } catch {
+    // A full or blocked store only loses the guesses.
+  }
+  return all;
+}
+
+// What goes with the submitted design: numbers and node ids, never `why`.
+export const submittablePredictions = (all: LocalPrediction[]): Prediction[] =>
+  all.slice(-PREDICTIONS_KEPT).map(({ why: _why, ...p }) => p); // eslint-disable-line @typescript-eslint/no-unused-vars
+
+// Asked once per design: again only when the board has changed since the last plain-run guess.
+export const askedFor = (all: LocalPrediction[], hash: string) => all.some((p) => p.graphHash === hash && !p.probeId);
