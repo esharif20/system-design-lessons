@@ -18,6 +18,15 @@ describe("book terms", () => {
     expect(findTerm("scale up", terms)?.term).toBe("scaling up");
     expect(findTerm("banana split", terms)).toBeNull();
   });
+  it("never gives one of a hyphenated pair the other's entry", () => {
+    const entry = (term: string) => ({ ...terms[0], term });
+    for (const [x, y] of [["many-to-one", "many-to-many"], ["schema-on-read", "schema-on-write"]]) {
+      for (const [mine, other] of [[x, y], [y, x]]) {
+        expect(findTerm(mine, [entry(other), entry(mine)])?.term).toBe(mine); // exact beats order
+        expect(findTerm(mine, [entry(other)])).toBeNull(); // and without its own entry, nothing
+      }
+    }
+  });
   it("cites book, chapter and section, never the PDF page", () => {
     expect(bookShort("ddia-1e")).toBe("DDIA 1e");
     expect(citation(terms.find((t) => t.term === "load parameters")!.ref)).toBe("DDIA 1e, ch. 1, Describing Load");
