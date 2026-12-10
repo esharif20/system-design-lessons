@@ -1,0 +1,925 @@
+{
+  "id": "slow-model-call",
+  "title": "A slow model call",
+  "pattern": "P14",
+  "secondary": [],
+  "tier": "core",
+  "minutes": 10,
+  "format": "failure",
+  "briefMd": "A help assistant answers each question with three model calls, one after another: a quick safety check, a short plan, then the answer itself. The answer call is the slow one, about 3.5 seconds on average. About 20 questions arrive a second.\n\nKeep the p99 under 5 seconds on a normal afternoon, and under 8 seconds while the model provider runs at half speed for half a minute. Errors under 1%.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 33,
+      "section": "Describing Performance"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34,
+      "section": "Describing Performance"
+    }
+  ],
+  "params": {},
+  "start": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "profile": "browser",
+        "params": {},
+        "label": "Browsers and apps"
+      },
+      {
+        "id": "app",
+        "type": "app_server",
+        "profile": "generic",
+        "params": {
+          "instances": 4,
+          "concurrency": 64,
+          "serviceMs": 5
+        },
+        "label": "Assistant service"
+      },
+      {
+        "id": "guard",
+        "type": "llm_call",
+        "profile": "claude_haiku",
+        "params": {
+          "inputTokens": 300,
+          "outputTokens": 20,
+          "serviceMs": 400,
+          "concurrency": 150
+        },
+        "label": "Input safety check"
+      },
+      {
+        "id": "plan",
+        "type": "llm_call",
+        "profile": "claude_haiku",
+        "params": {
+          "inputTokens": 600,
+          "outputTokens": 80,
+          "serviceMs": 600,
+          "concurrency": 150
+        },
+        "label": "Plan and retrieval query"
+      },
+      {
+        "id": "draft",
+        "type": "llm_call",
+        "profile": "claude_sonnet",
+        "params": {
+          "inputTokens": 2500,
+          "outputTokens": 500,
+          "serviceMs": 3500,
+          "concurrency": 150
+        },
+        "label": "Draft the answer"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_client_app",
+        "from": "client",
+        "to": "app",
+        "fanout": 1,
+        "order": 0,
+        "async": false
+      },
+      {
+        "id": "e_guard",
+        "from": "app",
+        "to": "guard",
+        "fanout": 1,
+        "order": 0,
+        "async": false
+      },
+      {
+        "id": "e_plan",
+        "from": "app",
+        "to": "plan",
+        "fanout": 1,
+        "order": 1,
+        "async": false
+      },
+      {
+        "id": "e_draft",
+        "from": "app",
+        "to": "draft",
+        "fanout": 1,
+        "order": 2,
+        "async": false
+      }
+    ]
+  },
+  "palette": [
+    "client",
+    "app_server",
+    "llm_call"
+  ],
+  "testCases": [
+    {
+      "id": "steady",
+      "label": "A normal afternoon: 20 questions a second",
+      "load": {
+        "rps": 20,
+        "durationS": 120,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "ask",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "ask_p99",
+          "kind": "p99_below",
+          "op": "ask",
+          "ms": 5000.0
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "slow-provider",
+      "label": "The model provider slows to half speed for 30 seconds",
+      "load": {
+        "rps": 20,
+        "durationS": 120,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "ask",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "llm_call",
+          "atS": 50,
+          "durationS": 30,
+          "kind": "slow",
+          "factor": 2
+        }
+      ],
+      "invariants": [
+        {
+          "id": "ask_p99",
+          "kind": "p99_below",
+          "op": "ask",
+          "ms": 8000.0
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "approaches": [
+    {
+      "id": "faster-model",
+      "rank": 3,
+      "title": "A faster model for the answer",
+      "matches": [
+        "llm:faster"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "gemini_flash_lite",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 250,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query (smaller model)"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 1100,
+              "concurrency": 150
+            },
+            "label": "Draft the answer (streamed, time to first token)"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on the time a person waits: the answer call is most of the total, so making it faster moves the whole tail. A smaller model also costs less per call.\n\nLoses on quality: a smaller model gives weaker answers on hard questions. Check the answers before you check the stopwatch.",
+      "expect": [
+        {
+          "testCase": "steady",
+          "pass": [
+            "ask_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "slow-provider",
+          "pass": [
+            "ask_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "slower-provider",
+          "label": "The provider runs at a third of its speed",
+          "lessonMd": "A faster model leaves room for the provider to slow down. A bad enough slowdown still breaks the budget; a timeout with a fallback is what would cap it.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "llm_call",
+              "atS": 50,
+              "durationS": 30,
+              "kind": "slow",
+              "factor": 3
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Questions take %{p99.ask} ms at p99, and %{slow-provider.p99.ask} ms while the provider is slow."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:slower-provider"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At a third of the provider's speed the p99 reaches %{slower-provider.p99.ask} ms. A timeout on the answer call, with a shorter fallback answer, would put a ceiling on it."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    },
+    {
+      "id": "async-job",
+      "rank": 2,
+      "title": "Answer in the background",
+      "matches": [
+        "write:async-queue"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 150
+            },
+            "label": "Draft the answer"
+          },
+          {
+            "id": "jobs",
+            "type": "queue",
+            "profile": "generic",
+            "params": {
+              "partitions": 4,
+              "consumers": 200
+            },
+            "label": "Answer jobs"
+          },
+          {
+            "id": "w",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Answer workers"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "w",
+            "to": "guard",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "w",
+            "to": "plan",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "w",
+            "to": "draft",
+            "fanout": 1,
+            "order": 2,
+            "async": false
+          },
+          {
+            "id": "e_app_jobs",
+            "from": "app",
+            "to": "jobs"
+          },
+          {
+            "id": "e_jobs_w",
+            "from": "jobs",
+            "to": "w"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on the request: it only records the question and replies at once, and workers call the models from a queue. A slow provider never holds a connection open.\n\nLoses on the person's wait, which has not changed: the answer still takes as long, now as queue lag. The screen has to show progress and deliver the answer later, which suits a report more than a chat.",
+      "expect": [
+        {
+          "testCase": "steady",
+          "pass": [
+            "ask_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "slow-provider",
+          "pass": [
+            "ask_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "essential",
+          "md": "The request replies in %{p99.ask} ms, but the answer arrives %{lagP99} ms later at p99, and %{slow-provider.lagP99} ms while the provider is slow. The person waits just as long; only the connection is shorter."
+        },
+        {
+          "when": {
+            "all": [
+              "lag:high"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "Show that the answer is on its way, and send it when it is ready."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 11,
+          "page": 582,
+          "section": "Messaging Systems"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "parallel-only",
+      "title": "Run the check and the plan side by side",
+      "matches": [
+        "calls:parallel"
+      ],
+      "unless": [
+        "llm:faster"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 150
+            },
+            "label": "Draft the answer"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "Running the two small calls together saves a few hundred milliseconds, but the answer call is about 3.5 seconds of the total and still waits for them. The p99 is %{p99.ask} ms. Speed up the largest part first.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "steady",
+          "invariants": [
+            "ask_p99"
+          ]
+        },
+        {
+          "kind": "fails",
+          "testCase": "slow-provider",
+          "invariants": [
+            "ask_p99"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    },
+    {
+      "id": "more-app-servers",
+      "title": "Add app servers",
+      "matches": [
+        "tier:scale-out"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 12,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 150
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 150
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 150
+            },
+            "label": "Draft the answer"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "fanout": 1,
+            "order": 2,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "The app servers spend a few milliseconds per question and are nearly idle. Each question still makes the same three calls in a row, so the p99 is still %{p99.ask} ms. More servers add capacity, not speed.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "steady",
+          "invariants": [
+            "ask_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "steady",
+          "nodeType": "llm_call"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    },
+    {
+      "id": "more-concurrency",
+      "title": "Raise the provider's rate limit",
+      "matches": [
+        "llm:more-concurrency"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 64,
+              "serviceMs": 5
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "guard",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 300,
+              "outputTokens": 20,
+              "serviceMs": 400,
+              "concurrency": 400
+            },
+            "label": "Input safety check"
+          },
+          {
+            "id": "plan",
+            "type": "llm_call",
+            "profile": "claude_haiku",
+            "params": {
+              "inputTokens": 600,
+              "outputTokens": 80,
+              "serviceMs": 600,
+              "concurrency": 400
+            },
+            "label": "Plan and retrieval query"
+          },
+          {
+            "id": "draft",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {
+              "inputTokens": 2500,
+              "outputTokens": 500,
+              "serviceMs": 3500,
+              "concurrency": 400
+            },
+            "label": "Draft the answer"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_app",
+            "from": "client",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_guard",
+            "from": "app",
+            "to": "guard",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_plan",
+            "from": "app",
+            "to": "plan",
+            "fanout": 1,
+            "order": 1,
+            "async": false
+          },
+          {
+            "id": "e_draft",
+            "from": "app",
+            "to": "draft",
+            "fanout": 1,
+            "order": 2,
+            "async": false
+          }
+        ]
+      },
+      "whyMd": "The model calls were never waiting for a free slot: at 20 questions a second the limit is far away. A higher limit lets more calls run at once, but each one takes as long as before. The p99 is %{p99.ask} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "steady",
+          "invariants": [
+            "ask_p99"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This simulator has no timeouts, so a call that slows down is waited for in full. In a real design you would cap the answer call and fall back to a shorter answer."
+  ]
+}
