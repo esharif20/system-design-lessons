@@ -137,6 +137,7 @@ export const graph: SceneSpec = {
       lesson: "6.5",
       name: "Cypher",
       title: "Cypher: draw the pattern",
+      opLabels: { read: "Traversal" },
       tag: "solution",
       show: ALL,
       links: { ...IDLE, ...Object.fromEntries([...BORN_PATH, ...LIVES_PATH].map((id) => [id, "active" as const])) },

@@ -1,6 +1,9 @@
 // Scene "Fan-out on write vs read" (DDIA 1e, ch. 1, Describing Load; lesson.md steps 3.3-3.6).
 // Steps hold names of metrics, never numbers: src/scene/bind.ts fills them from src/explainer/model.ts.
-import type { SceneSpec } from "@/src/scene/types";
+import type { SceneSpec, StepSpec } from "@/src/scene/types";
+
+// Every write in this scene is a post, so the legend calls it that.
+const posts = (steps: StepSpec[]): StepSpec[] => steps.map((s) => ({ ...s, opLabels: { write: "Post", ...s.opLabels } }));
 
 export const fanout: SceneSpec = {
   id: "fanout",
@@ -25,7 +28,7 @@ export const fanout: SceneSpec = {
     { id: "cache-write", from: "api", to: "cache", ops: ["post"], offset: -0.65 },
   ],
   legend: ["read", "write", "fanout", "reply"],
-  steps: [
+  steps: posts([
     {
       id: "load",
       lesson: "3.3",
@@ -250,5 +253,5 @@ export const fanout: SceneSpec = {
         { sign: "~", text: "Celebrity posts are read from the post store and merged" },
       ],
     },
-  ],
+  ]),
 };

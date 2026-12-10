@@ -8,11 +8,23 @@ import { CH2_METRICS, onScreen, step } from "./step";
 const MODELS = ["app", "doc", "rel", "graph"];
 const ERAS = ["ims", "codasyl"];
 
-export const ch02Map: ChapterMapSpec = {
+// A phone card is too narrow for three columns side by side: two columns of eras over their echoes,
+// with the app and its relational store down the middle. Screen px, as the desktop positions are.
+const PHONE_AT: Record<string, [number, number]> = {
+  ims: onScreen(-160, 0, 2.4, 2),
+  codasyl: onScreen(160, 0, 2, 2),
+  app: onScreen(0, 85, 2, 2),
+  doc: onScreen(-160, 170, 2.4, 2),
+  graph: onScreen(160, 170, 2, 2),
+  rel: onScreen(0, 340, 2.4, 2),
+};
+
+export const ch02Map: ChapterMapSpec & { phoneAt: typeof PHONE_AT; phoneNote: string } = {
   chapter: 2,
   caption: "Three data models one app can use side by side, and where they came from",
-  // A phone card is too narrow for the echoes row: it keeps the app and its three models.
-  phoneShow: MODELS,
+  phoneAt: PHONE_AT,
+  // A phone card has no room for the languages on the arrows, so the caption names them there.
+  phoneNote: "Queried with MapReduce and $group (document), SQL (relational), and Cypher, SPARQL and Datalog (graph).",
   metrics: CH2_METRICS,
   scene: {
     id: "ch02-map",
