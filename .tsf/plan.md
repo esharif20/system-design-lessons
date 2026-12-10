@@ -12,6 +12,7 @@ lane p: GH-44 GH-45 GH-46
 lane s: GH-48 GH-48b
 lane l: GH-49
 lane u: GH-51
+lane v: GH-52
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -219,3 +220,6 @@ Lane s (Opus) GH-48 owns src/sim/**, src/contracts/{sim,scenario,components}.ts 
 
 ## GH-51 (lane u)
 Owns src/scenario/RunDrawer.tsx, src/scenario/RunResults.tsx, src/scenario/Whiteboard.tsx and their tests, plus the invariant evaluator in src/sim only if part 3 needs it. Lane j owns content/ and src/scene/. skills u: frontend
+
+## GH-52 (lane v)
+Owns app/page.tsx, app/layout.tsx, app/books/**/page.tsx (layout wrappers), src/home/**, app/globals.css layout tokens. skills v: frontend
