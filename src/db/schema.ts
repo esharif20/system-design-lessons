@@ -2,7 +2,8 @@
 // verification) with the column names its Drizzle adapter expects; the rest are ours.
 import { sql } from "drizzle-orm";
 import type { Prediction } from "@/src/contracts";
-import { bigint, boolean, customType, halfvec, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import type { StoredCard } from "@/src/progress/types";
+import { bigint, boolean, customType, halfvec, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -94,6 +95,42 @@ export const aiSession = pgTable(
     transcript: jsonb("transcript").$type<{ role: "user" | "assistant"; text: string }[]>().notNull().default(sql`'[]'::jsonb`),
   },
   (t) => [index("ai_session_user_day_idx").on(t.userId, t.day)],
+);
+
+// GH-63. How well a person knows each pattern, and when to review it (src/progress/).
+export const mastery = pgTable(
+  "mastery",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    patternId: text("pattern_id").notNull(),
+    pKnown: real("p_known").notNull(),
+    fsrs: jsonb("fsrs").$type<StoredCard>().notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.patternId] })],
+);
+
+// GH-63. Every problem run and capstone submit, append-only. The id is made by the browser, so a batch
+// sent twice is counted once.
+export const attempt = pgTable(
+  "attempt",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemKind: text("item_kind", { enum: ["problem", "capstone"] }).notNull(),
+    itemId: text("item_id").notNull(),
+    patternIds: text("pattern_ids").array().notNull(),
+    seed: integer("seed").notNull(),
+    passed: boolean("passed").notNull(),
+    ms: integer("ms").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("attempt_user_item_idx").on(t.userId, t.itemId, t.createdAt)],
 );
 
 // The spend ledger, in integer microdollars (1 USD = 1,000,000). A row is reserved at its worst case

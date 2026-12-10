@@ -25,6 +25,7 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 | Book indexing with `--context`, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate). Context sentences are off by default now; the default run is the re-ingest row below |
 | Neon re-ingest, one book (GH-39) | gemini-embedding-2 batch | about 4p ($0.05) upper | No context sentences now (ADR 0006 amendment), so embeddings only: about 1.5M characters of text, at most 500K tokens at the estimator's 3 characters a token, at $0.10 per 1M. Run with `--max-gbp 0.2` |
 | CI citation check, one run | Claude Haiku judge plus online query embeddings | 0p to 20p | The verdict cache means only changed claims are judged; chapter 1 from an empty cache is at most about 20p (118 claims, 3 votes each). Capped by `--max-gbp 0.2`, and recorded in the ledger against the monthly cap |
+| Progress sync (GH-63), per visit | Neon only, no model | £0 | Signed out: no database use. Signed in: one read of mastery on /today, and one write per five attempts or on leaving the page, so a visit wakes Neon at most a few times; each write is under 10 small statements |
 | Chapter content build | Claude Code subscription | £0 API | Written in Claude Code sessions, not through the API |
 
 ## Caps
