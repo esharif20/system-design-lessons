@@ -91,8 +91,9 @@ describe("chapter 2 terms", () => {
 });
 
 describe("chapter 2 registration", () => {
-  it("is a scene-led chapter with no scenes yet", () => {
-    expect(CHAPTERS["ddia-1e/2"]).toEqual({ blocks: [] });
+  it("is a scene-led chapter whose scene blocks cover its lesson steps", () => {
+    const ids = new Set(parseLesson(readFileSync("content/ddia-1e/ch02/lesson.md", "utf8")).flatMap((x) => x.steps.map((st) => st.id)));
+    for (const b of CHAPTERS["ddia-1e/2"].blocks) for (const id of b.covers) expect(ids, `${b.scene.id} covers ${id}`).toContain(id);
   });
 
   // Chapter 2 goes live only after its scenes, scenarios and audit (Lead, 9 Dec 2026).

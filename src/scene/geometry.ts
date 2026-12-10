@@ -16,8 +16,14 @@ const SIZE: Record<EntityKind, Size> = {
   queue: { w: 4, d: 1.2, h: 0.2 },
   llm_call: { w: 2, d: 2, h: 1.45 }, // includes the raised speech notch
   followers: { w: 4.1, d: 3, h: 0.9 },
+  table: { w: 2.4, d: 2, h: 0.5 },
+  document: { w: 2, d: 2.4, h: 0.3 },
+  vertex: { w: 1.6, d: 1.6, h: 0.55 },
+  code: { w: 3, d: 2, h: 0.22 },
+  layer: { w: 2.8, d: 2.8, h: 0.22 },
 };
 
+export const VERTEX_R = 0.72; // a graph vertex is a short puck of this radius
 export const SLAB_H = 0.36; // one app-server instance
 export const MAX_SLABS = 4;
 
@@ -35,6 +41,7 @@ export function sizeOf(e: Entity): Size {
 export const DEFAULT_TONE: Record<EntityKind, Tone> = {
   client: "neutral", crowd: "neutral", author: "neutral", followers: "memory",
   load_balancer: "compute", app_server: "compute", cache: "memory", database: "storage", queue: "async", llm_call: "model",
+  table: "storage", document: "memory", vertex: "compute", code: "neutral", layer: "neutral",
 };
 export const toneOf = (e: Entity): Tone => e.tone ?? DEFAULT_TONE[e.kind];
 
@@ -161,6 +168,10 @@ export function bodySilhouette(e: Entity, ghost = false): Pt[] {
         }
       }
       return convexHull(pts);
+    }
+    case "vertex": {
+      const r = VERTEX_R * (e.scale ?? 1);
+      return convexHull([...ellipsePoints(cx, cy, r, 0), ...ellipsePoints(cx, cy, r, s.h)]);
     }
     case "app_server": {
       const n = Math.min(MAX_SLABS, Math.max(1, e.instances ?? 1));
@@ -373,7 +384,12 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
     // direct straight leg between them instead of an unnecessary dogleg inside the target block.
     const sa = sizeOf(a), sb = sizeOf(b);
     let world: Pt[];
-    if (dy >= dx && dx < Math.min(sa.w, sb.w) * 0.55) {
+    if (l.bend === "direct") {
+      // Offset sideways, perpendicular to the line, so two direct links between one pair stay apart.
+      const len = Math.hypot(cb[0] - ca[0], cb[1] - ca[1]) || 1;
+      const [nx, ny] = [-(cb[1] - ca[1]) / len * o, (cb[0] - ca[0]) / len * o];
+      world = [[ca[0] + nx, ca[1] + ny], [cb[0] + nx, cb[1] + ny]];
+    } else if (dy >= dx && dx < Math.min(sa.w, sb.w) * 0.55) {
       const mx = (ca[0] + cb[0]) / 2 + o;
       world = [[mx, ca[1]], [mx, cb[1]]];
     } else if (dx > dy && dy < Math.min(sa.d, sb.d) * 0.55) {

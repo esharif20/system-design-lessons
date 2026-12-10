@@ -1,0 +1,127 @@
+// Scene "layers" (S1; DDIA 1e, ch. 2, introduction and Summary; lesson.md 1.1, 1.2, 7.2, 7.3).
+// Four floors in a column, each mapping the one before onto a lower-level model; then the same app
+// objects stored three ways; then the chapter's languages by model, and what it left out.
+import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, step } from "./step";
+
+const entities: Entity[] = [
+  { id: "world", kind: "author", at: [-2.8, -2.8], label: "The real world", priority: 2 },
+  { id: "objects", kind: "layer", tone: "compute", at: [0, 0], label: "App objects", priority: 4 },
+  { id: "model", kind: "layer", tone: "memory", at: [4.2, 4.2], label: "Data model", priority: 4 },
+  { id: "bytes", kind: "layer", tone: "storage", at: [8.4, 8.4], label: "Bytes", priority: 3 },
+  { id: "signals", kind: "layer", at: [12.6, 12.6], label: "Hardware", priority: 3 },
+  // The model floor's three shapes (step 1.2 on).
+  { id: "doc", kind: "document", rows: 6, at: [1.2, 7.4], label: "Document", priority: 3 },
+  { id: "tbl", kind: "table", rows: 4, at: [4.2, 4.4], label: "Tables", priority: 3 },
+  { id: "graph", kind: "vertex", at: [7.8, 1.4], label: "Graph", priority: 3 },
+  // Models the chapter leaves out (step 7.3), in plain grey.
+  { id: "genome", kind: "document", tone: "neutral", at: [0.2, 8.8], label: "Genome search", priority: 2 },
+  { id: "physics", kind: "table", tone: "neutral", at: [8.8, 0.2], label: "Physics data", priority: 2 },
+  { id: "text", kind: "document", tone: "neutral", at: [12.4, 5], label: "Full-text search", priority: 2 },
+];
+
+const links: Link[] = [
+  { id: "w-o", from: "world", to: "objects", ops: ["write"], bend: "direct" },
+  { id: "o-m", from: "objects", to: "model", ops: ["write"], bend: "direct" },
+  { id: "m-b", from: "model", to: "bytes", ops: ["write"], bend: "direct" },
+  { id: "b-s", from: "bytes", to: "signals", ops: ["write"], bend: "direct" },
+  { id: "o-doc", from: "objects", to: "doc", ops: ["write"] },
+  { id: "o-tbl", from: "objects", to: "tbl", ops: ["write"], bend: "direct" },
+  { id: "o-graph", from: "objects", to: "graph", ops: ["write"] },
+];
+
+const STACK = ["world", "objects", "model", "bytes", "signals"];
+
+export const layers: SceneSpec = {
+  id: "layers",
+  title: "Models stacked on models",
+  entities,
+  links,
+  legend: ["write"],
+  steps: [
+    step({
+      id: "floors",
+      lesson: "1.1",
+      name: "Four layers",
+      title: "Four layers, each hiding the next",
+      tag: "setup",
+      show: STACK,
+      links: { "w-o": "active", "o-m": "active", "m-b": "active", "b-s": "active" },
+      flows: ["w-o", "o-m", "m-b", "b-s"].map((link) => ({ link, op: "write" as const, rate: "rps" })),
+      tags: { objects: "people, posts", model: "JSON, rows, graph", bytes: "memory, disk, wire", signals: "current, light" },
+      highlight: ["model"],
+      camera: { focus: STACK, phoneFocus: ["objects", "model", "bytes"] },
+      body: [
+        "An app models the world as objects, then maps them onto a general-purpose data model.",
+        "The database maps that model onto bytes, and hardware maps bytes onto physics.",
+        "Each layer only needs to understand the one directly beneath it.",
+      ],
+      callout: { kind: "key", text: "Each layer hides the one below, so different teams can work at different layers." },
+      changed: [{ sign: "+", text: "Four layers, from app objects down to hardware" }],
+    }),
+    step({
+      id: "shapes",
+      lesson: "1.2",
+      name: "Three shapes",
+      title: "Every model assumes how it will be used",
+      tag: "insight",
+      show: ["objects", "doc", "tbl", "graph"],
+      links: { "o-doc": "active", "o-tbl": "active", "o-graph": "active" },
+      flows: ["o-doc", "o-tbl", "o-graph"].map((link) => ({ link, op: "write" as const, rate: "rps" })),
+      tags: { doc: "easy: one fetch", tbl: "easy: joins", graph: "easy: links" },
+      camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
+      body: [
+        "No model is neutral. Each makes some tasks easy and fast, and others clumsy or slow.",
+        "The model shapes what the software above it can do, so choosing it is a big design decision.",
+      ],
+      callout: { kind: "key", text: "Pick the data model to suit the application: it decides which operations come easily." },
+      changed: [{ sign: "~", text: "The same objects stored as a document, as tables and as a graph" }],
+    }),
+    step({
+      id: "languages",
+      lesson: "7.2",
+      name: "Query languages",
+      title: "Each model brings its own query languages",
+      tag: "recap",
+      show: ["objects", "doc", "tbl", "graph"],
+      links: { "o-doc": "idle", "o-tbl": "idle", "o-graph": "idle" },
+      tags: { objects: "your code", doc: "MapReduce, $group", tbl: "SQL", graph: "Cypher, SPARQL" },
+      highlight: ["doc", "tbl", "graph"],
+      camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
+      body: [
+        "The chapter met SQL; MapReduce and MongoDB's aggregation pipeline; and, for graphs, Cypher, SPARQL and Datalog.",
+        "CSS and XSL/XPath are not database languages, but they show the same declarative idea.",
+      ],
+      callout: { kind: "key", text: "Choose the model and its query language together, to suit the job." },
+      changed: [{ sign: "+", text: "Each model's query languages" }],
+    }),
+    step({
+      id: "leftout",
+      lesson: "7.3",
+      name: "Left out",
+      title: "What the chapter left out",
+      tag: "recap",
+      show: ["model", "bytes", "signals", "genome", "physics", "text"],
+      links: { "m-b": "active", "b-s": "idle" },
+      flows: [{ link: "m-b", op: "write", rate: "rps" }],
+      tags: { bytes: "chapter 3", genome: "not covered", physics: "not covered", text: "not covered" },
+      highlight: ["bytes"],
+      camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome"] },
+      body: [
+        "Many data models go unmentioned. The book names three specialised needs: genome search, particle physics data and full-text search.",
+        "Chapter 3 turns to how databases store these models as bytes.",
+      ],
+      callout: { kind: "watch", text: "Specialised data can need specialised tools beyond relational, document and graph models." },
+      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }],
+    }),
+  ],
+};
+
+export const layersBlock: SceneBlock = {
+  scene: layers,
+  title: "Models stacked on models",
+  covers: ["1.1", "1.2", "7.2", "7.3"],
+  metrics: () => CH2_METRICS,
+  source: "book",
+  sourceNote: CH2_NOTE,
+};

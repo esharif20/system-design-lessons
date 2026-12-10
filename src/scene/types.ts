@@ -5,7 +5,10 @@ export type Tone = "neutral" | "compute" | "memory" | "storage" | "async" | "mod
 // The component kinds the scene kit draws. A subset of ComponentType: the chapter scenes use these,
 // and newer palette types (CDN, object store, ...) appear on the whiteboard, not in the scene kit.
 export type SceneComponentKind = "client" | "load_balancer" | "app_server" | "cache" | "database" | "queue" | "llm_call";
-export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author";
+// Data-model kinds (chapter 2): a table of rows, a JSON document, a graph vertex, a query or code
+// card, and a layer (one floor in a stack of models).
+export type ModelKind = "table" | "document" | "vertex" | "code" | "layer";
+export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author" | ModelKind;
 
 export type Entity = {
   id: string;
@@ -17,7 +20,8 @@ export type Entity = {
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
   scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
-  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router";
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place";
+  rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
   priority?: number; // label priority when two labels collide (higher stays expanded)
 };
 
@@ -28,7 +32,9 @@ export type Link = {
   to: string;
   ops: string[];
   offset?: number; // cells, sideways, for parallel links
-  bend?: "x" | "y"; // which floor axis an L-shaped link runs along first, to pick the face it enters
+  // Which floor axis an L-shaped link runs along first, to pick the face it enters; "direct" runs one
+  // straight floor line instead, for blocks stacked on a floor diagonal (one screen column or row).
+  bend?: "x" | "y" | "direct";
 };
 export type Op = "read" | "write" | "fanout" | "reply" | "fail";
 export type PacketTint = "shardA" | "shardB";
@@ -60,7 +66,12 @@ export type ViewSpec = {
   queueFill?: Record<string, number>; // queue entity id -> filled slots (0..5)
   tags?: Record<string, string>; // entity id -> short text beside the name, e.g. "{reads} reads/s"
   linkTags?: Record<string, string>; // link id -> short caption beside the link, e.g. "keys A–M"
+  rows?: Record<string, number>; // table/document/code id -> rows drawn this step (tables split and join, documents grow)
+  scan?: Record<string, Scan>; // table/code id -> a query running over its rows
 };
+// A query over a table's rows: "loop" walks a cursor row by row (imperative code); "sweep" lights
+// every matching row at once (a declarative query). `match` lists the 0-based rows that qualify.
+export type Scan = { mode: "loop" | "sweep"; match: number[] };
 export type PaneSpec = ViewSpec & { label: string };
 
 // A flat chart beside (or instead of) the iso stage. Values come from series (arrays) and metrics.
@@ -130,6 +141,8 @@ export type View = {
   queueFill?: Record<string, number>;
   tags: Record<string, string>;
   linkTags?: Record<string, string>;
+  rows?: Record<string, number>;
+  scan?: Record<string, Scan>;
 };
 export type Pane = View & { label: string };
 

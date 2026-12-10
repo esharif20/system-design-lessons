@@ -1,16 +1,18 @@
 // Every block on every chapter 1 stage renders at least MIN_BLOCK_PX wide: stacked panes where they
 // fit, else one pane at a time under the segmented control, and every single-stage step.
 import { describe, expect, it } from "vitest";
-import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { CHAPTERS } from "./chapters";
 import { bindStep } from "./bind";
 import { DESKTOP_STAGE, MIN_BLOCK_PX, minBlockPx, panesFitStacked, PHONE_STAGE, stackedPaneStage, TABS_H } from "./fit";
 import type { StepState } from "./types";
+
+const SCENE_BLOCKS = Object.values(CHAPTERS).flatMap((c) => c.blocks);
 
 type Case = { name: string; px: () => number; min: number };
 
 function cases(): Case[] {
   const out: Case[] = [];
-  for (const block of ch01.blocks) {
+  for (const block of SCENE_BLOCKS) {
     const { entities, links } = block.scene;
     const plain = block.metrics(block.base ?? 1), slid = block.metrics(block.slider ?? 1), series = block.series?.() ?? {};
     const bound: StepState[] = [];
