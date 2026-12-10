@@ -7,12 +7,19 @@
 .scn-time[data-barrier] .scn-time-track { position: relative; }
 .scn-time[data-barrier] .scn-time-track::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--at) - 1px); border-left: 2px dashed var(--ink); }
 .scn-time-bar { display: flex; min-height: 13px; }
-.scn-time-seg { flex-basis: 0; min-width: 0; overflow: hidden; padding: 0 2px; line-height: 1.15; border: 1px solid var(--ink); margin-left: -1px; text-align: center; overflow-wrap: anywhere; }
-.scn-time-seg[data-tone="work"] { background: #d6e8fb; }
-.scn-time-seg[data-tone="wait"] { background: repeating-linear-gradient(45deg, #fff 0 4px, #fde8b5 4px 8px); }
-.scn-time-seg[data-tone="net"] { background: #eef0f4; }
-.scn-time-seg[data-tone="slow"] { background: #f6c6b4; }
+.scn-time-seg { flex-basis: 0; min-width: 0; overflow: hidden; padding: 0 2px; line-height: 1.15; border: 1px solid var(--ink); margin-left: -1px; text-align: center; }
+.scn-time-seg[data-tone="work"], .scn-time-key i[data-tone="work"] { background: #d6e8fb; }
+.scn-time-seg[data-tone="wait"], .scn-time-key i[data-tone="wait"] { background: repeating-linear-gradient(45deg, #fff 0 4px, #fde8b5 4px 8px); }
+.scn-time-seg[data-tone="net"], .scn-time-key i[data-tone="net"] { background: #eef0f4; }
+.scn-time-seg[data-tone="slow"], .scn-time-key i[data-tone="slow"] { background: #f6c6b4; }
+.scn-time-key { display: none; }
 .scn-time-barrier { margin: 1px 0 0; text-align: right; font-weight: 600; }
 /* The stage gives up height to the figure, so the controls and stepper stay on a 900px screen. */
 @media (min-width: 1024px) { .scn-main:has(.scn-time) .scn-stagebox { min-height: 240px; } }
-@media (max-width: 639px) { .scn-time li { grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr); } }
+@media (max-width: 639px) {
+  .scn-time li { grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr); }
+  .scn-time li[data-keyed] .scn-time-seg { font-size: 0; }
+  .scn-time-key { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); }
+  .scn-time-key > span { display: inline-flex; align-items: center; gap: 3px; }
+  .scn-time-key i { width: 8px; height: 8px; border: 1px solid var(--ink); }
+}

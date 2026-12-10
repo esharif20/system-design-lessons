@@ -50,7 +50,7 @@ export const layers: SceneSpec = {
       tag: "setup",
       show: STACK,
       links: { "w-o": "active", "o-m": "active", "m-b": "active", "b-s": "active" },
-      flows: ["w-o", "o-m", "m-b", "b-s"].map((link) => ({ link, op: "write" as const, rate: "rps" })),
+      // No packets: the floors sit too close for one to show, and nothing here is about traffic.
       tags: { objects: "people, posts", model: "JSON, rows, graph", bytes: "memory, disk, wire", signals: "current, light" },
       highlight: ["model"],
       camera: { focus: STACK, phoneFocus: ["objects", "model", "bytes"] },
@@ -108,7 +108,6 @@ export const layers: SceneSpec = {
       tag: "recap",
       show: ["model", "bytes", "genome", "physics", "text"],
       links: { "m-b": "active" },
-      flows: [{ link: "m-b", op: "write", rate: "rps" }],
       tags: { bytes: "chapter 3", genome: "sequences", physics: "event bursts", text: "term → documents" },
       highlight: ["bytes"],
       camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome", "physics", "text"] },
