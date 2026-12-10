@@ -32,7 +32,9 @@ it("reruns the design with the probe and shows before, after, what happened and 
   expect(run.mock.calls[0][1].failures.some((f) => f.nodeType === "cache" && f.kind === "down")).toBe(true);
   const result = table.closest("details")!;
   expect(result.open).toBe(true);
-  expect(within(result).getByText(/^The error rate rose from 0% to/)).toBeTruthy();
+  expect(within(result).getByText(/^With \[cache\] down, the error rate rose from 0% to/)).toBeTruthy();
+  const busiestAfter = within(result).getByRole("rowheader", { name: "Busiest part" }).parentElement!.lastElementChild!;
+  expect(busiestAfter.textContent).not.toContain("[cache]");
   expect(within(result).getByRole("list", { name: "Checks that changed" }).textContent).toContain("passed before, fails now");
   expect(result.textContent).toContain("single point of failure");
   expect(result.textContent).toContain("DDIA 1e, ch. 1, Reliability");

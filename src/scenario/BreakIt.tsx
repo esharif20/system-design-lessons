@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { citation } from "@/src/explainer/parse";
-import { applyProbe, missingTargets } from "@/src/sim/probe";
+import { applyProbe, downNodes, missingTargets } from "@/src/sim/probe";
 import { TYPE_LABEL } from "./componentMeta";
 import { ms, probeReport, ratePct, type ProbeReport } from "./runs";
 import type { ViewProbe } from "./view";
@@ -44,7 +44,7 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
       // The contract's Probe carries a PageRef; the view drops its page, which applyProbe never reads.
       const p = applyProbe(graph, testCase, probe as Parameters<typeof applyProbe>[2]);
       const after = await run(p.graph, p.testCase);
-      const done = { probe, report: probeReport(before, after, labelOf) };
+      const done = { probe, report: probeReport(before, after, labelOf, downNodes(graph, probe as Parameters<typeof downNodes>[1])) };
       setRuns((rs) => [done, ...rs.filter((r) => r.probe.id !== probe.id)]);
       onResult?.(done, after);
     } catch (e) {

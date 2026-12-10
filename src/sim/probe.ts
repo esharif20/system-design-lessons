@@ -25,3 +25,9 @@ export function applyProbe(graph: DesignGraph, testCase: TestCase, probe: Probe)
     testCase: { ...testCase, id: `${testCase.id}+${probe.id}`, load, failures: [...testCase.failures, ...probe.failures] },
   };
 }
+
+// The design's nodes a probe takes down (a "down" failure on their type) for part of the run.
+export function downNodes(graph: DesignGraph, probe: Probe): string[] {
+  const types = new Set(probe.failures.filter((f) => f.kind === "down").map((f) => f.nodeType));
+  return graph.nodes.filter((n) => types.has(n.type)).map((n) => n.id);
+}

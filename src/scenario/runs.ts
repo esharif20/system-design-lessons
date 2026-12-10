@@ -80,11 +80,13 @@ export type ProbeReport = {
   after: Side;
   flips: { id: string; label: string; now: boolean }[]; // checks whose pass changed; `now` is the new state
   line: string; // one sentence of what happened, built from the numbers
+  down: string[]; // node ids the probe took down for part of the run
 };
 
-const side = (r: SimResult): Side => {
+// `down`: nodes the probe took down. A down node is idle, not relieved, so it is never "busiest".
+const side = (r: SimResult, down: readonly string[] = []): Side => {
   const ops = Object.values(r.ops);
-  const top = r.nodes.reduce<SimResult["nodes"][number] | null>((m, n) => (!m || n.utilisation > m.utilisation ? n : m), null);
+  const top = r.nodes.filter((n) => !down.includes(n.id)).reduce<SimResult["nodes"][number] | null>((m, n) => (!m || n.utilisation > m.utilisation ? n : m), null);
   return {
     p99Ms: ops.length ? Math.max(...ops.map((o) => o.p99Ms)) : NaN,
     errorRate: ops.length ? Math.max(...ops.map((o) => o.errorRate)) : 0,
@@ -93,9 +95,9 @@ const side = (r: SimResult): Side => {
 };
 const busy = (u: number) => `${Math.round(u * 100)}%`;
 
-export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeId: string) => string = (id) => id): ProbeReport {
+export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeId: string) => string = (id) => id, down: readonly string[] = []): ProbeReport {
   const b = side(before);
-  const a = side(after);
+  const a = side(after, down);
   const flips = after.invariants
     .map((i) => ({ i, was: before.invariants.find((x) => x.id === i.id) }))
     .filter(({ i, was }) => was && was.pass !== i.pass)
@@ -103,7 +105,7 @@ export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeI
   // The node whose load moved most tells the story better than the busiest one, which is often
   // busiest both times.
   const was = new Map(before.nodes.map((n) => [n.id, n.utilisation]));
-  const moved = after.nodes.reduce<{ id: string; from: number; to: number } | null>((m, n) => {
+  const moved = after.nodes.filter((n) => !down.includes(n.id)).reduce<{ id: string; from: number; to: number } | null>((m, n) => {
     const from = was.get(n.id) ?? 0;
     return Math.abs(n.utilisation - from) > Math.abs((m?.to ?? 0) - (m?.from ?? 0)) ? { id: n.id, from, to: n.utilisation } : m;
   }, null);
@@ -113,7 +115,9 @@ export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeI
   const ratio = a.p99Ms / b.p99Ms;
   if (Number.isFinite(ratio)) parts.push(ratio > 1.1 ? `p99 rose from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : ratio < 0.9 ? `p99 fell from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : `p99 held near ${ms(a.p99Ms)}`);
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "nothing measurable changed";
-  return { before: b, after: a, flips, line: `${joined[0].toUpperCase()}${joined.slice(1)}.` };
+  const names = [...new Set(down.map(labelOf))];
+  const lead = names.length ? `With ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} down, ${joined}` : joined;
+  return { before: b, after: a, flips, down: [...down], line: `${lead[0].toUpperCase()}${lead.slice(1)}.` };
 }
 
 // "Predict, then run" (GH-58). The p99 guess is for the operation the test case judges on latency,
@@ -128,8 +132,9 @@ export function predictionOp(tc: TestCase): string {
 export const sliderToMs = (t: number) => Math.round(10 ** (Math.min(1, Math.max(0, t)) * 4) * 10) / 10;
 export const msToSlider = (v: number) => Math.min(1, Math.max(0, Math.log10(Math.max(1, v)) / 4));
 
-export function actualOf(r: SimResult, op: string): NonNullable<Prediction["actual"]> {
-  const top = r.nodes.reduce((m, n) => (n.utilisation > m.utilisation ? n : m), r.nodes[0]);
+export function actualOf(r: SimResult, op: string, down: readonly string[] = []): NonNullable<Prediction["actual"]> {
+  const up = r.nodes.filter((n) => !down.includes(n.id));
+  const top = up.reduce((m, n) => (n.utilisation > m.utilisation ? n : m), up[0]);
   const o = r.ops[op] ?? Object.values(r.ops).reduce((m, x) => (x.p99Ms > m.p99Ms ? x : m));
   return { nodeId: top?.id ?? "", p99Ms: o.p99Ms };
 }

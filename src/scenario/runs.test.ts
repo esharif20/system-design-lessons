@@ -93,6 +93,13 @@ describe("probeReport", () => {
     expect(r.line).toBe("The error rate rose from 0% to 60%, Cache went from 33% to 13% busy and p99 held near 20 ms.");
     expect(r.flips).toEqual([]);
   });
+
+  it("never calls a node the probe took down busiest, and says it was down", () => {
+    const r = probeReport(res(19, 0, 0.01, 0.33, true), res(19.5, 0.6, 0.05, 0.13, true), names, ["cache"]);
+    expect(r.after.busiest).toEqual({ id: "db", utilisation: 0.05 });
+    expect(r.line).toBe("With Cache down, the error rate rose from 0% to 60% and p99 held near 20 ms.");
+    expect(r.down).toEqual(["cache"]);
+  });
 });
 
 describe("predictions (GH-58)", () => {

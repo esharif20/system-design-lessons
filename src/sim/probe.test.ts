@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph, Probe, TestCase } from "@/src/contracts";
-import { applyProbe, missingTargets, probeTargets } from "./probe";
+import { applyProbe, downNodes, missingTargets, probeTargets } from "./probe";
 
 const graph = DesignGraph.parse({
   version: 1,
@@ -52,5 +52,9 @@ describe("applyProbe", () => {
     expect(probeTargets(p).sort()).toEqual(["cache", "queue"]);
     expect(missingTargets(graph, p)).toEqual(["queue"]);
     expect(missingTargets(graph, probe({ burst: { atS: 0, durationS: 1, multiplier: 3 } }))).toEqual([]);
+  });
+
+  it("lists the nodes a probe takes down, not the ones it only slows", () => {
+    expect(downNodes(graph, probe({ failures: [{ nodeId: "*", nodeType: "cache", atS: 1, durationS: 1, kind: "down" }, { nodeId: "*", nodeType: "database", atS: 1, durationS: 1, kind: "slow", factor: 2 }] }))).toEqual(["k"]);
   });
 });
