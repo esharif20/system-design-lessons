@@ -29,7 +29,7 @@ export function PredictPanel({ nodes, op, title, onDone }: { nodes: { id: string
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span>p99 for {opName}: <output className="font-mono tabular-nums">{ms(p99)}</output></span>
+          <span>p99 for {opName}: <output className="whitespace-nowrap font-mono tabular-nums">{ms(p99)}</output></span>
           <input
             type="range" min={0} max={1} step={0.005} value={t} onChange={(e) => setT(Number(e.target.value))}
             aria-valuetext={ms(p99)}
@@ -57,7 +57,7 @@ export function GuessRow({ p, labelOf, onWhy }: { p: LocalPrediction; labelOf: (
   return (
     <div className="mb-2 border border-neutral-300 bg-neutral-50 px-3 py-2 text-[13px] sm:text-sm" aria-label="Your guess against the run" role="group">
       <p>
-        You guessed <span className="font-mono tabular-nums">{ms(p.guess.p99Ms)}</span> for {p.op.replaceAll("_", " ")} p99; it was <span className="font-mono tabular-nums">{ms(p.actual.p99Ms)}</span>.{" "}
+        You guessed <span className="whitespace-nowrap font-mono tabular-nums">{ms(p.guess.p99Ms)}</span> for {p.op.replaceAll("_", " ")} p99; it was <span className="whitespace-nowrap font-mono tabular-nums">{ms(p.actual.p99Ms)}</span>.{" "}
         {nodeRight ? <>You picked {labelOf(p.actual.nodeId)}, and it was the busiest.</> : <>You picked {labelOf(p.guess.nodeId)}; the busiest was {labelOf(p.actual.nodeId)}.</>}
       </p>
       {bigMiss(p) && (
