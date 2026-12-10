@@ -89,6 +89,13 @@ export const schema: SceneSpec = {
       title: "Splitting one name field into two",
       tag: "problem",
       show: [...WRITE, "store", "reader"],
+      predict: {
+        question: "A large relational table gets new name columns, and every row is filled in. Which part is likely to be slow?",
+        options: [{ id: "alter", label: "Adding the columns" }, { id: "fill", label: "Filling every row" }, { id: "app", label: "Changing the app's code" }],
+        answer: "fill",
+        why: "ALTER TABLE is usually fast. Rewriting every row of a large table will probably take a long time, on any database.",
+        ref: TODAY,
+      },
       camera: { focus: WRITE },
       panes: [
         // The backfill: a cursor walks every row, one at a time. On read, only the old records (lit)

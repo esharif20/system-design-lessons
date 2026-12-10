@@ -159,6 +159,22 @@ export const history: SceneSpec = {
       flows: [{ link: "c-ims-1", op: "read", rate: "rps" }, { link: "c-ims-2", op: "read", rate: "rps" }],
       tags: { ims: "one parent each" },
       flags: [{ at: "c2", text: "2nd parent: copy it", level: "bad" }],
+      chips: [{ id: "updates", label: "Records to update (example)", metric: "updates.copied", format: "int" }],
+      whatIf: {
+        label: "A child that two parents need",
+        base: "Copy it (IMS)",
+        options: [{
+          id: "reference",
+          label: "Refer to one record",
+          note: "Let both parents refer to one shared record by its ID, as relational and document databases can, and a change is {updates.shared} write instead of {updates.copied} (example counts).",
+          links: { "c-ims-1": "active", "c-ims-2": "active", "c-ims2-2": "active" },
+          flows: [{ link: "c-ims-2", op: "read", rate: "rps" }, { link: "c-ims2-2", op: "read", rate: "rps" }],
+          tags: { c2: "one shared record" },
+          flags: [],
+          chips: [{ id: "updates", label: "Records to update (example)", metric: "updates.shared", format: "int" }],
+          ref: PAST,
+        }],
+      },
       camera: { focus: [...TREE, "ims2"] },
       body: [
         "IBM's IMS stored every record inside one parent, as a tree: the hierarchical model.",
@@ -293,7 +309,8 @@ export const historyBlock: SceneBlock = {
   scene: history,
   title: "A short history of data models",
   covers: ["2.1", "2.2", "3.1", "3.2", "3.3", "3.4", "4.6", "7.1"],
-  metrics: () => CH2_METRICS,
+  // Records to change when a child that two parents need is edited: our example counts.
+  metrics: () => ({ ...CH2_METRICS, "updates.copied": 2, "updates.shared": 1 }),
   source: "book",
   sourceNote: CH2_NOTE,
 };
