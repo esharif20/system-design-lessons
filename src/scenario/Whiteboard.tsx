@@ -12,6 +12,7 @@ import type { Domain } from "@/src/contracts/scenario";
 import { orderOutlines, snapArrows, upgradeBoard, type El } from "@/src/whiteboard/outline";
 import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
+import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
@@ -163,6 +164,10 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   useEffect(() => {
     if (apiRef.current) onHandle(handle());
   }, [handle, onHandle]);
+  // Labels are measured again once the board's font has arrived, or they draw clipped (GH-77). From
+  // the first change, as Excalidraw has no scene before then.
+  const [started, setStarted] = useState(false);
+  useEffect(() => (started ? refitOnFonts(apiRef.current as never) : undefined), [started]);
 
   const initialData = useMemo(() => {
     const elements = initial.length || !domain ? upgradeBoard(initial as El[]) : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
@@ -174,6 +179,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   }, [handle, onHandle]);
   const onChange = useCallback((elements: readonly unknown[], app: unknown) => {
     const live = elements as readonly BoardElement[];
+    if (live.length && apiRef.current) setStarted(true);
     const { graph, warnings } = boardToGraph(live);
     onGraph(graph, warnings, live);
     refresh(live, app as never);

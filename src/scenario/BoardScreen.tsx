@@ -273,7 +273,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
       {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => handle.current?.reveal()} />}
-      {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
+      {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineGraph={graph} testCaseLabel={scenario.testCases[0]?.label} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
     </div>
   );
 
