@@ -41,6 +41,13 @@ describe("compare view", () => {
     expect(screen.getByText("Same load for both: Evening peak")).toBeTruthy();
   });
 
+  it("reads both error rates at the same operation as p99", () => {
+    const ops = (read: number, write: number) => ({ read: { errorRate: read }, write: { errorRate: write } }) as unknown as SimResult["ops"];
+    view({ mineResult: { ...mineResult, ops: ops(0.02, 0.5) }, refResult: { ...refResult, ops: ops(0.01, 0.9) } });
+    const row = screen.getByRole("row", { name: /Errors/ });
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Errors (read)", "2%", "1%"]);
+  });
+
   it("does not claim the same load for runs on different seeds", () => {
     view({ refResult: { ...refResult, seed: 8 } });
     expect(screen.queryByText(/Same load for both/)).toBeNull();

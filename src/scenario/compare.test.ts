@@ -3,7 +3,7 @@ import type { ComponentType } from "@/src/contracts/components";
 import { DesignGraph } from "@/src/contracts/graph";
 import { loadProblem } from "@/src/problems/load";
 import { DEFAULT_PROFILE } from "@/src/whiteboard/kit";
-import { extraLine, markSkeletons, missingLines, settingLines, structuralDiff } from "./compare";
+import { extraLines, markSkeletons, missingLines, settingLines, structuralDiff } from "./compare";
 
 const node = (id: string, type: ComponentType, params: Record<string, number> = {}) => ({ id, type, profile: DEFAULT_PROFILE[type], params });
 const graph = (nodes: ReturnType<typeof node>[], edges: [string, string, Record<string, unknown>?][] = []) =>
@@ -60,8 +60,8 @@ describe("the plain lines", () => {
   });
 
   it("names extras without calling anything wrong", () => {
-    expect(extraLine(cacheAside, plainDesign)).toBe("Not in the reference: a cache.");
-    expect(extraLine(plainDesign, cacheAside)).toBeNull();
+    expect(extraLines(cacheAside, plainDesign)).toEqual(["Not in the reference: a cache."]);
+    expect(extraLines(plainDesign, cacheAside)).toEqual([]);
     expect(missingLines(plainDesign, cacheAside).join(" ")).not.toMatch(/wrong/i);
   });
 
@@ -86,4 +86,63 @@ it("boxes each marked component's whole group", () => {
   ];
   expect(markSkeletons(els, new Set(["db"]))).toMatchObject([{ id: "mark_db", x: -10, y: 0, width: 130, height: 80, strokeStyle: "dashed" }]);
   expect(markSkeletons(els, new Set())).toEqual([]);
+});
+
+// .tsf/review/GH-76.md: duplicates of one type.
+describe("several parts of one type", () => {
+  const apps = (n: number) => graph(Array.from({ length: n }, (_, i) => node(`a${i}`, "app_server")));
+
+  it("counts surplus copies rather than calling the type absent from the reference", () => {
+    expect(extraLines(apps(3), apps(1))).toEqual(["Yours has 3 app servers; the reference has 1."]);
+    expect(extraLines(graph([node("q1", "queue"), node("q2", "queue")]), apps(0))).toEqual(["Not in the reference: 2 queues."]);
+  });
+
+  it("says how many copies of an absent part there are", () => {
+    const two = graph(
+      [node("a", "app_server"), node("k1", "cache"), node("k2", "cache"), node("d", "database")],
+      [["a", "k1"], ["a", "k2"], ["k1", "d"], ["k2", "d"]],
+    );
+    const mine = graph([node("a", "app_server"), node("d", "database")], [["a", "d"]]);
+    expect(missingLines(mine, two)[0]).toBe("The reference puts 2 caches between the app server and the database.");
+  });
+
+  it("words every connection of an absent part, not just the first", () => {
+    const ref = graph(
+      [node("a", "app_server"), node("g", "api_gateway"), node("q", "queue"), node("w", "worker")],
+      [["a", "q"], ["g", "q"], ["q", "w"]],
+    );
+    const mine = graph([node("a", "app_server"), node("g", "api_gateway"), node("w", "worker")]);
+    expect(missingLines(mine, ref)).toEqual([
+      "The reference puts a queue between the app server and the worker.",
+      "The reference also connects the API gateway to the queue.",
+    ]);
+  });
+
+  it("words the connection between two absent parts once", () => {
+    const ref = graph([node("a", "app_server"), node("q", "queue"), node("w", "worker")], [["a", "q"], ["q", "w"]]);
+    expect(missingLines(graph([node("a", "app_server")]), ref)).toEqual([
+      "The reference puts a queue between the app server and the worker.",
+      "The reference adds a worker after the queue.",
+    ]);
+  });
+
+  it("pairs copies with equal settings, whatever their order", () => {
+    const mine = graph([node("x", "database", { replicas: 3 }), node("y", "database")]);
+    const ref = graph([node("d1", "database"), node("d2", "database", { replicas: 3 })]);
+    expect(settingLines(mine, ref)).toEqual([]);
+  });
+
+  it("says a repeated setting difference once, with its count", () => {
+    const mine = graph([node("x", "database"), node("y", "database")]);
+    const ref = graph([node("d1", "database", { replicas: 3 }), node("d2", "database", { replicas: 3 })]);
+    expect(settingLines(mine, ref)).toEqual(["2 of the reference's databases have 3 replicas; yours have 1."]);
+  });
+
+  it("pairs the connected copy and leaves the stray as the extra", () => {
+    const mine = graph(
+      [node("stray", "app_server"), node("c", "client"), node("wired", "app_server"), node("d", "database")],
+      [["c", "wired"], ["wired", "d"]],
+    );
+    expect(structuralDiff(mine, plainDesign).extra.nodes.map((n) => n.id)).toEqual(["stray"]);
+  });
 });

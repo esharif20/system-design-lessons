@@ -8,7 +8,7 @@ import { Prose } from "./Prose";
 export const plain = (md: string) => md.replace(/%\{[A-Za-z0-9_.-]+\}/g, "the figure in the run");
 
 export function CompareButton({ onClick }: { onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="mt-3 min-h-11 rounded-lg border border-accent px-4 text-sm font-medium text-accent hover:bg-[#eef0fb]">Compare with yours</button>;
+  return <button type="button" onClick={onClick} className="mt-3 min-h-11 rounded-lg border border-accent px-4 text-sm font-medium text-accent hover:bg-(--accent-tint)">Compare with yours</button>;
 }
 
 export function Reveal({ problem, yours, why, terms, onCompare }: {

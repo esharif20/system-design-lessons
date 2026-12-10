@@ -79,18 +79,19 @@ export const SIZE: Record<ComponentType, { w: number; h: number }> = {
   client: { w: 168, h: 94 },
   load_balancer: { w: 184, h: 112 },
   app_server: { w: 176, h: 96 },
-  cache: { w: 168, h: 104 },
+  cache: { w: 174, h: 104 },
   database: { w: 150, h: 104 },
   queue: { w: 176, h: 84 },
   llm_call: { w: 168, h: 104 },
-  cdn: { w: 172, h: 80 },
+  cdn: { w: 184, h: 80 },
   object_store: { w: 150, h: 104 },
   search_index: { w: 172, h: 96 },
   api_gateway: { w: 176, h: 104 },
-  worker: { w: 176, h: 76 },
+  worker: { w: 184, h: 76 },
   rate_limiter: { w: 176, h: 104 },
 };
 
+// A mark drawn after the main shape sits over its label, so it keeps clear of the text (kit.test.ts).
 type Pt = [number, number];
 type Draft = Skeleton & { main?: true };
 
@@ -170,8 +171,8 @@ function draft(type: ComponentType): Draft[] {
         line(rectPts(16, 0, 160, 80), { fill: t.light }),
         line(rectPts(8, 8, 160, 80), { fill: t.dark }),
         main("rectangle", 0, 16, 160, 80, t.body),
-        line([[140, 32], [140.1, 32]], { width: 6 }),
-        line([[140, 48], [140.1, 48]], { width: 6 }),
+        line([[132, 28], [132.1, 28]], { width: 6 }),
+        line([[146, 28], [146.1, 28]], { width: 6 }),
       ];
     case "load_balancer": // a diamond with a fan-out beside it: one road in, several out
       return [
@@ -182,7 +183,7 @@ function draft(type: ComponentType): Draft[] {
         ...([[172, 4], [180, 16], [172, 28]] as Pt[]).map(([x, y]) => line(ellipsePts(x, y, 4, 4, 8), { fill: INK })),
       ];
     case "cache": // a lightning bolt as tall as the part, with the label block behind it
-      return [main("rectangle", 40, 12, 128, 80, t.body), line([[34, 0], [0, 60], [24, 60], [12, 104], [60, 40], [34, 40], [52, 0]], { fill: BOLT })];
+      return [main("rectangle", 46, 12, 128, 80, t.body), line([[26, 0], [0, 60], [18, 60], [9, 104], [45, 40], [26, 40], [39, 0]], { fill: BOLT })];
     case "database": // a cylinder: lower cap, body, sides, top cap, then the invisible outline for the label
       return [
         line(ellipsePts(75, 90, 75, 14), { fill: t.body }),
@@ -205,12 +206,12 @@ function draft(type: ComponentType): Draft[] {
       ];
     case "cdn": // a globe at the edge of the box
       return [
-        main("rectangle", 52, 14, 120, 76, t.body),
-        line(ellipsePts(40, 52, 40, 40), { fill: t.light }),
-        line(ellipsePts(40, 52, 17, 40, 18), { fill: t.light }),
-        line([[0, 52], [80, 52]]),
-        line([[6, 32], [74, 32]]),
-        line([[6, 72], [74, 72]]),
+        main("rectangle", 60, 14, 124, 76, t.body),
+        line(ellipsePts(30, 52, 30, 40), { fill: t.light }),
+        line(ellipsePts(30, 52, 13, 40, 18), { fill: t.light }),
+        line([[0, 52], [60, 52]]),
+        line([[4, 32], [56, 32]]),
+        line([[4, 72], [56, 72]]),
       ];
     case "object_store": // a bucket with its handle, then the invisible outline for the label
       return [
@@ -223,8 +224,8 @@ function draft(type: ComponentType): Draft[] {
       return [
         main("rectangle", 0, 0, 144, 96, t.body, { vertical: "bottom" }),
         ...[16, 32, 48].flatMap((y) => [line([[14, y], [32, y]], { width: 4 }), line([[42, y], [94, y]])]),
-        line([[146, 52], [172, 80]], { width: 7 }),
-        line(ellipsePts(132, 36, 24, 24), { fill: "#ffffff", width: 3 }),
+        line([[148, 40], [172, 66]], { width: 7 }),
+        line(ellipsePts(134, 26, 20, 20), { fill: "#ffffff", width: 3 }),
       ];
     case "api_gateway": // an arch everything passes through
       return [
@@ -233,9 +234,9 @@ function draft(type: ComponentType): Draft[] {
       ];
     case "worker": // a large gear driving the box
       return [
-        main("rectangle", 48, 14, 128, 76, t.body),
-        line(gearPts(34, 52, 34, 9), { fill: t.dark }),
-        line(ellipsePts(34, 52, 11, 11, 14), { fill: "#ffffff" }),
+        main("rectangle", 56, 14, 128, 76, t.body),
+        line(gearPts(28, 52, 28, 9), { fill: t.dark }),
+        line(ellipsePts(28, 52, 9, 9, 14), { fill: "#ffffff" }),
       ];
     case "rate_limiter": // a funnel: wide in, narrow out
       return [
