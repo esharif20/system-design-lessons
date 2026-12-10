@@ -171,7 +171,8 @@ export const datasystems: SceneSpec = {
       ],
       util: {},
       queueFill: { queue: 3 },
-      tags: { db: "{hardware.kinds} kinds of fault", cache: "load, performance, coping", api: "operable, simple, evolvable" },
+      // Each lens covers the whole system, so the lenses sit above it as chips, not on one box each.
+      tags: {},
       chips: [
         { id: "reliability", label: "Reliability: kinds of fault", metric: "hardware.kinds", format: "int" },
         { id: "scalability", label: "Scalability: ideas (load, performance, coping)", metric: "load.parts", format: "int" },
@@ -184,7 +185,7 @@ export const datasystems: SceneSpec = {
         "Maintainability keeps people productive over the years: operability, simplicity and evolvability.",
       ],
       callout: { kind: "key", text: "First name the numbers, then ask how the system copes." },
-      changed: [{ sign: "~", text: "Three lenses, nine ideas" }],
+      changed: [{ sign: "~", text: "Three lenses, nine ideas, each over the whole system" }],
     },
   ],
 };
