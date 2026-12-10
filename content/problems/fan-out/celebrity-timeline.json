@@ -1,0 +1,886 @@
+{
+  "id": "celebrity-timeline",
+  "title": "The celebrity timeline",
+  "pattern": "P4",
+  "secondary": [
+    "P3"
+  ],
+  "tier": "core",
+  "minutes": 10,
+  "format": "pick",
+  "briefMd": "A social app's evening peak is about 6,000 requests a second. Nearly all of them read a home timeline: the latest posts from the accounts a user follows. The rest are new posts. An ordinary account has about 75 followers; a few have millions.\n\nPick how timelines are built, then defend it against two evenings: one with ordinary accounts only, and one where famous accounts post too. Timeline p99 under 150 ms, posting p99 under 200 ms, errors under 1%.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 29,
+      "section": "Describing Load"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 30,
+      "section": "Describing Load"
+    }
+  ],
+  "params": {},
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "cache",
+    "database",
+    "queue"
+  ],
+  "testCases": [
+    {
+      "id": "evening",
+      "label": "Evening peak: 6,000 requests a second, ordinary accounts only",
+      "load": {
+        "rps": 6000.0,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "home_timeline",
+            "share": 0.97,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "post_tweet",
+            "share": 0.03,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "timeline_p99",
+          "kind": "p99_below",
+          "op": "home_timeline",
+          "ms": 150
+        },
+        {
+          "id": "post_p99",
+          "kind": "p99_below",
+          "op": "post_tweet",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "celebrities",
+      "label": "Same peak, with accounts of millions of followers posting",
+      "load": {
+        "rps": 6000.0,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "home_timeline",
+            "share": 0.968,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "post_tweet",
+            "share": 0.03,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "celebrity_post",
+            "share": 0.002,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "timeline_p99",
+          "kind": "p99_below",
+          "op": "home_timeline",
+          "ms": 150
+        },
+        {
+          "id": "post_p99",
+          "kind": "p99_below",
+          "op": "post_tweet",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "approaches": [
+    {
+      "id": "hybrid",
+      "rank": 3,
+      "title": "Hybrid: fan out ordinary posts, fetch famous ones at read time",
+      "matches": [
+        "fanout:on-write",
+        "fanout:on-read"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 20,
+              "concurrency": 8,
+              "serviceMs": 3
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 6,
+              "hitRate": 0.98,
+              "serviceMs": 0.1
+            },
+            "label": "Timeline cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "shards": 8,
+              "concurrency": 4,
+              "serviceMs": 1.5
+            },
+            "label": "Tweet and follow store"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 12,
+              "consumers": 16,
+              "serviceMs": 0.05
+            },
+            "label": "Fan-out queue"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "cache",
+            "fanout": 2,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ],
+            "missOf": "e_read"
+          },
+          {
+            "id": "e_store",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_enqueue",
+            "from": "app",
+            "to": "queue",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "queue",
+            "to": "cache",
+            "fanout": 30,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet"
+            ]
+          },
+          {
+            "id": "e_celeb",
+            "from": "queue",
+            "to": "cache",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "celebrity_post"
+            ]
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on both evenings. Ordinary posts are copied into followers' cached timelines, so most reads are one cache lookup. Posts from the few huge accounts are not copied; a read fetches them separately and merges them in.\n\nLoses on complexity: two paths to build, a threshold to choose for who counts as famous, and a merge on every read.",
+      "expect": [
+        {
+          "testCase": "evening",
+          "pass": [
+            "timeline_p99",
+            "post_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "celebrities",
+          "pass": [
+            "timeline_p99",
+            "post_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "cache-down",
+          "label": "Take the timeline cache down for a while",
+          "lessonMd": "Every read goes to the timeline cache. In this simulator a cache that is down fails those reads; a real system needs a fallback, and that fallback is fan-out on read.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "cache",
+              "atS": 10,
+              "durationS": 10,
+              "kind": "down"
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 23,
+            "section": "Reliability"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "With famous accounts posting, timelines take %{celebrities.p99.home_timeline} ms at p99 and posts %{celebrities.p99.post_tweet} ms."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:cache-down"
+            ],
+            "none": []
+          },
+          "type": "essential",
+          "md": "With the cache down, %{cache-down.errorPct}% of requests failed. The cached timelines are now the only fast path to a timeline."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 30,
+          "section": "Describing Load"
+        }
+      ]
+    },
+    {
+      "id": "fanout-on-write",
+      "rank": 2,
+      "title": "Fan-out on write for everyone",
+      "matches": [
+        "fanout:on-write",
+        "write:async-queue"
+      ],
+      "unless": [
+        "fanout:on-read"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 20,
+              "concurrency": 8,
+              "serviceMs": 3
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 6,
+              "hitRate": 0.98,
+              "serviceMs": 0.1
+            },
+            "label": "Timeline cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "shards": 8,
+              "concurrency": 4,
+              "serviceMs": 1.5
+            },
+            "label": "Tweet and follow store"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 12,
+              "consumers": 16,
+              "serviceMs": 0.05
+            },
+            "label": "Fan-out queue"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "cache",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ],
+            "missOf": "e_read"
+          },
+          {
+            "id": "e_store",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_enqueue",
+            "from": "app",
+            "to": "queue",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "queue",
+            "to": "cache",
+            "fanout": 75,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet"
+            ]
+          },
+          {
+            "id": "e_celeb",
+            "from": "queue",
+            "to": "cache",
+            "fanout": 20000,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "celebrity_post"
+            ]
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on an ordinary evening. Each post is copied into every follower's cached timeline through a queue, so reading a timeline is one cache lookup and posting stays quick.\n\nLoses when a famous account posts. One post becomes millions of cache writes; the queue falls behind and the cache is busy with copies when readers need it.",
+      "expect": [
+        {
+          "testCase": "evening",
+          "pass": [
+            "timeline_p99",
+            "post_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "celebrities",
+          "pass": [
+            "post_p99",
+            "errors"
+          ],
+          "fail": [
+            "timeline_p99"
+          ]
+        }
+      ],
+      "probes": [],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "On an ordinary evening timelines take %{evening.p99.home_timeline} ms at p99."
+        },
+        {
+          "when": {
+            "all": [
+              "fails:celebrities.timeline_p99"
+            ],
+            "none": []
+          },
+          "type": "essential",
+          "md": "When famous accounts post, the timeline p99 reaches %{celebrities.p99.home_timeline} ms and copies wait %{celebrities.lagP99} ms in the queue. Copying a post to millions of followers is the cost fan-out on write cannot avoid."
+        },
+        {
+          "when": {
+            "all": [
+              "fails:celebrities.timeline_p99"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "Stop copying posts from the largest accounts. Fetch those at read time and merge them in."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 30,
+          "section": "Describing Load"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "fanout-on-read",
+      "title": "Fan-out on read",
+      "matches": [
+        "fanout:on-read"
+      ],
+      "unless": [
+        "fanout:on-write"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 20,
+              "concurrency": 8,
+              "serviceMs": 3
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "shards": 8,
+              "concurrency": 8,
+              "serviceMs": 1.5
+            },
+            "label": "Tweet and follow store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "db",
+            "fanout": 10,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ]
+          },
+          {
+            "id": "e_store",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          }
+        ]
+      },
+      "whyMd": "Posting is one insert, but each timeline read gathers posts from every followed account, about ten store calls here. Reads outnumber posts by about 30 to 1, so the database is overloaded even on an ordinary evening: timelines take %{evening.p99.home_timeline} ms at p99.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "evening",
+          "invariants": [
+            "timeline_p99",
+            "post_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "evening",
+          "nodeType": "database"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 29,
+          "section": "Describing Load"
+        }
+      ]
+    },
+    {
+      "id": "sync-fanout",
+      "title": "Fan out inside the post request",
+      "matches": [
+        "fanout:on-write"
+      ],
+      "unless": [
+        "write:async-queue"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 20,
+              "concurrency": 8,
+              "serviceMs": 3
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 6,
+              "hitRate": 0.98,
+              "serviceMs": 0.1
+            },
+            "label": "Timeline cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "shards": 8,
+              "concurrency": 4,
+              "serviceMs": 1.5
+            },
+            "label": "Tweet and follow store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "cache",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "home_timeline"
+            ],
+            "missOf": "e_read"
+          },
+          {
+            "id": "e_store",
+            "from": "app",
+            "to": "db",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "app",
+            "to": "cache",
+            "fanout": 75,
+            "ops": [
+              "post_tweet"
+            ]
+          },
+          {
+            "id": "e_celeb",
+            "from": "app",
+            "to": "cache",
+            "fanout": 20000,
+            "ops": [
+              "celebrity_post"
+            ]
+          }
+        ]
+      },
+      "whyMd": "The app server writes every follower's copy before it replies. That is fine for 75 followers. A famous account's post makes millions of cache writes inside one request, the cache falls behind, and everyone waits: timelines take %{celebrities.p99.home_timeline} ms at p99.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "celebrities",
+          "invariants": [
+            "timeline_p99",
+            "post_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "celebrities",
+          "nodeType": "cache"
+        },
+        {
+          "kind": "fails",
+          "testCase": "evening",
+          "invariants": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 30,
+          "section": "Describing Load"
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "Famous accounts here post at about 12 posts a second between them, far more than a real evening, so a short simulated run sees the effect. Each famous post fans out to 20,000 cache writes, a stand-in for millions."
+  ]
+}
