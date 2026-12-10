@@ -6,7 +6,7 @@ export function RevisitLink({ link }: { link: Revisit }) {
   return (
     <a href={link.href} target="_blank" rel="noopener" className="t-ui inline-flex min-h-11 items-center font-medium text-accent underline underline-offset-4 hover:text-accent-hover">
       <span>
-        Revisit: {link.term}, step <span className="num">{link.n}</span>
+        Revisit: {link.term}, step {link.n}
         <span className="sr-only"> (opens in a new tab)</span>
       </span>
     </a>
