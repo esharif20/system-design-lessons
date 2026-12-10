@@ -129,18 +129,23 @@ type PopoverProps = {
   stage: () => Element | null;
 };
 
-const TIP_SIDES: Side[] = ["below", "above", "right", "left"];
-const CARD_SIDES: Side[] = ["right", "left", "below", "above"];
+// One side order for the title and the full card: the card is placed once, at its full size, and
+// the text grows into room already kept for it, so it never jumps when it opens.
+const SIDES: Side[] = ["right", "left", "below", "above"];
 
 function Popover({ id, explainKey, explain, facts, open, fade, anchor, stage }: PopoverProps) {
   const el = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLDivElement>(null);
   // The position is written to the DOM, not to state: it follows scrolling without a render.
   useLayoutEffect(() => {
     const place = () => {
       const box = el.current, a = anchor(), s = stage();
       if (!box || !a || !s) return;
-      const w = box.offsetWidth, h = box.offsetHeight;
-      const at = placeCard(rect(a.getBoundingClientRect()), { w, h }, boundsFor(s, w, h), open ? CARD_SIDES : TIP_SIDES);
+      // The rest of the text is always laid out, folded or part-way open: place for its full height,
+      // so the spot chosen for the title is the spot the open card keeps.
+      const m = more.current;
+      const w = box.offsetWidth, h = box.offsetHeight + (m ? m.scrollHeight - m.offsetHeight : 0);
+      const at = placeCard(rect(a.getBoundingClientRect()), { w, h }, boundsFor(s, w, h), SIDES);
       box.style.left = `${at.x}px`;
       box.style.top = `${at.y}px`;
       box.dataset.side = at.side;
@@ -151,7 +156,7 @@ function Popover({ id, explainKey, explain, facts, open, fade, anchor, stage }: 
     window.addEventListener("resize", place);
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
   });
-  const from = fade ? { opacity: 0 } : { opacity: 0, scale: open ? 0.9 : 0.97 };
+  const from = fade ? { opacity: 0 } : { opacity: 0, scale: 0.97 };
   return (
     <div ref={el} className="scn-explain" data-open={open || undefined} data-explain={explainKey} {...explainHandlers(explainKey)}>
       <motion.div
@@ -162,16 +167,16 @@ function Popover({ id, explainKey, explain, facts, open, fade, anchor, stage }: 
         initial={from}
         animate={fade ? { opacity: 1 } : { opacity: 1, scale: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_OUT } }}
-        transition={{ duration: open ? 0.22 : 0.15, ease: EASE_OUT }}
+        transition={{ duration: 0.15, ease: EASE_OUT }}
       >
         <p className="scn-explain-line">{explain.line}</p>
-        {open && (
-          <>
+        <div className="scn-explain-more" aria-hidden={!open}>
+          <div ref={more}>
             {explain.why.map((s) => <p key={s}>{s}</p>)}
             {facts.length > 0 && <p className="scn-explain-fact num">{facts.join(" · ")}</p>}
             <p className="scn-explain-ref">{explain.ref ? citation(explain.ref) : "Our explanation, not the book’s"}</p>
-          </>
-        )}
+          </div>
+        </div>
       </motion.div>
     </div>
   );
@@ -185,7 +190,7 @@ export function ExplainLayer(props: PopoverProps | { id: null }) {
   if (!client) return null;
   return createPortal(
     <AnimatePresence>
-      {props.id !== null && <Popover key={`${props.explainKey}:${props.open}`} {...props} />}
+      {props.id !== null && <Popover key={props.explainKey} {...props} />}
     </AnimatePresence>,
     document.body,
   );

@@ -39,14 +39,22 @@ const block = (root: HTMLElement, id: string) => root.querySelector(`g[data-enti
 const dimmed = (root: HTMLElement, id: string) => block(root, id).querySelector(":scope > .scn-dimmable")!.hasAttribute("data-dim");
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const mouse = { pointerType: "mouse" };
+const line = () => popover()!.querySelector(".scn-explain-line")!.textContent;
+const folded = () => popover()!.querySelector(".scn-explain-more")!.getAttribute("aria-hidden") === "true";
 
 describe("hover and explain", () => {
   it("shows one line on hover, dims the rest, then opens the card after the dwell", () => {
     const { container } = render(stage());
     fireEvent.pointerEnter(block(container, "app"), mouse);
-    expect(popover()!.textContent).toBe("The program that answers each request");
+    expect(line()).toBe("The program that answers each request");
+    expect(folded()).toBe(true);
     expect([dimmed(container, "app"), dimmed(container, "users"), dimmed(container, "db")]).toEqual([false, true, true]);
+    const first = popover();
     wait(DWELL_MS);
+    // The same card opens in place: no second card, so it cannot jump (owner's video, 10 Dec 2026).
+    expect(popover()).toBe(first);
+    expect(document.querySelectorAll("[role=tooltip]")).toHaveLength(1);
+    expect(folded()).toBe(false);
     expect(popover()!.textContent).toContain("It asks the database.");
     expect(popover()!.textContent).toContain("DDIA 1e, ch. 1, Scalability");
   });
@@ -65,9 +73,11 @@ describe("hover and explain", () => {
     fireEvent.focus(hit);
     wait(DWELL_MS * 2);
     expect(hit.getAttribute("aria-expanded")).toBe("false");
-    expect(popover()!.textContent).toBe("Where the data is kept safely");
+    expect(line()).toBe("Where the data is kept safely");
+    expect(folded()).toBe(true);
     fireEvent.click(hit, { detail: 0 });
     expect(hit.getAttribute("aria-expanded")).toBe("true");
+    expect(folded()).toBe(false);
     expect(popover()!.textContent).toContain("40% busy");
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(hit.getAttribute("aria-expanded")).toBe("false");
