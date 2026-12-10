@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { loadBook, loadTerms } from "@/src/content";
 import { publicTerms } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
-import { chapterNumber, chapterScenarios } from "@/src/explainer/data";
+import { chapterNumber, chapterScenarios, chapterTries } from "@/src/explainer/data";
 import { ChapterLesson } from "@/src/scene/ChapterLesson";
 import { CHAPTERS } from "@/src/scene/chapters";
 import { loadLesson } from "@/src/scene/load";
@@ -33,6 +33,7 @@ async function ChapterContent({ params, searchParams }: { params: Params; search
       terms={publicTerms(loadTerms(book, n))}
       title={`Chapter ${n}: ${loadBook(book).chapters.find((c) => c.n === n)!.title}`}
       scenarios={chapterScenarios(book, n)}
+      tries={chapterTries(book, n)}
       startAt={step}
     />
   );
