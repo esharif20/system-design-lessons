@@ -6,7 +6,7 @@ import { fanout } from "@/content/ddia-1e/ch01/scenes/fanout";
 import { HERO_ENTITIES, HERO_LINKS, heroView } from "@/src/home/heroModel";
 import { RPS_RANGE } from "@/src/home/miniSim";
 import { bindStep } from "./bind";
-import { fitFramed } from "./camera";
+import { fitFramed, phoneFocusOf } from "./camera";
 import { bodySilhouette, buildTracks, distToSilhouette } from "./geometry";
 import {
   describeEntityLabel,
@@ -239,7 +239,7 @@ function collectChapterCases(): Case[] {
           links: block.scene.links,
           view: step,
           focusDesktop: step.camera.focus,
-          focusPhone: step.camera.phoneFocus ?? step.camera.focus,
+          focusPhone: phoneFocusOf(step, block.scene.entities),
           desktopStage: DESKTOP_STAGE,
           phoneStage: PHONE_STAGE,
           desktopObstacles: [],

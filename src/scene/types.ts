@@ -15,6 +15,7 @@ export type Entity = {
   kind: EntityKind;
   at: [x: number, y: number]; // floor cell of the footprint's back corner
   label: string;
+  aka?: string[]; // other names the step text uses for it ("US" for "United States"): the phone keeps it in view
   tone?: Tone;
   shards?: number; // database: up to 8 small cylinders
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder

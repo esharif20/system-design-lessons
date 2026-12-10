@@ -12,11 +12,12 @@ import CountUp from "@/src/ui/bits/CountUp";
 import Counter from "@/src/ui/bits/Counter";
 import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { bindStep, format, sliderPosition, sliderValue } from "./bind";
+import { phoneFocusOf } from "./camera";
 import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { panesFitStacked } from "./fit";
-import { offStageTags } from "./labels";
+import { measureTextWidth, offStageTags } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
@@ -55,6 +56,18 @@ function useMedia(query: string): boolean {
     () => matchMedia(query).matches,
     () => false,
   );
+}
+
+// The stepper shows names only when each fits its pill in at most two lines at the narrowest desktop
+// stage (about 600px); otherwise numbers only, with names in the tree and on the Next button.
+const STEPPER_W = 600;
+export function stepperDense(names: string[]): boolean {
+  const room = STEPPER_W / names.length - 4 - 48; // gap, then padding, number disc and its gap
+  return names.some((n) => {
+    const words = n.split(/\s+/);
+    if (words.some((w) => measureTextWidth(w, 13, false, true) > room)) return true;
+    return measureTextWidth(n, 13, false, true) > room * 1.8;
+  });
 }
 
 function Rich({ text, terms }: { text: string; terms: Terms }) {
@@ -182,7 +195,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
     stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
   } else if (block && step && item.scene) {
     const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets };
-    const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
+    const focus = isPhone && !whole ? phoneFocusOf(step, block.scene.entities) : step.camera.focus;
     const panes = step.panes;
     const onTabKey = (e: React.KeyboardEvent) => {
       if (!panes || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
@@ -311,7 +324,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               </div>
             </div>
           )}
-          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`} data-dense={inSection.length > 7 || undefined}>
+          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`} data-dense={stepperDense(inSection.map(({ x }) => x.name)) || undefined}>
             {inSection.map(({ x, k }, n) => (
               <li key={x.key}>
                 <button type="button" aria-current={k === i ? "step" : undefined} data-done={k < i || undefined} onClick={() => go(k)} title={x.name}>
@@ -326,7 +339,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         <aside className="scn-panel" aria-live="polite" aria-label="Step">
           <div className="scn-panel-body">
             <p className="scn-step-meta">
-              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> · step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span>
+              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> <span className="scn-step-of">· step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span></span>
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>

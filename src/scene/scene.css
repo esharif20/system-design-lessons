@@ -359,7 +359,11 @@
   min-width: 0;
 }
 .scn-panel-body { padding: 22px 24px 8px; display: flex; flex-direction: column; gap: 16px; }
-.scn-step-meta { display: flex; align-items: center; gap: 10px; font-size: var(--t-label); color: var(--muted); }
+.scn-step-meta { display: flex; align-items: flex-start; gap: 10px; font-size: var(--t-label); color: var(--muted); }
+.scn-step-count { flex: 1; min-width: 0; }
+/* "· step 3 of 7" stays on one line when a long section title wraps. */
+.scn-step-of { white-space: nowrap; }
+.scn-step-meta .scn-tag-pill { flex-shrink: 0; }
 .scn-step-section { color: var(--ink); font-weight: 500; }
 .scn-tag-pill {
   font-size: var(--t-caption);
@@ -525,6 +529,10 @@
 
 /* ---- laptop: stage and panel side by side; tree in a drawer ----------------------------------- */
 @media (min-width: 1024px) {
+  /* Beside the panel the strip has no screen edge to bleed into: chips wrap inside the column. */
+  .scn-chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .scn-chip { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .scn-chip-label { white-space: normal; }
   .scn-shell {
     grid-template-columns: minmax(0, 1fr) 400px;
     height: calc(100dvh - var(--bar));

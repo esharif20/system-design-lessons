@@ -548,12 +548,27 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       continue;
     }
 
-    // Keep at most 14 best valid link spots so joint search stays instantaneous.
+    // A tag sits beside its shaft, never on it: first just clear of the line on either side (the
+    // offset follows the link's direction at that point), then the fixed spots. Keep at most 14 valid
+    // spots so the joint search stays instantaneous.
+    const beside: LinkSpot[] = [];
+    [0.5, 0.4, 0.6, 0.3, 0.7].forEach((frac, ci) => {
+      const [ax, ay] = projectAnchor(vb, stage.w, stage.h, pointAt(t, Math.max(0, t.length * frac - 2)));
+      const [bx, by] = projectAnchor(vb, stage.w, stage.h, pointAt(t, Math.min(t.length, t.length * frac + 2)));
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const [nx, ny] = [-(by - ay) / len, (bx - ax) / len];
+      const k = Math.abs(nx) * card.w / 2 + Math.abs(ny) * card.h / 2 + LINK_CLEAR + 4;
+      // Farther out too, past a parallel sibling link.
+      for (const [far, extra] of [[0, 0], [16, 2], [32, 4]]) {
+        for (const side of [1, -1]) beside.push({ frac, dx: nx * (k + far) * side, dy: ny * (k + far) * side, cost: ci + extra + (side < 0 ? 0.5 : 0) });
+      }
+    });
     const cands: Candidate[] = [];
-    for (const spot of LINK_SPOTS) {
+    for (const spot of [...beside, ...LINK_SPOTS.map((x) => ({ ...x, cost: x.cost + 4 }))]) {
       const box = linkTagBox(vb, stage, t, spot, card.w, card.h);
       if (!(allowOverflow && linkInFocus) && !insideStage(box, stage, edge)) continue;
       if (intersectsAny(box, fixedObstacles, gap)) continue;
+      if (hitsLink(box)) continue;
       cands.push({
         slot: "link",
         linkSpot: { frac: spot.frac, dx: spot.dx, dy: spot.dy },
