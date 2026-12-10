@@ -41,7 +41,33 @@ export function loadView(scenario: Pick<ScenarioView, "testCases">): { view: Vie
   return { view, rps };
 }
 
+// A scenario graded by model has no load to simulate (ADR 0009): show what there is to store.
+function DomainSketch({ domain }: { domain: NonNullable<ScenarioView["domain"]> }) {
+  const name = (id: string) => domain.entities.find((e) => e.id === id)?.label ?? id;
+  return (
+    <figure className="paper-grid m-0 flex min-w-0 flex-col justify-center gap-4 rounded-[10px] p-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
+        {domain.entities.map((e) => (
+          <li key={e.id} className="rounded-lg border border-ink bg-paper px-3 py-2">
+            <span className="t-label block">{e.label}</span>
+            <span className="t-caption">about <span className="num">{group.format(e.count)}</span></span>
+          </li>
+        ))}
+      </ul>
+      <ul className="t-ui grid gap-1">
+        {domain.relationships.map((r) => <li key={r.id}>{r.label ?? `${name(r.from)} to ${name(r.to)}`}</li>)}
+      </ul>
+      <figcaption className="t-caption">What this design has to store. Sizes are examples of ours.</figcaption>
+    </figure>
+  );
+}
+
 export function LoadScene({ scenario }: { scenario: ScenarioView }) {
+  if (scenario.testCases.length === 0) return scenario.domain ? <DomainSketch domain={scenario.domain} /> : null;
+  return <LoadStage scenario={scenario} />;
+}
+
+function LoadStage({ scenario }: { scenario: ScenarioView }) {
   const reduced = useReducedMotion();
   const { view, rps } = useMemo(() => loadView(scenario), [scenario]);
   return (
