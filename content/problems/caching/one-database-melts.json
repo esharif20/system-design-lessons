@@ -269,13 +269,7 @@
                 "hitRate": 0.2
               }
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         },
         {
           "id": "cache-down",
@@ -289,13 +283,7 @@
               "durationS": 10,
               "kind": "down"
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 23,
-            "section": "Reliability"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -444,13 +432,7 @@
               "kind": "slow",
               "factor": 3
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         },
         {
           "id": "burst-2x",
@@ -607,13 +589,7 @@
               "kind": "slow",
               "factor": 3
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         },
         {
           "id": "burst-2x",
@@ -737,7 +713,7 @@
           }
         ]
       },
-      "whyMd": "Three times the app servers, and the view p99 is still %{p99.view_product} ms. The app servers were never the problem: the database is the busiest component, and every view still reaches it.",
+      "whyMd": "An architecture copes with load only where it was built for it: adding machines to a part that was never short of capacity is effort spent in the wrong place. In this model three times the app servers leave the view p99 at %{p99.view_product} ms, because the database is the busiest component and every view still reaches it.",
       "claims": [
         {
           "kind": "fails",
@@ -871,7 +847,7 @@
           }
         ]
       },
-      "whyMd": "Orders now return quickly, but the view p99 is still %{p99.view_product} ms. Orders are one request in ten. The queue moves them off the request path, yet the worker still writes every one to the same database, and the views still go there too.",
+      "whyMd": "A queue lets the sender move on without waiting for the work to be done, but the work still has to be done by whoever reads from it. In this model orders now return quickly, but the view p99 is still %{p99.view_product} ms: orders are one request in ten, the worker still writes every one to the same database, and the views still go there too.",
       "claims": [
         {
           "kind": "fails",
@@ -894,5 +870,11 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "The database is the part out of capacity: every page view reaches it.",
+    "Adding app servers does not help, because they all wait on the same database.",
+    "Taking reads off the database (a cache or copies) or splitting its data brings its load back under capacity.",
+    "As a part nears full use, waiting time grows much faster than its load, which is why p99 jumps."
   ]
 }

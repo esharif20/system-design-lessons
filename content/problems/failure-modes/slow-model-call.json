@@ -776,7 +776,7 @@
           }
         ]
       },
-      "whyMd": "The app servers spend a few milliseconds per question and are nearly idle. Each question still makes the same three calls in a row, so the p99 is still %{p99.ask} ms. More servers add capacity, not speed.",
+      "whyMd": "A response time is the work done on a request plus the time it waits; more machines can shorten the wait, but not the work. In this model the app servers spend a few milliseconds per question and are nearly idle, and each question still makes the same three calls in a row, so the p99 is still %{p99.ask} ms.",
       "claims": [
         {
           "kind": "fails",
@@ -899,7 +899,7 @@
           }
         ]
       },
-      "whyMd": "The model calls were never waiting for a free slot: at 20 questions a second the limit is far away. A higher limit lets more calls run at once, but each one takes as long as before. The p99 is %{p99.ask} ms.",
+      "whyMd": "A response time is the work done on a request plus the time it waits for a free worker; when nothing is waiting, more workers change nothing. In this model the model calls never waited for a free slot at 20 questions a second, and a higher limit lets more calls run at once while each takes as long as before: the p99 is %{p99.ask} ms.",
       "claims": [
         {
           "kind": "fails",
@@ -921,5 +921,11 @@
   ],
   "limitsMd": [
     "This simulator has no timeouts, so a call that slows down is waited for in full. In a real design you would cap the answer call and fall back to a shorter answer."
+  ],
+  "explainChecks": [
+    "The answer call dominates the time, so the total depends on it more than on the other calls.",
+    "Calls made one after another add up; running quick calls side by side saves little.",
+    "When the provider slows down, requests pile up behind the slow call and the tail grows.",
+    "A faster model, or answering in the background, removes the slow call from the wait."
   ]
 }

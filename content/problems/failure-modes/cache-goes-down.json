@@ -232,13 +232,7 @@
               "hitRate": 0.2
             }
           }
-        ],
-        "ref": {
-          "book": "ddia-1e",
-          "chapter": 1,
-          "page": 34,
-          "section": "Describing Performance"
-        }
+        ]
       }
     ],
     "answer": "reads-slow",
@@ -418,13 +412,7 @@
                 "hitRate": 0.2
               }
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -582,13 +570,7 @@
                 "hitRate": 0.2
               }
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -710,7 +692,7 @@
           }
         ]
       },
-      "whyMd": "A restart takes the whole cache tier with it, however many servers it has, and the reads still land on a database sized for misses: %{cache-restart.p99.read_article} ms at p99.",
+      "whyMd": "Extra machines guard against one of them failing, but not against a fault that hits all of them at once, and such correlated faults cause more failures than independent ones. In this model a restart takes the whole cache tier with it, however many servers it has, and the reads still land on a database sized for misses: %{cache-restart.p99.read_article} ms at p99.",
       "claims": [
         {
           "kind": "fails",
@@ -729,8 +711,8 @@
         {
           "book": "ddia-1e",
           "chapter": 1,
-          "page": 23,
-          "section": "Reliability"
+          "page": 25,
+          "section": "Software Errors"
         }
       ]
     },
@@ -860,5 +842,11 @@
   "limitsMd": [
     "A cache failure here hits every cache in the design at once, so more cache servers do not help.",
     "The cold cache is shown as a steady 20% hit rate, not as a cache that fills over time."
+  ],
+  "explainChecks": [
+    "With the cache gone, every read falls through to the database.",
+    "The database was sized only for the misses, so it now gets many times its usual load.",
+    "Reads slow down a lot rather than fail, because they queue at the database.",
+    "The fix is to give the database room for every read, not to add caches or app servers."
   ]
 }

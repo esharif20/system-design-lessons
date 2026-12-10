@@ -321,7 +321,7 @@
         "rel:written_by.reference"
       ],
       "unless": [],
-      "tradeoffsMd": "Wins because it follows ownership. Positions, schools and recommendations belong to one profile, so they live inside it as JSON columns and arrive in one read. Organisations, regions and authors are shared, so a profile points at them, and renaming one touches one row.\n\nLoses a little on reads: each shared thing is a join, so a profile reads a few more records than a fully copied document would.",
+      "tradeoffsMd": "Wins because it follows ownership: things that belong to one record live inside it, and things many records share are stored once and referred to by id, so a change to a shared thing is made in one place. In this model positions, schools and recommendations are JSON columns inside the profile and arrive in one read, while organisations, regions and authors are rows a profile points at, so renaming one touches one row and each shared thing costs a join on the profile read.",
       "expect": [
         {
           "testCase": "counts",
@@ -353,12 +353,6 @@
         }
       ],
       "refs": [
-        {
-          "book": "ddia-1e",
-          "chapter": 2,
-          "page": 68,
-          "section": "Relational Versus Document Databases Today"
-        },
         {
           "book": "ddia-1e",
           "chapter": 2,
@@ -488,7 +482,7 @@
         "rel:written_by.copied"
       ],
       "unless": [],
-      "tradeoffsMd": "Wins on the profile read: a recommendation already carries its author's name and photo, so no join is needed for them.\n\nLoses on updates: when an author changes their photo, every recommendation they wrote must be rewritten. That is fine while photos change rarely and each person writes few recommendations; it gets worse as either grows.",
+      "tradeoffsMd": "Copying a value into every record that shows it saves a join on read, but every copy has to be rewritten when the value changes. In this model a recommendation carries its author's name and photo, so the profile read needs no join for them, but an author's new photo rewrites every recommendation they wrote: fine while photos change rarely and each person writes few recommendations, and worse as either grows.",
       "expect": [
         {
           "testCase": "counts",
@@ -523,7 +517,7 @@
         {
           "book": "ddia-1e",
           "chapter": 2,
-          "page": 58,
+          "page": 57,
           "section": "Many-to-One and Many-to-Many Relationships"
         }
       ]
@@ -825,5 +819,10 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "Things that belong to one profile and are read with it can live inside it, so a profile is one read.",
+    "Things shared by many records, such as organisations, are better referenced, so a change is made once.",
+    "A copy makes reads cheap but every change must rewrite every copy."
   ]
 }

@@ -181,11 +181,15 @@ describe("problem claims", () => {
   const byId = new Map(problemClaims(problem, "content/problems/caching/p.json", "ddia-1e").map((c) => [c.id, c]));
 
   it("cites the line's own ref, else the problem's", () => {
-    expect(byId.get("problem:p:brief")).toMatchObject({ chapter: 1, ref: { section: "Describing Load" } });
     expect(byId.get("problem:p:approach:cache")).toMatchObject({ ref: { section: "Describing Load" }, text: "A cache absorbs reads." });
     expect(byId.get("problem:p:probe:cache:cold")).toMatchObject({ ref: { section: "Reliability" } });
     expect(byId.get("problem:p:wrong:bigger")).toMatchObject({ chapter: 11, ref: { section: "Messaging Systems" } });
-    expect(byId.get("problem:p:brief")!.ours).toBeUndefined();
+  });
+
+  // A brief sets a made-up exercise, as a scenario brief does, and scenario briefs are not claims.
+  it("reports the brief as ours, filed under the problem's chapter", () => {
+    expect(byId.get("problem:p:brief")).toMatchObject({ chapter: 1, ours: true });
+    expect(byId.get("problem:p:brief")!.ref).toBeUndefined();
   });
 
   it("reports lines with no ref, and sentences about our model, as ours", () => {

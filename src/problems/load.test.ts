@@ -13,6 +13,11 @@ describe("loaders", () => {
     expect(() => loadProblem("nope")).toThrow(/unknown problem/);
   });
 
+  // GH-67: explain-back grades against these, so every problem needs a short checklist.
+  it("gives every problem three or four explain-back points", () => {
+    for (const p of loadProblems()) expect([3, 4], p.id).toContain(p.explainChecks.length);
+  });
+
   it("rejects a problem filed under another pattern or a file name that differs from its id", () => {
     const real = path.join(process.cwd(), "content");
     const dir = mkdtempSync(path.join(tmpdir(), "problems-"));
