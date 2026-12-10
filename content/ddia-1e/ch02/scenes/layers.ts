@@ -16,9 +16,11 @@ const entities: Entity[] = [
   { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: [10.2, 1.2], label: "Graph", priority: 3 },
   // Models the chapter leaves out (step 7.3), in plain grey: one screen column beside the floors,
   // so a phone frames all three with the floors still readable.
-  { id: "genome", kind: "document", tone: "neutral", at: [8.3, 0.7], label: "Genome search", priority: 2 },
-  { id: "physics", kind: "table", tone: "neutral", at: [12.3, 5.1], label: "Physics data", priority: 2 },
-  { id: "text", kind: "document", tone: "neutral", at: [16.7, 9.1], label: "Full-text search", priority: 2 },
+  // Each drawn as its own kind of data: sequences as lines of code, collider events as a sharded
+  // store, full-text search as an index from term to documents.
+  { id: "genome", kind: "code", tone: "neutral", rows: 6, at: [8.3, 0.7], label: "Genome search", priority: 2 },
+  { id: "physics", kind: "database", tone: "neutral", shards: 6, at: [12.3, 5.1], label: "Physics data", priority: 2 },
+  { id: "text", kind: "table", tone: "neutral", rows: 4, at: [16.7, 9.1], label: "Full-text search", priority: 2 },
 ];
 
 const links: Link[] = [
@@ -107,7 +109,7 @@ export const layers: SceneSpec = {
       show: ["model", "bytes", "genome", "physics", "text"],
       links: { "m-b": "active" },
       flows: [{ link: "m-b", op: "write", rate: "rps" }],
-      tags: { bytes: "chapter 3", genome: "not covered", physics: "not covered", text: "brief, ch. 3" },
+      tags: { bytes: "chapter 3", genome: "sequences", physics: "event bursts", text: "term → documents" },
       highlight: ["bytes"],
       camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome", "physics", "text"] },
       body: [
