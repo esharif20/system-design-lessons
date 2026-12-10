@@ -16,3 +16,4 @@ next-env.d.ts
 /.cite-cache/
 /.tsf/review/
 /.pglite-rag.lock
+.vercel
