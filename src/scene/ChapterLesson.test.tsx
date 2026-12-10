@@ -9,7 +9,7 @@ import { ch01 } from "@/content/ddia-1e/ch01/chapter";
 import { loadTerms } from "@/src/content";
 import { chapterScenarios } from "@/src/explainer/data";
 import { chapterItems } from "./chapter";
-import { ChapterLesson } from "./ChapterLesson";
+import { ChapterLesson, Rich } from "./ChapterLesson";
 import { parseLesson } from "./lesson";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
@@ -91,5 +91,13 @@ describe("chapter 1 page", () => {
     expect(scenarios).toHaveLength(2);
     expect(screen.getByText("Home timeline for 50 million users")).toBeTruthy();
     expect(screen.getByText("30:00")).toBeTruthy();
+  });
+
+  it("keeps the punctuation after a book term on the term's line", () => {
+    const { container } = render(<p><Rich text="Judged by **throughput**: records a second, or **latency**." terms={terms} /></p>);
+    const glued = [...container.querySelectorAll(".scn-term-glue")];
+    expect(glued.map((g) => [g.firstElementChild!.firstChild!.textContent, g.lastChild!.textContent])).toEqual([["throughput", ":"], ["latency", "."]]);
+    // The colon moved into the span, not copied: the text after it starts with the space.
+    expect(glued[0].nextSibling!.textContent).toBe(" records a second, or ");
   });
 });
