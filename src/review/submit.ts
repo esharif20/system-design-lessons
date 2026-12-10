@@ -17,7 +17,7 @@ export async function submit(db: Db, userId: string, body: z.infer<typeof Submit
   await getOwnSession(db, userId, body.sessionId);
   const done = await db
     .update(aiSession)
-    .set({ graph: body.graph, notesMd: body.notesMd, componentNotes: notesForNodes(body), estimates: body.estimates, submittedAt: now })
+    .set({ graph: body.graph, dataModel: body.dataModel ?? null, notesMd: body.notesMd, componentNotes: notesForNodes(body), estimates: body.estimates, submittedAt: now })
     .where(and(eq(aiSession.id, body.sessionId), isNull(aiSession.submittedAt)))
     .returning({ id: aiSession.id });
   if (done.length === 0) throw new ApiFailure("bad_request", "This session has already been submitted.");
