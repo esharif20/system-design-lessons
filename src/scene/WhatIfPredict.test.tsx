@@ -67,6 +67,12 @@ describe("what if", () => {
     expect(chipLabels()).toContain("Post store load");
     expect(document.querySelector(".scn-whatif-note")!.textContent).toContain("Book: Describing Load");
     expect(document.querySelector(".scn-chip[data-changed]")).toBeTruthy();
+    // The panel leads with the option, and says its own text describes the base.
+    const showing = document.querySelector(".scn-showing")!;
+    expect(showing.textContent).toContain("Showing: Fan-out on read");
+    expect(showing.textContent).toContain("The text below describes Fan-out on write");
+    expect(document.querySelector(".scn-step-text")!.hasAttribute("data-dimmed")).toBe(true);
+    expect(document.querySelector(".scn-callout")!.hasAttribute("data-dimmed")).toBe(true);
 
     // Arrow keys move within the group and leave the step alone.
     const t = title();
@@ -81,6 +87,8 @@ describe("what if", () => {
     expect(title()).toBe(t);
     expect(within(screen.getByRole("radiogroup", { name: "Design" })).getAllByRole("radio")[0].getAttribute("aria-checked")).toBe("true");
     expect(chipValues()).toEqual(before);
+    expect(document.querySelector(".scn-showing")).toBeNull();
+    expect(document.querySelector(".scn-step-text")!.hasAttribute("data-dimmed")).toBe(false);
   });
 
   it("has a break option that says it is our example when it is", () => {

@@ -780,3 +780,20 @@
   .scn-whatif-note, .scn-predict[data-state="reveal"], .scn-chip[data-revealed] { animation: none; }
 }
 .scn-book-wait { font-family: var(--font-sans); font-style: normal; font-size: var(--t-label); color: var(--muted); }
+
+/* While a what-if option is chosen: the option leads the panel; the step's own text is dimmed. */
+.scn-showing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--tint);
+  box-shadow: inset 3px 0 0 var(--ink);
+  animation: scn-rise 220ms ease-out;
+}
+.scn-showing-label { font-size: var(--t-label); font-weight: 600; color: var(--ink); }
+.scn-showing .scn-whatif-note { font-size: var(--t-ui); animation: none; }
+.scn-showing-base { font-size: var(--t-caption); color: var(--muted); }
+.scn-step-text[data-dimmed], .scn-callout[data-dimmed], .scn-changed[data-dimmed] { opacity: 0.5; transition: opacity 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .scn-showing { animation: none; } }
