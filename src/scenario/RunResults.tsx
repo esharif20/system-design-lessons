@@ -35,6 +35,25 @@ function describe(r: InvariantResult, inv: Invariant | undefined): { expected: s
   }
 }
 
+// A latency or throughput check on an operation with no served request has no number to show.
+function notMeasured(inv: Invariant | undefined, ops: SimResult["ops"] | undefined) {
+  if (inv?.kind !== "p99_below" && inv?.kind !== "throughput_at_least") return false;
+  const op = inv.kind === "p99_below" ? inv.op : undefined;
+  const judged = op ? [ops?.[op]] : Object.values(ops ?? {});
+  return judged.some((o) => (o?.errorRate ?? 0) >= 1);
+}
+
+// The one-line answer, shown at the top of the results and alone when they are folded away.
+export function Verdict({ mine }: { mine: SimResult }) {
+  const total = mine.invariants.length;
+  const passed = mine.invariants.filter((i) => i.pass).length;
+  const unserved = mine.warnings.filter(isUnserved).length;
+  if (unserved > 0) return <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Not passed: {unserved === 1 ? "a request" : "requests"} never reached anything that can serve {unserved === 1 ? "it" : "them"}</p>;
+  if (total === 0) return <p className="mt-1 text-lg font-semibold text-neutral-700">No checks on this test case</p>;
+  if (passed === total) return <p className="mt-1 text-lg font-semibold text-green-800"><span aria-hidden>✓ </span>Passed: {passed} of {total} checks</p>;
+  return <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Failed: {total - passed} of {total} checks</p>;
+}
+
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
 // `boardWarnings` are the board's own (shapes that are not components, loose arrows); `labelOf` lets
 // the unserved warnings name what the person drew instead of node ids.
@@ -43,22 +62,12 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
   const refMedian = (pick: (r: SimResult) => number[] | null | undefined) => refs.map((r) => median(pick(r) ?? [])).filter(Number.isFinite);
-  const total = mine.invariants.length;
-  const passed = mine.invariants.filter((i) => i.pass).length;
   const unserved = mine.warnings.filter(isUnserved).map((w) => nameStop(w, labelOf));
   const rows = [...mine.invariants].sort((a, b) => Number(a.pass) - Number(b.pass)); // failures first
   return (
     <div>
       <p className="text-sm font-medium">{testCaseLabel}</p>
-      {unserved.length > 0 ? (
-        <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Not passed: {unserved.length === 1 ? "a request" : "requests"} never reached anything that can serve {unserved.length === 1 ? "it" : "them"}</p>
-      ) : total === 0 ? (
-        <p className="mt-1 text-lg font-semibold text-neutral-700">No checks on this test case</p>
-      ) : passed === total ? (
-        <p className="mt-1 text-lg font-semibold text-green-800"><span aria-hidden>✓ </span>Passed: {passed} of {total} checks</p>
-      ) : (
-        <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Failed: {total - passed} of {total} checks</p>
-      )}
+      <Verdict mine={mine} />
       {(unserved.length > 0 || boardWarnings.length > 0) && (
         <ul className="mt-2 space-y-1 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900" aria-label="Problems on your board">
           {unserved.map((w, i) => <li key={`u${i}`}>{w}</li>)}
@@ -67,16 +76,20 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
       )}
       <ul className="mt-2 space-y-2" aria-label="Test case checks">
         {rows.map((i) => {
-          const d = describe(i, checks?.find((c) => c.id === i.id));
+          const inv = checks?.find((c) => c.id === i.id);
+          const unmeasured = notMeasured(inv, mine.ops);
+          const ok = i.pass && !unmeasured;
+          const d = describe(i, inv);
+          const got = unmeasured ? "Not measured: no request was served" : d.got;
           return (
-            <li key={i.id} className={`flex min-h-11 items-start gap-2 border border-l-4 px-3 py-2 text-[13px] sm:text-sm ${i.pass ? "border-green-700 bg-green-50 text-green-900" : "border-orange-700 bg-orange-50 text-orange-900"}`}>
-              <span aria-hidden className="font-semibold">{i.pass ? "✓" : "✗"}</span>
+            <li key={i.id} className={`flex min-h-11 items-start gap-2 border border-l-4 px-3 py-2 text-[13px] sm:text-sm ${ok ? "border-green-700 bg-green-50 text-green-900" : "border-orange-700 bg-orange-50 text-orange-900"}`}>
+              <span aria-hidden className="font-semibold">{ok ? "✓" : "✗"}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-2">
                 <span>{d.expected}</span>
                 <span className="hidden sm:inline" aria-hidden>·</span>
-                <span className="font-mono tabular-nums">{d.got}</span>
+                <span className="font-mono tabular-nums">{got}</span>
               </span>
-              <span className="text-xs font-semibold">{i.pass ? "Passed" : "Failed"}<span className="sr-only"> check</span></span>
+              <span className="text-xs font-semibold">{ok ? "Passed" : "Failed"}<span className="sr-only"> check</span></span>
             </li>
           );
         })}

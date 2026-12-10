@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadScenario } from "@/src/content";
 import { DesignGraph } from "@/src/contracts";
-import { analyse } from "@/src/sim";
+import { analyse, monteCarlo } from "@/src/sim";
 import { RunResults } from "./RunResults";
 
 afterEach(cleanup);
@@ -34,5 +34,20 @@ describe("the run header is honest about the board", () => {
     expect(list.textContent).toContain("home_timeline stops at Load balancer: nothing behind it can serve home_timeline");
     expect(list.textContent).toContain("Ignored a rectangle that is not a component (doodle).");
     expect(screen.getByText(/Not passed: requests never reached/)).toBeTruthy();
+  });
+});
+
+describe("a latency check with nothing served", () => {
+  const g = DesignGraph.parse({ version: 1, nodes: [{ id: "c", type: "client", profile: "browser" }, { id: "lb1", type: "load_balancer", profile: "generic" }], edges: [{ id: "e", from: "c", to: "lb1" }] });
+  // The Run screen takes medians across Monte Carlo runs, which re-grades the checks (GH-51).
+  const mine = monteCarlo(g, tc, { runs: 3, maxRequests: 500 });
+  it("is never graded as passed, here or in code grading", () => {
+    expect(mine.invariants.every((i) => !i.pass)).toBe(true);
+  });
+  it("says it was not measured and shows no Passed", () => {
+    render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} />);
+    const list = screen.getByRole("list", { name: "Test case checks" });
+    expect(list.textContent).toContain("Not measured: no request was served");
+    expect(list.textContent).not.toContain("Passed");
   });
 });
