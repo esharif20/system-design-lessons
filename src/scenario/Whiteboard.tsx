@@ -104,7 +104,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           y = p.y - size.h / 2;
         } else {
           const boxes = (els().filter((e) => !e.isDeleted && e.type !== "arrow" && !e.containerId) as BoardElement[]).map((e) => ({ x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0 }));
-          ({ x, y } = pickSpawn({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: app.width, height: app.height }, boxes, size));
+          ({ x, y } = pickSpawn({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: app.width, height: app.height, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 }, boxes, size));
         }
         const sk = createComponentGroup(t, x, y);
         const made = convertToExcalidrawElements(sk as never);
@@ -194,7 +194,9 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }}
         onChange={onChange as never}
       />
-      <style>{".sdm-style-closed .App-menu__left{display:none}"}</style>
+      {/* Hidden, not removed: Excalidraw places the Opacity slider's value from the slider's width when the
+          panel mounts, and a panel with no layout has none, which put "100" on top of "0". */}
+      <style>{".sdm-style-closed .App-menu__left{visibility:hidden}"}</style>
       {/* Beside Excalidraw's zoom and undo buttons, in rem as they are, so they never overlap at a larger
           root size. Where it shows its compact bottom bar instead, above that bar. */}
       {!locked && (
