@@ -1,10 +1,11 @@
-// Reads content/<book>/chNN/ into ChapterContent for extract.ts. Scene modules are imported, so this
+// Reads content/<book>/chNN/ into ChapterContent for extract.ts, and the practice problems' claims. Scene modules are imported, so this
 // runs under tsx or vitest; any export with a scene (a SceneSpec or a block holding one) is used.
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ChapterContent } from "./extract";
+import { loadPatterns, loadProblems } from "@/src/problems/load";
+import { type ChapterContent, type Claim, extractClaims, problemClaims } from "./extract";
 
 const json = async <T>(file: string): Promise<T | undefined> => (existsSync(file) ? (JSON.parse(await readFile(file, "utf8")) as T) : undefined);
 
@@ -57,4 +58,13 @@ export async function loadChapters(root: string, book: string, only?: number[]):
     });
   }
   return out;
+}
+
+// Every claim of a book: its chapters' content, then the problems, each filed under the chapter it
+// cites (content/problems is not split by chapter).
+export async function loadClaims(root: string, book: string, only?: number[]): Promise<Claim[]> {
+  const content = path.join(root, "content");
+  const slugs = new Map(loadPatterns(content).map((p) => [p.id, p.slug]));
+  const problems = loadProblems(content).flatMap((p) => problemClaims(p, `content/problems/${slugs.get(p.pattern)}/${p.id}.json`, book));
+  return [...(await loadChapters(root, book, only)).flatMap(extractClaims), ...problems.filter((c) => !only || only.includes(c.chapter))];
 }
