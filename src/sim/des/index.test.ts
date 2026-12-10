@@ -200,6 +200,19 @@ describe("cache-aside fall-through and instance failures (GH-66)", () => {
     expect(simulate(db({ replicas: 4 }), lose).ops.read.errorRate).toBe(0);
   });
 
+  it("serves reads from the leader when every follower is down", () => {
+    const db = DesignGraph.parse({ version: 1, nodes: [{ id: "c", type: "client", profile: "browser" }, { id: "db", type: "database", profile: "generic", params: { serviceMs: 1, replicas: 2 } }], edges: [{ id: "e", from: "c", to: "db", protocol: "inproc" }] });
+    const lose = (instances: number) => load(100, 200, 0, { failures: [{ nodeId: "db", atS: 50, durationS: 100, kind: "down", instances }] });
+    expect(simulate(db, lose(1)).ops.read.errorRate).toBe(0);
+    const three = { ...db, nodes: db.nodes.map((n) => (n.id === "db" ? { ...n, params: { serviceMs: 1, replicas: 3 } } : n)) };
+    expect(simulate(three, lose(2)).ops.read.errorRate).toBe(0);
+  });
+
+  it("warns that a slow failure ignores instances", () => {
+    const r = simulate(mmc(4, 10, { instances: 4 }), load(50, 20, 0, { failures: [{ nodeId: "app", atS: 5, durationS: 5, kind: "slow", factor: 2, instances: 1 }] }));
+    expect(r.warnings.some((w) => w.includes("instances") && w.includes("slow"))).toBe(true);
+  });
+
   it("stays deterministic for a seed", () => {
     expect(simulate(cacheAside(0.9), load(100, 50, 0))).toEqual(simulate(cacheAside(0.9), load(100, 50, 0)));
   });

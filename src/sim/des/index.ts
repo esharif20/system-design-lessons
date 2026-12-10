@@ -106,6 +106,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       const w = { from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 };
       // Some instances down: the last k units go (database followers before leaders), the rest serve.
       const k = fl.kind === "down" ? fl.instances : undefined;
+      if (fl.kind === "slow" && fl.instances !== undefined) warnings.push(`ignored instances on a slow failure of ${id}: every instance slows`);
       if (k !== undefined && k < st.n.units) st.windows.push({ ...w, down: false, lost: new Set(Array.from({ length: k }, (_, i) => st.n.units - 1 - i)) });
       else st.windows.push(w);
     }
@@ -179,9 +180,19 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let ui = cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0);
     if (lost?.has(ui)) {
       // A shard holds its own data, so its requests fail while it is down. Interchangeable units (app
-      // instances, replicas) pass the request to a survivor in the class; none left fails it.
+      // instances, replicas) pass the request to a survivor in the class; with none left there, to a
+      // survivor of another class that serves this kind of request (a follower's reads go to the
+      // leader). None at all fails it.
       const shard = (n.type === "database" && ci === 0) || n.type === "search_index" || n.type === "queue";
-      const alive = shard ? [] : Array.from({ length: cl.count }, (_, i) => cl.first + i).filter((i) => !lost!.has(i));
+      const aliveIn = (c: number) => Array.from({ length: n.classes[c].count }, (_, i) => n.classes[c].first + i).filter((i) => !lost!.has(i));
+      let alive = shard ? [] : aliveIn(ci);
+      if (!shard && !alive.length) {
+        const other = n.classes.findIndex((c, j) => j !== ci && (op.kind === "read" ? c.readShare : c.writeShare) > 0 && aliveIn(j).length > 0);
+        if (other >= 0) {
+          ci = other;
+          alive = aliveIn(other);
+        }
+      }
       if (!alive.length) {
         cb(false, false, true);
         return;

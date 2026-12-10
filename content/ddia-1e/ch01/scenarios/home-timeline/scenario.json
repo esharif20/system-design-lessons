@@ -727,7 +727,7 @@
           "kind": "down"
         }
       ],
-      "lessonMd": "When the cache is down, each timeline read falls back to the database, which now takes every read instead of one in fifty. A cache in front of a database sized only for the misses is a single point of failure, however fast it is.",
+      "lessonMd": "When the cache is down, a cache-aside read falls back to the database, which now takes every read instead of one in fifty; a read-through cache has no such path, so its reads fail. Either way, a cache in front of a database sized only for the misses is a single point of failure, however fast it is.",
       "ref": {
         "book": "ddia-1e",
         "chapter": 1,

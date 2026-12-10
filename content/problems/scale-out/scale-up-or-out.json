@@ -632,6 +632,6 @@
     }
   ],
   "limitsMd": [
-    "A machine that dies here loses the requests waiting on it only from the moment it goes down; requests already in its queue still finish, which real crashes do not allow."
+    "Failover here is instant and loses nothing: when one of several machines dies, its next requests go straight to a survivor, with no health-check delay. When the only machine dies, requests already queued on it still finish and only new ones fail. Real failures are messier, which favours spare machines more than this shows."
   ]
 }
