@@ -8,11 +8,11 @@ import { CH2_METRICS, CH2_NOTE, step } from "./step";
 const entities: Entity[] = [
   // The timeline, one screen row: each era 3.6 cells right of the last.
   { id: "ims", kind: "document", tone: "async", rows: 6, at: [0, -0.2], label: "IMS (hierarchical)", priority: 4 },
-  { id: "net", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Network model", priority: 3 },
+  { id: "net", kind: "vertex", tone: "async", variant: "graph", scale: 1.25, at: [3.8, -3.4], label: "Network model", priority: 3 },
   { id: "rel", kind: "table", rows: 4, at: [7, -7.2], label: "Relational", priority: 4 },
   // NoSQL forks two ways from the relational era.
   { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4 },
-  { id: "graphdb", kind: "vertex", at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4 },
   // Step 3.1: an IMS tree, every record under exactly one parent.
   { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
   { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
@@ -29,7 +29,7 @@ const entities: Entity[] = [
   { id: "a-ims", kind: "document", tone: "async", rows: 6, at: [20, 19.8], label: "Hierarchical", priority: 4 },
   { id: "a-rel", kind: "table", rows: 4, at: [24, 24.2], label: "Relational", priority: 4 },
   { id: "a-doc", kind: "document", rows: 5, at: [24.8, 31.8], label: "Document", priority: 4 },
-  { id: "a-graph", kind: "vertex", at: [32.2, 25], label: "Graph", priority: 4 },
+  { id: "a-graph", kind: "vertex", variant: "graph", scale: 1.25, at: [32.2, 25], label: "Graph", priority: 4 },
 ];
 
 const links: Link[] = [

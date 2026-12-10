@@ -11,9 +11,9 @@ const entities: Entity[] = [
   { id: "bytes", kind: "layer", tone: "storage", at: [8.4, 8.4], label: "Bytes", priority: 3 },
   { id: "signals", kind: "layer", at: [12.6, 12.6], label: "Hardware", priority: 3 },
   // The model floor's three shapes (step 1.2 on).
-  { id: "doc", kind: "document", rows: 6, at: [1.2, 7.4], label: "Document", priority: 3 },
-  { id: "tbl", kind: "table", rows: 4, at: [4.2, 4.4], label: "Tables", priority: 3 },
-  { id: "graph", kind: "vertex", at: [7.8, 1.4], label: "Graph", priority: 3 },
+  { id: "doc", kind: "document", rows: 6, at: [1.6, 8.8], label: "Document", priority: 3 },
+  { id: "tbl", kind: "table", rows: 4, at: [7.2, 7.2], label: "Tables", priority: 3 },
+  { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: [10.2, 1.2], label: "Graph", priority: 3 },
   // Models the chapter leaves out (step 7.3), in plain grey: one screen column beside the floors,
   // so a phone frames all three with the floors still readable.
   { id: "genome", kind: "document", tone: "neutral", at: [8.3, 0.7], label: "Genome search", priority: 2 },
@@ -67,8 +67,8 @@ export const layers: SceneSpec = {
       title: "Every model assumes how it will be used",
       tag: "insight",
       show: ["objects", "doc", "tbl", "graph"],
+      // The arrows read "stored as": no packets, since nothing here is about traffic.
       links: { "o-doc": "active", "o-tbl": "active", "o-graph": "active" },
-      flows: ["o-doc", "o-tbl", "o-graph"].map((link) => ({ link, op: "write" as const, rate: "rps" })),
       tags: { doc: "easy: one fetch", tbl: "easy: joins", graph: "easy: links" },
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [
@@ -85,8 +85,10 @@ export const layers: SceneSpec = {
       title: "Each model brings its own query languages",
       tag: "recap",
       show: ["objects", "doc", "tbl", "graph"],
-      links: { "o-doc": "idle", "o-tbl": "idle", "o-graph": "idle" },
-      tags: { objects: "your code", doc: "MapReduce, $group", tbl: "SQL", graph: "Cypher, SPARQL" },
+      // Each arrow carries the languages that query that model; the graph's three include Datalog.
+      links: { "o-doc": "active", "o-tbl": "active", "o-graph": "active" },
+      tags: { objects: "your code" },
+      linkTags: { "o-doc": "MapReduce, $group", "o-tbl": "SQL", "o-graph": "Cypher, SPARQL, Datalog" },
       highlight: ["doc", "tbl", "graph"],
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [

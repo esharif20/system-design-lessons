@@ -21,8 +21,9 @@ export type Entity = {
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
   scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
-  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place";
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place" | "graph";
   rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
+  cols?: number; // table: columns drawn (default 2, a key column and the rest), e.g. 3 for (subject, predicate, object)
   priority?: number; // label priority when two labels collide (higher stays expanded)
 };
 
