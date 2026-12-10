@@ -11,7 +11,7 @@ import type { DesignGraph } from "@/src/contracts/graph";
 import type { Domain } from "@/src/contracts/scenario";
 import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
-import { boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
+import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
 
@@ -20,6 +20,7 @@ export type BoardHandle = {
   patch: (elementId: string, fn: (e: BoardElement) => BoardElement) => void;
   focus: (elementId: string) => void;
   overview: () => void;
+  reveal: () => void; // overview, but only when none of the design is in view
 };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
@@ -124,6 +125,13 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       overview() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
         if (live.length) api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !reducedMotion, duration: 400 });
+      },
+      reveal() {
+        const live = api().getSceneElements().filter((e) => !e.isDeleted);
+        const app = api().getAppState();
+        if (live.length && !anyInView(live, { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: app.width, height: app.height })) {
+          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !reducedMotion, duration: 400 });
+        }
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

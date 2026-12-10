@@ -187,7 +187,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           <summary className="min-h-11 cursor-pointer px-4 py-3 text-base font-semibold text-accent">Add a component</summary>
           <Palette sheet palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
         </details>
-        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onBottleneck={(id) => { setBottleneck(id); if (id) { setRuns((n) => n + 1); check(graph); } }} />
+        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onRan={() => handle.current?.reveal()} onBottleneck={(id) => { setBottleneck(id); if (id) { setRuns((n) => n + 1); check(graph); } }} />
       </section>
 
       <div aria-live="polite">

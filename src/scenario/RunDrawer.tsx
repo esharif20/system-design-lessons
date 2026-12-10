@@ -48,7 +48,7 @@ function saveOpen(open: boolean) {
   }
 }
 
-export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings, showCost = true }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[]; showCost?: boolean }) {
+export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings, showCost = true, onRan }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[]; showCost?: boolean; onRan?: () => void }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
   const [state, setState] = useState<{ mine: SimResult; refs: SimResult[]; graph: DesignGraph } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -101,6 +101,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
       if (g !== undefined) setGuess(record(hash, tc, g, mine));
       setState({ mine, refs, graph }); // the graph that ran: probes compare against it, not later edits
       onBottleneck(mine.nodes.find((n) => n.bottleneck)?.id ?? null);
+      onRan?.(); // the board brings the design back into view if it was scrolled away
     } catch (e) {
       setError(e);
     } finally {
@@ -125,7 +126,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
           {scenario.testCases.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         <div className="flex gap-3 sm:contents">
-          <button type="button" onClick={run} disabled={busy || asking !== null} className="min-h-11 flex-1 bg-[#004add] px-4 py-2 text-base text-white disabled:opacity-50 sm:flex-none sm:py-1.5 sm:text-sm">{busy ? `Running ${RUNS} simulations` : "Run my design"}</button>
+          <button type="button" onClick={run} disabled={busy || asking !== null} className="min-h-11 flex-1 bg-[#004add] px-4 py-2 text-base text-white disabled:opacity-50 sm:flex-none sm:py-1.5 sm:text-sm">{busy ? "Running" : "Run my design"}</button>
           <button type="button" aria-expanded={open} aria-controls="run-results-body" onClick={() => show(!open)} className="min-h-11 shrink-0 border border-neutral-300 bg-white px-3 text-sm text-[#004add] sm:min-h-9 sm:pointer-coarse:min-h-11">{open ? "Hide results" : "Show results"}</button>
         </div>
       </div>
@@ -134,7 +135,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
         {!asking?.probe && panel()}
         {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
         {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} /></div>}
+        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} unpriced={state.graph.nodes.filter((n) => n.type !== "client" && n.profile === "generic").map((n) => labelOf(n.id))} /></div>}
         {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
         {warnings.length > 1 && (
           <details className="mt-2 text-xs text-neutral-600">

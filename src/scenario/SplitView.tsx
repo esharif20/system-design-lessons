@@ -40,7 +40,7 @@ export function SplitView({ mineElements, mineResult, reference, refResult, comp
           <thead><tr className="text-left text-muted"><th className="font-normal"> </th><th className="font-normal">You</th><th className="font-normal">Reference</th></tr></thead>
           <tbody>
             <tr><td>p99 {m?.key ? `(${opOf(m.key)})` : ""}</td><td>{m ? ms(m.p99) : "n/a"}</td><td>{r ? ms(r.p99) : "n/a"}</td></tr>
-            <tr><td>Monthly cost</td><td>{m ? formatGbp(m.cost) : "n/a"}</td><td>{r ? formatGbp(r.cost) : "n/a"}</td></tr>
+            <tr><td>Estimated cloud bill a month</td><td>{m ? formatGbp(m.cost) : "n/a"}</td><td>{r ? formatGbp(r.cost) : "n/a"}</td></tr>
           </tbody>
         </table>}
         <div className="max-w-[34rem]">
