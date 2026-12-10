@@ -11,9 +11,9 @@ lane j: GH-26 GH-29 GH-36 GH-41 GH-47 GH-50 GH-53
 lane p: GH-44 GH-45 GH-46
 lane s: GH-48 GH-48b
 lane l: GH-49
-lane w: GH-54 (1 6 7 8)
-lane y: GH-54 (2 3 4 5)
-lane x: GH-54 (9 10)
+lane w: GH-54 (1 6 7 8) (done)
+lane y: GH-54 (2 3 4 5) (done)
+lane x: GH-54 (9 10) (done)
 lane u: GH-51 GH-50(ch1 WEAK) (done)
 lane v: GH-52 (done)
 lane k: GH-28
