@@ -93,12 +93,12 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     });
   }
   for (const fl of tc.failures) {
-    const s = state.get(fl.nodeId);
-    if (!s) {
+    const ids = state.has(fl.nodeId) ? [fl.nodeId] : fl.nodeType ? graph.nodes.filter((n) => n.type === fl.nodeType).map((n) => n.id) : [];
+    if (ids.length === 0) {
       warnings.push(`ignored failure: unknown node ${fl.nodeId}`);
       continue;
     }
-    s.windows.push({ from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 });
+    for (const id of ids) state.get(id)!.windows.push({ from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 });
   }
 
   const start = (u: Unit, svc: number, done: Action) => {

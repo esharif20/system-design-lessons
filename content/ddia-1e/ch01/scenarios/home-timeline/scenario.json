@@ -187,6 +187,7 @@
       "failures": [
         {
           "nodeId": "db",
+          "nodeType": "database",
           "atS": 25,
           "durationS": 20,
           "kind": "slow",
@@ -207,6 +208,52 @@
         }
       ],
       "seed": 4
+    },
+    {
+      "id": "store-outage",
+      "label": "The store is down for 5 seconds (our example of a fault; DDIA 1e, ch. 1, Reliability)",
+      "load": {
+        "rps": 6000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "home_timeline",
+            "share": 0.97,
+            "kind": "read",
+            "servedBy": ["cache", "database"]
+          },
+          {
+            "name": "post_tweet",
+            "share": 0.03,
+            "kind": "write",
+            "servedBy": ["database"]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 25,
+          "durationS": 5,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "timeline_p99",
+          "kind": "p99_below",
+          "op": "home_timeline",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 5
     }
   ],
   "referenceSolutions": [
