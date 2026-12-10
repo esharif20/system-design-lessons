@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ComponentParams, COMPONENT_TYPES } from "@/src/contracts/components";
 import { DesignGraph } from "@/src/contracts/graph";
 import { createComponent } from "@/src/whiteboard/palette";
-import { boardToGraph, CACHE_ASIDE_OFF, inferredCacheAside, nodeLabels, PARAM_FIELDS, paramKeysFor, patchParams, patchSdm, pickSpawn, resolveSelection, type BoardElement } from "./board";
+import { boardToGraph, CACHE_ASIDE_OFF, inferredCacheAside, nodeLabels, PARAM_FIELDS, paramKeysFor, patchParams, patchSdm, pickSpawn, resolveSelection, groupBox, type BoardElement } from "./board";
+import { createComponentGroup, SIZE } from "@/src/whiteboard/kit";
 import { load, pruneNotes, save, type Store } from "./persist";
 
 const comp = (type: Parameters<typeof createComponent>[0], id: string) => createComponent(type, 0, 0, id) as unknown as BoardElement;
@@ -140,5 +141,29 @@ describe("persistence", () => {
     s.setItem("sdm:scenario:z", "{nope");
     expect(load(s, "z").notes).toBe("");
     expect(pruneNotes({ a: "keep", gone: "drop", b: "  " }, ["a", "b"])).toEqual({ a: "keep" });
+  });
+});
+
+// The Open notes button goes under the whole drawing, not under the label's box, which ends above
+// the rate limiter's neck and the client's base.
+describe("groupBox", () => {
+  const group = (type: Parameters<typeof createComponentGroup>[0]) =>
+    createComponentGroup(type, 300, 200, "n") as unknown as BoardElement[];
+  it("spans every part of a component, so it reaches the rate limiter's neck and the client's base", () => {
+    for (const type of ["rate_limiter", "client"] as const) {
+      const els = group(type);
+      const b = groupBox(els, els.find((e) => e.id === "el_n")!);
+      expect(b, type).toEqual({ x: 300, y: 200, w: SIZE[type].w, h: SIZE[type].h });
+    }
+  });
+  it("skips deleted parts and other groups' parts", () => {
+    const els = [...group("rate_limiter"), { id: "x", type: "rectangle", x: 0, y: 0, width: 999, height: 999, groupIds: ["grp_other"] } as BoardElement];
+    els[0] = { ...els[0], isDeleted: true };
+    const b = groupBox(els, els.find((e) => e.id === "el_n")!);
+    expect(b).toEqual({ x: 300, y: 200, w: 176, h: 52 });
+  });
+  it("is the element's own box when it is in no group", () => {
+    const el = { id: "a", type: "rectangle", x: 5, y: 6, width: 7, height: 8 } as BoardElement;
+    expect(groupBox([el], el)).toEqual({ x: 5, y: 6, w: 7, h: 8 });
   });
 });

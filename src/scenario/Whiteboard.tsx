@@ -11,7 +11,7 @@ import type { DesignGraph } from "@/src/contracts/graph";
 import type { Domain } from "@/src/contracts/scenario";
 import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
-import { boardToGraph, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Selected } from "./board";
+import { boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
 
@@ -54,7 +54,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
-  const [boxes, setBoxes] = useState<{ sdmId: string; x: number; y: number; w: number; h: number }[]>([]);
+  const [boxes, setBoxes] = useState<{ sdmId: string; x: number; y: number; w: number; h: number; group: Box }[]>([]);
   const selected = useRef<Selection>(null);
   const [chosen, setChosen] = useState<string | null>(null); // the one selected component
   const card = useRef<string | null>(null);
@@ -67,7 +67,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     (els: readonly BoardElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; selectedElementIds: Record<string, boolean>; activeTool?: { type: string }; currentItemArrowType?: ArrowType }) => {
       setView((v) => (v.scrollX === app.scrollX && v.scrollY === app.scrollY && v.zoom === app.zoom.value ? v : { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }));
       const shapes = els.filter((e) => !e.isDeleted && e.type !== "arrow" && sdmOf(e).type);
-      const next = shapes.map((e) => ({ sdmId: String(sdmOf(e).id), x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0 }));
+      const next = shapes.map((e) => ({ sdmId: String(sdmOf(e).id), x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0, group: groupBox(els, e) }));
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
@@ -222,8 +222,9 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
             {pins[b.sdmId]}
           </div>
         ))}
-        {!locked && boxes.filter((b) => b.sdmId === chosen).map((b) => (
-          <button key={`notes-${b.sdmId}`} type="button" onClick={() => onDrill(b.sdmId)} style={{ left: (b.x + b.w / 2 + view.scrollX) * view.zoom, top: (b.y + b.h + view.scrollY) * view.zoom + 12 }} className="pointer-events-auto absolute min-h-9 -translate-x-1/2 whitespace-nowrap rounded-lg border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-sm active:scale-[0.97]">
+        {/* Under the whole drawing, not the outline: the funnel's neck and the laptop's base hang below it. */}
+        {!locked && boxes.filter((b) => b.sdmId === chosen).map(({ sdmId, group: g }) => (
+          <button key={`notes-${sdmId}`} type="button" onClick={() => onDrill(sdmId)} style={{ left: (g.x + g.w / 2 + view.scrollX) * view.zoom, top: (g.y + g.h + view.scrollY) * view.zoom + 12 }} className="pointer-events-auto absolute min-h-9 -translate-x-1/2 whitespace-nowrap rounded-lg border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-sm active:scale-[0.97]">
             Open notes
           </button>
         ))}

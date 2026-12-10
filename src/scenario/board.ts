@@ -105,6 +105,22 @@ export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];
 export const paramKeysFor = (t: ComponentType) => Object.keys(ComponentParams[t].shape);
 
 export type Box = { x: number; y: number; w: number; h: number };
+// The box around everything drawn in an element's group: a kit component's marks reach past its
+// outline (the funnel's neck, the laptop's base). A line's x and y are where its points start, not
+// its top-left corner, so its points are measured too. Rotation is ignored, as the kit never rotates.
+export function groupBox(elements: readonly BoardElement[], el: BoardElement): Box {
+  const group = (el as { groupIds?: readonly string[] }).groupIds?.at(-1);
+  const parts = group ? elements.filter((e) => !e.isDeleted && e.type !== "arrow" && (e as { groupIds?: readonly string[] }).groupIds?.includes(group)) : [el];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const e of parts) {
+    const pts = (e as { points?: readonly (readonly [number, number])[] }).points ?? [[0, 0]];
+    const ex = (e.x ?? 0) + Math.min(...pts.map((p) => p[0]));
+    const ey = (e.y ?? 0) + Math.min(...pts.map((p) => p[1]));
+    x0 = Math.min(x0, ex); y0 = Math.min(y0, ey);
+    x1 = Math.max(x1, ex + (e.width ?? 0)); y1 = Math.max(y1, ey + (e.height ?? 0));
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 export type ViewState = { scrollX: number; scrollY: number; zoom: number; width: number; height: number; rem?: number };
 
 // Where a new component goes: the first free slot inside the visible board, clear of Excalidraw's
