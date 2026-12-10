@@ -15,6 +15,8 @@ export function canvasToGraph(elements: readonly CanvasElement[]): { graph: Desi
     if (el.type === "text" && el.containerId) continue; // the label of a shape
     // Marks of a kit shape (icon, slots, caps) belong to its outline; they are not doodles.
     if (el.customData?.sdmPart) continue;
+    // Entity cards are the data model's layer (canvasToModel), not components of the design.
+    if (el.customData?.sdmEntity) continue;
     if (!sdm || typeof sdm !== "object" || !("type" in sdm)) {
       warnings.push(`Ignored a ${el.type} that is not a component (doodle).`);
       continue;
@@ -32,9 +34,12 @@ export function canvasToGraph(elements: readonly CanvasElement[]): { graph: Desi
     nodeIdByElement.set(el.id, parsed.data.id);
   }
 
+  const cards = new Set(elements.filter((e) => !e.isDeleted && e.customData?.sdmEntity).map((e) => e.id));
   const edges: GraphEdge[] = [];
   for (const el of elements) {
     if (el.isDeleted || el.type !== "arrow") continue;
+    // An arrow drawn to or from an entity card is a note about the data model, not a request path.
+    if ((el.startBinding && cards.has(el.startBinding.elementId)) || (el.endBinding && cards.has(el.endBinding.elementId))) continue;
     const from = el.startBinding ? nodeIdByElement.get(el.startBinding.elementId) : undefined;
     const to = el.endBinding ? nodeIdByElement.get(el.endBinding.elementId) : undefined;
     if (!from || !to) {

@@ -11,17 +11,22 @@ import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
-import { inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "./board";
+import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
+import { entityOf, storeKindOf } from "@/src/whiteboard/toModel";
+import { boardToModel, inferredCacheAside, nodeLabels, patchEntity, patchParams, patchSdm, patchStoreKind, sdmOf, storesOnBoard, type BoardElement } from "./board";
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
 import { Palette } from "./Palette";
+import { EntityInspector, StoreKind } from "./ModelInspector";
+import { LiveCounts } from "./ModelResults";
+import { loadPanels, savePanels, type Panels } from "./panels";
 import { load, save } from "./persist";
 import { ReasonPanel } from "./ReasonPanel";
 import type { Step } from "./steps";
 import { useReducedMotion } from "./useReducedMotion";
 import type { ScenarioView } from "./view";
-import type { BoardHandle, Selection } from "./Whiteboard";
+import type { BoardHandle, EntitySelection, Selection } from "./Whiteboard";
 import { WhiteboardLoader } from "./WhiteboardLoader";
 
 // Phone under 640px, tablet 640 to 1023, desktop from 1024, where the side panels fit beside the board.
@@ -41,6 +46,17 @@ function useLayout(): "phone" | "tablet" | "desktop" {
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 
+// A full-height handle on the board's edge: a clear target, and a button for the keyboard.
+function PanelHandle({ side, collapsed, name, controls, onToggle }: { side: "start" | "end"; collapsed: boolean; name: string; controls: string; onToggle: () => void }) {
+  const pointsRight = side === "start" ? collapsed : !collapsed;
+  const label = `${collapsed ? "Show" : "Hide"} ${name}`;
+  return (
+    <button type="button" onClick={onToggle} aria-label={label} title={label} aria-expanded={!collapsed} aria-controls={controls} className="grid w-6 shrink-0 place-items-center border-x border-grid-major bg-paper text-muted transition-colors hover:bg-[#eef0fb] hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+      <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={pointsRight ? "m9 5 7 7-7 7" : "m15 5-7 7 7 7"} /></svg>
+    </button>
+  );
+}
+
 export type SubmitPort = {
   api: ScenarioApi;
   sessionId: string | null;
@@ -59,6 +75,16 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
+  const [entity, setEntity] = useState<EntitySelection>(null);
+  const [panels, setPanels] = useState<Panels>(() => loadPanels(window.localStorage));
+  const toggle = (k: keyof Panels) => {
+    const next = { ...panels, [k]: !panels[k] };
+    setPanels(next);
+    savePanels(window.localStorage, next);
+  };
+  // Scenarios graded by model (ADR 0009) have a domain: cards on the board stand for its entities.
+  const domain = scenario.grading === "model" ? scenario.domain : undefined;
+  const [submittedModel, setSubmittedModel] = useState<DataModel | null>(null);
   const [drill, setDrill] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>(saved.componentNotes);
   const [overall, setOverall] = useState(saved.notes);
@@ -70,6 +96,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const layout = useLayout();
   const desktop = layout === "desktop";
   const [submitting, setSubmitting] = useState(false);
+  const [ownerOnly, setOwnerOnly] = useState(false); // signed in, but AI is not open to this account
   const [submitError, setSubmitError] = useState<unknown>(null);
   const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
   const handle = useRef<BoardHandle | null>(null);
@@ -88,11 +115,14 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   // On a phone the details sheet opens when a component is picked and when a step needs the panel.
   // Adjusted while rendering when the selection or step changes (React's pattern for state that
   // follows a prop), instead of an effect that renders twice.
-  const [seen, setSeen] = useState({ selection, step });
-  if (seen.selection !== selection || seen.step !== step) {
-    if (seen.step !== step) setSheet(sheetFor(step));
-    else if (selection) setSheet("details");
-    setSeen({ selection, step });
+  const [seen, setSeen] = useState({ selection, entity, step });
+  if (seen.selection !== selection || seen.entity !== entity || seen.step !== step) {
+    if (seen.step !== step) {
+      setSheet(sheetFor(step));
+      // These steps live in the right panel, so it opens for them; the saved preference is kept.
+      if (sheetFor(step)) setPanels((p) => ({ ...p, inspector: false }));
+    } else if (selection || entity) setSheet("details");
+    setSeen({ selection, entity, step });
   }
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
@@ -135,6 +165,9 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   // The names the person sees on the board, so warnings say "Load balancer", never an id.
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
   const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
+  const model = useMemo(() => (domain ? boardToModel(elements, domain) : null), [elements, domain]);
+  const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
+  const selEl = selNode ? elementOf(selNode.id) : undefined;
   const onNodeProfile = useCallback((id: string) => (p: string) => editNode(id, (e) => patchSdm(e, { profile: p })), [editNode]);
 
   async function submit() {
@@ -143,11 +176,17 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     try {
       const sid = await port.ensureSession();
       const estimates = Object.fromEntries(Object.entries(port.estimates).filter(([, v]) => v.trim() !== "" && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
-      await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates });
+      await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates, dataModel: model?.model ?? undefined });
+      setSubmittedModel(model?.model ?? null);
       port.onSubmitted(sid);
     } catch (e) {
-      // Signed out: the design is fixed in the page and the references open, but there is no AI review or grade.
-      if (e instanceof ScenarioApiError && e.code === "auth_required") port.onSubmitted(null);
+      // Signed out, or not the owner: the design is fixed in the page and the references open, but
+      // there is no AI review or grade.
+      if (e instanceof ScenarioApiError && (e.code === "auth_required" || e.code === "owner_only")) {
+        setOwnerOnly(e.code === "owner_only");
+        setSubmittedModel(model?.model ?? null);
+        port.onSubmitted(null);
+      }
       else setSubmitError(e);
     } finally {
       setSubmitting(false);
@@ -161,10 +200,15 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
 
   const inspector = (
     <>
-        {drillNode ? (
+        {entityEl && domain && entityOf(entityEl) ? (
+          <EntityInspector entityId={entity!.entityId} domain={domain} card={entityOf(entityEl)!} stores={storesOnBoard(elements, label)} onPatch={(p) => handle.current?.patch(entityEl.id, (e) => patchEntity(e, p))} />
+        ) : drillNode ? (
           <DrillPanel node={drillNode} note={notes[drillNode.id] ?? ""} onNote={(t) => setNote(drillNode.id, t)} onProfile={onNodeProfile(drillNode.id)} onParam={onNodeParam(drillNode.id)} onBack={endDrill} />
         ) : selNode ? (
-          <NodeInspector node={selNode} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
+          <>
+            {domain && selNode.type === "database" && selEl && <div className="mb-4"><StoreKind kind={storeKindOf(selEl)} onKind={(k) => handle.current?.patch(selEl.id, (e) => patchStoreKind(e, k))} /></div>}
+            <NodeInspector node={selNode} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
+          </>
         ) : selEdge && selection ? (
           <EdgeInspector
             edge={selEdge}
@@ -174,27 +218,29 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
             onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))}
           />
         ) : (
-          <p className="text-sm text-neutral-600">Add components from the component bar, then connect them with arrows. Select a box or an arrow to tune it. Double-click a box to zoom in and write your reasoning for it.</p>
+          <p className="text-sm text-neutral-600">Add components from the component bar, then connect them with arrows. Select a box or an arrow to tune it. To write your reasoning for a box, select it and press Enter or use Open notes.</p>
         )}
+        {model && !port.submitted && <div className="mt-6 border-t border-grid-major pt-4"><LiveCounts model={model.model} scenario={scenario as unknown as ScenarioPublic} warnings={model.warnings} /></div>}
         {step === "reason" && (
           <ReasonPanel notes={overall} onNotes={(t) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); }} />
         )}
         {step === "reason" && (
           <div className="mt-4">
             <button type="button" onClick={submit} disabled={submitting || graph.nodes.length === 0} className="w-full bg-[#004add] px-4 py-2 text-white disabled:opacity-50">{submitting ? "Submitting" : "Submit my design"}</button>
-            <p className="mt-1 text-xs text-neutral-500">Once submitted the design is fixed and the reference designs are shown. The AI review and grade need a GitHub sign-in.</p>
+            <p className="mt-1 text-xs text-neutral-500">Once submitted the design is fixed and the reference designs are shown. The AI review and grade need a GitHub sign-in, and are open to the site owner only for now.</p>
             {submitError !== null && <div className="mt-2"><ErrorNotice error={submitError} /></div>}
           </div>
         )}
+        {step === "reveal" && ownerOnly && <div className="mb-3"><ErrorNotice error={new ScenarioApiError("owner_only", "", 403)} /></div>}
         {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
-        {step === "review" && !port.sessionId && <ErrorNotice error={new ScenarioApiError("auth_required", "", 401)} />}
+        {step === "review" && !port.sessionId && <ErrorNotice error={ownerOnly ? new ScenarioApiError("owner_only", "", 403) : new ScenarioApiError("auth_required", "", 401)} />}
         {step === "review" && port.sessionId && (
           <div className="flex h-full flex-col">
             <div role="tablist" className="mb-3 flex gap-1 text-sm">
               {(["chat", "grade"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`border px-3 py-1 ${tab === t ? "border-[#004add] bg-[#004add] text-white" : "border-neutral-300"}`}>{t === "chat" ? "Reviewer" : "Grade"}</button>)}
             </div>
             <div className="min-h-0 flex-1">
-              {tab === "chat" ? <ReviewChat sessionId={port.sessionId} /> : after.grade ? <EndScreen grade={after.grade} bestReferenceId={bestRef} nodeLabel={(id) => label(id)} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Marking your design</p>}
+              {tab === "chat" ? <ReviewChat sessionId={port.sessionId} /> : after.grade ? <EndScreen grade={after.grade} bestReferenceId={bestRef} nodeLabel={(id) => label(id)} scenario={{ ...scenario, referenceSolutions: after.refs ?? [] } as unknown as ScenarioPublic} dataModel={submittedModel} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Marking your design</p>}
             </div>
           </div>
         )}
@@ -202,8 +248,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   );
   const board = (
     <div className="relative min-h-0 min-w-0 flex-1 bg-white/60">
-      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
-      {step === "run" && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
+      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
+      {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
       {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -212,9 +258,13 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   if (desktop) {
     return (
       <div className="flex min-h-0 flex-1">
-        <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+        <div id="component-bar" className="flex shrink-0">
+          <Palette rail={panels.palette} palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+        </div>
+        <PanelHandle side="start" collapsed={panels.palette} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
         {board}
-        <aside className="w-[340px] shrink-0 overflow-y-auto border-s border-neutral-200 bg-white p-4" aria-label="Inspector">{inspector}</aside>
+        <PanelHandle side="end" collapsed={panels.inspector} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />
+        <aside id="inspector" hidden={panels.inspector} className="w-[340px] shrink-0 overflow-y-auto bg-paper p-4" aria-label="Inspector">{inspector}</aside>
       </div>
     );
   }

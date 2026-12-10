@@ -28,11 +28,17 @@ Chapter 1's practice runs a design through the queue simulator and checks latenc
   - A requirement with a `code` check (`op`, `metric`, `max`) is marked by code from the counts (ADR 0005: code grades what code can).
   - The rest go to the Gemini grader in the same call as the rubric, under a `requirement:` prefix. The grader sees the data model as well as the design.
   - Results come back in `GradeResponse.code.model`, each saying whether code or the AI marked it. AI marks are shown as unvalidated.
-- **On the whiteboard,** the learner draws stores as palette components. Entities sit inside stores, and relationships are arrows between entities; each arrow carries its storage choice and each store its kind. The board converts that layer into a `DataModel`, beside the `DesignGraph` it already builds. The submission sends both (`SubmitRequest.dataModel`), and `ai_session.data_model` stores it (migration 0005). The board work is GH-42b.
+- **On the whiteboard (GH-42b):**
+  - Stores are the database components on the board, each with a kind (relational, document or graph) set in its inspector, stored as `storeKind`. A store's id is the database node's id, so a model and its design always name the same store; the schema checks this for reference solutions.
+  - Each domain entity is a card on the board. The card's inspector sets which database keeps it and, for each relationship that starts at it, how that relationship is stored.
+  - The storage choice lives on the card, not on an arrow, for two reasons: a self-relationship (a place within a place) has no second card to point at, and an arrow could be left out while the choice must not be.
+  - `canvasToModel` (`src/whiteboard/toModel.ts`) builds the `DataModel` beside `canvasToGraph`, with a warning for each choice still missing. A partial model is still counted. `canvasToGraph` ignores cards and arrows to them.
+  - The submission sends the model (`SubmitRequest.dataModel`), and `ai_session.data_model` stores it (migration 0005).
 - **Results:**
   - The structure grade counts code-marked requirements in place of test cases.
   - The results page shows requirement rows in chapter 1's pass/fail layout, a table of your counts beside each reference's, and the scenario's charts. Reference counts are worked out in the page, because reference models are public once revealed.
   - Every count is labelled as resting on our example sizes.
+- **Live counts:** while a learner designs, `LiveCounts` shows their model's counts so far and what is still to choose. References stay hidden until they submit.
 - **The AI reviewer** still discusses the design after submission, as in chapter 1.
 
 ## Consequences

@@ -28,21 +28,21 @@ export function EstimatePanel({ api, scenario, values, onValues }: { api: Scenar
 
   return (
     <div>
-      <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Estimate first</h2>
-      <p className="mt-1 text-sm text-neutral-600">Work it out on paper. The check tells you whether each figure is too low, too high or in range, never the answer.</p>
+      <h2 className="t-h2">Estimate first</h2>
+      <p className="t-ui mt-2 max-w-[34rem] text-muted">Work it out on paper. The check tells you whether each figure is too low, too high or in range, never the answer.</p>
       <div className="mt-4 space-y-4">
         {scenario.estimates.map((e) => (
-          <label key={e.id} className="block text-sm">
+          <label key={e.id} className="t-ui block max-w-[34rem]">
             <span className="block">{e.label}</span>
             <span className="mt-1 flex items-center gap-2">
-              <input inputMode="decimal" value={values[e.id] ?? ""} onChange={(ev) => onValues({ ...values, [e.id]: ev.target.value })} className="w-40 border border-neutral-300 bg-white px-3 py-2 font-mono" />
-              <span className="font-mono text-xs text-neutral-500">{e.unit}</span>
-              {verdicts[e.id] && <span className={`font-mono text-xs ${verdicts[e.id] === "ok" ? "text-[#004add]" : "text-neutral-700"}`}>{VERDICT[verdicts[e.id]]}</span>}
+              <input inputMode="decimal" value={values[e.id] ?? ""} onChange={(ev) => onValues({ ...values, [e.id]: ev.target.value })} className="num min-h-11 w-40 rounded-lg border border-grid-major bg-paper px-3 py-2 text-base" />
+              <span className="num text-[13px] text-muted">{e.unit}</span>
+              {verdicts[e.id] && <span className={`t-caption font-medium ${verdicts[e.id] === "ok" ? "text-accent" : "text-ink"}`}>{VERDICT[verdicts[e.id]]}</span>}
             </span>
           </label>
         ))}
       </div>
-      <button type="button" onClick={check} disabled={busy} className="mt-4 border border-[#004add] px-4 py-2 text-[#004add] disabled:opacity-50">{busy ? "Checking" : "Check my estimates"}</button>
+      <button type="button" onClick={check} disabled={busy} className="mt-4 min-h-11 rounded-[10px] border border-accent px-5 py-2 font-semibold text-accent disabled:opacity-50">{busy ? "Checking" : "Check my estimates"}</button>
       {error !== null && <div className="mt-3"><ErrorNotice error={error} /></div>}
     </div>
   );

@@ -6,11 +6,16 @@ export type Terms = PublicTerm[];
 export type Segment = { kind: "text"; text: string } | { kind: "term"; text: string; term: Terms[number] | null };
 
 const stem = (w: string) => w.slice(0, 4);
+// Hyphenated words are compared part by part: as one word, "many-to-one" and "many-to-many" share a stem.
+const words = (s: string) => s.toLowerCase().split(/[\s-]+/);
 // "scale up" in the prose is the term "scaling up": same word count, each word shares a 4-letter stem.
+// A term written exactly wins over any stem match, whatever its place in terms.json.
 export function findTerm(text: string, terms: Terms): Terms[number] | null {
-  const a = text.toLowerCase().split(/\s+/);
+  const exact = terms.find((t) => t.term.toLowerCase() === text.toLowerCase());
+  if (exact) return exact;
+  const a = words(text);
   for (const t of terms) {
-    const b = t.term.toLowerCase().split(/\s+/);
+    const b = words(t.term);
     if (a.length === b.length && a.every((w, i) => w === b[i] || (w.length > 3 && b[i].length > 3 && stem(w) === stem(b[i])))) return t;
   }
   return null;
