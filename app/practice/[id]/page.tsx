@@ -34,7 +34,7 @@ async function Problem({ params }: { params: Params }) {
 // params is read inside Suspense so the shell can be served instantly, as on the scenario page.
 export default function ProblemPage({ params }: { params: Params }) {
   return (
-    <main className="flex-1 bg-[#f3f5f9]">
+    <main className="flex-1 overflow-x-clip bg-[#f3f5f9]">
       <Suspense fallback={<p className="t-ui p-8 text-muted">Loading the problem</p>}>
         <Problem params={params} />
       </Suspense>

@@ -147,7 +147,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           <div className="hidden shrink-0 md:flex">
             <Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
           </div>
-          <div className="relative h-[28rem] min-w-0 flex-1 md:h-[34rem]">
+          <div className="relative h-[28rem] min-w-0 md:h-[34rem] md:flex-1">
             {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={setSelection} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} />}
           </div>
           <aside aria-label="Details" className="shrink-0 border-t border-grid-major p-4 md:w-72 md:overflow-y-auto md:border-s md:border-t-0">
