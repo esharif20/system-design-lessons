@@ -5,7 +5,7 @@
   --sheet: var(--paper);
   --radius: 10px;
   --gap: 16px;
-  --bar: 64px; /* sticky offset below the site nav */
+  --bar: calc(var(--nav-h) + 7px); /* sticky offset below the site nav */
   --foot: 64px; /* fixed bottom bar on tablet and phone */
   --good-tint: #eaf6ee;
   --bad-tint: #fcefe8;
@@ -40,7 +40,7 @@
   gap: 10px;
   width: 100%;
   text-align: left;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 7px 8px;
   border-radius: 8px;
@@ -51,7 +51,7 @@
 .scn-tree-feature {
   text-align: left;
   margin-left: 26px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--gold-ink);
   padding: 2px 8px 6px;
@@ -62,11 +62,11 @@
   align-items: center;
   gap: 4px 8px;
   margin: 8px 0 2px 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .scn-tree-badge {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
@@ -83,7 +83,7 @@
   gap: 10px;
   width: 100%;
   text-align: left;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.35;
   padding: 7px 8px;
   border-radius: 8px;
@@ -103,7 +103,7 @@
 .scn-btn,
 .scn-whole,
 .scn-tab {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 7px 12px;
   border-radius: 8px;
@@ -170,12 +170,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
 }
-.scn-chip[data-lead] .scn-chip-value { font-size: 24px; font-weight: 500; letter-spacing: -0.02em; }
+.scn-chip[data-lead] .scn-chip-value { font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
 .scn-chip[data-level="warn"] .scn-chip-value { color: var(--gold); }
 .scn-chip[data-level="bad"] { background: var(--bad-tint); }
 .scn-chip[data-level="bad"] .scn-chip-value { color: var(--bad); }
@@ -237,7 +237,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -247,12 +247,12 @@
   box-shadow: 0 0 0 1px var(--grid-fine);
 }
 .scn-name em { font-style: normal; font-weight: 500; color: var(--muted); }
-.scn-tag { font-size: 12px; font-weight: 500; color: var(--muted); }
+.scn-tag { font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 .scn-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 2px 7px 2px 5px;
   border-radius: 999px;
@@ -282,7 +282,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 6px;
@@ -306,7 +306,7 @@
 .scn-flowtag > span {
   position: absolute;
   translate: -50% -50%;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 6px;
@@ -330,7 +330,7 @@
   top: 12px;
   left: 14px;
   z-index: 1;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .scn-tabs { display: flex; gap: 6px; padding: 10px; position: relative; z-index: 1; }
@@ -343,9 +343,9 @@
   justify-content: space-between;
   gap: 8px 16px;
 }
-.scn-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
+.scn-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.8125rem; color: var(--muted); }
 .scn-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.scn-legend-note { flex-basis: 100%; font-size: 13px; }
+.scn-legend-note { flex-basis: 100%; font-size: 0.8125rem; }
 .scn-buttons { display: flex; gap: 6px; }
 
 .scn-stepper { display: none; }
@@ -450,7 +450,7 @@
 .scn-chart { position: absolute; inset: 0; background: var(--paper); }
 .scn-chart svg { display: block; }
 .scn-chart-tick { font: 500 12px/1 var(--font-mono, ui-monospace, monospace); fill: var(--muted); }
-.scn-chart-axis { font-size: 13px; fill: var(--muted); }
+.scn-chart-axis { font-size: 0.8125rem; fill: var(--muted); }
 .scn-chart-mark { font: 600 12px/1 var(--font-mono, ui-monospace, monospace); fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
 .scn-chart-mark[data-dashed] { fill: var(--gold); }
 .scn-pending {
@@ -465,8 +465,8 @@
   background-image: linear-gradient(var(--grid-fine) 1px, transparent 1px), linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px);
   background-size: 24px 24px;
 }
-.scn-pending-label { font-size: 13px; font-weight: 600; color: var(--muted); }
-.scn-pending-text { font-size: 17px; line-height: 1.6; max-inline-size: 34rem; text-wrap: pretty; }
+.scn-pending-label { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.scn-pending-text { font-size: 1.0625rem; line-height: 1.6; max-inline-size: 34rem; text-wrap: pretty; }
 .scn-keys { display: none; font-size: var(--t-caption); color: var(--muted); }
 
 .scn-foot { display: none; }
@@ -477,7 +477,7 @@
   min-height: 44px;
   padding: 0 14px;
   border-radius: 8px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   transition-property: scale, background-color;
   transition-duration: 150ms;
@@ -515,7 +515,7 @@
 .scn-dots-row > span[data-on] { background: var(--accent); box-shadow: 1px 1px 0 var(--ink); }
 .scn-dots-bar { width: min(140px, 100%); height: 4px; border-radius: 2px; background: var(--grid-major); overflow: hidden; }
 .scn-dots-bar > span { display: block; height: 100%; background: var(--accent); transform-origin: left center; transition: transform 200ms ease-out; }
-.scn-dots-name { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scn-dots-name { font-size: 0.8125rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scn-dots-name .num { color: var(--muted); font-weight: 500; }
 
 .scn-scrim { display: none; }
@@ -534,7 +534,7 @@
   .scn-chip { flex: 0 1 auto; min-width: 0; max-width: 100%; }
   .scn-chip-label { white-space: normal; }
   .scn-shell {
-    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-columns: minmax(0, 1fr) 25rem;
     height: calc(100dvh - var(--bar));
     padding-bottom: 16px;
     align-items: stretch;
@@ -569,12 +569,12 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    font-size: 12px;
+    font-size: 0.75rem;
     background: var(--sheet);
     color: var(--muted);
     box-shadow: inset 0 0 0 1px var(--grid-major);
   }
-  .scn-stepper-name { font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .scn-stepper-name { font-size: 0.8125rem; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .scn-stepper button[data-done] { color: var(--ink); }
   .scn-stepper button[data-done] .scn-stepper-n { background: var(--ink); color: var(--paper); box-shadow: none; }
   .scn-stepper button[aria-current] { background: var(--sheet); color: var(--ink); }
@@ -612,16 +612,16 @@
 
 /* ---- desktop: tree | stage | panel ------------------------------------------------------------- */
 @media (min-width: 1280px) {
-  .scn-shell { grid-template-columns: 248px minmax(0, 1fr) 400px; }
+  .scn-shell { grid-template-columns: 15.5rem minmax(0, 1fr) 25rem; }
   .scn-tree { position: static; translate: none; width: auto; padding: 0; transition: none; min-height: 0; }
   .scn-tree-inner { height: auto; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .scn-tree-toggle, .scn-scrim { display: none; }
 }
 @media (min-width: 1440px) {
-  .scn-shell { grid-template-columns: 248px minmax(0, 1fr) 440px; }
+  .scn-shell { grid-template-columns: 15.5rem minmax(0, 1fr) 27.5rem; }
 }
 @media (min-width: 1600px) {
-  .scn-shell { padding-inline: max(40px, calc((100vw - 1600px) / 2)); }
+  .scn-shell { padding-inline: calc(max(0px, (100vw - var(--frame)) / 2) + 40px); }
 }
 
 /* Phone link marker (View.markTags): a numbered dot on the shaft; the step notes name its edge. */
@@ -632,7 +632,7 @@
   height: 18px;
   padding: 0;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 0.6875rem;
   background: var(--ink);
   color: var(--sheet);
   box-shadow: 0 0 0 2px var(--sheet);
