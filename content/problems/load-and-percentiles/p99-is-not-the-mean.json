@@ -1,0 +1,642 @@
+{
+  "id": "p99-is-not-the-mean",
+  "title": "Why p99 is not the mean",
+  "pattern": "P1",
+  "secondary": [],
+  "tier": "warmup",
+  "minutes": 5,
+  "format": "predict",
+  "briefMd": "A quote service runs on one server that works on one quote at a time. Each quote takes about 5 ms of work on average, so the server can finish about 200 quotes a second.\n\nGuess the p99 response time at three loads: half the capacity, 80% and 95%. Then run it. Watch the mean as well: it moves far less than the tail.\n\nAfterwards, change the design so the p99 stays under 100 ms at the peak.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 33,
+      "section": "Describing Performance"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34,
+      "section": "Describing Performance"
+    }
+  ],
+  "params": {},
+  "start": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "profile": "browser",
+        "params": {},
+        "label": "Customers"
+      },
+      {
+        "id": "lb",
+        "type": "load_balancer",
+        "profile": "generic",
+        "params": {
+          "instances": 1
+        },
+        "label": "Load balancer"
+      },
+      {
+        "id": "app",
+        "type": "app_server",
+        "profile": "generic",
+        "params": {
+          "instances": 1,
+          "concurrency": 1,
+          "serviceMs": 5
+        },
+        "label": "Quote service"
+      },
+      {
+        "id": "db",
+        "type": "database",
+        "profile": "generic",
+        "params": {
+          "concurrency": 16,
+          "serviceMs": 1
+        },
+        "label": "Price tables"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_client_lb",
+        "from": "client",
+        "to": "lb"
+      },
+      {
+        "id": "e_lb_app",
+        "from": "lb",
+        "to": "app"
+      },
+      {
+        "id": "e_app_db",
+        "from": "app",
+        "to": "db"
+      }
+    ]
+  },
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "database"
+  ],
+  "testCases": [
+    {
+      "id": "quiet",
+      "label": "Quiet hour: 100 quotes a second (half the capacity)",
+      "load": {
+        "rps": 100,
+        "durationS": 60,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "get_quote",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "quote_p99",
+          "kind": "p99_below",
+          "op": "get_quote",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "busy",
+      "label": "Busy hour: 160 a second (80% of capacity)",
+      "load": {
+        "rps": 160,
+        "durationS": 60,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "get_quote",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "quote_p99",
+          "kind": "p99_below",
+          "op": "get_quote",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    },
+    {
+      "id": "peak",
+      "label": "Peak: 190 a second (95% of capacity)",
+      "load": {
+        "rps": 190,
+        "durationS": 60,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "get_quote",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "quote_p99",
+          "kind": "p99_below",
+          "op": "get_quote",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 3
+    }
+  ],
+  "predict": {
+    "op": "get_quote",
+    "bands": [
+      {
+        "testCase": "quiet",
+        "low": 30,
+        "high": 100
+      },
+      {
+        "testCase": "busy",
+        "low": 70,
+        "high": 300
+      },
+      {
+        "testCase": "peak",
+        "low": 180,
+        "high": 900
+      }
+    ]
+  },
+  "approaches": [
+    {
+      "id": "scale-out",
+      "rank": 2,
+      "title": "Add servers until the peak is well under capacity",
+      "matches": [
+        "tier:scale-out"
+      ],
+      "unless": [
+        "fails:peak.quote_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Customers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 1
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 2,
+              "concurrency": 1,
+              "serviceMs": 5
+            },
+            "label": "Quote service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Price tables"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins because queueing delay depends on how busy the workers are, not on how long one quote takes. Halve the utilisation and the tail shrinks far more than half.\n\nLoses on cost: most of the day the extra server sits idle. It also only moves the cliff; a load twice the size finds it again.",
+      "expect": [
+        {
+          "testCase": "quiet",
+          "pass": [
+            "quote_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "peak",
+          "pass": [
+            "quote_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "burst-2x",
+          "label": "Twice the peak for 10 seconds",
+          "lessonMd": "Headroom covers the load you planned for. Past it, the queue builds again and the tail grows first.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 2
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "At the peak your p99 is %{peak.p99.get_quote} ms and the server is %{peak.bottleneckPct}% busy."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:burst-2x"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At twice the peak the p99 reaches %{burst-2x.p99} ms. Know where your cliff is before the traffic finds it."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    },
+    {
+      "id": "shed-load",
+      "rank": 1,
+      "title": "Cap the queue and turn requests away",
+      "matches": [
+        "guard:bounded-queue"
+      ],
+      "unless": [
+        "tier:scale-out"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Customers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 1
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 1,
+              "concurrency": 1,
+              "serviceMs": 5,
+              "maxQueue": 6
+            },
+            "label": "Quote service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Price tables"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on latency for the requests it keeps: no request waits behind a long line, so the tail stays short.\n\nLoses on errors. At 95% busy the line fills often, and every request that finds it full fails at once. That breaks the 1% error budget here. Shedding protects a service from overload; it does not add capacity.",
+      "expect": [
+        {
+          "testCase": "quiet",
+          "pass": [
+            "quote_p99"
+          ]
+        },
+        {
+          "testCase": "peak",
+          "pass": [
+            "quote_p99"
+          ],
+          "fail": [
+            "errors"
+          ]
+        }
+      ],
+      "probes": [],
+      "feedback": [
+        {
+          "when": {
+            "all": [
+              "fails:peak.errors"
+            ],
+            "none": []
+          },
+          "type": "essential",
+          "md": "At the peak %{peak.errorPct}% of quotes were turned away, against a budget of 1%. The rest took %{peak.p99.get_quote} ms at p99."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "bigger-load-balancer",
+      "title": "Add load balancers",
+      "matches": [
+        "lb:scale-out",
+        "fails:peak.quote_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Customers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 3
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 1,
+              "concurrency": 1,
+              "serviceMs": 5
+            },
+            "label": "Quote service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Price tables"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "The load balancers were never busy. The quote server still does every quote, one at a time, so at the peak the p99 is %{peak.p99.get_quote} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "peak",
+          "invariants": [
+            "quote_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "peak",
+          "nodeType": "app_server"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    },
+    {
+      "id": "database-replicas",
+      "title": "Add database replicas",
+      "matches": [
+        "db:replicas",
+        "fails:peak.quote_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Customers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 1
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 1,
+              "concurrency": 1,
+              "serviceMs": 5
+            },
+            "label": "Quote service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 16,
+              "serviceMs": 1,
+              "replicas": 3
+            },
+            "label": "Price tables"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Each quote spends about 1 ms in the database and 5 ms in the server. Copies of the database speed up the small part; at the peak the p99 is still %{peak.p99.get_quote} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "peak",
+          "invariants": [
+            "quote_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "peak",
+          "nodeType": "app_server"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    }
+  ]
+}
