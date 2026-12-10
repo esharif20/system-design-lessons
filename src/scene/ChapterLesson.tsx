@@ -6,6 +6,7 @@
 import { MotionConfig } from "motion/react";
 import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EndCards, type ScenarioCard } from "@/src/explainer/EndCards";
+import { PracticeChip } from "@/src/explainer/PracticeChip";
 import { TermHover } from "@/src/explainer/TermHover";
 import { segments, type Terms } from "@/src/explainer/parse";
 import CountUp from "@/src/ui/bits/CountUp";
@@ -356,6 +357,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
+            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} />
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
             {(step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
             {control && (
