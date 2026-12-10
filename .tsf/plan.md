@@ -21,9 +21,9 @@ lane k: GH-28
 lane z: GH-56 (done)
 lane b2: GH-57 GH-58 (done)
 lane b3: GH-64 GH-68 (done)
-lane b4: GH-72 (builder-b2)
-lane m9: GH-59 GH-62 GH-65 GH-66 GH-67
-lane q: GH-61 GH-60 GH-63 GH-69 GH-70 GH-71
+lane b4: GH-72 (done)
+lane m9: GH-59 GH-62 GH-65 GH-66 GH-67 GH-70-fixes (done)
+lane q: GH-61 GH-60 GH-63 GH-69 GH-70 GH-71 (done)
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -272,3 +272,5 @@ GH-69 (lane q): src/explainer/** and its page wiring in src/scene/ChapterLesson.
 GH-70 (lane q): src/rag/cite/**.
 GH-71 (lane q, worktree q4): src/whiteboard/kit.ts, palette.ts, src/scenario/Whiteboard.tsx.
 GH-72 (lane b4): src/scenario/RunResults.tsx, Histogram.tsx.
+
+Released 10 Dec 2026: main c297f06 to production; migrations 0006 and 0007 applied to prod Neon first.
