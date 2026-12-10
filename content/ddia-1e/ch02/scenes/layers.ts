@@ -14,10 +14,11 @@ const entities: Entity[] = [
   { id: "doc", kind: "document", rows: 6, at: [1.2, 7.4], label: "Document", priority: 3 },
   { id: "tbl", kind: "table", rows: 4, at: [4.2, 4.4], label: "Tables", priority: 3 },
   { id: "graph", kind: "vertex", at: [7.8, 1.4], label: "Graph", priority: 3 },
-  // Models the chapter leaves out (step 7.3), in plain grey.
-  { id: "genome", kind: "document", tone: "neutral", at: [0.2, 8.8], label: "Genome search", priority: 2 },
-  { id: "physics", kind: "table", tone: "neutral", at: [8.8, 0.2], label: "Physics data", priority: 2 },
-  { id: "text", kind: "document", tone: "neutral", at: [12.4, 5], label: "Full-text search", priority: 2 },
+  // Models the chapter leaves out (step 7.3), in plain grey: one screen column beside the floors,
+  // so a phone frames all three with the floors still readable.
+  { id: "genome", kind: "document", tone: "neutral", at: [8.3, 0.7], label: "Genome search", priority: 2 },
+  { id: "physics", kind: "table", tone: "neutral", at: [12.3, 5.1], label: "Physics data", priority: 2 },
+  { id: "text", kind: "document", tone: "neutral", at: [16.7, 9.1], label: "Full-text search", priority: 2 },
 ];
 
 const links: Link[] = [
@@ -101,18 +102,18 @@ export const layers: SceneSpec = {
       name: "Left out",
       title: "What the chapter left out",
       tag: "recap",
-      show: ["model", "bytes", "signals", "genome", "physics", "text"],
-      links: { "m-b": "active", "b-s": "idle" },
+      show: ["model", "bytes", "genome", "physics", "text"],
+      links: { "m-b": "active" },
       flows: [{ link: "m-b", op: "write", rate: "rps" }],
       tags: { bytes: "chapter 3", genome: "not covered", physics: "not covered", text: "brief, ch. 3" },
       highlight: ["bytes"],
-      camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome"] },
+      camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome", "physics", "text"] },
       body: [
         "Many data models go unmentioned. The book names three specialised needs: genome search, particle physics data and full-text search.",
         "Chapter 3 turns to how databases store these models as bytes.",
       ],
       callout: { kind: "watch", text: "Specialised data can need specialised tools beyond relational, document and graph models." },
-      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }],
+      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }, { sign: "-", text: "The hardware floor, to make room" }],
     }),
   ],
 };
