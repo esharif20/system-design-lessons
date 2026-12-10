@@ -44,12 +44,14 @@ export type SceneProps = {
   speed?: number; // packet speed multiplier (default 1)
   previousShow?: string[]; // entities new in this step get a floor pulse
   label?: string; // accessible name of the stage
+  onMarks?: (marks: { linkId: string; n: number; text: string }[]) => void; // phone link markers (View.markTags)
 };
 
 const PACKET_Z = 0.06; // slight lift so directional tokens ride cleanly on the ink wire
 const DEFAULT_STAGE = { w: 648, h: 480 };
 const CARD_POS_STYLE = { top: 0, bottom: "auto", left: 0, translate: "none", width: "max-content" } as const;
 const FLOW_POS_STYLE = { top: 0, left: 0, translate: "none", width: "max-content" } as const;
+const MARKER_POS_STYLE = { top: 0, left: 0, translate: "none" } as const;
 
 // Packet tokens: directional capsules/blocks/shards with a highlight and soft wake, toned by op.
 function PacketDefs({ prefix }: { prefix: string }) {
@@ -149,7 +151,7 @@ function Warn() {
 
 const isComponent = (k: string): k is ComponentType => (COMPONENT_TYPES as readonly string[]).includes(k);
 
-export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label }: SceneProps) {
+export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label, onMarks }: SceneProps) {
   const prefix = useId().replace(/:/g, "");
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const shown = useMemo(() => view.show.map((id) => byId.get(id)!).filter(Boolean), [view.show, byId]);
@@ -405,7 +407,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         if (child && child.offsetWidth > 0 && child.offsetHeight > 0) {
           const s = { w: child.offsetWidth, h: child.offsetHeight };
           cardSize.current.set(id, s);
-          next.set(id, s);
+          // A marker's size says nothing about the tag it stands for; placement measures the tag.
+          if (!child.dataset.marker) next.set(id, s);
         }
       }
       if (wrap.current) {
@@ -448,6 +451,12 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const added = previousShow ? view.show.filter((id) => !previousShow.includes(id)) : [];
   const linkTags = useMemo(() => collectLinkTags(view, links, reduced), [view, links, reduced]);
   const collapsed = useMemo(() => new Set(placed.unplaced), [placed.unplaced]);
+  const marks = useMemo(
+    () => linkTags.flatMap((t) => { const n = placed.labels.get(t.id)?.marker; return n ? [{ linkId: t.linkId, n, text: t.text }] : []; }),
+    [linkTags, placed.labels],
+  );
+  const marksKey = marks.map((m) => `${m.n}:${m.linkId}`).join(",");
+  useEffect(() => { onMarks?.(marks); }, [marksKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const order = [...shown].sort((a, b) => centre(a)[0] + centre(a)[1] - (centre(b)[0] + centre(b)[1]));
 
@@ -582,6 +591,14 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           );
         })}
         {linkTags.map((tag) => {
+          const n = placed.labels.get(tag.id)?.marker;
+          if (n) {
+            return (
+              <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link">
+                <span className="num scn-marker" data-marker={n} style={MARKER_POS_STYLE} aria-label={`${n}: ${tag.text}`}>{n}</span>
+              </div>
+            );
+          }
           return (
             <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(tag.id) || undefined}>
               <span className="num" data-op={tag.op} style={FLOW_POS_STYLE}>

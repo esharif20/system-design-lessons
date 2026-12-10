@@ -2,6 +2,7 @@
 // fitFramed() solves for a viewBox that includes both blocks (scene units) and fixed-pixel labels
 // with even padding on all sides; toScreen() maps a scene point to CSS pixels.
 import type { Box } from "./iso";
+import type { View, Entity } from "./types";
 import { union } from "./iso";
 
 export const CAMERA_EASE = [0.77, 0, 0.175, 1] as const;
@@ -101,3 +102,29 @@ export const lerpBox = (a: Box, b: Box, t: number): Box => ({
 });
 
 export const viewBoxOf = (b: Box) => `${b.x.toFixed(2)} ${b.y.toFixed(2)} ${b.w.toFixed(2)} ${b.h.toFixed(2)}`;
+
+// The phone camera's focus: the step's phoneFocus plus every shown block the step's words name (its
+// label, or one of its `aka` names, as a whole word in the title or body). A reader told "Europe"
+// must see Europe without asking for the whole system. Without a phoneFocus the full focus is used.
+export function namedInStep(step: { title: string; body: string[]; show: string[] }, entities: Entity[]): string[] {
+  const text = ` ${[step.title, ...step.body].join(" ")} `.toLowerCase();
+  const said = (name: string) => new RegExp(`[^\\p{L}\\p{N}_]${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\\p{L}\\p{N}_]`, "u").test(text);
+  return entities.filter((e) => step.show.includes(e.id) && [e.label, ...(e.aka ?? [])].some(said)).map((e) => e.id);
+}
+
+// The view a phone draws (unless "Whole system" is on): instance counts move to the notes
+// (View.countsOff), and a step with phoneShow draws only those blocks, its phone focus and the
+// links between them.
+export function phoneView<V extends View & { title: string; body: string[]; camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] } }>(step: V, entities: Entity[]): V {
+  const keep = step.camera.phoneShow;
+  if (!keep) return { ...step, countsOff: true, markTags: true };
+  const ids = new Set([...keep, ...phoneFocusOf(step, entities)]);
+  return { ...step, countsOff: true, markTags: true, show: step.show.filter((id) => ids.has(id)), ghost: step.ghost.filter((id) => ids.has(id)) };
+}
+
+export function phoneFocusOf(step: { title: string; body: string[]; show: string[]; camera: { focus: string[]; phoneFocus?: string[] } }, entities: Entity[]): string[] {
+  const pf = step.camera.phoneFocus;
+  if (!pf) return step.camera.focus;
+  const all = [...pf, ...namedInStep(step, entities).filter((id) => !pf.includes(id))];
+  return all;
+}

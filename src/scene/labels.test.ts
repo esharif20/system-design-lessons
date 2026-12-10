@@ -6,7 +6,7 @@ import { fanout } from "@/content/ddia-1e/ch01/scenes/fanout";
 import { HERO_ENTITIES, HERO_LINKS, heroView } from "@/src/home/heroModel";
 import { RPS_RANGE } from "@/src/home/miniSim";
 import { bindStep } from "./bind";
-import { fitFramed } from "./camera";
+import { fitFramed, phoneFocusOf, phoneView } from "./camera";
 import { bodySilhouette, buildTracks, distToSilhouette } from "./geometry";
 import {
   describeEntityLabel,
@@ -90,8 +90,9 @@ function assertLabelsOffLinks(c: { entities: Entity[]; links: Link[]; view: View
   const lines = c.links
     .filter((l) => c.view.links[l.id] && c.view.links[l.id] !== "warn" && c.view.show.includes(l.from) && c.view.show.includes(l.to))
     .map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)) }));
+  // Link tags too, their own link included: a tag sits beside its shaft. Phone markers sit on it by design.
   for (const label of placed.labels.values()) {
-    if (label.hidden || label.kind !== "entity") continue;
+    if (label.hidden || label.marker) continue;
     for (const line of lines) expect(polylineHitsBox(line.pts, label.box), `${context}: label "${label.id}" on link "${line.id}"`).toBe(false);
   }
 }
@@ -146,8 +147,9 @@ function assertNoCollisions(
       }
     }
 
-    // 2. Never covers any visible block (footprint or top face), with a 6px gap.
-    for (const [blockId, blockBox] of visibleBlocks) {
+    // 2. Never covers any visible block (footprint or top face), with a 6px gap. A phone marker sits
+    // on its shaft, which on a short edge runs inside the blocks' boxes.
+    for (const [blockId, blockBox] of label.marker ? [] : visibleBlocks) {
       expect(
         boxesOverlap(label.box, blockBox, LABEL_GAP - EPS),
         `${context}: label "${label.id}" (${label.slot}) overlaps block "${blockId}"`,
@@ -181,6 +183,7 @@ type Case = {
   entities: Entity[];
   links: Link[];
   view: View;
+  phoneView: View;
   focusDesktop: string[];
   focusPhone: string[];
   desktopStage: { w: number; h: number };
@@ -223,6 +226,7 @@ function collectChapterCases(): Case[] {
             entities: block.scene.entities,
             links: block.scene.links,
             view: pane,
+            phoneView: { ...pane, countsOff: true },
             focusDesktop: pane.show,
             focusPhone: pane.show,
             desktopStage: { w: DESKTOP_STAGE.w, h: paneH },
@@ -238,8 +242,9 @@ function collectChapterCases(): Case[] {
           entities: block.scene.entities,
           links: block.scene.links,
           view: step,
+          phoneView: phoneView(step, block.scene.entities),
           focusDesktop: step.camera.focus,
-          focusPhone: step.camera.phoneFocus ?? step.camera.focus,
+          focusPhone: phoneFocusOf(step, block.scene.entities),
           desktopStage: DESKTOP_STAGE,
           phoneStage: PHONE_STAGE,
           desktopObstacles: [],
@@ -438,13 +443,13 @@ describe("every chapter scene step has zero label collisions", () => {
     const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
-      view: c.view,
+      view: c.phoneView,
       focus: c.focusPhone,
       stage: c.phoneStage,
       obstacles: c.phoneObstacles,
     });
     assertNoCollisions(placed, c.phoneStage, c.focusPhone, `${c.name} @390`, c.phoneObstacles);
-    assertLabelsOffLinks(c, placed, viewBox, c.phoneStage, `${c.name} @390`);
+    assertLabelsOffLinks({ ...c, view: c.phoneView }, placed, viewBox, c.phoneStage, `${c.name} @390`);
   });
 });
 

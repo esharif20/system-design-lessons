@@ -72,7 +72,7 @@ const LIVES_PATH = ["lucy-lives", "london-england", "england-uk", "uk-europe"];
 
 export const graph: SceneSpec = {
   id: "graph",
-  title: "Lucy and Alain: a property graph",
+  title: "Graph-like data models",
   entities: [...lucyGraph, ...mixed],
   links: [...lucyEdges, ...mixedEdges],
   legend: ["read"],
@@ -105,7 +105,7 @@ export const graph: SceneSpec = {
       show: ALL,
       links: { ...IDLE, married: "active", "lucy-born": "active", "alain-born": "active", "lucy-lives": "active", "alain-lives": "active" },
       linkTags: { married: "MARRIED", "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
-      camera: { focus: ALL, phoneFocus: ["lucy", "alain", "idaho", "london", "beaune"] },
+      camera: { focus: ALL, phoneFocus: ["lucy", "alain", "idaho", "london", "beaune"], phoneShow: ["cotedor", "bourgogne"] },
       body: [
         "The graph sections share one small example graph (Figure 2-5).",
         "Lucy comes from Idaho and Alain from Beaune, France. They are married and live in London.",
@@ -124,7 +124,7 @@ export const graph: SceneSpec = {
       links: { ...IDLE },
       highlight: ["cotedor", "bourgogne", "idaho", "england", "lucy"],
       tags: { cotedor: "département", bourgogne: "région", idaho: "state", england: "in a country", lucy: "city vs state" },
-      camera: { focus: ALL, phoneFocus: ["alain", "beaune", "cotedor", "bourgogne"] },
+      camera: { focus: ALL, phoneFocus: ["alain", "beaune", "cotedor", "bourgogne"], phoneShow: ["france"] },
       body: [
         "French places sit in départements and régions; American ones sit in states. England is a country inside a country.",
         "Lucy's home is known to the city, her birthplace only to the state.",
@@ -145,7 +145,7 @@ export const graph: SceneSpec = {
       linkTags: { "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
       tags: { lucy: "matches", usa: "WITHIN*", europe: "WITHIN*" },
       highlight: ["lucy"],
-      camera: { focus: ALL, phoneFocus: ["lucy", "idaho", "usa", "london"] },
+      camera: { focus: ALL, phoneFocus: ["lucy", "idaho", "usa", "london"], phoneShow: ["england", "uk"] },
       body: [
         "Cypher, Neo4j's declarative language, draws the pattern with arrows: (Idaho) -[:WITHIN]-> (USA).",
         "WITHIN*0.. means follow WITHIN zero or more times, like * in a regular expression.",
@@ -159,7 +159,7 @@ export const graph: SceneSpec = {
 
 export const graphBlock: SceneBlock = {
   scene: graph,
-  title: "Lucy and Alain",
+  title: "Graph-like data models",
   covers: ["6.1", "6.2", "6.4", "6.5"],
   featured: true,
   metrics: () => CH2_METRICS,

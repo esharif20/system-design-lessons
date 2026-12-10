@@ -14,6 +14,10 @@ const entities: Entity[] = [
   // Step 6.6: the same question in two languages, from the same spot above the tables.
   { id: "cypher", kind: "code", rows: 4, at: at(0, 0, 3, 2), label: "Cypher", priority: 4 },
   { id: "sql", kind: "code", rows: 8, at: at(0, 0, 3, 2), label: "SQL", priority: 4 },
+  // The Cypher pane walks a graph, not tables: Lucy, then WITHIN up from Idaho.
+  { id: "q-lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-200, 170, 1.6, 1.6), label: "Lucy", priority: 4 },
+  { id: "q-idaho", kind: "vertex", tone: "async", variant: "place", at: at(0, 170, 1.6, 1.6), label: "Idaho", priority: 4 },
+  { id: "q-usa", kind: "vertex", tone: "async", variant: "place", at: at(200, 170, 1.6, 1.6), label: "United States", priority: 4 },
 ];
 
 const links: Link[] = [
@@ -22,10 +26,14 @@ const links: Link[] = [
   { id: "idaho-row", from: "idaho", to: "vertices", ops: ["write"], bend: "direct" },
   // Example 2-2 stores each edge as a row too: Lucy's BORN_IN edge, written from its tail.
   { id: "edge-row", from: "lucy", to: "edges", ops: ["write"], bend: "direct" },
-  { id: "c-v", from: "cypher", to: "vertices", ops: ["read"], bend: "direct" },
-  { id: "c-e", from: "cypher", to: "edges", ops: ["read"], bend: "direct" },
+  { id: "c-lucy", from: "cypher", to: "q-lucy", ops: ["read"], bend: "direct" },
+  { id: "q-born", from: "q-lucy", to: "q-idaho", ops: ["read"], bend: "direct" },
+  { id: "q-within", from: "q-idaho", to: "q-usa", ops: ["read"], bend: "direct" },
   { id: "s-v", from: "sql", to: "vertices", ops: ["read"], bend: "direct" },
   { id: "s-e", from: "sql", to: "edges", ops: ["read"], bend: "direct" },
+  // The recursive join: each hop joins an edge row to its head vertex, and the scan cursors in
+  // both tables loop once per hop.
+  { id: "join", from: "edges", to: "vertices", ops: ["read"], bend: "direct" },
 ];
 
 export const graphsql: SceneSpec = {
@@ -62,28 +70,29 @@ export const graphsql: SceneSpec = {
       name: "In SQL",
       title: "The same question in SQL",
       tag: "problem",
-      show: ["cypher", "vertices", "edges"],
+      show: ["cypher", "q-lucy", "q-idaho", "q-usa"],
       chips: [
         { id: "cy", label: "Lines of Cypher", metric: "lines.cypher", format: "int", level: "ok" },
         { id: "sq", label: "Lines of SQL", metric: "lines.sql", format: "int", level: "warn" },
       ],
-      camera: { focus: ["cypher", "vertices", "edges"] },
+      camera: { focus: ["cypher", "q-lucy", "q-idaho", "q-usa"] },
       panes: [
         {
           label: "Cypher",
-          show: ["cypher", "vertices", "edges"],
-          links: { "c-v": "active", "c-e": "active" },
-          flows: [{ link: "c-v", op: "read", rate: "rps" }, { link: "c-e", op: "read", rate: "rps" }],
+          show: ["cypher", "q-lucy", "q-idaho", "q-usa"],
+          links: { "c-lucy": "active", "q-born": "active", "q-within": "active" },
+          flows: [{ link: "c-lucy", op: "read", rate: "rps" }, { link: "q-born", op: "read", rate: "rps" }, { link: "q-within", op: "read", rate: "rps" }],
+          linkTags: { "q-born": "BORN_IN", "q-within": "WITHIN" },
           util: {},
           tags: { cypher: "WITHIN*0.." },
         },
         {
           label: "SQL",
           show: ["sql", "vertices", "edges"],
-          links: { "s-v": "active", "s-e": "active" },
-          flows: [{ link: "s-v", op: "read", rate: "rps" }, { link: "s-e", op: "read", rate: "rps" }],
+          links: { "s-e": "active", join: "active" },
+          flows: [{ link: "s-e", op: "read", rate: "rps" }, { link: "join", op: "read", rate: "rps" }],
           util: {},
-          scan: { edges: { mode: "loop", match: [] } },
+          scan: { edges: { mode: "loop", match: [] }, vertices: { mode: "loop", match: [] } },
           tags: { sql: "WITH RECURSIVE", edges: "one join per hop" },
         },
       ],
@@ -93,7 +102,7 @@ export const graphsql: SceneSpec = {
         "SQL handles this with a recursive common table expression, but it is clumsy.",
       ],
       callout: { kind: "key", text: "Use a model that suits the queries: 4 lines in one language can be 29 in another." },
-      changed: [{ sign: "+", text: "The emigrants query, in Cypher and in SQL" }],
+      changed: [{ sign: "+", text: "The emigrants query: Cypher walks the graph, SQL loops joins over two tables" }],
     }),
   ],
 };

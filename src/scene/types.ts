@@ -15,6 +15,7 @@ export type Entity = {
   kind: EntityKind;
   at: [x: number, y: number]; // floor cell of the footprint's back corner
   label: string;
+  aka?: string[]; // other names the step text uses for it ("US" for "United States"): the phone keeps it in view
   tone?: Tone;
   shards?: number; // database: up to 8 small cylinders
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
@@ -102,7 +103,9 @@ export type StepSpec = ViewSpec & {
   title: string;
   tag: Tag;
   chips: ChipSpec[];
-  camera: { focus: string[]; phoneFocus?: string[] };
+  // phoneShow: on phones, draw only these blocks (plus the phone focus), for figures too dense
+  // to label on a phone; the "Whole system" button still shows everything.
+  camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] };
   body: string[];
   callout: { kind: CalloutKind; text: string };
   changed: { sign: "+" | "−" | "~"; text: string }[];
@@ -143,6 +146,12 @@ export type View = {
   linkTags?: Record<string, string>;
   rows?: Record<string, number>;
   scan?: Record<string, Scan>;
+  // Phones: instance counts (×128) leave the stage label for the step's notes, so a crowded
+  // phone stage loses no information.
+  countsOff?: boolean;
+  // Phones: a link tag with no slot beside its shaft becomes a numbered marker on the shaft, and the
+  // step's notes say which edge each number names.
+  markTags?: boolean;
 };
 export type Pane = View & { label: string };
 
@@ -152,7 +161,9 @@ export type StepState = View & {
   title: string;
   tag: Tag;
   chips: Chip[];
-  camera: { focus: string[]; phoneFocus?: string[] };
+  // phoneShow: on phones, draw only these blocks (plus the phone focus), for figures too dense
+  // to label on a phone; the "Whole system" button still shows everything.
+  camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] };
   body: string[];
   callout: { kind: CalloutKind; text: string };
   changed: { sign: "+" | "−" | "~"; text: string }[];

@@ -12,11 +12,12 @@ import CountUp from "@/src/ui/bits/CountUp";
 import Counter from "@/src/ui/bits/Counter";
 import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { bindStep, format, sliderPosition, sliderValue } from "./bind";
+import { phoneFocusOf, phoneView } from "./camera";
 import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { panesFitStacked } from "./fit";
-import { offStageTags } from "./labels";
+import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
@@ -55,6 +56,18 @@ function useMedia(query: string): boolean {
     () => matchMedia(query).matches,
     () => false,
   );
+}
+
+// The stepper shows names only when each fits its pill in at most two lines at the narrowest desktop
+// stage (about 600px); otherwise numbers only, with names in the tree and on the Next button.
+const STEPPER_W = 600;
+export function stepperDense(names: string[]): boolean {
+  const room = STEPPER_W / names.length - 4 - 48; // gap, then padding, number disc and its gap
+  return names.some((n) => {
+    const words = n.split(/\s+/);
+    if (words.some((w) => measureTextWidth(w, 13, false, true) > room)) return true;
+    return measureTextWidth(n, 13, false, true) > room * 1.8;
+  });
 }
 
 function Rich({ text, terms }: { text: string; terms: Terms }) {
@@ -140,9 +153,22 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const fits = useMemo(() => !!(step?.panes && block && panesFitStacked(step, block.scene.entities, block.scene.links)), [step, block]);
   const stacked = isWide && fits;
   // Tags too long for a one-line stage caption are shown as chips instead (labels.ts TAG_MAX).
+  const [marks, setMarks] = useState<{ linkId: string; n: number; text: string }[]>([]);
   const notes = useMemo(
-    () => (step && block && !step.chart ? offStageTags(step.panes?.length ? step.panes : [step], block.scene.entities) : []),
-    [step, block],
+    () => {
+      if (!step || !block || step.chart) return [];
+      const views = step.panes?.length ? step.panes : [step];
+      const tags = offStageTags(views, block.scene.entities);
+      if (!isPhone) return tags;
+      // Phone link markers: "1  Lucy → Alain: MARRIED".
+      const name = (id: string) => block.scene.entities.find((e) => e.id === id)?.label ?? id;
+      const marked = (step.panes?.length ? [] : marks).flatMap((m) => {
+        const l = block.scene.links.find((x) => x.id === m.linkId);
+        return l ? [{ id: `mark-${m.n}`, label: String(m.n), text: `${name(l.from)} → ${name(l.to)}: ${m.text}` }] : [];
+      });
+      return [...tags, ...offStageCounts(views, block.scene.entities), ...marked];
+    },
+    [step, block, isPhone, marks],
   );
   const inSection = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === item.section);
 
@@ -182,7 +208,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
     stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
   } else if (block && step && item.scene) {
     const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets };
-    const focus = isPhone && !whole && step.camera.phoneFocus ? step.camera.phoneFocus : step.camera.focus;
+    const focus = isPhone && !whole ? phoneFocusOf(step, block.scene.entities) : step.camera.focus;
     const panes = step.panes;
     const onTabKey = (e: React.KeyboardEvent) => {
       if (!panes || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
@@ -206,13 +232,13 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         {panes.map((p, k) => (stacked || pane === k) && (
           <figure key={p.label} className="scn-pane" {...(stacked ? {} : { id: `pane-${k}`, role: "tabpanel", "aria-labelledby": `pane-tab-${k}` })}>
             {stacked && <figcaption className="scn-pane-label">{p.label}</figcaption>}
-            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={p} focus={p.show} label={`${block.title}: ${p.label}`} />
+            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={isPhone ? { ...p, countsOff: true } : p} focus={p.show} label={`${block.title}: ${p.label}`} />
           </figure>
         ))}
       </div>
     ) : (
       <>
-        <Scene {...common} view={step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        <Scene {...common} onMarks={setMarks} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
         {isPhone && step.camera.phoneFocus && (
           <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
         )}
@@ -311,7 +337,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               </div>
             </div>
           )}
-          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`} data-dense={inSection.length > 7 || undefined}>
+          <ol className="scn-stepper" aria-label={`Steps in ${section.title}`} data-dense={stepperDense(inSection.map(({ x }) => x.name)) || undefined}>
             {inSection.map(({ x, k }, n) => (
               <li key={x.key}>
                 <button type="button" aria-current={k === i ? "step" : undefined} data-done={k < i || undefined} onClick={() => go(k)} title={x.name}>
@@ -326,7 +352,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         <aside className="scn-panel" aria-live="polite" aria-label="Step">
           <div className="scn-panel-body">
             <p className="scn-step-meta">
-              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> · step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span>
+              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> <span className="scn-step-of">· step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span></span>
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTERS } from "./chapters";
 import { bindStep } from "./bind";
+import { phoneFocusOf, phoneView } from "./camera";
 import { DESKTOP_STAGE, MIN_BLOCK_PX, minBlockPx, panesFitStacked, PHONE_STAGE, stackedPaneStage, TABS_H } from "./fit";
 import type { StepState } from "./types";
 
@@ -29,7 +30,7 @@ function cases(): Case[] {
         }
       } else {
         out.push({ name: `${name} at 1440`, min: MIN_BLOCK_PX.desktop, px: () => minBlockPx(entities, links, step, step.camera.focus, DESKTOP_STAGE) });
-        out.push({ name: `${name} at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, step, step.camera.phoneFocus ?? step.camera.focus, PHONE_STAGE) });
+        out.push({ name: `${name} at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, phoneView(step, entities), phoneFocusOf(step, entities), PHONE_STAGE) });
       }
     }
   }

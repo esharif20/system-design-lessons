@@ -46,7 +46,11 @@ const links: Link[] = [
   { id: "ims-rel", from: "a-ims", to: "a-rel", ops: ["write"], bend: "direct" },
   { id: "a-rel-doc", from: "a-rel", to: "a-doc", ops: ["write"] },
   { id: "a-rel-graph", from: "a-rel", to: "a-graph", ops: ["write"] },
-  { id: "rel-doc", from: "rel", to: "docdb", ops: ["write"] },
+  // Converging (4.6) runs both ways: JSON into relational, joins into document stores.
+  { id: "rel-doc", from: "rel", to: "docdb", ops: ["write"], offset: 0.35 },
+  { id: "doc-rel", from: "docdb", to: "rel", ops: ["write"], offset: -0.35 },
+  // Step 3.4: document stores take nesting from IMS and references from relational.
+  { id: "ims-doc", from: "ims", to: "docdb", ops: ["write"], bend: "direct" },
   { id: "rel-graph", from: "rel", to: "graphdb", ops: ["write"] },
 ];
 
@@ -182,6 +186,7 @@ export const history: SceneSpec = {
       title: "Where documents stand",
       tag: "insight",
       show: ["ims", "rel", "docdb"],
+      links: { "ims-doc": "active", "rel-doc": "active" },
       tags: { ims: "nested tree", rel: "foreign key", docdb: "nested + IDs" },
       highlight: ["docdb"],
       camera: { focus: ["ims", "rel", "docdb"] },
@@ -200,7 +205,7 @@ export const history: SceneSpec = {
       title: "The two models are converging",
       tag: "insight",
       show: ["rel", "docdb"],
-      links: { "rel-doc": "active" },
+      links: { "rel-doc": "active", "doc-rel": "active" },
       tags: { rel: "JSON columns", docdb: "joins added" },
       highlight: ["rel", "docdb"],
       camera: { focus: ["rel", "docdb"] },
