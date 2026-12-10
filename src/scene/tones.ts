@@ -80,7 +80,7 @@ export const OP_COLOUR: Record<Op, string> = {
   fail: BAD,
 };
 
-export const OP_LABEL: Record<Op, string> = { read: "Read", write: "Post", fanout: "Fan-out copy", reply: "Reply", fail: "Failed" };
+export const OP_LABEL: Record<Op, string> = { read: "Read", write: "Write", fanout: "Fan-out copy", reply: "Reply", fail: "Failed" };
 
 // WCAG relative luminance contrast of two hex colours.
 export function contrast(a: string, b: string): number {

@@ -231,6 +231,7 @@ export const maintainability: SceneSpec = {
       name: "Evolvability",
       title: "Requirements change. Can the system?",
       tag: "recap",
+      opLabels: { fanout: "Change ripple" },
       show: all,
       links: {},
       flows: [],

@@ -47,6 +47,7 @@ export const graphsql: SceneSpec = {
       lesson: "6.3",
       name: "Property graph",
       title: "Property graphs",
+      opLabels: { write: "Row" },
       tag: "setup",
       show: ["lucy", "idaho", "vertices", "edges"],
       // Two vertex rows and one edge row, lit, with their contents as tags: the edge row names its
@@ -72,6 +73,7 @@ export const graphsql: SceneSpec = {
       lesson: "6.6",
       name: "In SQL",
       title: "The same question in SQL",
+      opLabels: { read: "Query" },
       tag: "problem",
       show: ["cypher", "q-lucy", "q-idaho", "q-usa"],
       chips: [
