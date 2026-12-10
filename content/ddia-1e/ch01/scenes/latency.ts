@@ -57,6 +57,10 @@ export const latency: SceneSpec = {
     { id: "backend", kind: "database", at: [11.4, 3], label: "Backend", priority: 3 },
     { id: "backendq", kind: "database", at: [15.4, 3], label: "Backend", priority: 3 },
     { id: "backends", kind: "database", at: [12.8, 3], label: "Backend services", shards: 8, faultedShard: 6, priority: 3 },
+    // Step 3.7's batch job: records in, records out, and nobody waiting on any one of them.
+    { id: "input", kind: "table", rows: 6, at: [-0.4, -9], label: "Input records", priority: 3 },
+    { id: "batch", kind: "app_server", at: [5.8, -9], label: "Batch job", priority: 3 },
+    { id: "output", kind: "table", rows: 6, at: [11.4, -9], label: "Output records", priority: 3 },
   ],
   links: [
     { id: "req", from: "client", to: "app", ops: ["read"], offset: -0.35 },
@@ -67,8 +71,10 @@ export const latency: SceneSpec = {
     { id: "q-back", from: "bqueue", to: "backendq", ops: ["read"] },
     { id: "calls", from: "app", to: "backends", ops: ["read"], offset: -0.35 },
     { id: "slow-rep", from: "backends", to: "app", ops: ["reply"], offset: 0.35 },
+    { id: "b-in", from: "input", to: "batch", ops: ["read"] },
+    { id: "b-out", from: "batch", to: "output", ops: ["write"] },
   ],
-  legend: ["read", "fanout", "reply"],
+  legend: ["read", "write", "fanout", "reply"],
   steps: [
     {
       id: "throughput",
@@ -77,10 +83,29 @@ export const latency: SceneSpec = {
       title: "Two ways to say fast",
       tag: "setup",
       show: ["client", "app", "backend"],
+      // Two panes, two measures: the batch job is timed by records out per second, the online
+      // request by how long its one client waits for the reply.
+      panes: [
+        {
+          label: "Batch job: throughput",
+          show: ["input", "batch", "output"],
+          links: { "b-in": "active", "b-out": "active" },
+          flows: [{ link: "b-in", op: "read", rate: "run.rps" }, { link: "b-out", op: "write", rate: "run.rps" }],
+          util: {},
+          tags: { output: "records/s" },
+        },
+        {
+          label: "Online request: response time",
+          show: ["client", "app", "backend"],
+          links: { ...chain, "rep-c": "active", "rep-b": "active" },
+          flows: [...flow, { link: "rep-b", op: "reply", rate: "run.rps" }, { link: "rep-c", op: "reply", rate: "run.rps" }],
+          util: {},
+          tags: { client: "waits {run.mean|ms}" },
+        },
+      ],
       links: { ...chain, "rep-c": "active", "rep-b": "active" },
       flows: [...flow, { link: "rep-b", op: "reply", rate: "run.rps" }, { link: "rep-c", op: "reply", rate: "run.rps" }],
       util: {},
-      linkTags: { req: "{run.rps}/s", "rep-c": "{run.mean|ms}" },
       chips: [
         { id: "rps", label: "Throughput, requests/s", metric: "run.rps", format: "int" },
         { id: "mean", label: "Mean response time", metric: "run.mean", format: "ms" },
@@ -92,7 +117,7 @@ export const latency: SceneSpec = {
         "This small service handles about {run.rps} requests a second. A client waits {run.mean|ms} on average.",
       ],
       callout: { kind: "key", text: "Pick the measure that matches the job." },
-      changed: [{ sign: "+", text: "A client, an app and a backend" }],
+      changed: [{ sign: "+", text: "A batch job, timed by records per second" }, { sign: "+", text: "A client, an app and a backend, timed by the client's wait" }],
     },
     {
       id: "parts",
