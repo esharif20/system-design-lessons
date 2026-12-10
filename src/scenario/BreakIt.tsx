@@ -5,9 +5,9 @@
 import { useState } from "react";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { citation } from "@/src/explainer/parse";
-import { applyProbe, downNodes, missingTargets } from "@/src/sim/probe";
+import { applyProbe, caseConflict, downNodes, missingTargets } from "@/src/sim/probe";
 import { TYPE_LABEL } from "./componentMeta";
-import { ms, probeReport, ratePct, type ProbeReport } from "./runs";
+import { ms, pct, probeReport, ratePct, type ProbeReport } from "./runs";
 import type { ViewProbe } from "./view";
 
 export type ProbeRun = { probe: ViewProbe; report: ProbeReport };
@@ -28,7 +28,6 @@ type Props = {
   locked?: boolean; // every probe off, e.g. while a guess is being made
 };
 
-const pct = (u: number) => `${Math.round(u * 100)}%`;
 
 export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) => id, beforeRun, onResult, children, prompt, locked = false }: Props) {
   const [runs, setRuns] = useState<ProbeRun[]>([]);
@@ -41,10 +40,9 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
     setBusy(probe.id);
     setError(null);
     try {
-      // The contract's Probe carries a PageRef; the view drops its page, which applyProbe never reads.
-      const p = applyProbe(graph, testCase, probe as Parameters<typeof applyProbe>[2]);
+      const p = applyProbe(graph, testCase, probe);
       const after = await run(p.graph, p.testCase);
-      const done = { probe, report: probeReport(before, after, labelOf, downNodes(graph, probe as Parameters<typeof downNodes>[1])) };
+      const done = { probe, report: probeReport(before, after, labelOf, downNodes(graph, probe)) };
       setRuns((rs) => [done, ...rs.filter((r) => r.probe.id !== probe.id)]);
       onResult?.(done, after);
     } catch (e) {
@@ -60,8 +58,8 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
       <p className="mt-0.5 text-xs text-neutral-600">Rerun your design with one thing going wrong, then compare.</p>
       <ul className="mt-2 flex flex-wrap gap-2" aria-label="Probes">
         {probes.map((p) => {
-          const missing = missingTargets(graph, p as Parameters<typeof missingTargets>[1]);
-          const why = missing.length ? `No ${missing.map((t) => TYPE_LABEL[t].toLowerCase()).join(" or ")} on your board` : null;
+          const missing = missingTargets(graph, p);
+          const why = missing.length ? `No ${missing.map((t) => TYPE_LABEL[t].toLowerCase()).join(" or ")} on your board` : caseConflict(graph, testCase, p);
           const hint = `probe-why-${p.id}`;
           return (
             <li key={p.id}>
@@ -93,10 +91,11 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
   const broke = flips.filter((f) => !f.now).length;
   const fixed = flips.length - broke;
   const sum = broke ? `${broke} ${broke === 1 ? "check" : "checks"} now ${broke === 1 ? "fails" : "fail"}` : fixed ? `${fixed} now ${fixed === 1 ? "passes" : "pass"}` : "no check changed";
-  const rows: [string, string, string][] = [
-    ["p99, slowest operation", ms(b.p99Ms), ms(a.p99Ms)],
-    ["Error rate", ratePct(b.errorRate), ratePct(a.errorRate)],
-    ["Busiest part", b.busiest ? `${labelOf(b.busiest.id)}, ${pct(b.busiest.utilisation)}` : "n/a", a.busiest ? `${labelOf(a.busiest.id)}, ${pct(a.busiest.utilisation)}` : "n/a"],
+  // Numbers in mono like the run results; the busiest part is a name, so it stays in the text face.
+  const rows: { k: string; before: string; after: string; mono: boolean }[] = [
+    { k: "p99, slowest operation", before: ms(b.p99Ms), after: ms(a.p99Ms), mono: true },
+    { k: "Error rate", before: ratePct(b.errorRate), after: ratePct(a.errorRate), mono: true },
+    { k: "Busiest part", before: b.busiest ? `${labelOf(b.busiest.id)}, ${pct(b.busiest.utilisation)}` : "n/a", after: a.busiest ? `${labelOf(a.busiest.id)}, ${pct(a.busiest.utilisation)}` : "n/a", mono: false },
   ];
   return (
     <details open className="mt-3 border border-neutral-300 bg-white">
@@ -117,12 +116,11 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
             </tr>
           </thead>
           <tbody>
-            {rows.map(([k, x, y]) => (
-              <tr key={k} className="border-t border-neutral-100">
-                <th scope="row" className="py-1 pr-2 font-normal text-neutral-700">{k}</th>
-                {/* Numbers in mono like the run results; the busiest part is a name, so it stays in the text face. */}
-                <td className={`py-1 pr-2 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{x}</td>
-                <td className={`py-1 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{y}</td>
+            {rows.map((r) => (
+              <tr key={r.k} className="border-t border-neutral-100">
+                <th scope="row" className="py-1 pr-2 font-normal text-neutral-700">{r.k}</th>
+                <td className={`py-1 pr-2 tabular-nums ${r.mono ? "whitespace-nowrap font-mono" : ""}`}>{r.before}</td>
+                <td className={`py-1 tabular-nums ${r.mono ? "whitespace-nowrap font-mono" : ""}`}>{r.after}</td>
               </tr>
             ))}
           </tbody>

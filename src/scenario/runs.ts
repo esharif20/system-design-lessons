@@ -93,7 +93,6 @@ const side = (r: SimResult, down: readonly string[] = []): Side => {
     busiest: top && { id: top.id, utilisation: top.utilisation },
   };
 };
-const busy = (u: number) => `${Math.round(u * 100)}%`;
 
 export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeId: string) => string = (id) => id, down: readonly string[] = []): ProbeReport {
   const b = side(before);
@@ -111,7 +110,7 @@ export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeI
   }, null);
   const parts: string[] = [];
   if (Math.abs(a.errorRate - b.errorRate) >= 0.005) parts.push(`the error rate ${a.errorRate > b.errorRate ? "rose" : "fell"} from ${ratePct(b.errorRate)} to ${ratePct(a.errorRate)}`);
-  if (moved && Math.abs(moved.to - moved.from) >= 0.05) parts.push(`${labelOf(moved.id)} went from ${busy(moved.from)} to ${busy(moved.to)} busy`);
+  if (moved && Math.abs(moved.to - moved.from) >= 0.05) parts.push(`${labelOf(moved.id)} went from ${pct(moved.from)} to ${pct(moved.to)} busy`);
   const ratio = a.p99Ms / b.p99Ms;
   if (Number.isFinite(ratio)) parts.push(ratio > 1.1 ? `p99 rose from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : ratio < 0.9 ? `p99 fell from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : `p99 held near ${ms(a.p99Ms)}`);
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "nothing measurable changed";

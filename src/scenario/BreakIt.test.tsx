@@ -49,3 +49,13 @@ it("lets a predict step cancel a probe run", async () => {
   await Promise.resolve();
   expect(run).not.toHaveBeenCalled();
 });
+
+it("turns a probe off on a test case that already breaks the same thing, and says so", () => {
+  const g = graphOf("hybrid");
+  const spike = scenario.testCases.find((t) => t.id === "news-spike")!;
+  render(<BreakIt probes={scenario.probes} graph={g} testCase={spike} before={monteCarlo(g, spike, OPTS)} run={async () => { throw new Error("not run"); }} />);
+  const burst = screen.getByRole("button", { name: /Three times the load/ }) as HTMLButtonElement;
+  expect(burst.disabled).toBe(true);
+  expect(burst.textContent).toContain("This test case already has a load spike");
+  expect((screen.getByRole("button", { name: /Kill the cache/ }) as HTMLButtonElement).disabled).toBe(false);
+});
