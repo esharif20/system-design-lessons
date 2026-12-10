@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RevisitList } from "@/src/explainer/Revisit";
 import { ScenarioApiError, type ScenarioApi } from "./api";
 import { ErrorNotice } from "./Notice";
 import { RunDrawer } from "./RunDrawer";
@@ -234,6 +235,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
         )}
         {step === "reveal" && ownerOnly && <div className="mb-3"><ErrorNotice error={new ScenarioApiError("owner_only", "", 403)} /></div>}
         {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
+        {(step === "reveal" || step === "review") && <div className="mb-4"><RevisitList links={scenario.revisit} /></div>}
         {step === "review" && !port.sessionId && <ErrorNotice error={ownerOnly ? new ScenarioApiError("owner_only", "", 403) : new ScenarioApiError("auth_required", "", 401)} />}
         {step === "review" && port.sessionId && (
           <div className="flex h-full flex-col">
