@@ -76,6 +76,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const initial = saved.elements;
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
+  const [boardWarnings, setBoardWarnings] = useState<string[]>([]); // blank boxes, free text, loose arrows
   const [selection, setSelection] = useState<Selection>(null);
   const [entity, setEntity] = useState<EntitySelection>(null);
   const [panels, setPanels] = useState<Panels>(() => loadPanels(window.localStorage));
@@ -105,7 +106,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onGraph = useCallback(
-    (g: DesignGraph, _w: string[], els: readonly BoardElement[]) => {
+    (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+      setBoardWarnings((prev) => (prev.join("\n") === warnings.join("\n") ? prev : warnings));
       // Excalidraw calls onChange on every update; keep the same object when the design is unchanged.
       setGraph((prev) => (graphHash(prev) === graphHash(g) ? prev : g));
       setElements((prev) => (prev.length === els.length && prev.every((e, i) => e === els[i]) ? prev : els));
@@ -256,7 +258,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
-      {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
+      {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} />}
       {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
     </div>
   );
