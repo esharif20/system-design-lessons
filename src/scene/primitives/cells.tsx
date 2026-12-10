@@ -25,7 +25,7 @@ export function cellRect(e: Entity, i: number): { x: number; y: number; w: numbe
 }
 
 // Font size, in the 24-unit top-face box, that fits `text` inside one cell.
-export const cellFont = (text: string): number => Math.min(9, 21 / (0.6 * Math.max(1, text.length)));
+export const cellFont = (text: string): number => Math.min(11, 22 / (0.58 * Math.max(1, text.length)));
 
 // The reader head: a ring that steps from cell 0 to `head` (discrete SMIL, like the table cursor),
 // or sits on `head` when it jumps there or motion is reduced.
