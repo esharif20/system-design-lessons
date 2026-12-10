@@ -67,6 +67,12 @@ describe("param fields", () => {
     expect(second).not.toEqual(first);
     expect(second.x + size.w).toBeLessThanOrEqual(1000);
   });
+  it("clears the toolbar and hint when a big screen steps the root font up", () => {
+    const big = { scrollX: 0, scrollY: 0, zoom: 1, width: 1760, height: 1360, rem: 20 };
+    const p = pickSpawn(big, [], { w: 168, h: 96 });
+    expect(p.y).toBeGreaterThanOrEqual(125); // the hint ends about 117px down at a 20px root
+    expect(p.x).toBeGreaterThanOrEqual(290); // the style panel grows with the root too
+  });
   it("on a phone the second component still lands on the 390px canvas", () => {
     const phone = { scrollX: 0, scrollY: 0, zoom: 1, width: 390, height: 700 };
     const size = { w: 168, h: 96 };
