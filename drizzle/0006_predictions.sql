@@ -1,0 +1,1 @@
+ALTER TABLE "ai_session" ADD COLUMN "predictions" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -496,6 +496,65 @@
       "ours": true
     }
   ],
+  "probes": [
+    {
+      "id": "llm-slow",
+      "label": "Every model call runs three times as slow",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "llm_call",
+          "atS": 40,
+          "durationS": 40,
+          "kind": "slow",
+          "factor": 3
+        }
+      ],
+      "lessonMd": "Calls made one after another add their delays, so a slowdown at the provider multiplies the whole chain. Shorter prompts and outputs leave room under the target when it happens.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 36,
+        "section": "Describing Performance"
+      }
+    },
+    {
+      "id": "llm-down",
+      "label": "The model provider goes down for 20 seconds",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "llm_call",
+          "atS": 40,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With no retry and no second provider, every question asked during the outage fails. The error rate is roughly the outage's share of the run.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 23,
+        "section": "Reliability"
+      }
+    },
+    {
+      "id": "burst-3x",
+      "label": "Three times the questions for 20 seconds",
+      "burst": {
+        "atS": 40,
+        "durationS": 20,
+        "multiplier": 3
+      },
+      "lessonMd": "Model calls hold their slots for seconds, so a burst fills them and later questions wait. Calls that finish sooner free their slots sooner and take the burst far better.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 34,
+        "section": "Describing Performance"
+      }
+    }
+  ],
   "concepts": [
     {
       "term": "response time",
