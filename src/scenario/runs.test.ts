@@ -1,6 +1,6 @@
 import type { SimResult } from "@/src/contracts";
 import { describe, expect, it } from "vitest";
-import { histogram, median, ms, opOf, structureStars, worstP99 } from "./runs";
+import { histogram, median, ms, opOf, probeReport, structureStars, worstP99 } from "./runs";
 import { parseChunk, readReview, toolChip } from "./reviewStream";
 import { createSimClient } from "./simClient";
 import { gateCase, mmc } from "@/src/sim/__fixtures__/graphs";
@@ -67,5 +67,30 @@ describe("sim client", () => {
     expect(r.method).toBe("analytical");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await expect(c.run({ kind: "analyse", graph: { version: 2 } as any, testCase: gateCase() })).rejects.toThrow();
+  });
+});
+
+describe("probeReport", () => {
+  const op = (p99Ms: number, errorRate: number) => ({ count: 1, meanMs: 1, p50Ms: 1, p95Ms: 1, p99Ms, throughputRps: 1, errorRate, histogram: { binEdgesMs: [0, 1], counts: [1] } });
+  const res = (p99: number, err: number, db: number, cache: number, pass: boolean): SimResult => ({
+    version: 1, method: "monte_carlo", graphHash: "h", testCaseId: "t", seed: 1, monthlyCostUsd: 1, warnings: [],
+    ops: { read: op(p99, err), write: op(p99 / 2, 0) },
+    nodes: [{ id: "db", utilisation: db, throughputRps: 1, bottleneck: false }, { id: "cache", utilisation: cache, throughputRps: 1, bottleneck: false }],
+    invariants: [{ id: "p99", pass, actual: p99, threshold: 150, label: "p99 below 150 ms" }, { id: "errors", pass: true, actual: err, threshold: 0.01, label: "errors" }],
+  });
+  const names = (id: string) => ({ db: "Database", cache: "Cache" })[id] ?? id;
+
+  it("tells what moved, in the numbers", () => {
+    const r = probeReport(res(30, 0, 0.4, 0.5, true), res(2100, 0, 1, 0.5, false), names);
+    expect(r.line).toBe("Database went from 40% to 100% busy and p99 rose from 30 ms to 2.1 s.");
+    expect(r.before.busiest).toEqual({ id: "cache", utilisation: 0.5 });
+    expect(r.after.busiest).toEqual({ id: "db", utilisation: 1 });
+    expect(r.flips).toEqual([{ id: "p99", label: "p99 below 150 ms", now: false }]);
+  });
+
+  it("leads with errors and says when p99 held", () => {
+    const r = probeReport(res(19, 0, 0.01, 0.33, true), res(19.5, 0.6, 0.01, 0.13, true), names);
+    expect(r.line).toBe("The error rate rose from 0% to 60%, Cache went from 33% to 13% busy and p99 held near 20 ms.");
+    expect(r.flips).toEqual([]);
   });
 });

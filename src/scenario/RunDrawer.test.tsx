@@ -63,3 +63,13 @@ it("folds the results away to one verdict line, remembers that, and opens again 
   expect(toggle().getAttribute("aria-expanded")).toBe("true");
   expect(body().hidden).toBe(false);
 });
+
+it("offers Break it once the design has run, against the graph that ran", async () => {
+  const graph = boardToGraph(drawn).graph;
+  render(<RunDrawer scenario={toView(scenario)} graph={graph} onBottleneck={() => {}} />);
+  expect(screen.queryByRole("heading", { name: "Break it" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Run my design" }));
+  await screen.findByRole("heading", { name: "Break it" });
+  fireEvent.click(screen.getByRole("button", { name: /Cold cache/ }));
+  expect(await screen.findByRole("table", { name: /Cold cache/ })).toBeTruthy();
+});

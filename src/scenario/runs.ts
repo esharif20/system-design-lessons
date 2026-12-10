@@ -1,5 +1,5 @@
 // Pure helpers for the run drawer, the reveal and the end screen.
-import type { GradeResponse } from "@/src/contracts";
+import type { GradeResponse, SimResult } from "@/src/contracts";
 
 export type Hist = { edges: number[]; counts: number[] };
 
@@ -70,4 +70,48 @@ export function ratePct(share: number): string {
   if (share === 0) return "0%";
   if (share * 100 < 0.1) return "<0.1%";
   return `${Number((share * 100).toPrecision(2))}%`;
+}
+
+// "Break it" (GH-57): the same design before and after a probe, in the numbers a person is judged on.
+// Headline numbers are the medians across runs (SimResult.ops and nodes from a Monte Carlo run).
+export type Side = { p99Ms: number; errorRate: number; busiest: { id: string; utilisation: number } | null };
+export type ProbeReport = {
+  before: Side;
+  after: Side;
+  flips: { id: string; label: string; now: boolean }[]; // checks whose pass changed; `now` is the new state
+  line: string; // one sentence of what happened, built from the numbers
+};
+
+const side = (r: SimResult): Side => {
+  const ops = Object.values(r.ops);
+  const top = r.nodes.reduce<SimResult["nodes"][number] | null>((m, n) => (!m || n.utilisation > m.utilisation ? n : m), null);
+  return {
+    p99Ms: ops.length ? Math.max(...ops.map((o) => o.p99Ms)) : NaN,
+    errorRate: ops.length ? Math.max(...ops.map((o) => o.errorRate)) : 0,
+    busiest: top && { id: top.id, utilisation: top.utilisation },
+  };
+};
+const busy = (u: number) => `${Math.round(u * 100)}%`;
+
+export function probeReport(before: SimResult, after: SimResult, labelOf: (nodeId: string) => string = (id) => id): ProbeReport {
+  const b = side(before);
+  const a = side(after);
+  const flips = after.invariants
+    .map((i) => ({ i, was: before.invariants.find((x) => x.id === i.id) }))
+    .filter(({ i, was }) => was && was.pass !== i.pass)
+    .map(({ i }) => ({ id: i.id, label: i.label, now: i.pass }));
+  // The node whose load moved most tells the story better than the busiest one, which is often
+  // busiest both times.
+  const was = new Map(before.nodes.map((n) => [n.id, n.utilisation]));
+  const moved = after.nodes.reduce<{ id: string; from: number; to: number } | null>((m, n) => {
+    const from = was.get(n.id) ?? 0;
+    return Math.abs(n.utilisation - from) > Math.abs((m?.to ?? 0) - (m?.from ?? 0)) ? { id: n.id, from, to: n.utilisation } : m;
+  }, null);
+  const parts: string[] = [];
+  if (Math.abs(a.errorRate - b.errorRate) >= 0.005) parts.push(`the error rate ${a.errorRate > b.errorRate ? "rose" : "fell"} from ${ratePct(b.errorRate)} to ${ratePct(a.errorRate)}`);
+  if (moved && Math.abs(moved.to - moved.from) >= 0.05) parts.push(`${labelOf(moved.id)} went from ${busy(moved.from)} to ${busy(moved.to)} busy`);
+  const ratio = a.p99Ms / b.p99Ms;
+  if (Number.isFinite(ratio)) parts.push(ratio > 1.1 ? `p99 rose from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : ratio < 0.9 ? `p99 fell from ${ms(b.p99Ms)} to ${ms(a.p99Ms)}` : `p99 held near ${ms(a.p99Ms)}`);
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "nothing measurable changed";
+  return { before: b, after: a, flips, line: `${joined[0].toUpperCase()}${joined.slice(1)}.` };
 }
