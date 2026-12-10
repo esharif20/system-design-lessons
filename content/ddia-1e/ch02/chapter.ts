@@ -5,7 +5,8 @@ import { historyBlock } from "./scenes/history";
 import { layersBlock } from "./scenes/layers";
 import { normaliseBlock } from "./scenes/normalise";
 import { resumeBlock } from "./scenes/resume";
+import { schemaBlock } from "./scenes/schema";
 
 export const ch02: ChapterOutline = {
-  blocks: [layersBlock, historyBlock, resumeBlock, normaliseBlock],
+  blocks: [layersBlock, historyBlock, resumeBlock, normaliseBlock, schemaBlock],
 };
