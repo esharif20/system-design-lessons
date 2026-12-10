@@ -17,7 +17,7 @@ export const fanout: SceneSpec = {
   links: [
     { id: "read", from: "readers", to: "api", ops: ["read"] },
     { id: "post", from: "author", to: "api", ops: ["post"], offset: -0.45 },
-    { id: "celeb", from: "celebrity", to: "api", ops: ["celebrity post"], offset: 0.45, bend: "y" },
+    { id: "celeb", from: "celebrity", to: "api", ops: ["celebrity post"], offset: 0.45, bend: "direct" },
     { id: "store-read", from: "api", to: "store", ops: ["read"], offset: -0.6 },
     { id: "store-write", from: "api", to: "store", ops: ["post", "celebrity post"], offset: 0.6 },
     { id: "merge", from: "store", to: "api", ops: ["read"], offset: -0.6 },
@@ -198,7 +198,7 @@ export const fanout: SceneSpec = {
         { id: "cache-ops", label: "Cache ops/s", metric: "write.ops", format: "int", levelFrom: "write.util" },
         { id: "cache-load", label: "Cache load", metric: "write.util", format: "pct", levelFrom: "write.util" },
       ],
-      camera: { focus: ["readers", "author", "celebrity", "api", "cache"], phoneFocus: ["api", "cache"] },
+      camera: { focus: ["readers", "author", "celebrity", "api", "cache"], phoneFocus: ["api", "cache"], phoneShow: [] },
       body: [
         "Averages hide the giants. Some accounts have over 30 million followers.",
         "Drag the slider to grow one celebrity's audience. Each of their posts (here {celebrity.posts} a second, an example rate) becomes one copy per follower.",
