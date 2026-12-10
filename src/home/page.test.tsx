@@ -25,6 +25,9 @@ describe("homepage markup", () => {
     expect(html).toContain(">Coming<");
     expect(html).toContain("Load parameters, tail latency");
   });
+  it("says in words that the cover opens the book", () => {
+    expect(html).toContain(">Open the book <");
+  });
   it("lists all eight steps", () => {
     for (const s of STEPS) expect(html).toContain(`>${s.title}<`);
   });

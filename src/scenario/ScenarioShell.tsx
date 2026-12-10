@@ -51,7 +51,7 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
   return (
     <div className={`grid w-full flex-1 content-start gap-4 py-4 lg:content-stretch lg:grid-cols-[minmax(0,min(37rem,45%))_minmax(0,1fr)] ${EDGE}`}>
       {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
-      <section className={CARD} aria-label="Brief" data-pane="brief">
+      <section className={`${CARD} lg:flex lg:flex-col lg:[justify-content:safe_center]`} aria-label="Brief" data-pane="brief">
         {step === "brief" ? <BriefPanel scenario={scenario} /> : (
           <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
             <summary className="t-title flex min-h-11 cursor-pointer items-center justify-between">{scenario.title}<span aria-hidden className="text-muted group-open:rotate-180">▾</span></summary>
@@ -60,9 +60,9 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
         )}
       </section>
       <section className={`${CARD} @container`} aria-label={step === "brief" ? "How this goes" : STEP_LABEL[step]} data-pane="work">
-        <div className="grid h-full content-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_34rem] @4xl:content-stretch">
+        <div className="grid h-full content-start gap-6 @4xl:grid-cols-[minmax(0,1.5fr)_minmax(20rem,1fr)] @4xl:content-stretch">
           <LoadScene scenario={scenario} />
-          <div className="min-w-0">{step === "brief" ? <HowThisGoes limitMin={scenario.timeLimitMin} byModel={scenario.grading === "model"} /> : task}</div>
+          <div className="min-w-0 @4xl:self-center">{step === "brief" ? <HowThisGoes limitMin={scenario.timeLimitMin} byModel={scenario.grading === "model"} /> : task}</div>
         </div>
       </section>
     </div>

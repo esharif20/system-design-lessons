@@ -18,8 +18,9 @@ function Book({ b, chapters }: { b: ShelfBook; chapters: ChapterRow[] }) {
     <article className="bk" data-coming={coming || undefined}>
       <div className="bk-cover">
         {coming ? cover : (
-          <Link href={b.href!} aria-label={`Open ${b.title}`} className="block">
+          <Link href={b.href!} aria-label={`Open ${b.title}`} className="bk-open">
             <SpotlightCard theme="light" className="!rounded-[10px] !p-0">{cover}</SpotlightCard>
+            <span className="bk-open-cue">Open the book <span aria-hidden="true">→</span></span>
           </Link>
         )}
       </div>
