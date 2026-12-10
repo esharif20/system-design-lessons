@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it } from "vitest";
 import { loadProblems } from "@/src/problems/load";
 import { catalogue, problemPage } from "@/src/practice/data";
+import { lessonsFor } from "@/src/explainer/data";
 import PracticePage from "./page";
 
 afterEach(() => {
@@ -28,6 +29,20 @@ describe("/practice", () => {
     fireEvent.change(screen.getByLabelText("Tier"), { target: { value: "stretch" } });
     for (const p of problems.filter((x) => x.tier !== "stretch")) expect(screen.queryByRole("link", { name: new RegExp(p.title) })).toBeNull();
     expect(within(screen.getByRole("region", { name: "Capstones" })).getAllByRole("link").length).toBeGreaterThan(0);
+  });
+
+  it("links each taught pattern to its first lesson step", () => {
+    render(<PracticePage />);
+    const taught = patterns.filter((p) => lessonsFor(p.id).length > 0);
+    expect(taught.length).toBeGreaterThan(0);
+    for (const p of taught) {
+      const first = lessonsFor(p.id)[0];
+      // Drawn twice, like every card: the graph and the narrow list.
+      const links = screen.getAllByRole("link", { name: `Learn ${p.title} in chapter ${first.chapter}: ${first.title}` });
+      expect(links).toHaveLength(2);
+      expect(links[0].getAttribute("href")).toBe(first.href);
+    }
+    expect(screen.getAllByRole("link", { name: /^Learn / })).toHaveLength(taught.length * 2);
   });
 
   it("counts what this browser has solved", () => {

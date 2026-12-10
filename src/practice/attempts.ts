@@ -2,8 +2,8 @@
 // The practice pages' one door to progress (GH-63): the ?seed= variant and recording each attempt.
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import type { Problem } from "@/src/contracts/problem";
-// Swap for "@/src/progress/client" and "@/src/progress/today" when PR #92 lands, and delete the stub.
-import { recordAttempt, variantValues } from "./progressStub";
+import { recordAttempt } from "@/src/progress/client";
+import { variantValues } from "@/src/progress/today";
 
 export { variantValues };
 

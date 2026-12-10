@@ -16,11 +16,11 @@ import { parseSeed, variantLine, variantValues } from "./attempts";
 import { publicProblem } from "./data";
 import { Limits } from "./Limits";
 import { PredictQuestion } from "./PredictQuestion";
-import { recordAttempt } from "./progressStub";
+import { recordAttempt } from "@/src/progress/client";
 import type { Ask, AskBody } from "./questionClient";
 import { SpotQuestion } from "./SpotQuestion";
 
-vi.mock("./progressStub", async (orig) => ({ ...(await orig<typeof import("./progressStub")>()), recordAttempt: vi.fn(async () => {}) }));
+vi.mock("@/src/progress/client", () => ({ recordAttempt: vi.fn(async () => {}) }));
 
 const ask = (async (req: AskBody) => {
   if (req.kind === "predict") return { rows: predictResult(engine, req.problem, req.guesses, { values: req.values, seed: 1 }).rows };

@@ -13,7 +13,7 @@ import { ExplainBack, StuckButton } from "./Tutor";
 import { createTutorApi, TutorProvider, type TutorApi } from "./tutorClient";
 import type { TutorHintRequest, TutorHintResponse } from "./tutorTypes";
 
-vi.mock("./progressStub", async (orig) => ({ ...(await orig<typeof import("./progressStub")>()), recordAttempt: vi.fn(async () => {}) }));
+vi.mock("@/src/progress/client", () => ({ recordAttempt: vi.fn(async () => {}) }));
 
 const graph = { version: 1 as const, nodes: [{ id: "a", type: "app_server" as const, profile: "generic", params: {} }], edges: [] };
 
