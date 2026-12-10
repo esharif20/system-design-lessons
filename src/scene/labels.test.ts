@@ -438,7 +438,7 @@ describe("every chapter scene step has zero label collisions", () => {
     const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
-      view: c.view,
+      view: { ...c.view, countsOff: true },
       focus: c.focusPhone,
       stage: c.phoneStage,
       obstacles: c.phoneObstacles,

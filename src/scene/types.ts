@@ -144,6 +144,9 @@ export type View = {
   linkTags?: Record<string, string>;
   rows?: Record<string, number>;
   scan?: Record<string, Scan>;
+  // Phones: instance counts (×128) leave the stage label for the step's notes, so a crowded
+  // phone stage loses no information.
+  countsOff?: boolean;
 };
 export type Pane = View & { label: string };
 

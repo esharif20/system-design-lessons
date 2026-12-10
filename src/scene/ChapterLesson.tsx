@@ -17,7 +17,7 @@ import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { panesFitStacked } from "./fit";
-import { measureTextWidth, offStageTags } from "./labels";
+import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
@@ -154,8 +154,13 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const stacked = isWide && fits;
   // Tags too long for a one-line stage caption are shown as chips instead (labels.ts TAG_MAX).
   const notes = useMemo(
-    () => (step && block && !step.chart ? offStageTags(step.panes?.length ? step.panes : [step], block.scene.entities) : []),
-    [step, block],
+    () => {
+      if (!step || !block || step.chart) return [];
+      const views = step.panes?.length ? step.panes : [step];
+      const tags = offStageTags(views, block.scene.entities);
+      return isPhone ? [...tags, ...offStageCounts(views, block.scene.entities)] : tags;
+    },
+    [step, block, isPhone],
   );
   const inSection = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === item.section);
 
@@ -219,13 +224,13 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         {panes.map((p, k) => (stacked || pane === k) && (
           <figure key={p.label} className="scn-pane" {...(stacked ? {} : { id: `pane-${k}`, role: "tabpanel", "aria-labelledby": `pane-tab-${k}` })}>
             {stacked && <figcaption className="scn-pane-label">{p.label}</figcaption>}
-            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={p} focus={p.show} label={`${block.title}: ${p.label}`} />
+            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={isPhone ? { ...p, countsOff: true } : p} focus={p.show} label={`${block.title}: ${p.label}`} />
           </figure>
         ))}
       </div>
     ) : (
       <>
-        <Scene {...common} view={step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        <Scene {...common} view={isPhone ? { ...step, countsOff: true } : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
         {isPhone && step.camera.phoneFocus && (
           <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
         )}

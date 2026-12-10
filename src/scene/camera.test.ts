@@ -23,3 +23,14 @@ describe("phone framing keeps what the step text names", () => {
     expect(phoneFocusOf({ ...step, camera: { focus: step.camera.focus } }, cast)).toEqual(step.camera.focus);
   });
 });
+
+describe("phone instance counts", () => {
+  it("leave the stage label and become a note", async () => {
+    const { describeEntityLabel, offStageCounts } = await import("./labels");
+    const api = { id: "api", kind: "app_server", at: [0, 0], label: "Timeline API", instances: 128 } as Entity;
+    const view = { show: ["api"], ghost: [], links: {}, flows: [], util: {}, flags: [], held: {}, tags: {} };
+    expect(describeEntityLabel(api, view).instancesTag).toBe("×128");
+    expect(describeEntityLabel(api, { ...view, countsOff: true }).instancesTag).toBeNull();
+    expect(offStageCounts([view], [api])).toEqual([{ id: "api-count", label: "Timeline API", text: "×128 instances" }]);
+  });
+});

@@ -109,9 +109,21 @@ export function offStageTags(views: View[], entities: Entity[]): { id: string; l
   return [...out.values()];
 }
 
+// The instance counts a phone stage leaves off its labels (View.countsOff), shown as notes instead.
+export function offStageCounts(views: View[], entities: Entity[]): { id: string; label: string; text: string }[] {
+  const out = new Map<string, { id: string; label: string; text: string }>();
+  for (const v of views) {
+    for (const e of entities) {
+      if ((e.instances ?? 1) <= 4 || !v.show.includes(e.id) || v.ghost.includes(e.id)) continue;
+      out.set(e.id, { id: `${e.id}-count`, label: e.label, text: `×${e.instances} instances` });
+    }
+  }
+  return [...out.values()];
+}
+
 export function describeEntityLabel(e: Entity, view: View): LabelParts {
   const isGhost = view.ghost.includes(e.id);
-  const instancesTag = (e.instances ?? 1) > 4 && !isGhost ? `×${e.instances}` : null;
+  const instancesTag = (e.instances ?? 1) > 4 && !isGhost && !view.countsOff ? `×${e.instances}` : null;
   const secondary = isGhost ? "to be designed" : stageTag(view, e.id);
   const primaryLen = e.label.length + (instancesTag ? instancesTag.length + 1 : 0);
   const stacked = secondary !== null && (secondary.length > 10 || primaryLen + secondary.length > 18);
