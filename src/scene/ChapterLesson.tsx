@@ -19,6 +19,8 @@ import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { panesFitStacked } from "./fit";
+import { maskStep, PredictPanel, usePredictions } from "./Predict";
+import { applyWhatIf, WhatIfControl } from "./WhatIf";
 import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
@@ -115,11 +117,11 @@ const Warn = ({ size = 13 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d="M12 3 2 21h20L12 3Z" /><path d="M12 10v5M12 18h.01" /></svg>
 );
 
-function ChipView({ chip, reduced, lead }: { chip: Chip; reduced: boolean; lead: boolean }) {
+function ChipView({ chip, reduced, lead, masked, revealed }: { chip: Chip; reduced: boolean; lead: boolean; masked?: boolean; revealed?: boolean }) {
   // Count up once when the value changes on a step change; never on first view or under reduced motion.
   const countable = chip.changed && !reduced && Number.isFinite(chip.raw) && /^[\d,]+$/.test(chip.value);
   return (
-    <li className="scn-chip" data-level={chip.level} data-changed={chip.changed || undefined} data-lead={lead || undefined}>
+    <li className="scn-chip" data-level={chip.level} data-changed={chip.changed || undefined} data-lead={lead || undefined} data-masked={masked || undefined} data-revealed={revealed || undefined}>
       <span className="scn-chip-label">{chip.label}</span>
       <span className="scn-chip-value num">
         {chip.level === "bad" && <Warn />}
@@ -160,6 +162,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const [whole, setWhole] = useState(false);
   const [pane, setPane] = useState(0);
   const [treeOpen, setTreeOpen] = useState(false);
+  const [choice, setChoice] = useState<string | null>(null); // what-if option on this step (GH-73)
+  const preds = usePredictions(chapter);
 
   // Bound steps per block. Steps without the slider show the plain load (slider at 1).
   const bound = useMemo(() => outline.blocks.map((b, bi) => {
@@ -171,7 +175,13 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
 
   const item = items[i];
   const block = item.scene ? outline.blocks[item.scene.block] : undefined;
-  const step = item.scene ? bound[item.scene.block][item.scene.step] : undefined;
+  const written = item.scene ? bound[item.scene.block][item.scene.step] : undefined;
+  const spec = item.scene && block ? block.scene.steps[item.scene.step] : undefined;
+  // Predict (GH-74): undefined until answered or skipped; null when skipped.
+  const given = written?.predict ? (item.key in preds.answers ? preds.answers[item.key] : preds.skipped.has(item.key) ? null : undefined) : undefined;
+  const asking = !!written?.predict && given === undefined;
+  // What the stage draws: masked before a prediction, else the step with its what-if option laid over.
+  const step = written ? (asking ? maskStep(written) : applyWhatIf(written, choice)) : undefined;
   const prevStep = item.scene && item.scene.step > 0 ? bound[item.scene.block][item.scene.step - 1] : undefined;
   const section = sections[item.section];
   // Panes stack on a wide screen only while every pane keeps its blocks readable (fit.ts).
@@ -201,6 +211,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
     setI(Math.max(0, Math.min(items.length - 1, n)));
     setWhole(false);
     setPane(0);
+    setChoice(null);
   }, [items.length]);
 
   // Keep the step in the URL, so a step can be shared and a reload returns to it.
@@ -214,7 +225,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : document.body; // events fired on window have no element
-      if (t.closest("input, textarea, [role=slider], [role=tablist]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest("input, textarea, [role=slider], [role=tablist], [role=radiogroup]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowRight") { go(i + 1); e.preventDefault(); }
       else if (e.key === "ArrowLeft") { go(i - 1); e.preventDefault(); }
       else if (e.key === "r" || e.key === "R") setReplay((n) => n + 1);
@@ -232,7 +243,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   if (block && step?.chart) {
     stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
   } else if (block && step && item.scene) {
-    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets, chips: step.chips };
+    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused: paused || asking, replay, speed, maxPackets, chips: step.chips };
     const focus = isPhone && !whole ? phoneFocusOf(step, block.scene.entities) : step.camera.focus;
     const panes = step.panes;
     const onTabKey = (e: React.KeyboardEvent) => {
@@ -263,7 +274,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
       </div>
     ) : (
       <>
-        <Scene {...common} onMarks={setMarks} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        <Scene {...common} onMarks={setMarks} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={choice && written ? written.show : prevStep?.show} label={`${block.title}, ${step.title}`} />
         {isPhone && step.camera.phoneFocus && (
           <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
         )}
@@ -279,6 +290,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   }
 
   const control = step?.control;
+  const whatIf = written?.whatIf && !asking ? <WhatIfControl whatIf={written.whatIf} choice={choice} onChoose={setChoice} /> : null;
   const bi = item.scene?.block ?? 0;
 
   return (
@@ -331,7 +343,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
           </div>
           {step && (step.chips.length > 0 || notes.length > 0) && (
             <ul className="scn-chips" aria-label="Numbers for this step">
-              {step.chips.map((c, k) => <ChipView key={`${step.id}-${c.id}`} chip={c} reduced={reduced} lead={k === 0} />)}
+              {step.chips.map((c, k) => <ChipView key={`${step.id}-${c.id}-${asking ? "ask" : "show"}`} chip={c} reduced={reduced} lead={k === 0} masked={asking} revealed={!!written?.predict && !asking} />)}
               {notes.map((n) => (
                 <li key={`${step.id}-note-${n.id}-${n.text}`} className="scn-chip" data-note>
                   <span className="scn-chip-label">{n.label}</span>
@@ -341,6 +353,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             </ul>
           )}
           <div className="scn-stagebox">{stage}</div>
+          {/* Phones keep the stage sticky over the page, so there the control sits in the panel, by the slider. */}
+          {!isPhone && whatIf}
           {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(block.scene.steps[item.scene.step].control ? sliders[item.scene.block] : block.base ?? 1)} />}
           {block && !step?.chart && (
             <div className="scn-controls">
@@ -384,7 +398,19 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
             <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} />
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
-            {(step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
+            {written?.predict && (
+              <PredictPanel
+                key={item.key}
+                predict={written.predict}
+                given={given}
+                numbers={/\{[\w.]+(\|\w+)?\}/.test(spec?.predict?.why ?? "")}
+                onAnswer={(id) => preds.answer(item.key, id)}
+                onSkip={() => preds.skip(item.key)}
+                onAgain={() => preds.again(item.key)}
+              />
+            )}
+            {!asking && (step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
+            {isPhone && whatIf}
             {control && (
               <div className="scn-control">
                 <span className="scn-control-label">{control.label}: <span className="num">{format(sliders[bi], "int")}</span></span>
@@ -407,16 +433,17 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 </span>
               </div>
             )}
-            <div className="scn-callout" data-kind={step ? step.callout.kind : "key"}>
+            {!asking && <div className="scn-callout" data-kind={step ? step.callout.kind : "key"}>
               <span className="scn-callout-label">{CALLOUT_LABEL[step ? step.callout.kind : "key"]}</span>
               <p><Rich text={step ? step.callout.text : item.lesson.key} terms={terms} /></p>
-            </div>
+            </div>}
             <div className="scn-book">
               <span className="scn-book-label">From the book</span>
-              <p><Rich text={item.lesson.book} terms={terms} /></p>
+              {/* The book's example often states the answer, so it waits for the prediction. */}
+              {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
               <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
             </div>
-            {step && step.changed.length > 0 && (
+            {step && !asking && step.changed.length > 0 && (
               <div className="scn-changed">
                 <span className="scn-changed-label">What changed</span>
                 <ul>

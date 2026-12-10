@@ -98,6 +98,47 @@ export const scaling: SceneSpec = {
         "There are two ways out: a more powerful machine, or more machines sharing the work.",
       ],
       callout: { kind: "watch", text: "Past 100% busy, the queue grows without limit." },
+      whatIf: {
+        label: "Fix",
+        base: "One database",
+        options: [
+          {
+            id: "up", label: "Scale up", ref: COPE,
+            note: "Scaling up means moving to a more powerful machine. In our simulator it is twice as fast: the database drops to {up.util|pct} busy and p99 to {up.p99|ms}.",
+            show: ["users", "app", "dbup", "dbold"],
+            links: { in: "active", dbup: "active" },
+            flows: [{ link: "in", op: "read", rate: "rps" }, { link: "dbup", op: "read", rate: "rps" }],
+            util: { dbup: "up.util" },
+            stacks: {},
+            flags: [],
+            tags: { dbup: "twice as fast", dbold: "unplugged" },
+            chips: [
+              { id: "util", label: "Database busy", metric: "up.util", format: "pct", levelFrom: "up.util" },
+              { id: "p99", label: "p99 response time", metric: "up.p99", format: "ms", levelFrom: "up.util" },
+            ],
+          },
+          {
+            id: "out", label: "Scale out", ours: true,
+            note: "Split the data over two machines that share nothing: each is {out.util|pct} busy and p99 is {out.p99|ms} (our simulator). The router and key ranges are our illustration.",
+            show: ["users", "app", "router", "shard1", "shard2"],
+            links: { in: "active", "to-router": "active", "r-s1": "active", "r-s2": "active" },
+            flows: [
+              { link: "in", op: "read", rate: "rps" },
+              { link: "to-router", op: "read", rate: "rps" },
+              { link: "r-s1", op: "read", rate: "rps", tint: "shardA" },
+              { link: "r-s2", op: "read", rate: "rps", tint: "shardB" },
+            ],
+            util: { shard1: "out.util", shard2: "out.util" },
+            stacks: {},
+            flags: [],
+            linkTags: { "r-s1": "A–M", "r-s2": "N–Z" },
+            chips: [
+              { id: "util", label: "Each shard busy", metric: "out.util", format: "pct", levelFrom: "out.util" },
+              { id: "p99", label: "p99 response time", metric: "out.p99", format: "ms", levelFrom: "out.util" },
+            ],
+          },
+        ],
+      },
       changed: [{ sign: "~", text: "Load past what one database can serve" }],
     },
     {

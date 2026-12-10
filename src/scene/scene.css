@@ -678,3 +678,105 @@
 .scn-preview { position: relative; z-index: 1; pointer-events: none; }
 .scn-preview [data-explain]:not(.scn-hit) { pointer-events: auto; }
 .scn-preview .scn-label-card, .scn-preview .scn-label-chip { pointer-events: auto; }
+
+/* ---- what if (GH-73) -------------------------------------------------------------------------- */
+.scn-whatif { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.scn-whatif-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.scn-whatif-label { font-size: var(--t-label); font-weight: 500; color: var(--muted); }
+.scn-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--grid-major);
+}
+.scn-seg-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  transition-property: scale, background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.scn-seg-btn[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.scn-seg-btn:active { scale: 0.97; }
+@media (hover: hover) and (pointer: fine) {
+  .scn-seg-btn[aria-checked="false"]:hover { color: var(--ink); background: var(--tint); }
+}
+.scn-whatif-note {
+  max-width: 68ch;
+  font-size: var(--t-label);
+  line-height: 1.5;
+  color: var(--ink);
+  animation: scn-rise 220ms ease-out;
+}
+.scn-whatif-src { color: var(--gold-ink); font-weight: 500; white-space: nowrap; }
+
+/* ---- predict, then reveal (GH-74) ------------------------------------------------------------- */
+.scn-predict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--key-tint);
+}
+.scn-predict-label { font-size: var(--t-label); font-weight: 500; color: var(--accent); }
+.scn-predict-q { font-size: var(--t-lede); font-weight: 500; line-height: 1.4; }
+.scn-predict-options { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+.scn-predict-option {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--grid-major);
+  font-size: var(--t-ui);
+  font-weight: 500;
+  color: var(--ink);
+  transition-property: scale, background-color;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+.scn-predict-option:active { scale: 0.98; }
+@media (hover: hover) and (pointer: fine) {
+  .scn-predict-option:hover { background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
+}
+.scn-predict-skip {
+  padding: 4px 0;
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.scn-predict[data-state="reveal"] { animation: scn-rise 260ms ease-out; }
+.scn-predict-said { font-size: var(--t-ui); font-weight: 600; line-height: 1.45; }
+.scn-predict-mark { display: inline-block; margin-right: 6px; color: var(--accent); }
+.scn-predict[data-correct="true"] .scn-predict-mark { color: var(--good); }
+.scn-predict[data-correct="false"] .scn-predict-mark { color: var(--bad); }
+.scn-predict-why { font-size: var(--t-ui); line-height: 1.5; }
+.scn-predict-src { font-size: var(--t-caption); color: var(--muted); }
+.scn-chip[data-masked] .scn-chip-value { color: var(--faint); }
+.scn-chip[data-revealed] { animation: scn-chip-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.scn-chips > .scn-chip[data-revealed]:nth-child(2) { animation-delay: 50ms; }
+.scn-chips > .scn-chip[data-revealed]:nth-child(3) { animation-delay: 100ms; }
+.scn-chips > .scn-chip[data-revealed]:nth-child(4) { animation-delay: 150ms; }
+
+@keyframes scn-rise { from { opacity: 0; transform: translateY(4px); } }
+@keyframes scn-chip-in { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
+
+@media (max-width: 639px) {
+  .scn-seg-btn, .scn-predict-option, .scn-predict-skip { min-height: 44px; }
+  .scn-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .scn-seg-btn { padding: 6px 8px; line-height: 1.2; text-wrap: balance; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scn-whatif-note, .scn-predict[data-state="reveal"], .scn-chip[data-revealed] { animation: none; }
+}
+.scn-book-wait { font-family: var(--font-sans); font-style: normal; font-size: var(--t-label); color: var(--muted); }
