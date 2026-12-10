@@ -47,7 +47,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id 
   const tcNow = scenario.testCases.find((t) => t.id === caseId)!;
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
-    <section aria-label="Run results" className="absolute inset-x-0 bottom-0 z-10 max-h-[70dvh] overflow-y-auto border-t border-[#004add] bg-white/95 p-4 backdrop-blur-sm sm:max-h-[55%]">
+    <section aria-label="Run results" className="max-h-[55%] shrink-0 overflow-y-auto border-t border-[#004add] bg-white p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <select aria-label="Test case" value={caseId} onChange={(e) => { setCaseId(e.target.value); setState(null); setRefusal(null); onBottleneck(null); }} className="w-full min-w-0 max-w-full border border-neutral-300 bg-white px-2 py-2 text-base sm:w-auto sm:py-1.5 sm:text-sm">
           {scenario.testCases.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}

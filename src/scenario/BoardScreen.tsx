@@ -19,6 +19,7 @@ import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
 import { Palette } from "./Palette";
 import { EntityInspector, StoreKind } from "./ModelInspector";
+import { ModelRun } from "./ModelRun";
 import { LiveCounts } from "./ModelResults";
 import { loadPanels, savePanels, type Panels } from "./panels";
 import { load, save } from "./persist";
@@ -247,8 +248,12 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     </>
   );
   const board = (
-    <div className="relative min-h-0 min-w-0 flex-1 bg-white/60">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
+      {/* The run panel sits under the board, not over it, so zoom and undo stay in reach. */}
+      <div className="relative min-h-0 flex-1">
       <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
+      </div>
+      {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
       {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} onBottleneck={setBottleneck} />}
       {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
     </div>
