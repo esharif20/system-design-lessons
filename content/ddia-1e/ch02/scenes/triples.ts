@@ -45,7 +45,7 @@ const STATEMENTS = ["lucy", "alain", "triples"];
 
 export const triples: SceneSpec = {
   id: "triples-datalog",
-  title: "Triples, SPARQL and Datalog",
+  title: "Triples, SPARQL, CODASYL and Datalog",
   entities,
   links,
   legend: ["read", "write"],
@@ -169,7 +169,7 @@ export const triples: SceneSpec = {
 
 export const triplesBlock: SceneBlock = {
   scene: triples,
-  title: "Triples, SPARQL and Datalog",
+  title: "Triples, SPARQL, CODASYL and Datalog",
   covers: ["6.7", "6.8", "6.9", "6.10", "6.11"],
   metrics: () => CH2_METRICS,
   source: "book",

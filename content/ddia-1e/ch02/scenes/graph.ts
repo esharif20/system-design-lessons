@@ -72,7 +72,7 @@ const LIVES_PATH = ["lucy-lives", "london-england", "england-uk", "uk-europe"];
 
 export const graph: SceneSpec = {
   id: "graph",
-  title: "Lucy and Alain: a property graph",
+  title: "Graph-like data models",
   entities: [...lucyGraph, ...mixed],
   links: [...lucyEdges, ...mixedEdges],
   legend: ["read"],
@@ -159,7 +159,7 @@ export const graph: SceneSpec = {
 
 export const graphBlock: SceneBlock = {
   scene: graph,
-  title: "Lucy and Alain",
+  title: "Graph-like data models",
   covers: ["6.1", "6.2", "6.4", "6.5"],
   featured: true,
   metrics: () => CH2_METRICS,
