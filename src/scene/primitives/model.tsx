@@ -72,7 +72,9 @@ function Rows({ e, faces, rows, scan, still, kind }: { e: Entity; faces: Faces; 
   );
 }
 
-function DocLines({ e, rows }: { e: Entity; rows: number }) {
+// A document's lines; a scan lights its matched lines and runs a cursor down every line, so a read
+// or rewrite of the whole document shows as touching all of it.
+function DocLines({ e, rows, scan, still }: { e: Entity; rows: number; scan?: Scan; still: boolean }) {
   const s = sizeOf(e);
   const k = e.scale ?? 1;
   const [x, y] = e.at;
@@ -87,8 +89,14 @@ function DocLines({ e, rows }: { e: Entity; rows: number }) {
         const ry = y + pad + rowD * (r + 0.5);
         const x0 = x + pad + 0.18 * k + ind;
         const x1 = x0 + (s.w - pad * 2 - 0.2 * k - ind) * (r % 3 === 0 ? 0.55 : 0.8);
-        return <path key={r} d={seg(x0, ry, x1, ry, s.h)} {...LINE} strokeWidth={2} opacity={r % 3 === 0 ? 0.6 : 0.4} />;
+        return (
+          <g key={r}>
+            {scan?.match.includes(r) && <path d={pathOf(tile(x + pad, y + pad + rowD * r + 0.03 * k, s.w - pad * 2, rowD - 0.06 * k, 0, s.h))} fill={HIT} opacity={0.35} data-match={r} />}
+            <path d={seg(x0, ry, x1, ry, s.h)} {...LINE} strokeWidth={2} opacity={r % 3 === 0 ? 0.6 : 0.4} />
+          </g>
+        );
       })}
+      {scan?.mode === "loop" && <Cursor x={x + pad} y={y + pad} w={s.w - pad * 2} rowD={rowD} rows={rows} z={s.h} match={scan.match} still={still} />}
     </g>
   );
 }
@@ -135,7 +143,7 @@ export function ModelShape({ e, faces, rows, scan, still, halo }: { e: Entity; f
           {halo}
           <Footprint x={x} y={y} w={s.w} d={s.d} faces={faces} />
           <Block x={x} y={y} w={s.w} d={s.d} h={s.h} faces={faces} chamfer={0.06 * k} />
-          <DocLines e={e} rows={n} />
+          <DocLines e={e} rows={n} scan={scan} still={still} />
         </g>
       );
     case "vertex": {
