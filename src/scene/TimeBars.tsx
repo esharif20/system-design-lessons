@@ -1,0 +1,48 @@
+// A small figure under the stage: rows of bars along one shared time (or cost) axis, for what the
+// iso stage cannot show: how a wait splits up, which call the reply waits for, where the cost goes.
+// A step authors it as `timeline`; values are metric names, like everything else in a step.
+import { fill } from "./bind";
+import type { Metrics, TimelineSpec } from "./types";
+import "./timebars.css";
+
+export type BoundRow = { label: string; total: number; segs: { text: string; value: number; tone: string }[] };
+
+export function bindTimeline(t: TimelineSpec, m: Metrics): { rows: BoundRow[]; longest: number } {
+  const num = (v: number | string) => {
+    if (typeof v === "number") return v;
+    if (!(v in m)) throw new Error(`scene metric "${v}" is not defined`);
+    return m[v];
+  };
+  const rows = t.rows
+    .filter((r) => !r.when || num(r.when) >= 1)
+    .map((r) => {
+      const segs = r.segs.map((s) => ({ text: fill(s.text, m), value: num(s.value), tone: s.tone }));
+      return { label: fill(r.label, m), total: segs.reduce((n, s) => n + s.value, 0), segs };
+    });
+  return { rows, longest: Math.max(0, ...rows.map((r) => r.total)) };
+}
+
+export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metrics }) {
+  if (!spec) return null;
+  const { rows, longest } = bindTimeline(spec, metrics);
+  return (
+    <figure className="scn-time" data-barrier={spec.barrier ? true : undefined}>
+      <figcaption>{fill(spec.title, metrics)}</figcaption>
+      <ul>
+        {rows.map((r, k) => (
+          <li key={k}>
+            <span className="scn-time-label">{r.label}</span>
+            <span className="scn-time-track">
+              <span className="scn-time-bar" style={{ width: `${(r.total / longest) * 100}%` }}>
+                {r.segs.map((s, i) => (
+                  <span key={i} className="scn-time-seg" data-tone={s.tone} style={{ flexGrow: s.value }} title={s.text}>{s.text}</span>
+                ))}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {spec.barrier && <p className="scn-time-barrier">{fill(spec.barrier, metrics)} →|</p>}
+    </figure>
+  );
+}

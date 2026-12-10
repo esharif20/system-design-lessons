@@ -9,6 +9,7 @@ import { Block, Footprint, STROKE } from "./block";
 import { Cylinder } from "./cylinder";
 import { ModelShape } from "./model";
 import { Author, Crowd, Followers } from "./people";
+import { FleetGrid } from "./fleet";
 
 export const QUEUE_SLOTS = 5;
 
@@ -146,6 +147,7 @@ export function EntityShape({
       );
     }
     case "database": {
+      if (e.variant === "fleet") return <FleetGrid x={x} y={y} w={s.w} d={s.d} h={s.h} faces={faces} still={staticFill} />;
       const shards = Math.min(8, e.shards ?? 1);
       if (shards <= 1) {
         return (
