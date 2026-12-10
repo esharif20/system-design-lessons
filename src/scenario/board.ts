@@ -105,15 +105,16 @@ export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];
 export const paramKeysFor = (t: ComponentType) => Object.keys(ComponentParams[t].shape);
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type ViewState = { scrollX: number; scrollY: number; zoom: number; width: number; height: number };
+export type ViewState = { scrollX: number; scrollY: number; zoom: number; width: number; height: number; rem?: number };
 
 // Where a new component goes: the first free slot inside the visible board, clear of Excalidraw's
 // own panels (style sidebar on the left on wide screens, tool column on the right on phones, the
-// top toolbar and hint). When the visible board is full the scan carries on below it, and the
+// top toolbar and hint). Excalidraw sizes those in rem, so the insets follow the root size. When the visible board is full the scan carries on below it, and the
 // caller scrolls the new shape into view, so shapes never land on top of each other.
 export function pickSpawn(view: ViewState, existing: readonly Box[], size: { w: number; h: number }): { x: number; y: number } {
   const wide = view.width >= 640;
-  const inset = { left: wide ? 232 : 16, right: wide ? 16 : 64, top: wide ? 100 : 76 };
+  const k = (view.rem ?? 16) / 16;
+  const inset = { left: (wide ? 232 : 16) * k, right: (wide ? 16 : 64) * k, top: (wide ? 100 : 76) * k };
   const z = view.zoom || 1;
   const left = inset.left / z - view.scrollX;
   const top = inset.top / z - view.scrollY;
