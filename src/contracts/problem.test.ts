@@ -34,6 +34,21 @@ describe("Problem", () => {
     expect(messages(p)).toEqual(expect.arrayContaining(["approach and wrong-design ids must be unique", "default must lie in [min, max]"]));
   });
 
+  it("needs bands for a predict problem and a valid answer and probes for a spot question", () => {
+    expect(messages({ ...raw(), format: "predict" })).toContain("a predict problem needs bands");
+    expect(messages({ ...raw(), format: "predict", predict: { bands: [{ testCase: "main", low: 5, high: 1 }] } })).toContain("low must be below high");
+    const claim = { kind: "fails", invariants: [] };
+    const spot = {
+      promptMd: "?",
+      answer: "zz",
+      options: ["a", "b", "c"].map((id) => ({ id, label: id, claim: id === "c" ? { ...claim, probe: "nope" } : claim, whyMd: "x" })),
+    };
+    const m = messages({ ...raw(), approaches: [], wrong: [], spot });
+    expect(m).toEqual(expect.arrayContaining(["no option zz", "unknown probe nope"]));
+    expect(m).not.toContain("a problem needs two approaches");
+    expect(messages({ ...raw(), approaches: [] })).toContain("a problem needs two approaches");
+  });
+
   it("only takes category:thing tags", () => {
     expect(Tag.safeParse("cache:aside").success).toBe(true);
     expect(Tag.safeParse("fails:ticket-drop.p99").success).toBe(true);

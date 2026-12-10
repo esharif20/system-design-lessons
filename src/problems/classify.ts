@@ -3,6 +3,7 @@
 // simulator result. The first approach or wrong design whose predicate holds wins, most specific first.
 // Pure: no simulator calls here (src/problems/feedback.ts runs it).
 import type { ComponentType, DesignGraph, Problem, SimResult, Tag } from "@/src/contracts";
+import { getProfile } from "@/src/sim";
 
 // Above this a node is treated as saturated: a queueing tier this busy has a tail that grows without
 // limit as load creeps up, so the label holds just below 100%.
@@ -31,9 +32,22 @@ export function normalise(graph: DesignGraph): NormalGraph {
 const tierSize = (g: DesignGraph) =>
   g.nodes.filter((n) => n.type === "app_server").reduce((s, n) => s + (n.params.instances ?? 1) * (n.params.concurrency ?? 1), 0);
 
-// `baseline` is the problem's start design: with it, `tier:scale-out` means the app tier grew from it;
-// without one, any app server with more than one instance counts.
-export function structureTags(graph: DesignGraph, baseline?: DesignGraph): Tag[] {
+// A machine with this many workers is a big one: "scale up" rather than out.
+export const BIG_MACHINE = 16;
+
+const total = (g: DesignGraph, t: ComponentType, k: string) => g.nodes.filter((n) => n.type === t).reduce((s, n) => s + (n.params[k] ?? 1), 0);
+// The slowest model call's mean time, from its param or its catalogue profile.
+const slowestLlmMs = (g: DesignGraph) =>
+  Math.max(0, ...g.nodes.filter((n) => n.type === "llm_call").map((n) => n.params.serviceMs ?? getProfile(n.type, n.profile).readMs.typical));
+
+export type OpKinds = ReadonlyMap<string, "read" | "write">;
+// Operation kinds from a problem's test cases, so fan-out can be told apart by direction.
+export const opKinds = (p: Pick<Problem, "testCases">): OpKinds => new Map(p.testCases.flatMap((t) => t.load.operations.map((o) => [o.name, o.kind] as const)));
+
+// `baseline` is the problem's start design: with it, `tier:scale-out`, `lb:scale-out`, `llm:faster` and
+// `llm:more-concurrency` compare against it; without one, the first two mean more than one instance
+// and the last two never apply. `ops` gives each operation's kind for the fan-out tags.
+export function structureTags(graph: DesignGraph, baseline?: DesignGraph, ops: OpKinds = new Map()): Tag[] {
   const tags = new Set<Tag>();
   const node = new Map(graph.nodes.map((n) => [n.id, n]));
   const has = (t: ComponentType) => graph.nodes.some((n) => n.type === t);
@@ -43,7 +57,18 @@ export function structureTags(graph: DesignGraph, baseline?: DesignGraph): Tag[]
     if (target?.type === "cache") tags.add("cache:aside");
     if (node.get(e.from)?.type === "cache") tags.add("cache:read-through");
     if (node.get(e.to)?.type === "queue") tags.add("write:async-queue"); // a queue replies once the message is stored
+    if (e.fanout > 1) {
+      // An edge with no ops list carries every operation.
+      const kinds = new Set(e.ops ? e.ops.map((o) => ops.get(o)) : ops.values());
+      if (kinds.has("read")) tags.add("fanout:on-read");
+      if (kinds.has("write")) tags.add("fanout:on-write");
+    }
   }
+  // Two calls from one node in the same order group, for the same operation, run side by side.
+  const opNames = ops.size ? [...ops.keys()] : [""];
+  const sync = graph.edges.filter((e) => !e.async && !e.missOf && node.get(e.from)?.type !== "client");
+  const parallel = sync.some((a) => sync.some((b) => a !== b && a.from === b.from && a.order === b.order && opNames.some((o) => (!a.ops || a.ops.includes(o)) && (!b.ops || b.ops.includes(o)))));
+  if (parallel) tags.add("calls:parallel");
   if (has("cache")) tags.add("cache:any");
   if (has("cdn")) tags.add("cache:cdn");
   for (const n of graph.nodes) {
@@ -55,6 +80,14 @@ export function structureTags(graph: DesignGraph, baseline?: DesignGraph): Tag[]
   if (has("worker")) tags.add("tier:workers");
   const size = tierSize(graph);
   if (baseline ? size > tierSize(baseline) : graph.nodes.some((n) => n.type === "app_server" && (n.params.instances ?? 1) > 1)) tags.add("tier:scale-out");
+  if (has("app_server") && total(graph, "app_server", "instances") === 1) tags.add("tier:single");
+  if (graph.nodes.some((n) => n.type === "app_server" && (n.params.concurrency ?? 1) >= BIG_MACHINE)) tags.add("tier:scale-up");
+  const lbs = total(graph, "load_balancer", "instances");
+  if (has("load_balancer") && (baseline ? lbs > total(baseline, "load_balancer", "instances") : lbs > 1)) tags.add("lb:scale-out");
+  if (baseline && has("llm_call")) {
+    if (slowestLlmMs(graph) < slowestLlmMs(baseline)) tags.add("llm:faster");
+    if (total(graph, "llm_call", "concurrency") > total(baseline, "llm_call", "concurrency")) tags.add("llm:more-concurrency");
+  }
   return [...tags].sort();
 }
 
@@ -92,7 +125,7 @@ export function pick(tags: Tag[], approaches: Candidate[], wrong: Candidate[]): 
 
 // `results` holds one run per test case; result tags from every case are pooled, so a design that only
 // breaks under the burst still reads as saturated.
-export function classify(problem: Pick<Problem, "approaches" | "wrong" | "start">, graph: DesignGraph, results: SimResult[]): { tags: Tag[]; match: Match } {
-  const tags = [...new Set([...structureTags(graph, problem.start), ...results.flatMap((r) => resultTags(graph, r))])].sort();
+export function classify(problem: Pick<Problem, "approaches" | "wrong" | "start" | "testCases">, graph: DesignGraph, results: SimResult[]): { tags: Tag[]; match: Match } {
+  const tags = [...new Set([...structureTags(graph, problem.start, opKinds(problem)), ...results.flatMap((r) => resultTags(graph, r))])].sort();
   return { tags, match: pick(tags, problem.approaches, problem.wrong) };
 }

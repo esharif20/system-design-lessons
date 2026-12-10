@@ -171,10 +171,11 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       <div aria-live="polite">
         {checking && <p className="t-ui text-muted">Working out your approach</p>}
         {error && <p role="alert" className="t-ui text-bad">{error}</p>}
-        {feedback && !checking && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} />}
+        {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} />}
       </div>
 
-      {feedback || revealed ? (
+      {/* Predict and spot problems describe no approaches, so there is nothing to reveal. */}
+      {problem.approaches.length === 0 ? null : feedback || revealed ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} />
       ) : (
         <button type="button" onClick={() => { setRevealed(true); check(); }} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
