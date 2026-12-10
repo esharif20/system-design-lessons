@@ -10,7 +10,6 @@ import { useAttempt } from "./attempts";
 import { Prose } from "./Prose";
 import { useAsk, type Ask } from "./questionClient";
 import type { SpotAnswer } from "./question.worker";
-import { ExplainBack } from "./Tutor";
 
 export function SpotQuestion({ problem, terms, ask: injected, board = true }: { problem: Problem; terms: Terms; ask?: Ask; board?: boolean }) {
   const own = useAsk();
@@ -98,7 +97,6 @@ export function SpotQuestion({ problem, terms, ask: injected, board = true }: { 
             {answer.notes.length > 0 && <ul className="t-caption mt-4">{answer.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           </section>
         )}
-        {answer?.correct && <ExplainBack problemId={problem.id} trigger="solved" terms={terms} />}
       </div>
     </div>
   );

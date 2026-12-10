@@ -41,8 +41,8 @@ it("names a blank box on the Run screen", async () => {
   window.localStorage.clear();
   render(<BoardScreen scenario={toView(scenario)} step="run" port={port} />);
   await runSkipping();
-  const problems = await screen.findByLabelText("Problems on your board");
-  expect(problems.textContent).toContain("Ignored a rectangle that is not a component (doodle).");
+  const ignored = await screen.findByLabelText("Ignored on your board");
+  expect(ignored.textContent).toContain("Ignored a rectangle that is not a component (doodle)");
 });
 
 it("folds the results away to one verdict line, remembers that, and opens again on a run", async () => {

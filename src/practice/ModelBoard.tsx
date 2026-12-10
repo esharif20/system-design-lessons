@@ -112,9 +112,9 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
       </div>
 
       {feedback?.value.passed && !stale ? (
-        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" terms={terms} />
+        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" design={{ model: model.model }} terms={terms} />
       ) : (
-        <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} runs={runs} terms={terms} />
+        <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} terms={terms} />
       )}
 
       {feedback || revealed ? (

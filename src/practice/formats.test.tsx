@@ -128,9 +128,9 @@ describe("variants", () => {
 });
 
 describe("run results on a problem", () => {
-  const r = { ops: {}, nodes: [], invariants: [], warnings: [], monthlyCostUsd: 0 } as unknown as SimResult;
+  const r = { ops: { read: { errorRate: 0 } }, nodes: [], invariants: [], warnings: [], monthlyCostUsd: 0 } as unknown as SimResult;
   it("hides cost where nothing is costed", () => {
-    expect(renderToStaticMarkup(createElement(RunResults, { mine: r, refs: [], testCaseLabel: "t" }))).toContain("Monthly cost");
-    expect(renderToStaticMarkup(createElement(RunResults, { mine: r, refs: [], testCaseLabel: "t", showCost: false }))).not.toContain("Monthly cost");
+    expect(renderToStaticMarkup(createElement(RunResults, { mine: r, refs: [], testCaseLabel: "t" }))).toContain("Estimated cloud bill");
+    expect(renderToStaticMarkup(createElement(RunResults, { mine: r, refs: [], testCaseLabel: "t", showCost: false }))).not.toContain("Estimated cloud bill");
   });
 });

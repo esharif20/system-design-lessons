@@ -54,56 +54,109 @@ export function Verdict({ mine }: { mine: SimResult }) {
   return <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Failed: {total - passed} of {total} checks</p>;
 }
 
+// When nothing got through, one plain sentence on where requests stop and the single next step, from
+// the first unserved warning: "unserved: <op> stops at <id>: <why>; <step>" or "no route: <why>; <step>".
+export function leadFor(warnings: string[], labelOf: (nodeId: string) => string = (id) => id): { why: string; step?: string } | null {
+  const w = warnings.find(isUnserved);
+  if (!w) return null;
+  const m = /^unserved: (\S+) stops at (\S+): (.*)$/.exec(w);
+  const reason = m ? m[3] : w.replace(/^no route: /, "");
+  // The reasons end with what to add, after a semicolon or a full stop.
+  const parts = reason.split(/; |\. /);
+  const step = parts.length > 1 ? parts.pop() : undefined;
+  const why = parts.join("; ").replaceAll("_", " ");
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  return { why: m ? `Requests stop at ${labelOf(m[2])}: ${why}.` : `${cap(why)}.`, ...(step ? { step: `${cap(step)}.` } : {}) };
+}
+
+// Cost means something only for a design that answered requests: no unserved operation and some
+// requests served. A board with nothing behind its front door has no bill worth quoting.
+export const servedAnything = (mine: SimResult) => !mine.warnings.some(isUnserved) && Object.values(mine.ops).some((o) => o.errorRate < 1);
+
+export const COST_NOTE = "Worked out from list prices for each component instance (on-demand cloud prices in the simulator's catalogue, each with its source) and any per-call charges at this load. It is an estimate for the design you drew, not what this site costs to run.";
+
+// Generic-profile components carry no price in the catalogue, so the bill leaves them out; say which.
+export const unpricedLine = (names: string[]) =>
+  `Not included: ${names.join(", ")} ${names.length === 1 ? "uses" : "use"} the generic profile, which has no price. Pick a named profile in the inspector to include ${names.length === 1 ? "it" : "them"}.`;
+
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
 // `boardWarnings` are the board's own (shapes that are not components, loose arrows); `labelOf` lets
 // the unserved warnings name what the person drew instead of node ids. `showCost` false hides cost
 // where nothing is costed (practice problems with no cost check would read "0.0p").
-export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf, showCost = true }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string; showCost?: boolean }) {
+export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf, showCost = true, unpriced = [] }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string; showCost?: boolean; unpriced?: string[] }) {
   const p99 = worstP99(mine.samples);
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
   const refMedian = (pick: (r: SimResult) => number[] | null | undefined) => refs.map((r) => median(pick(r) ?? [])).filter(Number.isFinite);
   const unserved = mine.warnings.filter(isUnserved).map((w) => nameStop(w, labelOf));
   const rows = [...mine.invariants].sort((a, b) => Number(a.pass) - Number(b.pass)); // failures first
+  const lead = leadFor(mine.warnings, labelOf);
+  const costed = showCost && servedAnything(mine);
+  const runs = mine.samples ? cost.length : 1;
+
+  const checkList = (
+    <ul className="mt-2 space-y-2" aria-label="Test case checks">
+      {rows.map((i) => {
+        const inv = checks?.find((c) => c.id === i.id);
+        const unmeasured = notMeasured(inv, mine.ops);
+        const ok = i.pass && !unmeasured;
+        const d = describe(i, inv);
+        const got = unmeasured ? "Not measured: no request was served" : d.got;
+        return (
+          <li key={i.id} className={`flex min-h-11 items-start gap-2 border border-l-4 px-3 py-2 text-[13px] sm:text-sm ${ok ? "border-green-700 bg-green-50 text-green-900" : "border-orange-700 bg-orange-50 text-orange-900"}`}>
+            <span aria-hidden className="font-semibold">{ok ? "✓" : "✗"}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-2">
+              <span>{d.expected}</span>
+              <span className="hidden sm:inline" aria-hidden>·</span>
+              <span className="font-mono tabular-nums">{got}</span>
+            </span>
+            <span className="text-xs font-semibold">{ok ? "Passed" : "Failed"}<span className="sr-only"> check</span></span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <div>
       <p className="text-sm font-medium">{testCaseLabel}</p>
       <Verdict mine={mine} />
-      {(unserved.length > 0 || boardWarnings.length > 0) && (
-        <ul className="mt-2 space-y-1 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900" aria-label="Problems on your board">
-          {unserved.map((w, i) => <li key={`u${i}`}>{w}</li>)}
-          {boardWarnings.map((w, i) => <li key={`b${i}`}>{w}</li>)}
-        </ul>
+      {lead ? (
+        <>
+          <div className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900" aria-label="What to do next" role="group">
+            <p>{lead.why}</p>
+            {lead.step && <p className="mt-1 font-semibold">{lead.step}</p>}
+          </div>
+          <details className="mt-2">
+            <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Details</summary>
+            <ul className="space-y-1 text-sm text-orange-900" aria-label="Problems on your board">
+              {unserved.map((w, i) => <li key={i}>{w}</li>)}
+            </ul>
+            {checkList}
+          </details>
+        </>
+      ) : (
+        checkList
       )}
-      <ul className="mt-2 space-y-2" aria-label="Test case checks">
-        {rows.map((i) => {
-          const inv = checks?.find((c) => c.id === i.id);
-          const unmeasured = notMeasured(inv, mine.ops);
-          const ok = i.pass && !unmeasured;
-          const d = describe(i, inv);
-          const got = unmeasured ? "Not measured: no request was served" : d.got;
-          return (
-            <li key={i.id} className={`flex min-h-11 items-start gap-2 border border-l-4 px-3 py-2 text-[13px] sm:text-sm ${ok ? "border-green-700 bg-green-50 text-green-900" : "border-orange-700 bg-orange-50 text-orange-900"}`}>
-              <span aria-hidden className="font-semibold">{ok ? "✓" : "✗"}</span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:gap-x-2">
-                <span>{d.expected}</span>
-                <span className="hidden sm:inline" aria-hidden>·</span>
-                <span className="font-mono tabular-nums">{got}</span>
-              </span>
-              <span className="text-xs font-semibold">{ok ? "Passed" : "Failed"}<span className="sr-only"> check</span></span>
-            </li>
-          );
-        })}
-      </ul>
-      {showCost && <p className="mt-3 text-sm">Monthly cost: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span></p>}
+      {/* Shapes that are not components and loose arrows: worth knowing, never the headline. */}
+      {boardWarnings.length > 0 && <p className="mt-2 text-xs text-neutral-600" aria-label="Ignored on your board">Not counted: {boardWarnings.map((w) => w.replace(/\.$/, "")).join("; ")}.</p>}
+      {costed && (
+        <p className="mt-3 text-sm">
+          Estimated cloud bill for this design: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span> a month
+          <span className="mt-0.5 block text-xs text-neutral-600">{COST_NOTE}</span>
+          {unpriced.length > 0 && <span className="mt-0.5 block text-xs text-neutral-600">{unpricedLine(unpriced)}</span>}
+        </p>
+      )}
       <details className="mt-2">
-        <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread across 20 runs</summary>
+        <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread</summary>
         <div className="mt-2 grid gap-4 sm:grid-cols-3">
           {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
-          {showCost && <Histogram title="Monthly cost" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />}
+          {costed && <Histogram title="Estimated cloud bill a month" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />}
           {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
         </div>
-        <p className="mt-2 text-xs text-neutral-600">Blue: your design. Grey dashed ticks: three reference designs, unnamed until you submit.</p>
+        <p className="mt-2 text-xs text-neutral-600">
+          From {runs} seeded {runs === 1 ? "run" : "runs"}. Blue: your design.{refs.length > 0 && ` Grey dashed ticks: ${refs.length === 1 ? "a reference design" : `${refs.length} reference designs`}, unnamed until you submit.`}
+        </p>
       </details>
     </div>
   );

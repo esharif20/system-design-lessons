@@ -216,3 +216,13 @@ export function storesOnBoard(elements: readonly BoardElement[], label: (sdmId: 
   return elements.filter((e) => !e.isDeleted && sdmOf(e).type === "database").map((e) => ({ id: String(sdmOf(e).id), label: label(String(sdmOf(e).id)) }));
 }
 
+
+// Whether any shape overlaps the visible part of the board, in scene coordinates.
+export function anyInView(els: readonly { x: number; y: number; width: number; height: number }[], v: { scrollX: number; scrollY: number; zoom: number; width: number; height: number }): boolean {
+  const x0 = -v.scrollX, y0 = -v.scrollY, x1 = x0 + v.width / v.zoom, y1 = y0 + v.height / v.zoom;
+  return els.some((e) => {
+    const ax = Math.min(e.x, e.x + e.width), bx = Math.max(e.x, e.x + e.width);
+    const ay = Math.min(e.y, e.y + e.height), by = Math.max(e.y, e.y + e.height);
+    return bx >= x0 && ax <= x1 && by >= y0 && ay <= y1;
+  });
+}
