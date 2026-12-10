@@ -72,7 +72,7 @@
 .bk-list { display: grid; gap: 40px; }
 .bk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .bk[data-coming] .bk-cover { opacity: 0.8; } /* dim the cover, not its text: muted copy must keep 4.5:1 */
-.bk[data-coming] .bk-cover { max-inline-size: 140px; }
+/* One cap for every cover, in px: a stepped-up root size must not stretch the cover past its image. */
 .bk-cover { max-inline-size: 240px; }
 /* The cover opens the book, and says so: a lift and a deeper shadow on hover or focus, and words under it. */
 .bk-open { display: block; cursor: pointer; border-radius: 10px; }
@@ -83,7 +83,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .bk-open:is(:hover, :focus-visible) > :first-child { transform: translateY(-6px) rotate(-1deg); }
 }
-/* The cover is drawn at 96 to 320px wide: its type follows the cover's width, not the page's, so the
+/* The cover is drawn at 96 to 240px wide: its type follows the cover's width, not the page's, so the
    title fits the small "coming" cover and the phone thumbnail as it does the large one. */
 .bk-plate { container-type: inline-size; padding: 8%; } /* % of the cover width; cqi here would be the viewport's */
 .bk-plate > span, .bk-plate p:last-child { font-size: clamp(8px, 5.4cqi, 13px); }
@@ -123,7 +123,6 @@
 }
 @media (min-width: 1024px) {
   .bk { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px; }
-  .bk-cover { max-inline-size: 20rem; }
 }
 @media (min-width: 1920px) {
   .bk-chapters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
