@@ -73,7 +73,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
     <header className="sticky top-0 z-50 w-full border-b border-grid-major bg-paper">
       <nav
         aria-label="Main"
-        className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-[clamp(16px,2.5vw,40px)] sm:gap-6"
+        className="mx-auto flex h-14 w-full max-w-(--frame) items-center gap-3 px-[clamp(16px,2.5vw,40px)] sm:gap-6"
       >
         <Link href="/" className="wordmark shrink-0 whitespace-nowrap text-ink">
           System design<span className="text-accent">.</span>

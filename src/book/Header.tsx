@@ -22,7 +22,7 @@ export function BookTitle({ title }: { title: string }) {
 function Stat({ label, value, of }: { label: string; value: number; of?: number }) {
   return (
     <div className="min-w-0">
-      <div className="text-[13px] font-medium text-muted">{label}</div>
+      <div className="text-[0.8125rem] font-medium text-muted">{label}</div>
       <div className="num mt-0.5 text-xl font-semibold text-ink">
         <CountUp to={value} duration={1.2} />
         {of !== undefined && <span className="text-muted"> / {of}</span>}
@@ -83,7 +83,7 @@ export function BookSidebar({
     <aside className="rounded-[10px] bg-paper p-4 sm:grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-stretch sm:gap-6 sm:p-5 lg:sticky lg:top-20 lg:block lg:p-6">
       {/* Typographic cover: compact strip on phone, portrait plate on tablet, top plate on desktop. */}
       <div className="flex flex-col justify-between border-b border-grid-major pb-5 sm:min-h-[240px] sm:border-b-0 sm:border-e sm:pb-0 sm:pe-6 lg:min-h-[200px] lg:border-e-0 lg:border-b lg:pe-0 lg:pb-6">
-        <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-muted">
+        <div className="flex items-center justify-between gap-2 text-[0.8125rem] font-medium text-muted">
           <span>{edition}</span>
           <span className="h-1 w-8 shrink-0 bg-accent" aria-hidden="true" />
         </div>

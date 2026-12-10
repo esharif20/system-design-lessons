@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { loadBook } from "@/src/content";
 import { ChapterList } from "./ChapterList";
 import { chapterCards } from "./chapters";
+import { ch01Map } from "@/content/ddia-1e/ch01/scenes/map";
+import { ch02Map } from "@/content/ddia-1e/ch02/scenes/map";
 
 describe("book page chapters", () => {
   const book = loadBook("ddia-1e");
@@ -14,10 +16,14 @@ describe("book page chapters", () => {
     const two = chapterCards(withLive([1, 2]), (n) => (n === 1 ? 2 : 3));
     expect(two.slice(0, 3).map((c) => c.scenarios)).toEqual([2, 3, 0]); // coming chapters offer none
     const [one, second] = renderToStaticMarkup(<ChapterList chapters={two} />).split('href="/books/ddia-1e/ch02"');
-    expect(one).toContain("Fan-out on write vs read");
+    expect(one).toContain('data-preview="ch1"');
+    expect(one).toContain(ch01Map.caption);
     expect(one).not.toContain('data-preview="ch2"');
     expect(second).toContain('data-preview="ch2"');
-    expect(second).not.toContain("Fan-out on write vs read");
+    expect(second).toContain(ch02Map.caption);
+    expect(second).not.toContain('data-preview="ch1"');
+    // The old placeholder and its caption are gone.
+    expect(one + second).not.toContain("Interactive scene preview");
     expect(one).toContain('>2</span> practice scenarios');
     expect(second).toContain('>3</span> practice scenarios');
   });

@@ -21,9 +21,9 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
 
   return (
     <main className="flex-1 bg-[#f3f5f9]">
-      <div className="mx-auto w-full max-w-[1600px] px-[clamp(16px,2.5vw,40px)] pb-12 pt-6 sm:pb-16 sm:pt-8 lg:pt-10">
+      <div className="mx-auto w-full max-w-(--frame) px-[clamp(16px,2.5vw,40px)] pb-12 pt-6 sm:pb-16 sm:pt-8 lg:pt-10">
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="lg:sticky lg:top-20 lg:col-span-4">
+          <div className="lg:sticky lg:top-20 lg:col-span-4 2xl:col-span-3">
             <BookSidebar
               bookId={id}
               title={book.title}
@@ -37,7 +37,7 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
             />
           </div>
 
-          <div className="min-w-0 lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8 2xl:col-span-9">
             <ChapterList chapters={cards} />
           </div>
         </div>
