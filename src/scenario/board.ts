@@ -2,6 +2,7 @@
 // under plain vitest. The scene is the source of truth; the graph is derived from it on every change.
 import { ComponentParams, PROFILES, type ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
+import { boxOf, type Box, type El } from "@/src/whiteboard/outline";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
 import { canvasToModel, entityOf } from "@/src/whiteboard/toModel";
 import type { DataModelKind, Domain } from "@/src/contracts/scenario";
@@ -104,22 +105,12 @@ export const PARAM_FIELDS: Record<ComponentType, ParamField[]> = {
 export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];
 export const paramKeysFor = (t: ComponentType) => Object.keys(ComponentParams[t].shape);
 
-export type Box = { x: number; y: number; w: number; h: number };
+export type { Box };
 // The box around everything drawn in an element's group: a kit component's marks reach past its
-// outline (the funnel's neck, the laptop's base). A line's x and y are where its points start, not
-// its top-left corner, so its points are measured too. Rotation is ignored, as the kit never rotates.
+// outline (the funnel's neck, the laptop's base).
 export function groupBox(elements: readonly BoardElement[], el: BoardElement): Box {
-  const group = (el as { groupIds?: readonly string[] }).groupIds?.at(-1);
-  const parts = group ? elements.filter((e) => !e.isDeleted && e.type !== "arrow" && (e as { groupIds?: readonly string[] }).groupIds?.includes(group)) : [el];
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const e of parts) {
-    const pts = (e as { points?: readonly (readonly [number, number])[] }).points ?? [[0, 0]];
-    const ex = (e.x ?? 0) + Math.min(...pts.map((p) => p[0]));
-    const ey = (e.y ?? 0) + Math.min(...pts.map((p) => p[1]));
-    x0 = Math.min(x0, ex); y0 = Math.min(y0, ey);
-    x1 = Math.max(x1, ex + (e.width ?? 0)); y1 = Math.max(y1, ey + (e.height ?? 0));
-  }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  const group = (el as El).groupIds?.at(-1);
+  return boxOf((group ? elements.filter((e) => !e.isDeleted && e.type !== "arrow" && (e as El).groupIds?.includes(group)) : [el]) as El[]);
 }
 export type ViewState = { scrollX: number; scrollY: number; zoom: number; width: number; height: number; rem?: number };
 

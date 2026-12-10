@@ -1,3 +1,4 @@
+import { outlineId } from "./outline";
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
@@ -94,7 +95,7 @@ describe("whiteboard", () => {
 
   it("only the outline can take an arrow: no mark is bindable", () => {
     for (const type of COMPONENT_TYPES) {
-      const marks = createComponentGroup(type, 0, 0, "n").filter((g) => g.id !== mainId("n"));
+      const marks = createComponentGroup(type, 0, 0, "n").filter((g) => g.id !== mainId("n") && g.id !== outlineId("n"));
       expect(marks.every((m) => m.type === "line")).toBe(true);
     }
   });
