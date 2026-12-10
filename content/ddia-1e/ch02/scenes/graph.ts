@@ -108,10 +108,10 @@ export const graph: SceneSpec = {
       camera: { focus: ALL, phoneFocus: ["lucy", "alain", "idaho", "london", "beaune"] },
       body: [
         "The graph sections share one small example graph (Figure 2-5).",
-        "Lucy was born in Idaho and Alain in Beaune, France. The married couple now live in London.",
-        "Each place sits WITHIN a larger one, up to a continent.",
+        "Lucy comes from Idaho and Alain from Beaune, France. They are married and live in London.",
+        "It could come from a social network or a family-history database.",
       ],
-      callout: { kind: "key", text: "One example graph serves every graph model and language that follows." },
+      callout: { kind: "key", text: "The graph sections all use this one example." },
       changed: [{ sign: "+", text: "Figure 2-5: two people and the places they belong to" }],
     }),
     step({
