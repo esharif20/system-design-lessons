@@ -351,13 +351,7 @@
               "kind": "slow",
               "factor": 3
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -507,12 +501,6 @@
             "atS": 10,
             "durationS": 10,
             "multiplier": 6
-          },
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 11,
-            "page": 582,
-            "section": "Messaging Systems"
           }
         }
       ],
@@ -622,7 +610,7 @@
           }
         ]
       },
-      "tradeoffsMd": "Wins on simplicity for the fan: every order is written before the reply, with no queue to explain. Four shards write four times as fast.\n\nLoses on cost: you pay for capacity that sits idle most of the day, sized for a peak you have to guess. A sale bigger than the guess still queues.",
+      "tradeoffsMd": "Wins on simplicity: a system given its capacity by hand, ahead of the peak, has fewer surprises than one that adds machines as load arrives.\n\nIn this model every order is written before the reply with no queue to explain, four shards write four times as fast, and you pay for capacity that sits idle most of the day, sized for a peak you have to guess, so a sale bigger than the guess still queues.",
       "expect": [
         {
           "testCase": "steady",
@@ -802,7 +790,7 @@
           }
         ]
       },
-      "whyMd": "The cache answers views, but seven requests in ten are orders, and an order is a write. Every one still reaches the database, so during the sale the p99 is %{ticket-drop.p99} ms.",
+      "whyMd": "The ratio of reads to writes is one of the load parameters that decides what will help: a cache serves reads, and writes still go to the database. In this model seven requests in ten are orders and an order is a write, so every one still reaches the database and during the sale the p99 is %{ticket-drop.p99} ms.",
       "claims": [
         {
           "kind": "fails",
@@ -898,7 +886,7 @@
           }
         ]
       },
-      "whyMd": "Three times the app servers pass the burst straight on to the same database. During the sale the p99 is %{ticket-drop.p99} ms.",
+      "whyMd": "Adding machines helps only the part that is short of capacity; elsewhere it is effort spent in the wrong place. In this model three times the app servers pass the burst straight on to the same database, and during the sale the p99 is %{ticket-drop.p99} ms.",
       "claims": [
         {
           "kind": "fails",

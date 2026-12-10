@@ -232,13 +232,7 @@
               "hitRate": 0.2
             }
           }
-        ],
-        "ref": {
-          "book": "ddia-1e",
-          "chapter": 1,
-          "page": 34,
-          "section": "Describing Performance"
-        }
+        ]
       }
     ],
     "answer": "reads-slow",
@@ -418,13 +412,7 @@
                 "hitRate": 0.2
               }
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -582,13 +570,7 @@
                 "hitRate": 0.2
               }
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -710,7 +692,7 @@
           }
         ]
       },
-      "whyMd": "A restart takes the whole cache tier with it, however many servers it has, and the reads still land on a database sized for misses: %{cache-restart.p99.read_article} ms at p99.",
+      "whyMd": "Extra machines guard against one of them failing, not against a fault that hits all of them at once. In this model a restart takes the whole cache tier with it, however many servers it has, and the reads still land on a database sized for misses: %{cache-restart.p99.read_article} ms at p99.",
       "claims": [
         {
           "kind": "fails",

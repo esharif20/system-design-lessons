@@ -307,12 +307,6 @@
             "atS": 10,
             "durationS": 10,
             "multiplier": 2
-          },
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 34,
-            "section": "Describing Performance"
           }
         }
       ],
@@ -415,7 +409,7 @@
           }
         ]
       },
-      "tradeoffsMd": "Wins on latency for the requests it keeps: no request waits behind a long line, so the tail stays short.\n\nLoses on errors. At 95% busy the line fills often, and every request that finds it full fails at once. That breaks the 1% error budget here. Shedding protects a service from overload; it does not add capacity.",
+      "tradeoffsMd": "Wins on latency for the requests it keeps: a request that is turned away never joins the line, and time spent waiting in line is much of what makes the slowest responses slow.\n\nIn this model it loses on errors: at 95% busy the line fills often, every request that finds it full fails at once, and that breaks the 1% error budget, because shedding protects the server from overload without adding capacity.",
       "expect": [
         {
           "testCase": "quiet",
@@ -523,7 +517,7 @@
           }
         ]
       },
-      "whyMd": "The load balancers were never busy. The quote server still does every quote, one at a time, so at the peak the p99 is %{peak.p99.get_quote} ms.",
+      "whyMd": "A response time is the work done on a request plus the time it waits in a queue, and both happen at the busiest part. In this model the load balancers were never busy: the quote server still does every quote, one at a time, so at the peak the p99 is %{peak.p99.get_quote} ms.",
       "claims": [
         {
           "kind": "fails",

@@ -6,7 +6,7 @@
   "tier": "core",
   "minutes": 10,
   "format": "failure",
-  "briefMd": "A help assistant answers each question with three model calls, one after another: a quick safety check, a short plan, then the answer itself. The answer call is the slow one, about 3.5 seconds on average. About 20 questions arrive a second.\n\nKeep the p99 under 5 seconds on a normal afternoon, and under 8 seconds while the model provider runs at half speed for half a minute. Errors under 1%.",
+  "briefMd": "In this model, a help assistant answers each question with three model calls, one after another (a quick safety check, a short plan, then the answer itself); the answer call is the slow one, about 3.5 seconds on average, and about 20 questions arrive a second.\n\nKeep the p99 under 5 seconds on a normal afternoon, and under 8 seconds while the model provider runs at half speed for half a minute. Errors under 1%.",
   "refs": [
     {
       "book": "ddia-1e",
@@ -776,7 +776,7 @@
           }
         ]
       },
-      "whyMd": "The app servers spend a few milliseconds per question and are nearly idle. Each question still makes the same three calls in a row, so the p99 is still %{p99.ask} ms. More servers add capacity, not speed.",
+      "whyMd": "A response time is the work done on a request plus the time it waits; more machines can shorten the wait, but not the work. In this model the app servers spend a few milliseconds per question and are nearly idle, and each question still makes the same three calls in a row, so the p99 is still %{p99.ask} ms.",
       "claims": [
         {
           "kind": "fails",
@@ -899,7 +899,7 @@
           }
         ]
       },
-      "whyMd": "The model calls were never waiting for a free slot: at 20 questions a second the limit is far away. A higher limit lets more calls run at once, but each one takes as long as before. The p99 is %{p99.ask} ms.",
+      "whyMd": "A response time is the work done on a request plus the time it waits for a free worker; when nothing is waiting, more workers change nothing. In this model the model calls never waited for a free slot at 20 questions a second, and a higher limit lets more calls run at once while each takes as long as before: the p99 is %{p99.ask} ms.",
       "claims": [
         {
           "kind": "fails",

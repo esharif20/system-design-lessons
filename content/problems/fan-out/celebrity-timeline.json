@@ -8,7 +8,7 @@
   "tier": "core",
   "minutes": 10,
   "format": "pick",
-  "briefMd": "A social app's evening peak is about 6,000 requests a second. Nearly all of them read a home timeline: the latest posts from the accounts a user follows. The rest are new posts. An ordinary account has about 75 followers; a few have millions.\n\nPick how timelines are built, then defend it against two evenings: one with ordinary accounts only, and one where famous accounts post too. Timeline p99 under 150 ms, posting p99 under 200 ms, errors under 1%.",
+  "briefMd": "In this model, a social app's evening peak is about 6,000 requests a second. Nearly all of them read a home timeline: the latest posts from the accounts a user follows. The rest are new posts. An ordinary account has about 75 followers; a few have millions.\n\nPick how timelines are built, then defend it against two evenings: one with ordinary accounts only, and one where famous accounts post too. Timeline p99 under 150 ms, posting p99 under 200 ms, errors under 1%.",
   "refs": [
     {
       "book": "ddia-1e",
@@ -333,13 +333,7 @@
               "durationS": 10,
               "kind": "down"
             }
-          ],
-          "ref": {
-            "book": "ddia-1e",
-            "chapter": 1,
-            "page": 23,
-            "section": "Reliability"
-          }
+          ]
         }
       ],
       "feedback": [
@@ -726,7 +720,7 @@
           }
         ]
       },
-      "whyMd": "Posting is one insert, but each timeline read gathers posts from every followed account, about ten store calls here. Reads outnumber posts by about 30 to 1, so the database is overloaded even on an ordinary evening: timelines take %{evening.p99.home_timeline} ms at p99.",
+      "whyMd": "Gathering a timeline at read time means looking up every followed account on each read, and with reads far outnumbering posts that is the approach that struggles to keep up. In this model each timeline read makes about ten store calls and reads outnumber posts by about 30 to 1, so the database is overloaded even on an ordinary evening: timelines take %{evening.p99.home_timeline} ms at p99.",
       "claims": [
         {
           "kind": "fails",
@@ -885,7 +879,7 @@
           }
         ]
       },
-      "whyMd": "The app server writes every follower's copy before it replies. That is fine for 75 followers. A famous account's post makes millions of cache writes inside one request, the cache falls behind, and everyone waits: timelines take %{celebrities.p99.home_timeline} ms at p99.",
+      "whyMd": "Copying each post into every follower's timeline makes posting the expensive step: one post from an account with millions of followers means millions of writes. In this model the app server writes every copy before it replies, which is fine for 75 followers, but a famous account's post makes millions of cache writes inside one request, the cache falls behind, and everyone waits: timelines take %{celebrities.p99.home_timeline} ms at p99.",
       "claims": [
         {
           "kind": "fails",

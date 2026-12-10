@@ -536,7 +536,7 @@
         "rel:within.embedded"
       ],
       "unless": [],
-      "whyMd": "Nesting the place chain makes the climb one read, but connections still have to be fetched level by level: people you may know takes %{people-you-may-know.roundTrips} queries, and a profile card %{profile-card.roundTrips}.",
+      "whyMd": "Nesting suits data shaped like a tree, but links that cross the tree, such as connections between people, still have to be followed with more queries. In this model nesting the place chain makes the climb one read, but people you may know takes %{people-you-may-know.roundTrips} queries, and a profile card %{profile-card.roundTrips}.",
       "claims": [
         {
           "kind": "fails",
@@ -639,7 +639,7 @@
         "stores:many"
       ],
       "unless": [],
-      "whyMd": "The traversals are one query each, but the profile card now needs both stores: %{profile-card.roundTrips} queries. Splitting data across databases costs a round trip wherever a feature needs both.",
+      "whyMd": "For highly connected data a graph is the most natural fit. In this model the traversals are one query each, but the profile card now needs both stores, %{profile-card.roundTrips} queries: splitting data across databases costs a round trip wherever a feature needs both.",
       "claims": [
         {
           "kind": "fails",
