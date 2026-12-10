@@ -10,7 +10,7 @@ import type { ScenarioView } from "./view";
 // 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
 const RUNS = 20;
 
-export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string }) {
+export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[] }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
   const [state, setState] = useState<{ mine: SimResult; refs: SimResult[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +56,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id 
       </div>
       {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
       {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-      {state && <div className="mt-3"><RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} /></div>}
+      {state && <div className="mt-3"><RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} /></div>}
       {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
       {warnings.length > 1 && (
         <details className="mt-2 text-xs text-neutral-600">
