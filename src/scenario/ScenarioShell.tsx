@@ -22,6 +22,52 @@ const STEP_HINT: Record<Step, string> = {
 };
 import type { ScenarioView } from "./view";
 
+// The header, the panes and the action bar share one edge padding (the chapter page's), so their
+// left and right edges line up at every width.
+const EDGE = "px-[clamp(16px,2.5vw,40px)]";
+const CARD = "min-w-0 rounded-[10px] bg-paper p-5 sm:px-6 sm:py-[22px]";
+
+function HowThisGoes({ limitMin, byModel }: { limitMin: number; byModel: boolean }) {
+  return (
+    <div className="hidden lg:block">
+      <h2 className="t-h2">How this goes</h2>
+      <p className="t-ui mt-2 max-w-[34rem] text-muted">You have {limitMin} minutes. The clock starts when you press the button, and you can go back a step until you submit.</p>
+      <ol className="t-ui mt-4 grid gap-x-6 @2xl:grid-flow-col @2xl:grid-cols-2 @2xl:grid-rows-[repeat(4,auto)] @4xl:grid-flow-row @4xl:grid-cols-1 @4xl:grid-rows-none">
+        {STEPS.map((s, i) => (
+          <li key={s} className="flex items-baseline gap-3 py-2">
+            <span className="num w-5 shrink-0 text-sm text-muted">{i + 1}</span>
+            <span><span className="font-semibold">{STEP_LABEL[s]}</span> <span className="text-muted">{byModel && s === "run" ? "Check what each operation costs." : STEP_HINT[s]}</span></span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+// Brief, Clarify and Estimate: the brief on the left; the workspace on the right, as the scene beside
+// the step's task when there is room for both, so the pane is filled by columns, not long lines.
+export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; step: Step; task?: React.ReactNode }) {
+  return (
+    <div className={`grid w-full flex-1 content-start gap-4 py-4 lg:content-stretch lg:grid-cols-[minmax(0,min(37rem,45%))_minmax(0,1fr)] ${EDGE}`}>
+      {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
+      <section className={CARD} aria-label="Brief" data-pane="brief">
+        {step === "brief" ? <BriefPanel scenario={scenario} /> : (
+          <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
+            <summary className="t-title flex min-h-11 cursor-pointer items-center justify-between">{scenario.title}<span aria-hidden className="text-muted group-open:rotate-180">▾</span></summary>
+            <div className="t-ui mt-2 max-w-[34rem] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
+          </details>
+        )}
+      </section>
+      <section className={`${CARD} @container`} aria-label={step === "brief" ? "How this goes" : STEP_LABEL[step]} data-pane="work">
+        <div className="grid h-full content-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_34rem] @4xl:content-stretch">
+          <LoadScene scenario={scenario} />
+          <div className="min-w-0">{step === "brief" ? <HowThisGoes limitMin={scenario.timeLimitMin} byModel={scenario.grading === "model"} /> : task}</div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const api = useMemo(() => createScenarioApi(), []);
   const [step, setStep] = useState<Step>("brief");
@@ -40,11 +86,11 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
-      <header className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-white px-3 py-2">
-        <a href={`/books/${scenario.book}/${scenario.chapter}`} className="flex min-h-11 shrink-0 items-center text-sm font-medium text-[#004add] underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
-        <StepRail current={step} submitted={submitted} onGo={go} />
-        <div className="flex shrink-0 items-center gap-3">
-          {remaining !== null && <span className="hidden font-mono text-xs text-neutral-500 md:inline">{remaining} AI sessions left today</span>}
+      <header className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-grid-major bg-paper py-2 lg:grid-cols-[1fr_auto_1fr] ${EDGE}`}>
+        <a href={`/books/${scenario.book}/${scenario.chapter}`} className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
+        <div className="flex min-w-0 justify-center"><StepRail current={step} submitted={submitted} onGo={go} /></div>
+        <div className="flex items-center gap-3 justify-self-end">
+          {remaining !== null && <span className="t-caption hidden md:inline"><span className="num">{remaining}</span> AI sessions left today</span>}
           <Countdown startedAt={startedAt} limitMin={scenario.timeLimitMin} />
         </div>
       </header>
@@ -68,47 +114,21 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             }}
           /></div>
       ) : (
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f3f5f9]">
-          <div className="mx-auto grid w-full max-w-[1600px] flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:p-6">
-            {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
-            <section className={`rounded-[10px] bg-white p-5 sm:p-6 `} aria-label="Brief">
-              {step === "brief" ? <><BriefPanel scenario={scenario} /><div className="mt-5 max-w-[34rem] lg:hidden"><LoadScene scenario={scenario} /></div></> : (
-                <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
-                  <summary className="flex min-h-11 cursor-pointer items-center justify-between text-base font-semibold">{scenario.title}<span aria-hidden className="text-neutral-500 group-open:rotate-180">▾</span></summary>
-                  <div className="mt-2 text-[15px] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
-                </details>
-              )}
-            </section>
-            {step === "brief" && (
-              <section className="hidden min-w-0 rounded-[10px] bg-white p-6 lg:block" aria-label="How this goes">
-                <div className="mb-5 max-w-[34rem]"><LoadScene scenario={scenario} /></div>
-                <h2 className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">How this goes</h2>
-                <p className="mt-1 max-w-[34rem] text-[15px] text-neutral-600">You have {scenario.timeLimitMin} minutes. The clock starts when you press the button, and you can go back a step until you submit.</p>
-                <ol className="mt-4 grid max-w-[34rem] gap-1">
-                  {STEPS.map((s, i) => (
-                    <li key={s} className="flex items-baseline gap-3 rounded-lg px-2 py-2 text-[15px]">
-                      <span className="w-5 font-mono text-sm tabular-nums text-neutral-500">{i + 1}</span>
-                      <span><span className="font-semibold">{STEP_LABEL[s]}</span> <span className="text-neutral-600">{STEP_HINT[s]}</span></span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-            {step !== "brief" && (
-              <section className="min-w-0 rounded-[10px] bg-white p-5 sm:p-6">
-                <div className="mb-5"><LoadScene scenario={scenario} /></div>
-                {step === "clarify" && <ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} />}
-                {step === "estimate" && <EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} />}
-              </section>
-            )}
-          </div>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <FlowPanes
+            scenario={scenario}
+            step={step}
+            task={
+              step === "clarify" ? <ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} />
+              : step === "estimate" ? <EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} />
+              : null
+            }
+          />
           {/* The one primary action stays in view, whatever the height of the screen. */}
-          <div className="sticky bottom-0 border-t border-neutral-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="mx-auto flex w-full max-w-[1600px] justify-end">
-              <button type="button" onClick={next} className="min-h-11 w-full rounded-xl bg-[#004add] px-6 text-base font-semibold text-white shadow-[2px_2px_0_#14181f] transition-transform duration-150 ease-out active:scale-[0.97] sm:w-auto">
-                {step === "brief" ? "Start the clock" : `Continue to ${STEP_LABEL[nextStep(step)]}`}
-              </button>
-            </div>
+          <div className={`sticky bottom-0 flex justify-end border-t border-grid-major bg-paper py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${EDGE}`}>
+            <button type="button" onClick={next} className="min-h-11 w-full rounded-[10px] bg-accent px-6 text-base font-semibold text-paper shadow-[2px_2px_0_#14181f] transition-[background-color,transform] duration-150 ease-out hover:bg-accent-hover active:scale-[0.97] sm:w-auto">
+              {step === "brief" ? "Start the clock" : `Continue to ${STEP_LABEL[nextStep(step)]}`}
+            </button>
           </div>
         </main>
       )}

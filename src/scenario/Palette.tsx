@@ -14,6 +14,8 @@ export const TONE_CLASS: Record<(typeof TYPE_TONE)[ComponentType], string> = {
   storage: "bg-[#ddd0f3]",
   async: "bg-[#f6e9b0]",
   model: "bg-[#f6cfe3]",
+  blob: "bg-[#cdebd6]",
+  index: "bg-[#fbdac0]",
 };
 
 // Groups follow what a part does in a design, so someone scanning for "where do files go" finds Storage.

@@ -7,9 +7,10 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
-import { createComponentGroup } from "@/src/whiteboard/palette";
+import type { Domain } from "@/src/contracts/scenario";
+import { createComponentGroup, domainCards } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
-import { boardToGraph, pickSpawn, resolveSelection, sdmOf, type BoardElement, type Selected } from "./board";
+import { boardToGraph, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Selected } from "./board";
 import { DRAG_TYPE } from "./Palette";
 
 export type BoardHandle = {
@@ -19,6 +20,7 @@ export type BoardHandle = {
   overview: () => void;
 };
 export type Selection = Selected;
+export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
 type View = { scrollX: number; scrollY: number; zoom: number };
 
 export type WhiteboardProps = {
@@ -28,18 +30,22 @@ export type WhiteboardProps = {
   pins?: Record<string, string>; // critique text by node id, shown beside that component
   onGraph: (graph: DesignGraph, warnings: string[], elements: readonly BoardElement[]) => void;
   onSelect: (s: Selection) => void;
-  onDrill: (sdmId: string) => void;
+  onDrill: (sdmId: string) => void; // only ever from an explicit action: Enter or the Notes button
+  domain?: Domain; // data-model scenarios: a fresh board starts with a card for each entity
+  onEntity?: (e: EntitySelection) => void;
   onHandle: (h: BoardHandle) => void;
   reducedMotion: boolean;
   locked?: boolean; // after submit the design is fixed
 };
 
-export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked }: WhiteboardProps) {
+export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity }: WhiteboardProps) {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
   const [boxes, setBoxes] = useState<{ sdmId: string; x: number; y: number; w: number; h: number }[]>([]);
   const selected = useRef<Selection>(null);
+  const [chosen, setChosen] = useState<string | null>(null); // the one selected component
+  const card = useRef<string | null>(null);
   // Excalidraw's style panel covers the board, so it stays closed until the person asks for it.
   const [styleOpen, setStyleOpen] = useState(false);
 
@@ -54,10 +60,16 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       const sel: Selection = resolveSelection(els, ids);
       if (sel?.elementId !== selected.current?.elementId) {
         selected.current = sel;
+        setChosen(sel?.kind === "node" ? sel.sdmId : null);
         onSelect(sel);
       }
+      const entity = resolveEntitySelection(els, ids);
+      if ((entity?.elementId ?? null) !== card.current) {
+        card.current = entity?.elementId ?? null;
+        onEntity?.(entity);
+      }
     },
-    [onSelect],
+    [onSelect, onEntity],
   );
 
   const handle = useCallback((): BoardHandle => {
@@ -104,7 +116,10 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     if (apiRef.current) onHandle(handle());
   }, [handle, onHandle]);
 
-  const initialData = useMemo(() => ({ elements: initial as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, viewBackgroundColor: "transparent" } }), [initial]);
+  const initialData = useMemo(() => {
+    const elements = initial.length || !domain ? initial : convertToExcalidrawElements(domainCards(domain, 40, 140, { labels: true }) as never);
+    return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, viewBackgroundColor: "transparent" } };
+  }, [initial, domain]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
     onHandle(handle());
@@ -128,8 +143,14 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           handle().add(t, { clientX: e.clientX, clientY: e.clientY });
         }
       }}
-      onDoubleClick={() => {
-        if (selected.current?.kind === "node") onDrill(selected.current.sdmId);
+      // Enter opens the selected component's notes. Taken in the capture phase, before Excalidraw
+      // uses it to edit the label. Zooming, pinching and double-clicking never open anything.
+      onKeyDownCapture={(e) => {
+        if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || selected.current?.kind !== "node") return;
+        if ((e.target as HTMLElement).closest("input, textarea, select, button, [contenteditable=true]")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onDrill(selected.current.sdmId);
       }}
     >
       <Excalidraw
@@ -151,6 +172,11 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
           </div>
+        ))}
+        {!locked && boxes.filter((b) => b.sdmId === chosen).map((b) => (
+          <button key={`notes-${b.sdmId}`} type="button" onClick={() => onDrill(b.sdmId)} style={{ left: (b.x + b.w / 2 + view.scrollX) * view.zoom, top: (b.y + b.h + view.scrollY) * view.zoom + 12 }} className="pointer-events-auto absolute min-h-9 -translate-x-1/2 whitespace-nowrap rounded-lg border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-sm active:scale-[0.97]">
+            Open notes
+          </button>
         ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];

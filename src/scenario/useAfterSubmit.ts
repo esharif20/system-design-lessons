@@ -35,8 +35,8 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         set({ refs: references });
         // A data-model scenario has no test case to run (ADR 0009): its results are counts, worked
         // out on the page from the references and the grade, so it skips straight to grading.
-        if (scenario.grading !== "model") {
-          const tc = scenario.testCases[0];
+        const tc = scenario.testCases[0];
+        if (tc) {
           const so = { runs: 20, maxRequests: 4000 };
           const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
           const refResults: Record<string, SimResult> = {};

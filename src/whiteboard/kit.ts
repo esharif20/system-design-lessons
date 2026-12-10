@@ -40,7 +40,8 @@ export const DEFAULT_PROFILE: Record<ComponentType, (typeof PROFILES)[ComponentT
   rate_limiter: "redis_token_bucket",
 };
 
-// One tone per category, matching the scene kit (spec section 5): neutral, compute, memory, storage, async, model.
+// Tones follow the scene kit's categories (spec section 5). The three stores that would share the
+// storage purple (database, object store, search index) take a tone each, so they read apart.
 const TONE = {
   neutral: { body: "#e8ecf3", light: "#f4f6fa", dark: "#c3ccdb" },
   compute: { body: "#cfe2fb", light: "#e6f0fd", dark: "#9fc3f3" },
@@ -48,6 +49,8 @@ const TONE = {
   storage: { body: "#ddd0f3", light: "#efe8fa", dark: "#bba6e3" },
   async: { body: "#f6e9b0", light: "#fbf4d4", dark: "#e5cf74" },
   model: { body: "#f6cfe3", light: "#fbe6f1", dark: "#e8a2c6" },
+  blob: { body: "#cdebd6", light: "#e5f5ea", dark: "#9dd3af" },
+  index: { body: "#fbdac0", light: "#fdede0", dark: "#f2b183" },
 } as const;
 export const TYPE_TONE: Record<ComponentType, keyof typeof TONE> = {
   client: "neutral",
@@ -57,11 +60,11 @@ export const TYPE_TONE: Record<ComponentType, keyof typeof TONE> = {
   database: "storage",
   queue: "async",
   llm_call: "model",
-  // A tone says what a part does: the CDN is an edge cache (memory); blobs and the index persist
-  // (storage); the gateway, worker pool and limiter handle requests (compute).
+  // A tone says what a part does: the CDN is an edge cache (memory); the gateway, worker pool and
+  // limiter handle requests (compute).
   cdn: "memory",
-  object_store: "storage",
-  search_index: "storage",
+  object_store: "blob",
+  search_index: "index",
   api_gateway: "compute",
   worker: "compute",
   rate_limiter: "compute",
@@ -73,16 +76,16 @@ export const SIZE: Record<ComponentType, { w: number; h: number }> = {
   client: { w: 168, h: 94 },
   load_balancer: { w: 184, h: 112 },
   app_server: { w: 176, h: 96 },
-  cache: { w: 168, h: 96 },
+  cache: { w: 168, h: 104 },
   database: { w: 150, h: 104 },
   queue: { w: 176, h: 84 },
   llm_call: { w: 168, h: 104 },
-  cdn: { w: 168, h: 96 },
+  cdn: { w: 172, h: 96 },
   object_store: { w: 150, h: 104 },
   search_index: { w: 176, h: 96 },
-  api_gateway: { w: 176, h: 96 },
-  worker: { w: 168, h: 96 },
-  rate_limiter: { w: 168, h: 96 },
+  api_gateway: { w: 176, h: 104 },
+  worker: { w: 176, h: 96 },
+  rate_limiter: { w: 176, h: 104 },
 };
 
 type Pt = [number, number];
@@ -119,6 +122,13 @@ const gearPts = (cx: number, cy: number, r: number, teeth = 8): Pt[] =>
 const ellipsePts = (cx: number, cy: number, rx: number, ry: number, n = 22): Pt[] =>
   Array.from({ length: n }, (_, i) => [cx + rx * Math.cos((i / n) * 2 * Math.PI), cy + ry * Math.sin((i / n) * 2 * Math.PI)] as Pt);
 
+// Points along an elliptical arc, angles in degrees (0 is right, 270 is the top).
+const arcPts = (cx: number, cy: number, rx: number, ry: number, from: number, to: number, n = 12): Pt[] =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = ((from + ((to - from) * i) / n) * Math.PI) / 180;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as Pt;
+  });
+
 function main(type: "rectangle" | "diamond", x: number, y: number, w: number, h: number, fill: string, o: { transparent?: boolean; vertical?: "middle" | "bottom" } = {}): Draft {
   return {
     ...base,
@@ -151,10 +161,16 @@ function draft(type: ComponentType): Draft[] {
         line([[140, 32], [140.1, 32]], { width: 6 }),
         line([[140, 48], [140.1, 48]], { width: 6 }),
       ];
-    case "load_balancer": // a diamond: one road in, several out
-      return [main("diamond", 0, 0, 184, 112, t.body)];
-    case "cache": // a box with a lightning mark
-      return [main("rectangle", 0, 14, 160, 82, t.body), line([[148, 0], [128, 28], [142, 28], [134, 54], [160, 20], [145, 20]], { fill: BOLT })];
+    case "load_balancer": // a diamond with a fan-out beside it: one road in, several out
+      return [
+        main("diamond", 0, 0, 184, 112, t.body),
+        line([[132, 14], [150, 14], [172, 2]], { width: 2.5 }),
+        line([[150, 14], [180, 14]], { width: 2.5 }),
+        line([[150, 14], [172, 26]], { width: 2.5 }),
+        ...([[172, 2], [180, 14], [172, 26]] as Pt[]).map(([x, y]) => line(ellipsePts(x, y, 4, 4, 8), { fill: INK })),
+      ];
+    case "cache": // a lightning bolt as tall as the part, with the label block behind it
+      return [main("rectangle", 40, 12, 128, 80, t.body), line([[34, 0], [0, 60], [24, 60], [12, 104], [60, 40], [34, 40], [52, 0]], { fill: BOLT })];
     case "database": // a cylinder: lower cap, body, sides, top cap, then the invisible outline for the label
       return [
         line(ellipsePts(75, 90, 75, 14), { fill: t.body }),
@@ -169,48 +185,50 @@ function draft(type: ComponentType): Draft[] {
         main("rectangle", 0, 0, 176, 84, t.body, { vertical: "bottom" }),
         ...[0, 1, 2, 3, 4].map((i) => line(rectPts(14 + i * 32, 12, 22, 22), { fill: i < 3 ? t.dark : "#ffffff" })),
       ];
-    case "llm_call": // a chip: body and pins
+    case "llm_call": // a chat bubble with a sparkle
       return [
-        ...[40, 72, 104, 136].flatMap((x) => [line([[x, 2], [x, 18]]), line([[x, 86], [x, 102]])]),
-        ...[34, 52, 70].flatMap((y) => [line([[2, y], [18, y]]), line([[150, y], [166, y]])]),
-        main("rectangle", 16, 16, 136, 72, t.body),
+        line([[14, 0], [154, 0], [168, 14], [168, 66], [154, 80], [66, 80], [30, 104], [38, 80], [14, 80], [0, 66], [0, 14]], { fill: t.body }),
+        line([[146, 6], [150, 15], [159, 19], [150, 23], [146, 32], [142, 23], [133, 19], [142, 15]], { fill: "#ffffff" }),
+        main("rectangle", 0, 0, 168, 80, t.body, { transparent: true }),
       ];
-    // The new parts follow the cache's pattern: a plain body that carries the label, and one mark on
-    // the top-right corner that names the part, so a label is never drawn across a mark.
-    case "cdn": // an edge node: a box with a globe
+    case "cdn": // a globe at the edge of the box
       return [
-        main("rectangle", 0, 14, 160, 82, t.body),
-        line(ellipsePts(146, 20, 20, 20), { fill: t.light }),
-        line(ellipsePts(146, 20, 8, 20, 16), { fill: t.light }),
-        line([[126, 20], [166, 20]]),
+        main("rectangle", 52, 14, 120, 76, t.body),
+        line(ellipsePts(40, 52, 40, 40), { fill: t.light }),
+        line(ellipsePts(40, 52, 17, 40, 18), { fill: t.light }),
+        line([[0, 52], [80, 52]]),
+        line([[6, 32], [74, 32]]),
+        line([[6, 72], [74, 72]]),
       ];
-    case "object_store": // a bucket: rim, tapered sides, then the invisible outline for the label
+    case "object_store": // a bucket with its handle, then the invisible outline for the label
       return [
-        line([[0, 14], [16, 98], [134, 98], [150, 14]], { fill: t.body }),
-        line(ellipsePts(75, 14, 75, 12), { fill: t.light }),
-        main("rectangle", 0, 0, 150, 104, t.body, { transparent: true }),
+        line(arcPts(75, 32, 68, 31, 180, 360), { width: 3 }),
+        line([[0, 32], [20, 104], [130, 104], [150, 32]], { fill: t.body }),
+        line(ellipsePts(75, 32, 75, 10), { fill: t.light }),
+        main("rectangle", 0, 22, 150, 82, t.body, { transparent: true }),
       ];
-    case "search_index": // a stack of pages with a magnifier
+    case "search_index": // an inverted list (term, then its entries) under a large magnifier
       return [
-        line(rectPts(16, 0, 144, 80), { fill: t.light }),
-        line(rectPts(8, 8, 144, 80), { fill: t.dark }),
-        main("rectangle", 0, 16, 144, 80, t.body),
-        line([[160, 40], [172, 54]], { width: 4 }),
-        line(ellipsePts(152, 30, 14, 14), { fill: "#ffffff" }),
+        main("rectangle", 0, 0, 144, 96, t.body, { vertical: "bottom" }),
+        ...[16, 32, 48].flatMap((y) => [line([[14, y], [32, y]], { width: 4 }), line([[42, y], [94, y]])]),
+        line([[146, 52], [172, 80]], { width: 7 }),
+        line(ellipsePts(132, 36, 24, 24), { fill: "#ffffff", width: 3 }),
       ];
-    case "api_gateway": // a box under a gate: two posts and a beam
+    case "api_gateway": // an arch everything passes through
       return [
-        main("rectangle", 0, 22, 176, 74, t.body),
-        line(rectPts(12, 4, 10, 18), { fill: t.dark }),
-        line(rectPts(154, 4, 10, 18), { fill: t.dark }),
-        line([[4, 4], [172, 4]], { width: 4 }),
+        line([...arcPts(88, 54, 88, 54, 180, 360, 18), [176, 104], [148, 104], ...arcPts(88, 56, 60, 34, 360, 180, 14), [28, 104], [0, 104]], { fill: t.body }),
+        main("rectangle", 0, 0, 176, 104, t.body, { transparent: true }),
       ];
-    case "worker": // a server with a gear
-      return [main("rectangle", 0, 14, 160, 82, t.body), line(gearPts(148, 20, 20), { fill: t.dark }), line(ellipsePts(148, 20, 7, 7, 12), { fill: "#ffffff" })];
-    case "rate_limiter": // a box with a funnel: wide in, narrow out
+    case "worker": // a large gear driving the box
       return [
-        main("rectangle", 0, 14, 160, 82, t.body),
-        line([[124, 0], [168, 0], [152, 22], [152, 40], [140, 40], [140, 22]], { fill: t.light }),
+        main("rectangle", 48, 14, 128, 76, t.body),
+        line(gearPts(34, 52, 34, 9), { fill: t.dark }),
+        line(ellipsePts(34, 52, 11, 11, 14), { fill: "#ffffff" }),
+      ];
+    case "rate_limiter": // a funnel: wide in, narrow out
+      return [
+        line([[0, 0], [176, 0], [108, 68], [108, 104], [68, 104], [68, 68]], { fill: t.body }),
+        main("rectangle", 0, 0, 176, 52, t.body, { transparent: true }),
       ];
   }
 }
