@@ -149,6 +149,9 @@ export type View = {
   // Phones: instance counts (×128) leave the stage label for the step's notes, so a crowded
   // phone stage loses no information.
   countsOff?: boolean;
+  // Phones: a link tag with no slot beside its shaft becomes a numbered marker on the shaft, and the
+  // step's notes say which edge each number names.
+  markTags?: boolean;
 };
 export type Pane = View & { label: string };
 

@@ -153,14 +153,22 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const fits = useMemo(() => !!(step?.panes && block && panesFitStacked(step, block.scene.entities, block.scene.links)), [step, block]);
   const stacked = isWide && fits;
   // Tags too long for a one-line stage caption are shown as chips instead (labels.ts TAG_MAX).
+  const [marks, setMarks] = useState<{ linkId: string; n: number; text: string }[]>([]);
   const notes = useMemo(
     () => {
       if (!step || !block || step.chart) return [];
       const views = step.panes?.length ? step.panes : [step];
       const tags = offStageTags(views, block.scene.entities);
-      return isPhone ? [...tags, ...offStageCounts(views, block.scene.entities)] : tags;
+      if (!isPhone) return tags;
+      // Phone link markers: "1  Lucy → Alain: MARRIED".
+      const name = (id: string) => block.scene.entities.find((e) => e.id === id)?.label ?? id;
+      const marked = (step.panes?.length ? [] : marks).flatMap((m) => {
+        const l = block.scene.links.find((x) => x.id === m.linkId);
+        return l ? [{ id: `mark-${m.n}`, label: String(m.n), text: `${name(l.from)} → ${name(l.to)}: ${m.text}` }] : [];
+      });
+      return [...tags, ...offStageCounts(views, block.scene.entities), ...marked];
     },
-    [step, block, isPhone],
+    [step, block, isPhone, marks],
   );
   const inSection = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === item.section);
 
@@ -230,7 +238,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
       </div>
     ) : (
       <>
-        <Scene {...common} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        <Scene {...common} onMarks={setMarks} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
         {isPhone && step.camera.phoneFocus && (
           <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
         )}

@@ -90,8 +90,9 @@ function assertLabelsOffLinks(c: { entities: Entity[]; links: Link[]; view: View
   const lines = c.links
     .filter((l) => c.view.links[l.id] && c.view.links[l.id] !== "warn" && c.view.show.includes(l.from) && c.view.show.includes(l.to))
     .map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)) }));
+  // Link tags too, their own link included: a tag sits beside its shaft. Phone markers sit on it by design.
   for (const label of placed.labels.values()) {
-    if (label.hidden || label.kind !== "entity") continue;
+    if (label.hidden || label.marker) continue;
     for (const line of lines) expect(polylineHitsBox(line.pts, label.box), `${context}: label "${label.id}" on link "${line.id}"`).toBe(false);
   }
 }
@@ -146,8 +147,9 @@ function assertNoCollisions(
       }
     }
 
-    // 2. Never covers any visible block (footprint or top face), with a 6px gap.
-    for (const [blockId, blockBox] of visibleBlocks) {
+    // 2. Never covers any visible block (footprint or top face), with a 6px gap. A phone marker sits
+    // on its shaft, which on a short edge runs inside the blocks' boxes.
+    for (const [blockId, blockBox] of label.marker ? [] : visibleBlocks) {
       expect(
         boxesOverlap(label.box, blockBox, LABEL_GAP - EPS),
         `${context}: label "${label.id}" (${label.slot}) overlaps block "${blockId}"`,

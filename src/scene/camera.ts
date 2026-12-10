@@ -117,9 +117,9 @@ export function namedInStep(step: { title: string; body: string[]; show: string[
 // links between them.
 export function phoneView<V extends View & { title: string; body: string[]; camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] } }>(step: V, entities: Entity[]): V {
   const keep = step.camera.phoneShow;
-  if (!keep) return { ...step, countsOff: true };
+  if (!keep) return { ...step, countsOff: true, markTags: true };
   const ids = new Set([...keep, ...phoneFocusOf(step, entities)]);
-  return { ...step, countsOff: true, show: step.show.filter((id) => ids.has(id)), ghost: step.ghost.filter((id) => ids.has(id)) };
+  return { ...step, countsOff: true, markTags: true, show: step.show.filter((id) => ids.has(id)), ghost: step.ghost.filter((id) => ids.has(id)) };
 }
 
 export function phoneFocusOf(step: { title: string; body: string[]; show: string[]; camera: { focus: string[]; phoneFocus?: string[] } }, entities: Entity[]): string[] {

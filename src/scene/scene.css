@@ -623,3 +623,17 @@
 @media (min-width: 1600px) {
   .scn-shell { padding-inline: max(40px, calc((100vw - 1600px) / 2)); }
 }
+
+/* Phone link marker (View.markTags): a numbered dot on the shaft; the step notes name its edge. */
+.scn-flowtag > span.scn-marker {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  background: var(--ink);
+  color: var(--sheet);
+  box-shadow: 0 0 0 2px var(--sheet);
+}

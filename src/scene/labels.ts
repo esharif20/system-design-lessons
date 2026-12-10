@@ -387,6 +387,7 @@ export type PlacedLabel = {
   box: Box;
   slot: SlotName | "link";
   linkSpot?: { frac: number; dx: number; dy: number };
+  marker?: number; // View.markTags: drawn as this number on the shaft
   anchor: Pt; // projected anchor from overlay.ts
   hidden: boolean;
   unplaced: boolean;
@@ -406,6 +407,7 @@ export type PlacementInput = {
   measured?: Map<string, { w: number; h: number }>;
   obstacles?: Box[];
   tracks?: Map<string, Track>;
+  fixed?: Map<string, PlacedLabel>; // already-placed link markers: kept, and other labels avoid them
 };
 
 export type PlacedScene = {
@@ -415,7 +417,8 @@ export type PlacedScene = {
 };
 
 export function placeLabels(input: PlacementInput): PlacedScene {
-  const { entities, links, view, vb, stage, reduced = false, gap = LABEL_GAP, edge = STAGE_EDGE, allowOverflow = false, measured, obstacles = [] } = input;
+  const { entities, links, view, vb, stage, reduced = false, gap = LABEL_GAP, edge = STAGE_EDGE, allowOverflow = false, measured } = input;
+  const obstacles = [...(input.obstacles ?? []), ...[...(input.fixed?.values() ?? [])].map((l) => l.box)];
   const focusSet = new Set(input.focus?.length ? input.focus : view.show);
   const byId = new Map(entities.map((e) => [e.id, e]));
   const tracks = input.tracks ?? buildTracks(byId, links, view.show, view.ghost);
@@ -540,6 +543,8 @@ export function placeLabels(input: PlacementInput): PlacedScene {
     const t = tracks.get(tag.linkId);
     if (!link || !t) continue;
     const { id, text } = tag;
+    const pinned = input.fixed?.get(id);
+    if (pinned) { labels.set(id, pinned); continue; }
     const card = measured?.get(id) ?? measureFlowTag(text);
     const midPt = projectAnchor(vb, stage.w, stage.h, pointAt(t, t.length * 0.5));
     const linkInFocus = focusSet.has(link.from) && focusSet.has(link.to);
@@ -709,6 +714,34 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   return { labels, blockBoxes, unplaced };
 }
 
+const MARKER = 18;
+
+// Phones (View.markTags): each focus link tag still without a slot becomes a numbered marker on
+// its shaft, at the first spot clear of the blocks (a short edge has little room).
+function markUnplaced(placed: PlacedScene, links: Link[], tracks: Map<string, Track>, vb: Box, stage: { w: number; h: number }): Map<string, PlacedLabel> {
+  const labels = placed.labels;
+  const marks = new Map<string, PlacedLabel>();
+  const blocks = [...placed.blockBoxes.values()];
+  let n = 0;
+  for (const l of links) {
+    const id = `flow:${l.id}`;
+    const item = labels.get(id);
+    const t = tracks.get(l.id);
+    if (!item || !item.unplaced || !t) continue;
+    // Clear of the other markers and of the blocks where the shaft allows; the other labels are
+    // placed again around the markers.
+    const shown = [...marks.values()].map((x) => x.box);
+    const spots = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((f) => {
+      const [x, y] = projectAnchor(vb, stage.w, stage.h, pointAt(t, t.length * f));
+      return { frac: f, box: { x: x - MARKER / 2, y: y - MARKER / 2, w: MARKER, h: MARKER } };
+    });
+    const free = spots.filter((p) => !intersectsAny(p.box, shown, 2));
+    const { frac, box } = free.find((p) => !intersectsAny(p.box, blocks, 2)) ?? free[0] ?? spots[0];
+    marks.set(id, { ...item, box, linkSpot: { frac, dx: 0, dy: 0 }, anchor: [box.x + MARKER / 2, box.y + MARKER / 2], marker: ++n, unplaced: false });
+  }
+  return marks;
+}
+
 // ---- coupled camera framing + label placement --------------------------------------------------
 
 export type FrameInput = {
@@ -849,5 +882,9 @@ export function frameAndPlace(input: FrameInput): FramedScene {
     if (score(placed) <= score(best.placed)) best = { viewBox: vb, placed };
   }
 
+  if (view.markTags && best.placed.unplaced.some((id) => id.startsWith("flow:"))) {
+    const fixed = markUnplaced(best.placed, links, tracks, best.viewBox, stage);
+    return { ...best, placed: placeLabels({ entities, links, view, vb: best.viewBox, stage, focus: focusIds, reduced, gap, edge, measured, obstacles, tracks, fixed }) };
+  }
   return best;
 }
