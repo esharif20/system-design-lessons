@@ -4,6 +4,7 @@ import { RevisitList } from "@/src/explainer/Revisit";
 import { ScenarioApiError, type ScenarioApi } from "./api";
 import { ErrorNotice } from "./Notice";
 import { RunDrawer } from "./RunDrawer";
+import { loadPredictions, submittablePredictions } from "./runs";
 import { RevealCards } from "./RevealCards";
 import { SplitView } from "./SplitView";
 import { ReviewChat } from "./ReviewChat";
@@ -188,7 +189,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     try {
       const sid = await port.ensureSession();
       const estimates = Object.fromEntries(Object.entries(port.estimates).filter(([, v]) => v.trim() !== "" && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
-      await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates, dataModel: model?.model ?? undefined });
+      await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates, dataModel: model?.model ?? undefined, predictions: submittablePredictions(loadPredictions(window.localStorage, scenario.id)) });
       setSubmittedModel(model?.model ?? null);
       port.onSubmitted(sid);
     } catch (e) {

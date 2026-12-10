@@ -24,11 +24,13 @@ type Props = {
   // Called with each finished probe so the drawer can show predictions against it.
   onResult?: (run: ProbeRun, after: SimResult) => void;
   children?: (run: ProbeRun) => React.ReactNode; // extra rows inside a result (GH-58's guess row)
+  prompt?: React.ReactNode; // shown under the buttons while a probe waits on it (GH-58's guesses)
+  locked?: boolean; // every probe off, e.g. while a guess is being made
 };
 
 const pct = (u: number) => `${Math.round(u * 100)}%`;
 
-export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) => id, beforeRun, onResult, children }: Props) {
+export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) => id, beforeRun, onResult, children, prompt, locked = false }: Props) {
   const [runs, setRuns] = useState<ProbeRun[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
               <button
                 type="button"
                 onClick={() => start(p)}
-                disabled={!!why || busy !== null}
+                disabled={!!why || busy !== null || locked}
                 aria-describedby={why ? hint : undefined}
                 className="flex min-h-11 flex-col items-start border border-[#004add] bg-white px-3 py-1.5 text-left text-sm text-[#004add] hover:bg-[#004add]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#004add] disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-500 disabled:hover:bg-white"
               >
@@ -77,6 +79,7 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
           );
         })}
       </ul>
+      {prompt}
       {error && <p role="alert" className="mt-2 text-sm text-orange-800">{error}</p>}
       <div aria-live="polite">
         {runs.map((r) => <ProbeResult key={r.probe.id} run={r} labelOf={labelOf} extra={children?.(r)} />)}
@@ -104,7 +107,7 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
       <div className="border-t border-neutral-200 px-3 pb-3 pt-2">
         {extra}
         <p className="text-sm font-medium">{report.line}</p>
-        <table className="mt-2 w-full text-left text-[13px] sm:text-sm">
+        <table className="mt-2 w-full max-w-xl text-left text-[13px] sm:text-sm">
           <caption className="sr-only">Your design before and after: {probe.label}</caption>
           <thead>
             <tr className="text-xs text-neutral-600">
@@ -117,8 +120,9 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
             {rows.map(([k, x, y]) => (
               <tr key={k} className="border-t border-neutral-100">
                 <th scope="row" className="py-1 pr-2 font-normal text-neutral-700">{k}</th>
-                <td className="py-1 pr-2 font-mono tabular-nums">{x}</td>
-                <td className="py-1 font-mono tabular-nums">{y}</td>
+                {/* Numbers in mono like the run results; the busiest part is a name, so it stays in the text face. */}
+                <td className={`py-1 pr-2 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{x}</td>
+                <td className={`py-1 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{y}</td>
               </tr>
             ))}
           </tbody>

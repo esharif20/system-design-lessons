@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
+import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { BreakIt } from "./BreakIt";
 import { ErrorNotice } from "./Notice";
+import { GuessRow, PredictPanel, type Guess } from "./PredictPanel";
+import { actualOf, askedFor, loadPredictions, predictionOp, savePrediction, type LocalPrediction } from "./runs";
 import { checkRunnable, friendlyWarnings } from "./runCheck";
 import { RunResults, Verdict } from "./RunResults";
 import { createSimClient, type SimClient } from "./simClient";
-import type { ScenarioView } from "./view";
+import type { ScenarioView, ViewProbe } from "./view";
 
 // 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
 const RUNS = 20;
@@ -21,6 +23,23 @@ function loadOpen(): boolean {
     return true;
   }
 }
+// Predictions live beside the board in localStorage; a blocked store gets a throwaway one.
+function predictionStore(): Pick<Storage, "getItem" | "setItem"> {
+  try {
+    return window.localStorage;
+  } catch {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+  }
+}
+const hashOf = (g: DesignGraph) => {
+  try {
+    return graphHash(g);
+  } catch {
+    return "";
+  }
+};
+
 function saveOpen(open: boolean) {
   try {
     window.localStorage.setItem(DRAWER_KEY, String(!open));
@@ -37,6 +56,19 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const [refusal, setRefusal] = useState<string | null>(null);
   const [open, setOpen] = useState(loadOpen);
   const sim = useRef<SimClient | null>(null);
+  // Predict, then run (GH-58): the open question, the plain run's guess and each probe's.
+  const [asking, setAsking] = useState<{ probe?: ViewProbe; resolve: (g: Guess | null) => void } | null>(null);
+  const [guess, setGuess] = useState<LocalPrediction | null>(null);
+  const [probeGuesses, setProbeGuesses] = useState<Record<string, LocalPrediction>>({});
+  const probeAsked = useRef<Record<string, Guess | null>>({});
+  const ask = (probe?: ViewProbe) => new Promise<Guess | null>((resolve) => setAsking({ probe, resolve: (g) => { setAsking(null); resolve(g); } }));
+  const remember = (p: LocalPrediction) => savePrediction(predictionStore(), scenario.id, p);
+  const record = (hash: string, tc: TestCase, g: Guess | null, after: SimResult, probeId?: string): LocalPrediction => {
+    const op = predictionOp(tc);
+    const p: LocalPrediction = { graphHash: hash, testCaseId: tc.id, ...(probeId ? { probeId } : {}), at: new Date().toISOString(), skipped: g === null, op, ...(g ? { guess: g, actual: actualOf(after, op) } : {}) };
+    remember(p);
+    return p;
+  };
 
   function show(next: boolean) {
     setOpen(next);
@@ -54,6 +86,11 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
     const verdict = checkRunnable(graph, labelOf);
     if (!verdict.ok) { setRefusal(verdict.message); return; }
     setRefusal(null);
+    // Asked before the first run of each design, and again once the board changes.
+    const hash = hashOf(graph);
+    const g = hash && !askedFor(loadPredictions(predictionStore(), scenario.id), hash) ? await ask() : undefined;
+    setGuess(null);
+    setProbeGuesses({});
     setBusy(true);
     setError(null);
     try {
@@ -61,6 +98,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
       const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts });
       const refs: SimResult[] = [];
       for (const r of scenario.references) refs.push(await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts }));
+      if (g !== undefined) setGuess(record(hash, tc, g, mine));
       setState({ mine, refs, graph }); // the graph that ran: probes compare against it, not later edits
       onBottleneck(mine.nodes.find((n) => n.bottleneck)?.id ?? null);
     } catch (e) {
@@ -73,6 +111,12 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const tcNow = scenario.testCases.find((t) => t.id === caseId)!;
   // A probe reruns this design with the same client and budget as the plain run.
   const runProbe = (g: DesignGraph, tc: TestCase) => sim.current!.run<SimResult>({ kind: "monte_carlo", graph: g, testCase: tc, opts: OPTS });
+  // The parts of the board a guess can name; the client only sends.
+  const guessNodes = (state?.graph ?? graph).nodes.filter((n) => n.type !== "client").map((n) => ({ id: n.id, label: labelOf(n.id) }));
+  const panel = (probe?: ViewProbe) => asking && asking.probe?.id === probe?.id && (
+    <PredictPanel key={probe?.id ?? "run"} nodes={guessNodes} op={predictionOp(tcNow)} title={probe ? `Before "${probe.label}": two quick guesses` : undefined} onDone={asking.resolve} />
+  );
+  const row = (p: LocalPrediction | undefined | null) => p && <GuessRow p={p} labelOf={labelOf} onWhy={(why) => remember({ ...p, why })} />;
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
     <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t border-[#004add] bg-white p-4">
@@ -81,15 +125,16 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
           {scenario.testCases.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         <div className="flex gap-3 sm:contents">
-          <button type="button" onClick={run} disabled={busy} className="min-h-11 flex-1 bg-[#004add] px-4 py-2 text-base text-white disabled:opacity-50 sm:flex-none sm:py-1.5 sm:text-sm">{busy ? `Running ${RUNS} simulations` : "Run my design"}</button>
+          <button type="button" onClick={run} disabled={busy || asking !== null} className="min-h-11 flex-1 bg-[#004add] px-4 py-2 text-base text-white disabled:opacity-50 sm:flex-none sm:py-1.5 sm:text-sm">{busy ? `Running ${RUNS} simulations` : "Run my design"}</button>
           <button type="button" aria-expanded={open} aria-controls="run-results-body" onClick={() => show(!open)} className="min-h-11 shrink-0 border border-neutral-300 bg-white px-3 text-sm text-[#004add] sm:min-h-9 sm:pointer-coarse:min-h-11">{open ? "Hide results" : "Show results"}</button>
         </div>
       </div>
       {!open && state && <Verdict mine={state.mine} />}
       <div id="run-results-body" hidden={!open}>
+        {!asking?.probe && panel()}
         {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
         {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-        {state && <div className="mt-3"><RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} /></div>}
+        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} /></div>}
         {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
         {warnings.length > 1 && (
           <details className="mt-2 text-xs text-neutral-600">
@@ -97,7 +142,17 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
             <ul className="list-disc pl-5">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
           </details>
         )}
-        {state && scenario.grading === "sim" && <BreakIt key={`${state.mine.graphHash}:${state.mine.testCaseId}`} probes={scenario.probes ?? []} graph={state.graph} testCase={tcNow} before={state.mine} run={runProbe} labelOf={labelOf} />}
+        {state && scenario.grading === "sim" && <BreakIt key={`${state.mine.graphHash}:${state.mine.testCaseId}`} probes={scenario.probes ?? []} graph={state.graph} testCase={tcNow} before={state.mine} run={runProbe} labelOf={labelOf}
+          locked={asking !== null}
+          prompt={asking?.probe ? panel(asking.probe) : null}
+          beforeRun={async (probe) => { probeAsked.current[probe.id] = await ask(probe); return true; }}
+          onResult={({ probe }, after) => {
+            const g = probeAsked.current[probe.id];
+            if (g === undefined) return;
+            const p = record(hashOf(state.graph), tcNow, g, after, probe.id);
+            setProbeGuesses((m) => ({ ...m, [probe.id]: p }));
+          }}
+        >{(r) => row(probeGuesses[r.probe.id])}</BreakIt>}
         {state && <p className="mt-2 text-xs text-neutral-600">Rankings between designs are reliable; absolute numbers are within roughly 20 to 50%.</p>}
         {error !== null && !(error instanceof Error) && <ErrorNotice error={error} />}
       </div>

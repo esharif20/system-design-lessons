@@ -1,6 +1,7 @@
 // Postgres schema. The first four tables are Better Auth's core tables (user, session, account,
 // verification) with the column names its Drizzle adapter expects; the rest are ours.
 import { sql } from "drizzle-orm";
+import type { Prediction } from "@/src/contracts";
 import { bigint, boolean, customType, halfvec, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -88,6 +89,8 @@ export const aiSession = pgTable(
     estimates: jsonb("estimates").$type<Record<string, number>>(),
     factsAsked: jsonb("facts_asked").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     reviewTurns: integer("review_turns").notNull().default(0),
+    // GH-58: guesses made before runs (Prediction[]), set on submit; context for the reviewer, never graded.
+    predictions: jsonb("predictions").$type<Prediction[]>().notNull().default(sql`'[]'::jsonb`),
     transcript: jsonb("transcript").$type<{ role: "user" | "assistant"; text: string }[]>().notNull().default(sql`'[]'::jsonb`),
   },
   (t) => [index("ai_session_user_day_idx").on(t.userId, t.day)],

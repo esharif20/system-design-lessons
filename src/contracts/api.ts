@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { DesignGraph } from "./graph";
 import { DataModel, type OpCounts } from "./scenario";
+import { Prediction } from "./sim";
 
 export const ERROR_STATUS = {
   bad_request: 400,
@@ -40,6 +41,7 @@ export const SubmitRequest = z.object({
   componentNotes: z.record(z.string(), z.string().max(1000)).default({}), // by graph node id: the drill-in note
   estimates: z.record(z.string(), z.number()),
   dataModel: DataModel.optional(), // scenarios graded by model (ADR 0009): the learner's data model
+  predictions: z.array(Prediction).max(40).default([]), // GH-58: their guesses before runs, for the reviewer
 });
 
 // POST /api/review (signed in, submitted session): one reviewer turn, streamed as an AI SDK UI
