@@ -494,6 +494,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                   highlight={view.highlight?.includes(e.id)}
                   pawns={pawnsFor(e.id)}
                   queueFill={view.queueFill?.[e.id]}
+                  rows={view.rows?.[e.id]}
+                  scan={view.scan?.[e.id]}
                   staticFill={reduced}
                 />
               </motion.g>

@@ -63,6 +63,8 @@ export function bindView(v: ViewSpec, m: Metrics): View {
     held: Object.fromEntries(Object.entries(v.stacks ?? {}).map(([id, key]) => [id, heldSquares(need(m, key))])),
     ...(v.queueFill ? { queueFill: v.queueFill } : {}),
     tags: Object.fromEntries(Object.entries(v.tags ?? {}).map(([id, t]) => [id, fill(t, m)])),
+    ...(v.rows ? { rows: v.rows } : {}),
+    ...(v.scan ? { scan: v.scan } : {}),
     ...(v.linkTags ? { linkTags: Object.fromEntries(Object.entries(v.linkTags).map(([id, t]) => [id, fill(t, m)])) } : {}),
   };
 }

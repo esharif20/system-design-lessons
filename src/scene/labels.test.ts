@@ -1,7 +1,7 @@
 // Label placement and camera framing checks across every step of every chapter scene and the home
 // load scene, at desktop (1440) and phone (390) stage sizes.
 import { describe, expect, it } from "vitest";
-import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { CHAPTERS } from "./chapters";
 import { fanout } from "@/content/ddia-1e/ch01/scenes/fanout";
 import { HERO_ENTITIES, HERO_LINKS, heroView } from "@/src/home/heroModel";
 import { RPS_RANGE } from "@/src/home/miniSim";
@@ -25,6 +25,8 @@ import { layoutChart } from "./primitives/chart";
 import { arrowHead } from "./primitives/link";
 import type { Box, Pt, Track } from "./iso";
 import type { Chart, Entity, Link, StepState, View } from "./types";
+
+const SCENE_BLOCKS = Object.values(CHAPTERS).flatMap((c) => c.blocks);
 
 // Actual stage dimensions from scene.css and home.css at 1440x900 and 390x844 viewports.
 const DESKTOP_STAGE = { w: 648, h: 560 };
@@ -188,10 +190,10 @@ type Case = {
   checkVerticalFill?: boolean;
 };
 
-// Collect every step (and every pane of multi-pane steps) across all ch01 scenes.
+// Collect every step (and every pane of multi-pane steps) across every chapter's scenes.
 function collectChapterCases(): Case[] {
   const out: Case[] = [];
-  for (const block of ch01.blocks) {
+  for (const block of SCENE_BLOCKS) {
     const plain = block.metrics(block.base ?? 1);
     const slid = block.metrics(block.slider ?? 1);
     const series = block.series?.() ?? {};
@@ -474,7 +476,7 @@ describe("home load scene has zero label collisions", () => {
 // Chart steps (latency spread, percentiles, tail, slo, queue): marker labels never overprint bars,
 // sibling marker labels or other marker lines at 1440 or 390.
 const chartCases: { name: string; chart: Chart }[] = [];
-for (const block of ch01.blocks) {
+for (const block of SCENE_BLOCKS) {
   const plain = block.metrics(block.base ?? 1);
   const series = block.series?.() ?? {};
   const bound: StepState[] = [];

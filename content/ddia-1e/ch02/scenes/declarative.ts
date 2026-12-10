@@ -1,0 +1,230 @@
+// Scene "declarative" (S6; DDIA 1e, ch. 2, Query Languages for Data; lesson.md 5.1-5.5). The book's
+// sharks: an imperative loop walks the animals row by row while a declarative query lights every
+// match at once; the same contrast in a browser; then MapReduce and the aggregation pipeline.
+import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, step } from "./step";
+
+// Columns of three or four blocks, each 4.2 cells down the screen from the last. Panes show one
+// column at a time, so different columns may share cells.
+const entities: Entity[] = [
+  { id: "sql", kind: "code", rows: 1, at: [-0.5, 0], label: "SQL query", priority: 3 },
+  { id: "opt", kind: "load_balancer", variant: "router", at: [4, 4.2], label: "Query optimiser", priority: 3 },
+  { id: "loop", kind: "code", rows: 5, at: [3.7, 4.2], label: "JavaScript loop", priority: 3 },
+  { id: "animals", kind: "table", rows: 6, at: [8.2, 8.4], label: "animals", priority: 4 },
+  // The browser example: a navigation list styled by a CSS rule or by DOM code.
+  { id: "css", kind: "code", rows: 1, at: [3.7, 4.2], label: "CSS rule", priority: 3 },
+  { id: "dom", kind: "code", rows: 6, at: [3.7, 4.2], label: "DOM code", priority: 3 },
+  { id: "nav", kind: "table", tone: "compute", rows: 5, at: [8.2, 8.4], label: "Navigation list", priority: 4 },
+  // MapReduce: two December 1995 sightings emit one key each; reduce adds them.
+  { id: "s1", kind: "document", rows: 3, at: [0.4, 7.4], label: "Sighting: 3 sharks", priority: 3 },
+  { id: "s2", kind: "document", rows: 3, at: [7.6, 0.2], label: "Sighting: 4 sharks", priority: 3 },
+  { id: "reduce", kind: "app_server", variant: "worker", at: [8.2, 8.2], label: "reduce", priority: 4 },
+  { id: "report", kind: "table", tone: "async", rows: 2, at: [12.2, 12.4], label: "monthlySharkReport", priority: 4 },
+  // The aggregation pipeline's two stages, beside the SQL that does the same.
+  { id: "obs", kind: "table", rows: 5, at: [-0.2, 0], label: "observations", priority: 3 },
+  { id: "match", kind: "code", rows: 1, at: [3.7, 4.2], label: "$match", priority: 3 },
+  { id: "group", kind: "code", rows: 2, at: [7.9, 8.4], label: "$group", priority: 3 },
+  { id: "groupby", kind: "code", rows: 2, at: [5.8, 6.3], label: "WHERE … GROUP BY", priority: 3 },
+  { id: "monthly", kind: "table", tone: "async", rows: 2, at: [12.4, 12.6], label: "Sharks per month", priority: 4 },
+];
+
+const links: Link[] = [
+  { id: "sql-opt", from: "sql", to: "opt", ops: ["read"], bend: "direct" },
+  { id: "opt-animals", from: "opt", to: "animals", ops: ["read"], bend: "direct" },
+  { id: "loop-animals", from: "loop", to: "animals", ops: ["read"], bend: "direct" },
+  { id: "css-nav", from: "css", to: "nav", ops: ["write"], bend: "direct" },
+  { id: "dom-nav", from: "dom", to: "nav", ops: ["write"], bend: "direct" },
+  { id: "s1-reduce", from: "s1", to: "reduce", ops: ["write"] },
+  { id: "s2-reduce", from: "s2", to: "reduce", ops: ["write"] },
+  { id: "reduce-report", from: "reduce", to: "report", ops: ["write"], bend: "direct" },
+  { id: "obs-match", from: "obs", to: "match", ops: ["read"], bend: "direct" },
+  { id: "match-group", from: "match", to: "group", ops: ["read"], bend: "direct" },
+  { id: "group-monthly", from: "group", to: "monthly", ops: ["write"], bend: "direct" },
+  { id: "obs-groupby", from: "obs", to: "groupby", ops: ["read"], bend: "direct" },
+  { id: "groupby-monthly", from: "groupby", to: "monthly", ops: ["write"], bend: "direct" },
+];
+
+// The sharks among the animals: rows 1 and 4 (after the database moves rows: 0 and 3).
+const SHARKS = [1, 4];
+const MOVED = [0, 3];
+
+export const declarative: SceneSpec = {
+  id: "declarative",
+  title: "Say what, not how",
+  entities,
+  links,
+  legend: ["read", "write"],
+  steps: [
+    step({
+      id: "what",
+      lesson: "5.1",
+      name: "What, not how",
+      title: "Say what you want, not how",
+      tag: "setup",
+      show: ["sql", "opt", "animals"],
+      camera: { focus: ["sql", "opt", "animals"] },
+      panes: [
+        {
+          label: "Imperative loop",
+          show: ["loop", "animals"],
+          links: { "loop-animals": "active" },
+          flows: [{ link: "loop-animals", op: "read", rate: "rps" }],
+          util: {},
+          scan: { animals: { mode: "loop", match: SHARKS }, loop: { mode: "loop", match: [] } },
+          tags: { animals: "one row at a time" },
+        },
+        {
+          label: "Declarative SQL",
+          show: ["sql", "opt", "animals"],
+          links: { "sql-opt": "active", "opt-animals": "active" },
+          flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "opt-animals", op: "read", rate: "rps" }],
+          util: {},
+          scan: { animals: { mode: "sweep", match: SHARKS } },
+          tags: { sql: "family = 'Sharks'", opt: "picks the method" },
+        },
+      ],
+      body: [
+        "Imperative code tells the computer which steps to take, in order.",
+        "A declarative language such as SQL states the pattern of results you want.",
+        "The database decides how to find them: which indexes, which join methods, which order.",
+      ],
+      callout: { kind: "key", text: "Declarative queries describe the result and leave the method to the optimiser." },
+      changed: [{ sign: "+", text: "The animals table, queried two ways" }],
+    }),
+    step({
+      id: "wins",
+      lesson: "5.2",
+      name: "Why it wins",
+      title: "Why declarative wins",
+      tag: "insight",
+      show: ["sql", "opt", "animals"],
+      camera: { focus: ["sql", "opt", "animals"] },
+      panes: [
+        {
+          label: "Imperative loop",
+          show: ["loop", "animals"],
+          links: { "loop-animals": "warn" },
+          flows: [],
+          util: {},
+          scan: { animals: { mode: "loop", match: MOVED } },
+          tags: { animals: "rows moved" },
+          flags: [{ at: "loop", text: "Relied on the old order", level: "bad" }],
+        },
+        {
+          label: "Declarative SQL",
+          show: ["sql", "opt", "animals"],
+          links: { "sql-opt": "active", "opt-animals": "active" },
+          flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "opt-animals", op: "read", rate: "rps" }],
+          util: {},
+          scan: { animals: { mode: "sweep", match: MOVED } },
+          tags: { animals: "rows moved", opt: "can run in parallel" },
+        },
+      ],
+      body: [
+        "Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under old queries.",
+        "SQL promises no order, so the database can reorganise rows freely.",
+        "A pattern, unlike a sequence of steps, also splits easily across processor cores.",
+      ],
+      callout: { kind: "key", text: "Declarative languages leave room to optimise and to run in parallel." },
+      changed: [{ sign: "~", text: "The database moves rows to reclaim space" }],
+    }),
+    step({
+      id: "browser",
+      lesson: "5.3",
+      name: "In the browser",
+      title: "Declarative styling in the browser",
+      tag: "insight",
+      show: ["css", "nav"],
+      camera: { focus: ["css", "nav"] },
+      panes: [
+        {
+          label: "CSS",
+          show: ["css", "nav"],
+          links: { "css-nav": "active" },
+          flows: [{ link: "css-nav", op: "write", rate: "rps" }],
+          util: {},
+          scan: { nav: { mode: "sweep", match: [2] } },
+          tags: { css: "li.selected > p", nav: "follows the click" },
+        },
+        {
+          label: "JavaScript DOM",
+          show: ["dom", "nav"],
+          links: { "dom-nav": "active" },
+          flows: [{ link: "dom-nav", op: "write", rate: "rps" }],
+          util: {},
+          scan: { nav: { mode: "loop", match: [2] } },
+          flags: [{ at: "nav", text: "Blue stays after a click", level: "warn" }],
+        },
+      ],
+      body: [
+        "The same contrast shows up in a browser.",
+        "One CSS rule says: a p directly inside the selected li gets a blue background.",
+        "The JavaScript version walks the page node by node. It is long, hard to read and buggy.",
+      ],
+      callout: { kind: "key", text: "Declarative patterns stay correct as things change and get faster for free." },
+      changed: [{ sign: "+", text: "An ocean-animals page with Sharks selected" }],
+    }),
+    step({
+      id: "mapreduce",
+      lesson: "5.4",
+      name: "MapReduce",
+      title: "MapReduce, between the two",
+      tag: "insight",
+      show: ["s1", "s2", "reduce", "report"],
+      links: { "s1-reduce": "active", "s2-reduce": "active", "reduce-report": "active" },
+      flows: [{ link: "s1-reduce", op: "write", rate: "rps" }, { link: "s2-reduce", op: "write", rate: "rps" }, { link: "reduce-report", op: "write", rate: "rps" }],
+      linkTags: { "s1-reduce": "emit 3", "s2-reduce": "emit 4" },
+      tags: { reduce: "key 1995-12", report: "1995-12: 7" },
+      camera: { focus: ["s1", "s2", "reduce", "report"] },
+      body: [
+        "MapReduce processes large amounts of data in bulk, across many machines.",
+        "You supply two pure functions, map and reduce, and the framework calls them repeatedly.",
+        "It is neither fully declarative nor fully imperative.",
+      ],
+      callout: { kind: "key", text: "Purity lets the framework run map and reduce anywhere, in any order, and retry them after a crash." },
+      changed: [{ sign: "+", text: "Two sightings emit one key; reduce adds them" }],
+    }),
+    step({
+      id: "pipeline",
+      lesson: "5.5",
+      name: "Pipeline",
+      title: "NoSQL reinvents SQL",
+      tag: "recap",
+      show: ["obs", "match", "group", "monthly"],
+      camera: { focus: ["obs", "match", "group", "monthly"] },
+      panes: [
+        {
+          label: "Aggregation pipeline",
+          show: ["obs", "match", "group", "monthly"],
+          links: { "obs-match": "active", "match-group": "active", "group-monthly": "active" },
+          flows: [{ link: "obs-match", op: "read", rate: "rps" }, { link: "match-group", op: "read", rate: "rps" }, { link: "group-monthly", op: "write", rate: "rps" }],
+          util: {},
+          tags: { match: "like WHERE", group: "like GROUP BY" },
+        },
+        {
+          label: "SQL",
+          show: ["obs", "groupby", "monthly"],
+          links: { "obs-groupby": "active", "groupby-monthly": "active" },
+          flows: [{ link: "obs-groupby", op: "read", rate: "rps" }, { link: "groupby-monthly", op: "write", rate: "rps" }],
+          util: {},
+        },
+      ],
+      body: [
+        "Two carefully matched functions are harder to write than one query, and give the optimiser less to work with.",
+        "So MongoDB added a declarative aggregation pipeline for the same job: $match, then $group.",
+      ],
+      callout: { kind: "watch", text: "A NoSQL system can end up reinventing SQL in disguise." },
+      changed: [{ sign: "~", text: "The shark count as two pipeline stages" }],
+    }),
+  ],
+};
+
+export const declarativeBlock: SceneBlock = {
+  scene: declarative,
+  title: "The sharks: declarative queries",
+  covers: ["5.1", "5.2", "5.3", "5.4", "5.5"],
+  featured: true,
+  metrics: () => CH2_METRICS,
+  source: "book",
+  sourceNote: CH2_NOTE,
+};

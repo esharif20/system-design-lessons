@@ -3,17 +3,19 @@
 // the outline, and every link draws one arrowhead on a leg long enough to hold it.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { CHAPTERS } from "./chapters";
 import { bindStep } from "./bind";
 import { bodySilhouette, buildTracks, distToSilhouette, finalLeg } from "./geometry";
 import { LinkPath } from "./primitives/link";
 import type { Entity, Link, StepState, View } from "./types";
 
+const SCENE_BLOCKS = Object.values(CHAPTERS).flatMap((c) => c.blocks);
+
 type Case = { name: string; entities: Entity[]; links: Link[]; view: View; focus: string[] };
 
 function cases(): Case[] {
   const out: Case[] = [];
-  for (const block of ch01.blocks) {
+  for (const block of SCENE_BLOCKS) {
     const plain = block.metrics(block.base ?? 1);
     const slid = block.metrics(block.slider ?? 1);
     const series = block.series?.() ?? {};

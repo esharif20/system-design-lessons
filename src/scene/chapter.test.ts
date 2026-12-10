@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ch01 } from "@/content/ddia-1e/ch01/chapter";
+import { ch02 } from "@/content/ddia-1e/ch02/chapter";
 import { chapterItems } from "./chapter";
-import { parseLesson } from "./lesson";
+import { parseLesson, sentences } from "./lesson";
 
 const sections = parseLesson(readFileSync("content/ddia-1e/ch01/lesson.md", "utf8"));
 const items = chapterItems(sections, ch01.blocks);
@@ -31,5 +32,27 @@ describe("chapter 1 order", () => {
 
   it("keys are unique, so ?step= addresses one step", () => {
     expect(new Set(items.map((x) => x.key)).size).toBe(items.length);
+  });
+});
+
+describe("chapter 2 order and copy", () => {
+  const sections2 = parseLesson(readFileSync("content/ddia-1e/ch02/lesson.md", "utf8"));
+  const items2 = chapterItems(sections2, ch02.blocks);
+
+  it("every lesson step is taught once, in the book's order", () => {
+    const taught = new Set(items2.map((x) => x.lesson.id));
+    for (const s of sections2.flatMap((x) => x.steps)) expect(taught, s.id).toContain(s.id);
+    const order = items2.map((x) => x.lesson.id.split(".").map(Number)).map(([a, b]) => a * 100 + b);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(items2.filter((x) => x.scene).length).toBe(ch02.blocks.reduce((n, b) => n + b.scene.steps.length, 0));
+    expect(new Set(items2.map((x) => x.key)).size).toBe(items2.length);
+  });
+
+  // GH-41: 2-4 sentences per step, none over 25 words.
+  it.each(ch02.blocks.flatMap((b) => b.scene.steps.map((s) => ({ name: `${b.scene.id}/${s.id}`, body: s.body }))))("$name: short step text", ({ body }) => {
+    const said = body.flatMap((p) => sentences(p));
+    expect(said.length).toBeGreaterThanOrEqual(2);
+    expect(said.length).toBeLessThanOrEqual(4);
+    for (const s of said) expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(25);
   });
 });
