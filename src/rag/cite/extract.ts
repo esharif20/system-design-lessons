@@ -9,6 +9,11 @@
 //   from the simulator or diagrams.json through {placeholders}, so they are left out here.
 // - scene blocks: each hover explanation (its line and why) under its own ref; one marked ours has none (GH-56).
 // - diagrams.json: each diagram's scalar figures (arrays are sample or computed series).
+// - problems (GH-70): the brief, each approach's trade-offs and each wrong design's why, under the
+//   line's own ref or else the problem's first; probe lines under their own ref. Feedback lines, spot
+//   explanations and probes with no ref are reported as ours.
+
+import type { Problem } from "@/src/contracts";
 
 export type Ref = { section?: string; page?: number };
 export type Claim = {
@@ -113,6 +118,33 @@ export function extractClaims(c: ChapterContent): Claim[] {
     const ours = (d as { ours?: unknown } | null)?.ours === true;
     if (figures.length) out.push({ id: `diagram:${name}`, file: `${c.dir}/diagrams.json`, chapter: c.chapter, kind: "number", text: `Figures in the "${name}" diagram: ${figures.join("; ")}`, ...(ours ? { ours: true } : {}) });
   }
+  return out;
+}
+
+// A problem's claims sit in the chapter its ref names, which need not have content here yet.
+export function problemClaims(p: Problem, file: string, book: string): Claim[] {
+  const out: Claim[] = [];
+  const own = (refs: PageRef[]) => refs.find((r) => r.book === book);
+  const main = own(p.refs);
+  // With no ref a line is ours; it is still filed under the problem's chapter, so --chapter finds it.
+  const add = (id: string, md: string, ref: PageRef | undefined) => {
+    const home = ref ?? main;
+    if (!home) return;
+    const { book: said, model } = ref ? splitModel(sentencesOf(md)) : { book: sentencesOf(md), model: [] };
+    const claim = { file, chapter: home.chapter, kind: "text" as const, ...(ref ? { ref: toRef(ref) } : {}) };
+    const words = (xs: string[]) => xs.join(" ").replace(/%?\{[^}]+\}/g, "N");
+    if (said.length) out.push({ ...claim, id: `problem:${p.id}:${id}`, text: words(said), ...(ref ? {} : { ours: true }) });
+    if (model.length) out.push({ ...claim, id: `problem:${p.id}:${id}:model`, text: words(model), ours: true });
+  };
+  add("brief", p.briefMd, main);
+  for (const a of p.approaches) {
+    add(`approach:${a.id}`, a.tradeoffsMd, own(a.refs) ?? main);
+    for (const x of a.probes) add(`probe:${a.id}:${x.id}`, x.lessonMd, x.ref && own([x.ref]));
+    a.feedback.forEach((f, i) => add(`feedback:${a.id}:${i + 1}`, f.md, undefined));
+  }
+  for (const w of p.wrong) add(`wrong:${w.id}`, w.whyMd, own(w.refs) ?? main);
+  for (const x of p.spot?.probes ?? []) add(`spot-probe:${x.id}`, x.lessonMd, x.ref && own([x.ref]));
+  for (const o of p.spot?.options ?? []) add(`spot:${o.id}`, o.whyMd, undefined);
   return out;
 }
 
