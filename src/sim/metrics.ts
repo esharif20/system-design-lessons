@@ -70,12 +70,16 @@ export function saturationWarnings(nodes: NodeMetrics[]): string[] {
 export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>, monthlyCostUsd: number): InvariantResult[] {
   const list = Object.entries(ops);
   const totalCount = list.reduce((s, [, o]) => s + o.count, 0);
+  // An operation whose every request failed has no latency or throughput to judge: the p99 of requests
+  // that got nowhere is small and would pass (GH-51).
+  const dead = (o: OpMetrics | undefined) => (o?.errorRate ?? 0) >= 1;
+  const anyDead = list.some(([, o]) => dead(o));
   return tc.invariants.map((inv): InvariantResult => {
     switch (inv.kind) {
       case "p99_below": {
         // Without `op`, the worst operation decides.
         const actual = inv.op ? (ops[inv.op]?.p99Ms ?? 0) : Math.max(0, ...list.map(([, o]) => o.p99Ms));
-        return { id: inv.id, pass: actual < inv.ms, actual: round(actual), threshold: inv.ms, label: `p99 ${inv.op ?? "worst operation"} below ${inv.ms} ms` };
+        return { id: inv.id, pass: !(inv.op ? dead(ops[inv.op]) : anyDead) && actual < inv.ms, actual: round(actual), threshold: inv.ms, label: `p99 ${inv.op ?? "worst operation"} below ${inv.ms} ms` };
       }
       case "error_rate_below": {
         const actual = totalCount > 0 ? list.reduce((s, [, o]) => s + o.errorRate * o.count, 0) / totalCount : 0;
@@ -83,7 +87,7 @@ export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>,
       }
       case "throughput_at_least": {
         const actual = list.reduce((s, [, o]) => s + o.throughputRps, 0);
-        return { id: inv.id, pass: actual >= inv.rps, actual: round(actual), threshold: inv.rps, label: `throughput at least ${inv.rps} requests/s` };
+        return { id: inv.id, pass: !anyDead && actual >= inv.rps, actual: round(actual), threshold: inv.rps, label: `throughput at least ${inv.rps} requests/s` };
       }
       case "monthly_cost_below":
         return { id: inv.id, pass: monthlyCostUsd < inv.usd, actual: round(monthlyCostUsd, 2), threshold: inv.usd, label: `monthly cost below $${inv.usd}` };

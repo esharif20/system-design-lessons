@@ -3,7 +3,7 @@
 // reaches the server or the other pages.
 import "./noUnload"; // before Excalidraw mounts
 import "@excalidraw/excalidraw/index.css";
-import { convertToExcalidrawElements, Excalidraw, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, convertToExcalidrawElements, Excalidraw, newElementWith, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "@/src/contracts/components";
@@ -24,6 +24,16 @@ export type BoardHandle = {
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
 type View = { scrollX: number; scrollY: number; zoom: number };
+
+type ArrowType = "sharp" | "round" | "elbow";
+const ARROW_TYPES: { type: ArrowType; label: string; hint: string; path: string }[] = [
+  { type: "sharp", label: "Straight arrows", hint: "", path: "M4 16 16 4M9 4h7v7" },
+  { type: "round", label: "Curved arrows", hint: "", path: "M4 16C4 8 8 4 16 4M12 1l4 3-4 3" },
+  { type: "elbow", label: "Elbow arrows", hint: " Applies to new arrows only.", path: "M4 17V6h12M12 2l4 4-4 4" },
+];
+// Excalidraw's own A key picks the arrow tool and, pressed again, cycles these three.
+const KEY_HINT = " Press A for the arrow tool, again to switch type.";
+const typeOf = (e: BoardElement & { elbowed?: boolean; roundness?: unknown }): ArrowType => (e.elbowed ? "elbow" : e.roundness ? "round" : "sharp");
 
 export type WhiteboardProps = {
   initial: unknown[];
@@ -48,17 +58,22 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const selected = useRef<Selection>(null);
   const [chosen, setChosen] = useState<string | null>(null); // the one selected component
   const card = useRef<string | null>(null);
+  // The arrow type control: null while no arrow is selected and the arrow tool is off.
+  const [arrow, setArrow] = useState<{ type: ArrowType | "mixed" } | null>(null);
   // Excalidraw's style panel covers the board, so it stays closed until the person asks for it.
   const [styleOpen, setStyleOpen] = useState(false);
 
   const refresh = useCallback(
-    (els: readonly BoardElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; selectedElementIds: Record<string, boolean> }) => {
+    (els: readonly BoardElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; selectedElementIds: Record<string, boolean>; activeTool?: { type: string }; currentItemArrowType?: ArrowType }) => {
       setView((v) => (v.scrollX === app.scrollX && v.scrollY === app.scrollY && v.zoom === app.zoom.value ? v : { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }));
       const shapes = els.filter((e) => !e.isDeleted && e.type !== "arrow" && sdmOf(e).type);
       const next = shapes.map((e) => ({ sdmId: String(sdmOf(e).id), x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0 }));
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
+      const types = new Set(els.filter((e) => !e.isDeleted && e.type === "arrow" && app.selectedElementIds[e.id]).map(typeOf));
+      const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "sharp") : null;
+      setArrow((prev) => (prev?.type === type ? prev : type && { type }));
       const sel: Selection = resolveSelection(els, ids);
       if (sel?.elementId !== selected.current?.elementId) {
         selected.current = sel;
@@ -114,13 +129,30 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducedMotion]);
 
+  // New arrows take the picked type. Selected ones switch between straight and curved only: turning an
+  // arrow into or out of an elbow needs Excalidraw's own router, which its public API does not offer.
+  function pickArrowType(type: ArrowType) {
+    const api = apiRef.current!;
+    const selectedIds = api.getAppState().selectedElementIds;
+    let changed = false;
+    const elements = api.getSceneElementsIncludingDeleted().map((e) => {
+      if (type === "elbow" || e.type !== "arrow" || e.isDeleted || !selectedIds[e.id] || ("elbowed" in e && e.elbowed)) return e;
+      changed = true;
+      return newElementWith(e, { roundness: type === "round" ? { type: 2 } : null });
+    });
+    api.updateScene({
+      ...(changed ? { elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY } : {}),
+      appState: { currentItemArrowType: type },
+    });
+  }
+
   useEffect(() => {
     if (apiRef.current) onHandle(handle());
   }, [handle, onHandle]);
 
   const initialData = useMemo(() => {
     const elements = initial.length || !domain ? initial : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
-    return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, viewBackgroundColor: "transparent" } };
+    return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, currentItemArrowType: "sharp" as const, viewBackgroundColor: "transparent" } };
   }, [initial, domain]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
@@ -164,9 +196,20 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       />
       <style>{".sdm-style-closed .App-menu__left{display:none}"}</style>
       {!locked && (
-        <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="absolute bottom-3 start-[236px] z-10 hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] sm:block">
-          {styleOpen ? "Hide style" : "Style"}
-        </button>
+        <div className="absolute bottom-20 start-3 z-10 flex items-end gap-2 sm:bottom-3 sm:start-[236px]">
+          <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 sm:block">
+            {styleOpen ? "Hide style" : "Style"}
+          </button>
+          {arrow && (
+            <div role="group" aria-label="Arrow type" className="flex overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm">
+              {ARROW_TYPES.map((a) => (
+                <button key={a.type} type="button" aria-label={a.label} aria-pressed={arrow.type === a.type} title={`${a.label}.${a.hint}${KEY_HINT}`} onClick={() => pickArrowType(a.type)} className={`flex size-9 items-center justify-center pointer-coarse:size-11 ${arrow.type === a.type ? "bg-accent text-paper" : "text-ink hover:bg-accent-tint"}`}>
+                  <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={a.path} /></svg>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       {/* Utilisation badges follow their component as the camera moves. */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
