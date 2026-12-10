@@ -13,6 +13,9 @@ export function Footer() {
             {l.label}
           </Link>
         ))}
+        <Link href="/engineering" className="transition-colors hover:text-ink">
+          How it&rsquo;s built
+        </Link>
         <a
           href="https://github.com/esharif20/system-design-lessons"
           className="transition-colors hover:text-ink"
