@@ -91,6 +91,14 @@ function DocLines({ e, rows, scan, still }: { e: Entity; rows: number; scan?: Sc
     <g>
       {/* The braces: a rule down the left edge, ticked at both ends. */}
       <path d={seg(x + pad, y + pad, x + pad, y + pad + rowD * rows, s.h)} {...LINE} strokeWidth={1.6} opacity={0.55} />
+      {/* Nesting: a bracket down the left of each run of indented lines, so an array inside the
+          document reads as a block within it. */}
+      {Array.from({ length: rows }, (_, r) => {
+        const lvl = DOC_INDENT[r % DOC_INDENT.length];
+        if (lvl < 1) return null;
+        const bx = x + pad + 0.18 * k + (lvl - 1) * 0.28 * k + 0.1 * k;
+        return <path key={`b${r}`} d={seg(bx, y + pad + rowD * r + 0.04 * k, bx, y + pad + rowD * (r + 1) - 0.04 * k, s.h)} {...LINE} strokeWidth={1.4} opacity={0.45} />;
+      })}
       {Array.from({ length: rows }, (_, r) => {
         const ind = DOC_INDENT[r % DOC_INDENT.length] * 0.28 * k;
         const ry = y + pad + rowD * (r + 0.5);

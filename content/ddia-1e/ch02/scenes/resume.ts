@@ -12,15 +12,16 @@ const entities: Entity[] = [
   { id: "education", kind: "table", rows: 2, at: [8, 8.2], label: "education", priority: 3 },
   { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3 },
   // Example 2-1: the same profile as one JSON document, where the users table stood.
-  { id: "doc", kind: "document", rows: 6, at: [4, 3.8], label: "Résumé (JSON)", priority: 4 },
+  { id: "doc", kind: "document", rows: 6, scale: 1.3, at: [3.7, 3.5], label: "Résumé (JSON)", priority: 4 },
   { id: "org", kind: "document", rows: 3, at: [7.6, 0.2], label: "Organisation", priority: 3 },
 ];
 
 const links: Link[] = [
   { id: "a-u", from: "app", to: "users", ops: ["read"], bend: "direct" },
-  { id: "u-p", from: "users", to: "positions", ops: ["read"] },
-  { id: "u-e", from: "users", to: "education", ops: ["read"], bend: "direct" },
-  { id: "u-c", from: "users", to: "contact", ops: ["read"] },
+  // Foreign keys point from each one-to-many row back to its user, as in Figure 2-1.
+  { id: "u-p", from: "positions", to: "users", ops: ["read"] },
+  { id: "u-e", from: "education", to: "users", ops: ["read"], bend: "direct" },
+  { id: "u-c", from: "contact", to: "users", ops: ["read"] },
   { id: "a-doc", from: "app", to: "doc", ops: ["read", "write"], bend: "direct" },
   { id: "a-org", from: "app", to: "org", ops: ["read"] },
 ];
@@ -44,7 +45,7 @@ export const resume: SceneSpec = {
       show: TABLES,
       links: { ...TABLE_LINKS },
       linkTags: { "a-u": "ORM" },
-      tags: { users: "user_id 251", positions: "user_id", education: "user_id", contact: "user_id" },
+      tags: { users: "user_id 251", positions: "user_id 251", education: "user_id 251", contact: "user_id 251" },
       camera: { focus: TABLES, phoneFocus: ["app", "users", "education"] },
       body: [
         "When the book was written, most app code worked with objects, but SQL stores tables, rows and columns.",
@@ -81,6 +82,7 @@ export const resume: SceneSpec = {
           links: { "a-doc": "active" },
           flows: [{ link: "a-doc", op: "read", rate: "rps" }],
           util: {},
+          rows: { doc: 8 },
           tags: { doc: "nested tree" },
         },
       ],
