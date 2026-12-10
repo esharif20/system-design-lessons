@@ -28,6 +28,9 @@ export const reliabilityMetrics: Metrics = {
   "up.none": 0,
   "util.all": perServer(SERVERS),
   "util.one": perServer(SERVERS - 1),
+  "up.two": 1, // what-if: two servers down (example)
+  "util.two": perServer(1), // the same example load on the one server left
+  "hardware.down": 1, // what-if: a hardware fault takes out one machine
   "served.all": 1,
   "served.none": 0,
   "restart.ms": 1000, // example: the orchestrator restarts a killed process in about a second
@@ -178,6 +181,51 @@ export const reliability: SceneSpec = {
         "One part broke and the service did not. That gap is the whole idea.",
       ],
       callout: { kind: "good", text: "Expect faults, and design so they do not turn into failures." },
+      whatIf: {
+        label: "Servers down",
+        base: "One down",
+        options: [
+          {
+            id: "two", label: "Two down", ref: REL,
+            note: "Two faults at once. The last server would need {util.two|pct} of its capacity for this example load, so requests pile up: the faults are turning into a failure.",
+            down: ["s1", "s2"],
+            links: { "u-lb": "active", "lb-u": "active", "lb-s1": "cut", "lb-s2": "cut", "lb-s3": "warn" },
+            flows: [
+              { link: "u-lb", op: "read", rate: "rps" },
+              { link: "lb-u", op: "reply", rate: "rps" },
+              { link: "lb-s3", op: "read", rate: "rps" },
+            ],
+            util: { s3: "util.two" },
+            flags: [
+              { at: "s1", text: "Down", level: "bad" },
+              { at: "s2", text: "Down", level: "bad" },
+              { at: "s3", text: "{util.two|pct} of capacity", level: "bad" },
+            ],
+            chips: [
+              { id: "up", label: "Servers up (of 3, example)", metric: "up.two", format: "int", level: "bad" },
+              { id: "busy", label: "Last server's load (example)", metric: "util.two", format: "pct", levelFrom: "util.two" },
+            ],
+          },
+          {
+            id: "all", label: "All three down", ref: REL,
+            note: "Nothing is left to answer requests, so users see errors. The faults have become a failure of the whole service.",
+            down: ["s1", "s2", "s3"],
+            links: { "u-lb": "active", "lb-u": "cut", "lb-s1": "cut", "lb-s2": "cut", "lb-s3": "cut" },
+            flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "fail", rate: "rps" }],
+            util: {},
+            flags: [
+              { at: "lb", text: "Failure: nothing left to serve users", level: "bad" },
+              { at: "s1", text: "Down", level: "bad" },
+              { at: "s2", text: "Down", level: "bad" },
+              { at: "s3", text: "Down", level: "bad" },
+            ],
+            chips: [
+              { id: "up", label: "Servers up (of 3, example)", metric: "up.none", format: "int", level: "bad" },
+              { id: "served", label: "Users served", metric: "served.none", format: "pct", level: "bad" },
+            ],
+          },
+        ],
+      },
       changed: [{ sign: "+", text: "Three servers behind a load balancer" }, { sign: "~", text: "Server 1 is down; the others take its share" }],
     },
     {
@@ -387,6 +435,35 @@ export const reliability: SceneSpec = {
         "Habits that do help are testing, isolating processes, letting them crash and restart, and monitoring.",
       ],
       callout: { kind: "watch", text: "Software faults are correlated, so they cause more failures than random hardware faults." },
+      predict: {
+        question: "One bad input makes a server crash, and every server runs the same code. Do the spare servers keep the service up?",
+        options: [{ id: "yes", label: "Yes, the others take over" }, { id: "no", label: "No, they all crash the same way" }],
+        answer: "no",
+        why: "The bug is in every copy, so the same input brings them all down together. Faults like this are correlated across machines, unlike hardware faults, which mostly strike one machine at a time.",
+        ref: SOFT,
+      },
+      whatIf: {
+        label: "Cause",
+        base: "A software bug",
+        options: [
+          {
+            id: "hardware", label: "A hardware fault", ref: SOFT,
+            note: "A failed disk or power supply hits one machine, so the other two carry on. Hardware faults are mostly independent; a bug sits in every copy at once.",
+            show: ["users", "lb", "s1", "s2", "s3"],
+            down: ["s1"],
+            links: { "u-lb": "active", "lb-u": "active", "lb-s1": "cut", "lb-s2": "active", "lb-s3": "active" },
+            flows: [
+              { link: "u-lb", op: "read", rate: "rps" },
+              { link: "lb-u", op: "reply", rate: "rps" },
+              { link: "lb-s2", op: "read", rate: "rps" },
+              { link: "lb-s3", op: "read", rate: "rps" },
+            ],
+            util: { s2: "util.one", s3: "util.one" },
+            flags: [{ at: "s1", text: "Hardware fault", level: "bad" }],
+            chips: [{ id: "down", label: "Servers down at once (of 3, example)", metric: "hardware.down", format: "int", level: "warn" }],
+          },
+        ],
+      },
       changed: [{ sign: "+", text: "One bad input" }, { sign: "~", text: "All servers fail at the same moment" }],
     },
     {

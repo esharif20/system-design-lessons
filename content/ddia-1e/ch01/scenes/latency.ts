@@ -204,6 +204,13 @@ export const latency: SceneSpec = {
         "Some slow requests simply do more work. Others are unlucky: a pause, a lost packet, a disk read.",
       ],
       callout: { kind: "key", text: "Response time is a distribution, so measure it as one." },
+      predict: {
+        question: "You want one number for how long a typical user waits. Which is better?",
+        options: [{ id: "mean", label: "The mean (average)" }, { id: "median", label: "The median (p50)" }],
+        answer: "median",
+        why: "Half the requests are faster than the median and half are slower, so it says what a typical user sees. The mean does not tell you how many users actually waited that long.",
+        ref: PERF,
+      },
       changed: [{ sign: "+", text: "One bar per request (example data)" }],
     },
     {
@@ -412,6 +419,13 @@ export const latency: SceneSpec = {
       ],
       card: { label: "Book's Figure 1-5", text: "Seven backend calls: six finish in 76 to 143 ms, one takes 487 ms, and the user waits 487 ms." },
       callout: { kind: "watch", text: "To combine machines' percentiles, add their histograms; never average the percentiles." },
+      predict: {
+        question: "One backend call in a hundred is slow. Each user request makes several calls in parallel and waits for all of them. What share of user requests is slow?",
+        options: [{ id: "less", label: "Under 1%" }, { id: "same", label: "About 1%, like the calls" }, { id: "more", label: "More than 1%" }],
+        answer: "more",
+        why: "A request waits for its slowest call, so the more calls it makes, the likelier one of them is slow. With {calls} calls, {chance|pct} of requests wait on a slow call (our example arithmetic).",
+        ref: PERF,
+      },
       changed: [{ sign: "+", text: "Parallel calls to several backends" }, { sign: "+", text: "A slider for calls per request" }],
     },
   ],

@@ -139,6 +139,7 @@ describe("loadChapters on the real content", () => {
       "scenario:ddia-1e.1.llm-latency-budget:solution:sequential",
       "scenario:ddia-1e.1.llm-latency-budget:solution:stream-and-shrink",
       "scene:fanout:compare:model",
+      "whatif:scaling:overload:out",
     ]);
   });
 });
