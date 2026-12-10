@@ -431,7 +431,11 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             )}
             <span className="scn-dots-name"><span className="num">{inSection.findIndex(({ k }) => k === i) + 1}/{inSection.length}</span> {item.name}</span>
           </div>
-          <button type="button" className="scn-next" onClick={() => go(i + 1)} disabled={!next} aria-label={next ? `Next: ${nextLabel}` : "End of the chapter"}><span>Next</span><Arrow dir="right" /></button>
+          {next ? (
+            <button type="button" className="scn-next" onClick={() => go(i + 1)} aria-label={`Next: ${nextLabel}`}><span>Next</span><Arrow dir="right" /></button>
+          ) : (
+            <button type="button" className="scn-next" disabled>End of the chapter</button>
+          )}
         </nav>
       </div>
     </MotionConfig>

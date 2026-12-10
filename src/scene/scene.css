@@ -119,7 +119,7 @@
 .scn-whole:active,
 .scn-tab:active,
 .scn-back:not(:disabled):active,
-.scn-next:active { scale: 0.97; }
+.scn-next:not(:disabled, [aria-disabled]):active { scale: 0.97; }
 .scn-btn:disabled { color: var(--faint); }
 .scn-btn[aria-pressed="true"] { background: var(--tint); }
 
@@ -491,8 +491,10 @@
   box-shadow: 2px 2px 0 var(--ink);
   text-align: left;
 }
+/* The last step: nothing to go to, so the button stops looking like one (desktop and phone alike). */
+.scn-next:disabled, .scn-next[aria-disabled] { color: var(--muted); background: var(--tint); box-shadow: none; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
-  .scn-next:hover { background: var(--accent-hover); }
+  .scn-next:not(:disabled, [aria-disabled]):hover { background: var(--accent-hover); }
 }
 
 /* fixed bottom bar: tablet and phone */

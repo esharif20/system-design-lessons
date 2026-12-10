@@ -10,6 +10,7 @@ import { COMPONENT_TYPES, type ComponentType } from "@/src/contracts/components"
 import { ComponentIcon } from "@/src/scenario/componentMeta";
 import { format, levelOf } from "./bind";
 import { CAMERA_EASE, CAMERA_S, lerpBox, viewBoxOf } from "./camera";
+import { nextMeasured } from "./fit";
 import { buildTracks, centre, screenBox, sizeOf } from "./geometry";
 import { pathOf, pointAt, project, tile, type Box, type Pt, type Track } from "./iso";
 import {
@@ -404,13 +405,15 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const syncCards = () => {
       if (cancelled) return;
       const next = new Map<string, { w: number; h: number }>();
+      const markers: string[] = [];
       for (const [id, el] of labelEls.current) {
         const child = el.firstElementChild as HTMLElement | null;
         if (child && child.offsetWidth > 0 && child.offsetHeight > 0) {
           const s = { w: child.offsetWidth, h: child.offsetHeight };
           cardSize.current.set(id, s);
           // A marker's size says nothing about the tag it stands for; placement measures the tag.
-          if (!child.dataset.marker) next.set(id, s);
+          if (child.dataset.marker) markers.push(id);
+          else next.set(id, s);
         }
       }
       if (wrap.current) {
@@ -418,17 +421,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         setChromeObstacles((prev) => (sameBoxes(prev, obs) ? prev : obs));
       }
       if (next.size > 0) {
-        setMeasured((prev) => {
-          if (next.size === prev.size) {
-            let same = true;
-            for (const [id, s] of next) {
-              const p = prev.get(id);
-              if (!p || Math.abs(p.w - s.w) > 1 || Math.abs(p.h - s.h) > 1) { same = false; break; }
-            }
-            if (same) return prev;
-          }
-          return next;
-        });
+        setMeasured((prev) => nextMeasured(prev, next, markers));
       }
       dirty.current = true;
     };

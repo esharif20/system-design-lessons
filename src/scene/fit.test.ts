@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CHAPTERS } from "./chapters";
 import { bindStep } from "./bind";
 import { phoneFocusOf, phoneView } from "./camera";
-import { DESKTOP_STAGE, MIN_BLOCK_PX, minBlockPx, panesFitStacked, PHONE_STAGE, stackedPaneStage, TABS_H } from "./fit";
+import { DESKTOP_STAGE, MIN_BLOCK_PX, minBlockPx, nextMeasured, panesFitStacked, PHONE_STAGE, stackedPaneStage, TABS_H } from "./fit";
 import type { StepState } from "./types";
 
 const SCENE_BLOCKS = Object.values(CHAPTERS).flatMap((c) => c.blocks);
@@ -40,5 +40,19 @@ function cases(): Case[] {
 describe("blocks render large enough to read", () => {
   it.each(cases())("$name", ({ px, min }) => {
     expect(Math.round(px())).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("nextMeasured", () => {
+  const tag = { w: 34, h: 21 }, card = { w: 93, h: 37 };
+  it("keeps a tag's measured size while it shows as a marker, so placement does not flip it back", () => {
+    const prev = new Map([["users", card], ["flow:a-u", tag]]);
+    expect(nextMeasured(prev, new Map([["users", card]]), ["flow:a-u"])).toBe(prev);
+  });
+  it("returns the same map for sub-pixel changes and a new one for real changes", () => {
+    const prev = new Map([["users", card]]);
+    expect(nextMeasured(prev, new Map([["users", { w: 93.6, h: 37 }]]), [])).toBe(prev);
+    expect(nextMeasured(prev, new Map([["users", { w: 120, h: 37 }]]), []).get("users")).toEqual({ w: 120, h: 37 });
+    expect(nextMeasured(prev, new Map(), []).size).toBe(0);
   });
 });

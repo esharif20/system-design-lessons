@@ -38,3 +38,23 @@ export function panesFitStacked(step: Pick<StepState, "panes">, entities: Entity
   const stage = stackedPaneStage(panes.length);
   return panes.every((p) => minBlockPx(entities, links, p, p.show, stage) >= MIN_BLOCK_PX.desktop);
 }
+
+type Size = { w: number; h: number };
+
+// The label sizes placement should use after a measuring pass. A tag shown as a phone marker keeps the
+// size it last measured as a tag: dropping it lets placement fall back to its smaller estimate, the tag
+// fits again, renders, measures too wide, and turns back into a marker, every render (GH-54 item 1).
+// Returns prev itself when nothing moved by more than a pixel, so the state setter bails out.
+export function nextMeasured(prev: Map<string, Size>, seen: Map<string, Size>, markers: Iterable<string>): Map<string, Size> {
+  const next = new Map(seen);
+  for (const id of markers) {
+    const p = prev.get(id);
+    if (p && !next.has(id)) next.set(id, p);
+  }
+  if (next.size !== prev.size) return next;
+  for (const [id, s] of next) {
+    const p = prev.get(id);
+    if (!p || Math.abs(p.w - s.w) > 1 || Math.abs(p.h - s.h) > 1) return next;
+  }
+  return prev;
+}
