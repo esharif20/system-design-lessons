@@ -104,6 +104,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const after = useAfterSubmit({ api: port.api, scenario, sessionId: port.sessionId, graph, submitted: port.submitted });
   const handle = useRef<BoardHandle | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<(() => void) | null>(null); // the save the timer will run
 
   const onGraph = useCallback(
     (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
@@ -112,10 +113,17 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       setGraph((prev) => (graphHash(prev) === graphHash(g) ? prev : g));
       setElements((prev) => (prev.length === els.length && prev.every((e, i) => e === els[i]) ? prev : els));
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => save(window.localStorage, scenario.id, { elements: els.filter((e) => !e.isDeleted) }), 400);
+      pending.current = () => save(window.localStorage, scenario.id, { elements: els.filter((e) => !e.isDeleted) });
+      timer.current = setTimeout(() => { pending.current?.(); pending.current = null; }, 400);
     },
     [scenario.id],
   );
+  // Leaving the board saves at once rather than leaving a timer to fire after the page has gone.
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    pending.current?.();
+    pending.current = null;
+  }, []);
   // On a phone the details sheet opens when a component is picked and when a step needs the panel.
   // Adjusted while rendering when the selection or step changes (React's pattern for state that
   // follows a prop), instead of an effect that renders twice.
