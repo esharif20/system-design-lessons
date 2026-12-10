@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { problem } from "@/src/problems/__fixtures__/problem";
+import { Patterns, Problem, Tag } from "./problem";
+
+const raw = () => structuredClone(problem) as Record<string, unknown> & typeof problem;
+const messages = (x: unknown) => {
+  const r = Problem.safeParse(x);
+  return r.success ? [] : r.error.issues.map((i) => i.message);
+};
+
+describe("Problem", () => {
+  it("parses the fixture", () => {
+    expect(messages(raw())).toEqual([]);
+  });
+
+  it("needs a start design for fix, add and failure formats", () => {
+    const p = raw();
+    delete (p as { start?: unknown }).start;
+    expect(messages({ ...p, params: {} })).toContain("a fix problem needs a start design");
+  });
+
+  it("checks expectations and claims against the test cases' invariants", () => {
+    const p = raw();
+    p.approaches[0].expect = [{ testCase: "main", pass: ["nope"], fail: [] }];
+    p.wrong[0].claims = [{ kind: "fails", testCase: "gone", invariants: ["p99"] }];
+    expect(messages(p)).toEqual(expect.arrayContaining(["main has no invariant nope", "unknown test case gone"]));
+  });
+
+  it("wants two approaches, two wrong designs, unique ids and defaults inside their range", () => {
+    const p = raw();
+    expect(messages({ ...p, wrong: p.wrong.slice(0, 1) }).length).toBeGreaterThan(0);
+    p.wrong[1].id = "cache-aside";
+    p.params.rps.default = 999;
+    expect(messages(p)).toEqual(expect.arrayContaining(["approach and wrong-design ids must be unique", "default must lie in [min, max]"]));
+  });
+
+  it("only takes category:thing tags", () => {
+    expect(Tag.safeParse("cache:aside").success).toBe(true);
+    expect(Tag.safeParse("fails:ticket-drop.p99").success).toBe(true);
+    expect(Tag.safeParse("cache").success).toBe(false);
+  });
+});
+
+describe("Patterns", () => {
+  const pat = (id: string, needs: string[]) => ({ id, slug: id.toLowerCase(), title: id, needs, chapters: [1], shape: "pick", grading: "G" });
+  it("rejects unknown prerequisites and cycles", () => {
+    expect(Patterns.safeParse([pat("P1", []), pat("P2", ["P1"])]).success).toBe(true);
+    expect(Patterns.safeParse([pat("P1", ["P9"])]).success).toBe(false);
+    const cyc = Patterns.safeParse([pat("P1", ["P2"]), pat("P2", ["P1"])]);
+    expect(cyc.success ? [] : cyc.error.issues.map((i) => i.message).join()).toMatch(/cycle/);
+  });
+});

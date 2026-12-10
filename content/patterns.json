@@ -1,0 +1,17 @@
+[
+  { "id": "P1", "slug": "load-and-percentiles", "title": "Load, percentiles and tail latency", "needs": [], "chapters": [1], "shape": "predict the p99", "grading": "G" },
+  { "id": "P2", "slug": "scale-out", "title": "Scale out a stateless tier", "needs": ["P1"], "chapters": [1], "shape": "fix a bottleneck", "grading": "G" },
+  { "id": "P3", "slug": "caching", "title": "Caching: aside, read-through, CDN", "needs": ["P1"], "chapters": [1, 3], "shape": "fix, pick", "grading": "G" },
+  { "id": "P4", "slug": "fan-out", "title": "Fan-out on read or on write", "needs": ["P3"], "chapters": [1], "shape": "pick", "grading": "G" },
+  { "id": "P5", "slug": "data-model", "title": "Data model: embed, reference or copy", "needs": ["P1"], "chapters": [2], "shape": "pick, by counts", "grading": "N" },
+  { "id": "P6", "slug": "indexes-and-storage", "title": "Indexes and storage engines", "needs": ["P5"], "chapters": [3], "shape": "pick", "grading": "N" },
+  { "id": "P7", "slug": "queues", "title": "Queues and back-pressure", "needs": ["P2"], "chapters": [1, 11], "shape": "add a component", "grading": "G" },
+  { "id": "P8", "slug": "rate-limiting", "title": "Rate limiting and load shedding", "needs": ["P7"], "chapters": [1, 8], "shape": "add a component", "grading": "G" },
+  { "id": "P9", "slug": "replication", "title": "Replication modes and lag", "needs": ["P3"], "chapters": [5], "shape": "pick, spot the failure", "grading": "X" },
+  { "id": "P10", "slug": "partitioning", "title": "Partition keys and hot spots", "needs": ["P9"], "chapters": [6], "shape": "choose a key", "grading": "X" },
+  { "id": "P11", "slug": "idempotency", "title": "Idempotency and retries", "needs": ["P7"], "chapters": [8, 11], "shape": "spot the failure", "grading": "X" },
+  { "id": "P12", "slug": "transactions", "title": "Transactions and isolation", "needs": ["P9"], "chapters": [7], "shape": "pick", "grading": "N" },
+  { "id": "P13", "slug": "consistency", "title": "Consistency trade-offs", "needs": ["P9", "P12"], "chapters": [9], "shape": "pick", "grading": "N" },
+  { "id": "P14", "slug": "failure-modes", "title": "Failure modes and timeouts", "needs": ["P3", "P7"], "chapters": [8], "shape": "spot the failure", "grading": "G" },
+  { "id": "P15", "slug": "schema-evolution", "title": "Schema evolution", "needs": ["P5"], "chapters": [4], "shape": "pick", "grading": "N" }
+]

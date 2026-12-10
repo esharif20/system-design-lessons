@@ -1,0 +1,1027 @@
+{
+  "id": "burst-you-cannot-absorb",
+  "title": "A burst you cannot absorb",
+  "pattern": "P7",
+  "secondary": [
+    "P8"
+  ],
+  "tier": "core",
+  "minutes": 12,
+  "format": "add",
+  "briefMd": "A ticket site takes about 400 requests a second on an ordinary evening, seven in ten of them orders. The design copes.\n\nWhen a popular show goes on sale, the load jumps to four times that for about 10 seconds. The orders database cannot write that fast, requests wait behind each other, and the p99 passes a second.\n\nKeep the p99 under 150 ms and errors under 1% in both test cases. Add one component, or change one, and say what your choice costs.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 11,
+      "page": 582,
+      "section": "Messaging Systems"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34,
+      "section": "Describing Performance"
+    }
+  ],
+  "params": {
+    "burst": {
+      "label": "How many times the normal load arrives during the sale",
+      "unit": "x",
+      "min": 4,
+      "max": 5,
+      "default": 4,
+      "target": {
+        "kind": "burst"
+      }
+    }
+  },
+  "start": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "profile": "browser",
+        "params": {},
+        "label": "Fans' browsers"
+      },
+      {
+        "id": "lb",
+        "type": "load_balancer",
+        "profile": "generic",
+        "params": {
+          "instances": 2
+        },
+        "label": "Load balancer"
+      },
+      {
+        "id": "app",
+        "type": "app_server",
+        "profile": "generic",
+        "params": {
+          "instances": 4,
+          "concurrency": 8,
+          "serviceMs": 4
+        },
+        "label": "App servers"
+      },
+      {
+        "id": "db",
+        "type": "database",
+        "profile": "generic",
+        "params": {
+          "concurrency": 2,
+          "serviceMs": 2
+        },
+        "label": "Orders database"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_client_lb",
+        "from": "client",
+        "to": "lb"
+      },
+      {
+        "id": "e_lb_app",
+        "from": "lb",
+        "to": "app"
+      },
+      {
+        "id": "e_app_db",
+        "from": "app",
+        "to": "db"
+      }
+    ]
+  },
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker",
+    "rate_limiter"
+  ],
+  "testCases": [
+    {
+      "id": "steady",
+      "label": "An ordinary evening: 400 requests a second",
+      "load": {
+        "rps": 400,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "buy_ticket",
+            "share": 0.7,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "view_event",
+            "share": 0.3,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "p99",
+          "kind": "p99_below",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "ticket-drop",
+      "label": "Tickets go on sale: four times the load for 10 seconds",
+      "load": {
+        "rps": 400,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "buy_ticket",
+            "share": 0.7,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "view_event",
+            "share": 0.3,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ],
+        "burst": {
+          "atS": 12,
+          "durationS": 10,
+          "multiplier": 4
+        }
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "p99",
+          "kind": "p99_below",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "approaches": [
+    {
+      "id": "queue-and-workers",
+      "rank": 3,
+      "title": "Queue the orders, workers write them",
+      "matches": [
+        "write:async-queue"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "q",
+            "type": "queue",
+            "profile": "generic",
+            "params": {
+              "consumers": 4,
+              "partitions": 4
+            },
+            "label": "Order queue"
+          },
+          {
+            "id": "w",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 2,
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Order workers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "view_event"
+            ]
+          },
+          {
+            "id": "e_app_q",
+            "from": "app",
+            "to": "q",
+            "ops": [
+              "buy_ticket"
+            ]
+          },
+          {
+            "id": "e_q_w",
+            "from": "q",
+            "to": "w"
+          },
+          {
+            "id": "e_w_db",
+            "from": "w",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins when the work can finish a little later than the request. The queue takes orders as fast as they come and the workers write them at a pace the database can keep. No order is turned away.\n\nLoses on freshness and on honesty with the user: the site says \"order received\" before the ticket is confirmed, and the backlog grows with the burst. If the burst never ends, the queue never drains.",
+      "expect": [
+        {
+          "testCase": "steady",
+          "pass": [
+            "p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "ticket-drop",
+          "pass": [
+            "p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "longer-burst",
+          "label": "Four times the load for twice as long",
+          "lessonMd": "A longer burst leaves a longer backlog. The queue absorbs it, but each order waits longer before it is written.",
+          "burst": {
+            "atS": 5,
+            "durationS": 20,
+            "multiplier": 4
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 11,
+            "page": 582,
+            "section": "Messaging Systems"
+          }
+        },
+        {
+          "id": "db-slow",
+          "label": "Slow the database to a third of its speed",
+          "lessonMd": "The workers can only write as fast as the database lets them, so a slow database shows up as queue lag, not as slow requests.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "database",
+              "atS": 10,
+              "durationS": 10,
+              "kind": "slow",
+              "factor": 3
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "During the sale, orders return in %{ticket-drop.p99.buy_ticket} ms at p99, but they wait in the queue before they are written: queue lag p99 is %{ticket-drop.lagP99} ms."
+        },
+        {
+          "when": {
+            "all": [
+              "lag:high"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "With a burst twice as long, queue lag p99 reaches %{longer-burst.lagP99} ms. Tell the fan their order is pending, and confirm it when the worker has written it."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:db-slow"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "With the database slowed, request p99 is %{db-slow.p99} ms: the queue keeps the slowdown off the request path."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 11,
+          "page": 582,
+          "section": "Messaging Systems"
+        }
+      ]
+    },
+    {
+      "id": "rate-limiter",
+      "rank": 1,
+      "title": "Rate-limit at the edge",
+      "matches": [
+        "guard:rate-limiter"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "rl",
+            "type": "rate_limiter",
+            "profile": "generic",
+            "params": {
+              "rps": 800
+            },
+            "label": "Rate limiter"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_rl",
+            "from": "lb",
+            "to": "rl"
+          },
+          {
+            "id": "e_rl_app",
+            "from": "rl",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins when protecting the system matters more than serving everyone: requests over the limit are refused at once, so the ones let through stay fast and the database never falls behind.\n\nLoses here on the error budget. A refused fan gets an error, not a ticket, so during the sale far more than 1% of requests fail. It is the right tool against abuse or a runaway client, less so against your own customers.",
+      "expect": [
+        {
+          "testCase": "steady",
+          "pass": [
+            "p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "ticket-drop",
+          "pass": [
+            "p99"
+          ],
+          "fail": [
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "bigger-burst",
+          "label": "Six times the load for 10 seconds",
+          "lessonMd": "The limit stays where it is, so a bigger burst means more refusals. Latency for the rest stays flat.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 6
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 11,
+            "page": 582,
+            "section": "Messaging Systems"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [
+              "fails:ticket-drop.errors"
+            ],
+            "none": []
+          },
+          "type": "essential",
+          "md": "During the sale %{ticket-drop.errorPct}% of requests were refused, against a budget of 1%. The ones let through took %{ticket-drop.p99} ms at p99."
+        },
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "At six times the load, %{bigger-burst.errorPct}% are refused. A limiter trades latency for errors; it does not add capacity."
+        },
+        {
+          "when": {
+            "all": [
+              "errors:429"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "A queue behind the limit would hold the extra orders instead of refusing them."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 11,
+          "page": 582,
+          "section": "Messaging Systems"
+        }
+      ]
+    },
+    {
+      "id": "headroom",
+      "rank": 2,
+      "title": "Buy headroom: shard the database",
+      "matches": [
+        "db:sharded"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2,
+              "shards": 4
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on simplicity for the fan: every order is written before the reply, with no queue to explain. Four shards write four times as fast.\n\nLoses on cost: you pay for capacity that sits idle most of the day, sized for a peak you have to guess. A sale bigger than the guess still queues.",
+      "expect": [
+        {
+          "testCase": "steady",
+          "pass": [
+            "p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "ticket-drop",
+          "pass": [
+            "p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "bigger-burst",
+          "label": "Eight times the load for 10 seconds",
+          "lessonMd": "Headroom covers the burst you planned for. Past that, requests queue again.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 8
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 37,
+            "section": "Approaches for Coping with Load"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "During the sale the p99 is %{ticket-drop.p99} ms and the %{ticket-drop.bottleneck} is %{ticket-drop.bottleneckPct}% busy on average."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:bigger-burst"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At eight times the load the p99 reaches %{bigger-burst.p99} ms. Headroom only covers the burst you sized for."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:bigger-burst"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "Even at eight times the load your design holds, at %{bigger-burst.p99} ms. Check what that capacity costs on a quiet evening."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 6,
+          "page": 268,
+          "section": "Partitioning of Key-Value Data"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "bigger-cache",
+      "title": "Add a big cache",
+      "matches": [
+        "cache:any",
+        "fails:ticket-drop.p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.95,
+              "serviceMs": 0.5,
+              "instances": 2
+            },
+            "label": "Big cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "view_event"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "view_event"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_w",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "buy_ticket"
+            ]
+          }
+        ]
+      },
+      "whyMd": "The cache answers views, but seven requests in ten are orders, and an order is a write. Every one still reaches the database, so during the sale the p99 is %{ticket-drop.p99} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "ticket-drop",
+          "invariants": [
+            "p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "ticket-drop",
+          "nodeType": "database"
+        },
+        {
+          "kind": "p99_above",
+          "testCase": "ticket-drop",
+          "op": "buy_ticket",
+          "ms": 150
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 30,
+          "section": "Describing Load"
+        }
+      ]
+    },
+    {
+      "id": "more-app-servers",
+      "title": "Add more app servers",
+      "matches": [
+        "tier:scale-out",
+        "fails:ticket-drop.p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 12,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Three times the app servers pass the burst straight on to the same database. During the sale the p99 is %{ticket-drop.p99} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "ticket-drop",
+          "invariants": [
+            "p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "ticket-drop",
+          "nodeType": "database"
+        },
+        {
+          "kind": "p99_above",
+          "testCase": "ticket-drop",
+          "ms": 600
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    },
+    {
+      "id": "read-replicas",
+      "title": "Add read replicas",
+      "matches": [
+        "db:replicas",
+        "fails:ticket-drop.p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Fans' browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 2,
+              "serviceMs": 2,
+              "replicas": 3
+            },
+            "label": "Orders database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Replicas share reads, but every order is a write and goes to the leader alone. During the sale the p99 is %{ticket-drop.p99} ms.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "ticket-drop",
+          "invariants": [
+            "p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "ticket-drop",
+          "nodeType": "database"
+        },
+        {
+          "kind": "p99_above",
+          "testCase": "ticket-drop",
+          "ms": 300
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 5,
+          "page": 217,
+          "section": "Problems with Replication Lag"
+        }
+      ]
+    }
+  ]
+}
