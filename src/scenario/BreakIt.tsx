@@ -107,7 +107,7 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
       <div className="border-t border-neutral-200 px-3 pb-3 pt-2">
         {extra}
         <p className="text-sm font-medium">{report.line}</p>
-        <table className="mt-2 w-full text-left text-[13px] sm:text-sm">
+        <table className="mt-2 w-full max-w-xl text-left text-[13px] sm:text-sm">
           <caption className="sr-only">Your design before and after: {probe.label}</caption>
           <thead>
             <tr className="text-xs text-neutral-600">
@@ -120,8 +120,9 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
             {rows.map(([k, x, y]) => (
               <tr key={k} className="border-t border-neutral-100">
                 <th scope="row" className="py-1 pr-2 font-normal text-neutral-700">{k}</th>
-                <td className="py-1 pr-2 font-mono tabular-nums">{x}</td>
-                <td className="py-1 font-mono tabular-nums">{y}</td>
+                {/* Numbers in mono like the run results; the busiest part is a name, so it stays in the text face. */}
+                <td className={`py-1 pr-2 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{x}</td>
+                <td className={`py-1 tabular-nums ${k === "Busiest part" ? "" : "whitespace-nowrap font-mono"}`}>{y}</td>
               </tr>
             ))}
           </tbody>
