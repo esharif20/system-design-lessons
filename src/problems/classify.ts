@@ -2,7 +2,7 @@
 // labels and node ids never matter, then described as `category:thing` tags from its structure and its
 // simulator result. The first approach or wrong design whose predicate holds wins, most specific first.
 // Pure: no simulator calls here (src/problems/feedback.ts runs it).
-import type { ComponentType, DesignGraph, Problem, SimResult, Tag } from "@/src/contracts";
+import { COUNTS_CASE, type ComponentType, type DataModel, type DesignGraph, type Problem, type SimResult, type Tag } from "@/src/contracts";
 import { getProfile } from "@/src/sim";
 
 // Above this a node is treated as saturated: a queueing tier this busy has a tail that grows without
@@ -127,5 +127,21 @@ export function pick(tags: Tag[], approaches: Candidate[], wrong: Candidate[]): 
 // breaks under the burst still reads as saturated.
 export function classify(problem: Pick<Problem, "approaches" | "wrong" | "start" | "testCases">, graph: DesignGraph, results: SimResult[]): { tags: Tag[]; match: Match } {
   const tags = [...new Set([...structureTags(graph, problem.start, opKinds(problem)), ...results.flatMap((r) => resultTags(graph, r))])].sort();
+  return { tags, match: pick(tags, problem.approaches, problem.wrong) };
+}
+
+// Data models (count problems): the store kinds used, whether there is more than one store, and how
+// each relationship is stored, e.g. `rel:works_at.reference`. Ids are the domain's, which every
+// learner's model shares, so these are as stable as graph tags.
+export function modelTags(model: DataModel): Tag[] {
+  const tags = new Set<Tag>(model.stores.map((s) => `store:${s.kind}`));
+  if (model.stores.length > 1) tags.add("stores:many");
+  for (const r of model.relationships) tags.add(`rel:${r.id}.${r.storage}`);
+  return [...tags].sort();
+}
+
+// `failed` lists the count checks the model fails, as `fails:counts.<check id>`.
+export function classifyModel(problem: Pick<Problem, "approaches" | "wrong">, model: DataModel, failed: string[]): { tags: Tag[]; match: Match } {
+  const tags = [...modelTags(model), ...failed.map((id) => `fails:${COUNTS_CASE}.${id}`)].sort();
   return { tags, match: pick(tags, problem.approaches, problem.wrong) };
 }

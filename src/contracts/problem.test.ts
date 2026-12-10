@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { problem } from "@/src/problems/__fixtures__/problem";
+import { modelProblem } from "@/src/problems/__fixtures__/modelProblem";
 import { Patterns, Problem, Tag } from "./problem";
 
 const raw = () => structuredClone(problem) as Record<string, unknown> & typeof problem;
@@ -47,6 +48,18 @@ describe("Problem", () => {
     expect(m).toEqual(expect.arrayContaining(["no option zz", "unknown probe nope"]));
     expect(m).not.toContain("a problem needs two approaches");
     expect(messages({ ...raw(), approaches: [] })).toContain("a problem needs two approaches");
+  });
+
+  it("checks count problems: domain, workload, checks, models true to the domain, no graphs", () => {
+    const m = structuredClone(modelProblem);
+    expect(messages(m)).toEqual([]);
+    expect(messages({ ...m, checks: [{ id: "x", label: "x", op: "nope", metric: "lookups", max: 1 }] })).toContain("unknown operation nope");
+    m.approaches[0].model = { ...m.approaches[0].model!, relationships: [] };
+    (m.wrong[0] as Record<string, unknown>).graph = problem.start;
+    m.wrong[1].claims = [{ kind: "bottleneck", nodeType: "database" }];
+    expect(messages(m)).toEqual(expect.arrayContaining(["refs: relationship author has no storage", "copy needs a data model and no graph", "a bottleneck claim does not fit a model problem"]));
+    expect(messages({ ...modelProblem, domain: undefined })).toContain("a count problem needs a domain and a workload");
+    expect(messages({ ...raw(), testCases: [] })).toContain("a simulator problem needs a test case");
   });
 
   it("only takes category:thing tags", () => {
