@@ -436,7 +436,7 @@
       "unless": [
         "store:graph"
       ],
-      "whyMd": "Each document lists the ids it links to, but the database cannot follow them. The application fetches each level itself: climbing to the country takes %{place-to-country.roundTrips} queries and people you may know %{people-you-may-know.roundTrips}.",
+      "whyMd": "Each document lists the ids it links to, and support for joins in document databases is often weak, so the application follows the ids itself, one query at a time: climbing to the country takes %{place-to-country.roundTrips} queries and people you may know %{people-you-may-know.roundTrips}.",
       "claims": [
         {
           "kind": "fails",
