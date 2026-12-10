@@ -13,3 +13,6 @@
 .scn-time-seg[data-tone="net"] { background: #eef0f4; }
 .scn-time-seg[data-tone="slow"] { background: #f6c6b4; }
 .scn-time-barrier { margin: 1px 0 0; text-align: right; font-weight: 600; }
+/* The stage gives up height to the figure, so the controls and stepper stay on a 900px screen. */
+@media (min-width: 1024px) { .scn-main:has(.scn-time) .scn-stagebox { min-height: 240px; } }
+@media (max-width: 639px) { .scn-time li { grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr); } }

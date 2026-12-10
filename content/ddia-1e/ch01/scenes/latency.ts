@@ -385,7 +385,7 @@ export const latency: SceneSpec = {
         { link: "rep-c", op: "reply", rate: "run.rps", speed: 0.35 },
       ],
       util: {},
-      tags: { backends: "{calls} calls per request" },
+      tags: { backends: "{calls} calls each" },
       linkTags: { "slow-rep": "slowest" },
       control: { id: "calls", label: "Backend calls per request", min: 1, max: 100, scale: "log", input: "calls", unit: "calls" },
       chips: [
