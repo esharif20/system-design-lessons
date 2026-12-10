@@ -7,6 +7,7 @@ import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
 import { variant } from "@/src/problems/variant";
 import { analyse } from "@/src/sim";
+import { bigMiss, loadPredictions } from "@/src/scenario/runs";
 import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { EdgeInspector, NodeInspector } from "@/src/scenario/Inspector";
@@ -23,6 +24,7 @@ import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
+import { ExplainBack, StuckButton } from "./Tutor";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // Each variant keeps its own board: its start design has different numbers.
@@ -56,6 +58,8 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [runs, setRuns] = useState(0); // this attempt's runs: the tutor's ceiling grows with them
+  const [missed, setMissed] = useState(false); // the last run's GH-58 guess was off by over 3 times
   const handle = useRef<BoardHandle | null>(null);
   const worker = useRef<Worker | null>(null);
   const request = useRef(0);
@@ -90,6 +94,9 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       saveResult(problem.id, f.match.kind === "approach" ? f.match.id : null, f.passed);
       // Running the untouched start design is how you find the fault, not an attempt at fixing it.
       if (!unchanged) record(f.passed);
+      // The run drawer keeps the guess under this view's id; a big miss on this design asks why.
+      const latest = loadPredictions(window.localStorage, `problem:${problem.id}`).filter((p) => !p.probeId && p.graphHash === graphHash(ran)).at(-1);
+      setMissed(!!latest && bigMiss(latest));
     };
     worker.current.onerror = () => {
       setChecking(false);
@@ -180,7 +187,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           <summary className="min-h-11 cursor-pointer px-4 py-3 text-base font-semibold text-accent">Add a component</summary>
           <Palette sheet palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
         </details>
-        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onBottleneck={(id) => { setBottleneck(id); if (id) check(graph); }} />
+        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onBottleneck={(id) => { setBottleneck(id); if (id) { setRuns((n) => n + 1); check(graph); } }} />
       </section>
 
       <div aria-live="polite">
@@ -188,6 +195,13 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
         {error && <p role="alert" className="t-ui text-bad">{error}</p>}
         {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} />}
       </div>
+
+      {feedback && !checking && !feedback.unchanged && feedback.value.passed ? (
+        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" terms={terms} />
+      ) : feedback && !checking && missed ? (
+        <ExplainBack key={`missed-${runs}`} problemId={problem.id} trigger="prediction_missed" terms={terms} />
+      ) : null}
+      {!feedback?.value.passed && <StuckButton problemId={problem.id} design={() => (graph.nodes.length ? { graph } : null)} runs={runs} values={values} terms={terms} />}
 
       {/* A problem with no approaches has nothing to reveal. */}
       {problem.approaches.length === 0 ? null : feedback || revealed ? (

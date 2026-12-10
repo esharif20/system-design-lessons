@@ -10,6 +10,10 @@ import { ms, msToSlider, sliderToMs } from "@/src/scenario/runs";
 import { useAttempt, variantLine } from "./attempts";
 import { Prose } from "./Prose";
 import { useAsk, type Ask } from "./questionClient";
+import { ExplainBack } from "./Tutor";
+
+// Off by more than three times either way, as GH-58 counts a big miss.
+export const farOff = (r: PredictRow) => r.guess !== undefined && (r.actual / r.guess > 3 || r.guess / r.actual > 3);
 
 const START_MS = 50;
 
@@ -113,6 +117,7 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
             </div>
           </section>
         )}
+        {rows && !busy && rows.some(farOff) && <ExplainBack key={JSON.stringify(rows.map((r) => r.guess))} problemId={problem.id} trigger="prediction_missed" terms={terms} />}
       </div>
 
       {fix && ran && (

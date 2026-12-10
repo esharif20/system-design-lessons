@@ -20,6 +20,7 @@ import { ApproachCard } from "./ApproachCard";
 import { useAttempt } from "./attempts";
 import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
+import { ExplainBack, StuckButton } from "./Tutor";
 
 const boardKey = (id: string) => `problem:${id}`;
 const NO_UTIL = {};
@@ -35,6 +36,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
   const [entity, setEntity] = useState<EntitySelection>(null);
   const [feedback, setFeedback] = useState<{ value: ModelFeedback; model: string } | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [runs, setRuns] = useState(0);
   const handle = useRef<BoardHandle | null>(null);
 
   const onGraph = useCallback(
@@ -54,6 +56,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
 
   function run() {
     const value = check(problem, model.model);
+    setRuns((n) => n + 1);
     setFeedback({ value, model: JSON.stringify(model.model) });
     saveResult(problem.id, value.match.kind === "approach" ? value.match.id : null, value.passed);
     if (!value.error) record(value.passed);
@@ -107,6 +110,12 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
       <div aria-live="polite">
         {feedback && <ApproachCard feedback={feedback.value} unchanged={false} terms={terms} />}
       </div>
+
+      {feedback?.value.passed && !stale ? (
+        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" terms={terms} />
+      ) : (
+        <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} runs={runs} terms={terms} />
+      )}
 
       {feedback || revealed ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={{}} terms={terms} />
