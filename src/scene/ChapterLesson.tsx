@@ -73,8 +73,28 @@ export function stepperDense(names: string[]): boolean {
   });
 }
 
-function Rich({ text, terms }: { text: string; terms: Terms }) {
-  return <>{segments(text, terms).map((s, i) => (s.kind === "text" ? <Fragment key={i}>{s.text}</Fragment> : <TermHover key={i} text={s.text} term={s.term} />))}</>;
+// Punctuation that belongs to the word before it. A term is an inline-block, so without help a line
+// can break between "throughput" and its colon and start the next line with ":".
+const TRAILING = /^[:;,.!?)\]…’”]+/;
+
+// The prose with its book terms. A term and the punctuation right after it share one nowrap span.
+export function Rich({ text, terms }: { text: string; terms: Terms }) {
+  const segs = segments(text, terms);
+  return (
+    <>
+      {segs.map((s, i) => {
+        if (s.kind === "text") {
+          const before = segs[i - 1];
+          const glued = before?.kind === "term" ? s.text.match(TRAILING)?.[0].length ?? 0 : 0;
+          return <Fragment key={i}>{s.text.slice(glued)}</Fragment>;
+        }
+        const after = segs[i + 1];
+        const tail = after?.kind === "text" ? after.text.match(TRAILING)?.[0] : undefined;
+        const term = <TermHover text={s.text} term={s.term} />;
+        return tail ? <span key={i} className="scn-term-glue">{term}{tail}</span> : <Fragment key={i}>{term}</Fragment>;
+      })}
+    </>
+  );
 }
 
 function LegendMark({ op }: { op: Op }) {
