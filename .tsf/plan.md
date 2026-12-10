@@ -20,6 +20,8 @@ lane v: GH-52 (done)
 lane k: GH-28
 lane z: GH-56 (done)
 lane b2: GH-57 GH-58
+lane m9: GH-59
+lane q: GH-61 GH-60
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -33,6 +35,9 @@ skills j: frontend
 skills k: frontend motion landing
 skills z: frontend motion polish
 skills b2: frontend
+skills m9: none
+seat m9: lane-builder (hard logic: classifier, CI claim harness)
+skills q: frontend motion landing
 seat b2: lane-builder (probe contract becomes the M9 approach-feedback engine)
 seat r: lane-builder (book data access rules, spend, retrieval logic)
 skills r: backend ai
@@ -251,5 +256,9 @@ Owns src/whiteboard/** and src/scenario/Whiteboard.tsx and board.ts. skills r: n
 
 ## M8: make it ours (issues/M8/)
 GH-56 (lane z, lane-builder-standard): hover-to-explain on scenes and chapter maps. Owns src/scene/**, src/explainer/TermHover.tsx (read only), content/ddia-1e/*/scenes/**, content/ddia-1e/*/chapter.ts (map entities only). Contract: `Entity.explain?: { line; why: string[]; ref }`.
-GH-57 GH-58 (lane b2, lane-builder): Break it probes, predict then run. Owns src/contracts/{scenario,sim}.ts (Probe only), src/scenario/Run*.tsx, runs.ts, simClient.ts, new src/scenario/{BreakIt,Predict}*.tsx, src/sim/probe*.ts, src/review/{reviewer,submit}.ts (prediction context), content/ddia-1e/ch01/scenarios/*/scenario.json (probes).
+GH-57 GH-58 (lane b2, lane-builder): Break it probes, predict then run. Owns src/contracts/{scenario,sim}.ts (Probe only), src/scenario/Run*.tsx, runs.ts, simClient.ts, new src/scenario/{BreakIt,Predict}*.tsx, src/scenario/view.ts, src/sim/probe*.ts, src/review/{reviewer,submit}.ts (prediction context), content/ddia-1e/ch01/scenarios/*/scenario.json (probes).
 review: GH-57
+
+## M9: pattern catalogue thin slice (issues/M9/), owner yes 10 Dec 2026 (memory: sdl-learning-direction)
+GH-59 (lane m9): owns src/contracts/problem.ts, src/problems/**, content/patterns.json, content/problems/**. Imports Probe (src/contracts/scenario.ts) and applyProbe (src/sim/probe.ts) from lane b2.
+GH-61 then GH-60 (lane q): owns README.md, docs/media/**, app/engineering/**, app/practice/**, src/practice/**, src/ui/Nav.tsx (link only). Composes Run*.tsx, never edits them.
