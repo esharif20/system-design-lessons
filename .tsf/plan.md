@@ -12,6 +12,7 @@ lane p: GH-44 GH-45 GH-46
 lane s: GH-48 GH-48b
 lane l: GH-49
 lane w: GH-54 (1 6 7 8) (done)
+lane r: GH-55
 lane y: GH-54 (2 3 4 5) (done)
 lane x: GH-54 (9 10) (done)
 lane u: GH-51 GH-50(ch1 WEAK) (done)
@@ -239,3 +240,6 @@ GH-50 split, 10 Dec 2026. Lane u takes the remaining chapter 1 WEAK steps: 1.02 
 
 ## GH-54 (Neon M7 findings)
 Lane w (Opus): src/scene/ChapterLesson.tsx, Scene.tsx, scene.css, camera.ts, fit.ts and the src/ui glossary term. Lane y: src/scene/TimeBars.tsx, timebars.css, legend.ts, tones.ts, ChapterMap.tsx, content/ddia-1e/ch0*/scenes/** and src/book/ChapterList.tsx. Lane x: src/scenario/Whiteboard.tsx, board.ts, src/home/** and app/globals.css. skills w,y,x: frontend
+
+## GH-55 (lane r)
+Owns src/whiteboard/** and src/scenario/Whiteboard.tsx and board.ts. skills r: none
