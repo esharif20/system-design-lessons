@@ -74,7 +74,8 @@ export type ViewSpec = {
 // A query over a table's rows: "loop" walks a cursor row by row (imperative code); "sweep" lights
 // every matching row at once (a declarative query). `match` lists the 0-based rows that qualify.
 export type Scan = { mode: "loop" | "sweep"; match: number[] };
-export type PaneSpec = ViewSpec & { label: string };
+// phoneFocus: on phones, frame these blocks of the pane; the rest stay drawn, partly off the edge.
+export type PaneSpec = ViewSpec & { label: string; phoneFocus?: string[] };
 
 // A flat chart beside (or instead of) the iso stage. Values come from series (arrays) and metrics.
 export type Series = Record<string, number[]>;
@@ -154,7 +155,7 @@ export type View = {
   // step's notes say which edge each number names.
   markTags?: boolean;
 };
-export type Pane = View & { label: string };
+export type Pane = View & { label: string; phoneFocus?: string[] };
 
 export type StepState = View & {
   id: string;

@@ -89,7 +89,7 @@ export function bindStep(s: StepSpec, m: Metrics, previous?: StepState, series: 
     const before = previous?.chips.find((p) => p.id === c.id);
     return { ...c, changed: before ? before.value !== c.value : false, ...(before ? { before: before.raw } : {}) };
   });
-  const panes = s.panes?.map((p): Pane => ({ ...bindView(p, m), label: p.label }));
+  const panes = s.panes?.map((p): Pane => ({ ...bindView(p, m), label: p.label, ...(p.phoneFocus ? { phoneFocus: p.phoneFocus } : {}) }));
   return {
     ...bindView(s, m),
     id: s.id, name: s.name, title: s.title, tag: s.tag, chips, camera: s.camera,

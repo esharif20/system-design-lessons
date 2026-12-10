@@ -26,7 +26,7 @@ function cases(): Case[] {
         const desk = stacked ? stackedPaneStage(step.panes.length) : { w: DESKTOP_STAGE.w, h: DESKTOP_STAGE.h - TABS_H };
         for (const p of step.panes) {
           out.push({ name: `${name} [${p.label}] at 1440 (${stacked ? "stacked" : "tabs"})`, min: MIN_BLOCK_PX.desktop, px: () => minBlockPx(entities, links, p, p.show, desk) });
-          out.push({ name: `${name} [${p.label}] at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, p, p.show, { w: PHONE_STAGE.w, h: PHONE_STAGE.h - TABS_H }) });
+          out.push({ name: `${name} [${p.label}] at 390`, min: MIN_BLOCK_PX.phone, px: () => minBlockPx(entities, links, p, p.phoneFocus ?? p.show, { w: PHONE_STAGE.w, h: PHONE_STAGE.h - TABS_H }) });
         }
       } else {
         out.push({ name: `${name} at 1440`, min: MIN_BLOCK_PX.desktop, px: () => minBlockPx(entities, links, step, step.camera.focus, DESKTOP_STAGE) });
