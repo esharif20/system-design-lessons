@@ -3,7 +3,44 @@
 import Link from "next/link";
 import DecryptedText from "@/src/ui/bits/DecryptedText";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
+import { lucyEdges, lucyGraph } from "@/content/ddia-1e/ch02/scenes/graph";
+import { project } from "@/src/scene/iso";
 import type { ChapterCard } from "./chapters";
+
+// Chapter 2's own thumbnail: the graph of Lucy and Alain from its scene, drawn still from the same
+// vertices and edges, with the people picked out in blue.
+const DOTS = new Map(
+  lucyGraph.map((e) => {
+    const [x, y] = project(e.at[0] + 0.8, e.at[1] + 0.8); // a vertex is 1.6 cells, so this is its centre
+    return [e.id, { x, y, person: e.variant === "person", label: e.label }];
+  }),
+);
+const NAMED = new Set(["lucy", "alain", "london", "usa", "europe"]);
+
+function GraphPreview() {
+  const pts = [...DOTS.values()];
+  const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
+  const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
+  const pad = 60;
+  return (
+    <div className="paper-grid relative mt-5 flex aspect-[16/9] w-full flex-col overflow-hidden rounded-[10px] border border-grid-major p-4 sm:aspect-[21/9]" aria-hidden="true" data-preview="ch2">
+      <span className="self-start rounded-md bg-paper px-2.5 py-1 text-[13px] font-semibold text-ink">A graph of people and places</span>
+      <svg viewBox={`${x0 - pad} ${y0 - pad / 2} ${x1 - x0 + pad * 2} ${y1 - y0 + pad}`} className="min-h-0 w-full flex-1" fill="none">
+        {lucyEdges.map((l) => {
+          const a = DOTS.get(l.from)!;
+          const b = DOTS.get(l.to)!;
+          return <line key={l.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#14181f" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />;
+        })}
+        {[...DOTS].map(([id, p]) => (
+          <g key={id}>
+            <circle cx={p.x} cy={p.y} r="13" fill={p.person ? "#dbe6ff" : "#d7f0e7"} stroke="#14181f" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+            {NAMED.has(id) && <text x={p.x + 20} y={p.y + 7} fontSize="24" fill="#14181f">{p.label}</text>}
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 function ScenePreviewPlaceholder() {
   return (
@@ -58,13 +95,7 @@ function ScenePreviewPlaceholder() {
   );
 }
 
-export function ChapterList({
-  chapters,
-  scenarioCount = 2,
-}: {
-  chapters: ChapterCard[];
-  scenarioCount?: number;
-}) {
+export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
   const liveChapters = chapters.filter((c) => c.live);
   const comingChapters = chapters.filter((c) => !c.live);
 
@@ -100,11 +131,11 @@ export function ChapterList({
               {c.summary}
             </p>
 
-            <ScenePreviewPlaceholder />
+            {c.n === 2 ? <GraphPreview /> : c.n === 1 ? <ScenePreviewPlaceholder /> : null}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted">
-                A step-by-step lesson and <span className="num font-medium text-ink">{scenarioCount}</span> simulator scenarios
+                A step-by-step lesson and <span className="num font-medium text-ink">{c.scenarios}</span> practice {c.scenarios === 1 ? "scenario" : "scenarios"}
               </span>
               <span className="font-semibold text-accent transition-transform group-hover:translate-x-0.5">
                 Open chapter <span aria-hidden="true">→</span>
