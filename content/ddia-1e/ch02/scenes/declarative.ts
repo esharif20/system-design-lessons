@@ -14,7 +14,8 @@ const entities: Entity[] = [
   // The browser example: a navigation list styled by a CSS rule or by DOM code.
   { id: "css", kind: "code", rows: 1, at: [3.7, 4.2], label: "CSS rule", priority: 3 },
   { id: "dom", kind: "code", rows: 6, at: [3.7, 4.2], label: "DOM code", priority: 3 },
-  { id: "nav", kind: "table", tone: "compute", rows: 5, at: [8.2, 8.4], label: "Navigation list", priority: 4 },
+  // An HTML page, not a table: lines 0-1 are the Sharks item and its title, lines 2-3 the Whales one.
+  { id: "nav", kind: "document", tone: "compute", rows: 4, at: [8.2, 8.4], label: "Page: Sharks, Whales", priority: 4 },
   // MapReduce: two December 1995 sightings emit one key each; reduce adds them.
   { id: "s1", kind: "document", rows: 3, at: [0.4, 7.4], label: "Sighting: 3 sharks", priority: 3 },
   { id: "s2", kind: "document", rows: 3, at: [7.6, 0.2], label: "Sighting: 4 sharks", priority: 3 },
@@ -142,20 +143,22 @@ export const declarative: SceneSpec = {
         {
           label: "CSS",
           show: ["css", "nav"],
+          // After a click on Whales, only the selected item's title is blue.
           links: { "css-nav": "active" },
-          flows: [{ link: "css-nav", op: "write", rate: "rps" }],
+          flows: [],
           util: {},
-          scan: { nav: { mode: "sweep", match: [2] } },
-          tags: { css: "li.selected > p", nav: "follows the click" },
+          scan: { nav: { mode: "sweep", match: [3] } },
+          tags: { css: "li.selected > p", nav: "only Whales blue" },
         },
         {
           label: "JavaScript DOM",
           show: ["dom", "nav"],
+          // The code painted Sharks blue and nothing takes it off: both titles stay blue.
           links: { "dom-nav": "active" },
-          flows: [{ link: "dom-nav", op: "write", rate: "rps" }],
+          flows: [],
           util: {},
-          scan: { nav: { mode: "loop", match: [2] } },
-          flags: [{ at: "nav", text: "Blue stays after a click", level: "warn" }],
+          scan: { nav: { mode: "sweep", match: [1, 3] } },
+          flags: [{ at: "nav", text: "Sharks stays blue", level: "warn" }],
         },
       ],
       body: [
@@ -164,7 +167,7 @@ export const declarative: SceneSpec = {
         "The JavaScript version walks the page node by node. It is long, hard to read and buggy.",
       ],
       callout: { kind: "key", text: "Declarative patterns stay correct as things change and get faster for free." },
-      changed: [{ sign: "+", text: "An ocean-animals page with Sharks selected" }],
+      changed: [{ sign: "+", text: "An ocean-animals page, just after a click moves the selection from Sharks to Whales" }],
     }),
     step({
       id: "mapreduce",
