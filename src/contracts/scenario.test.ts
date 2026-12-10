@@ -36,7 +36,8 @@ const base = {
   testCases: [],
   concepts: [],
 };
-const graph = { version: 1, nodes: [], edges: [] };
+// The reference designs hold one database, "db": the store their data models name.
+const graph = { version: 1, nodes: [{ id: "db", type: "database", profile: "generic", params: {} }], edges: [] };
 const modelScenario = {
   ...base,
   grading: "model",
@@ -77,6 +78,11 @@ describe("scenario grading", () => {
     expect(issues({ ...modelScenario, workload: undefined })).toContain("a model scenario needs a workload");
     const noModel = { ...modelScenario, referenceSolutions: [{ ...modelScenario.referenceSolutions[0], model: undefined }] };
     expect(issues(noModel)).toContain("copies needs a data model");
+  });
+
+  it("rejects a reference whose stores are not databases in its design", () => {
+    const empty = { ...modelScenario, referenceSolutions: [{ ...modelScenario.referenceSolutions[0], graph: { version: 1, nodes: [], edges: [] } }] };
+    expect(ScenarioPublic.safeParse(empty).error?.issues.map((i) => i.message)).toContain("copies: store db is not a database in its design");
   });
 
   it("rejects a workload naming ids outside the domain", () => {

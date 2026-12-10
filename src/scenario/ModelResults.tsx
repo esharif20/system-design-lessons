@@ -53,7 +53,7 @@ function Requirements({ rows }: { rows: ModelGrade["requirements"] }) {
 }
 
 // Only the metrics that are non-zero somewhere: a document scenario has no graph hops to show.
-function CountsTable({ mine, refs }: { mine: OpCounts[]; refs: { title: string; counts: OpCounts[] }[] }) {
+export function CountsTable({ mine, refs }: { mine: OpCounts[]; refs: { title: string; counts: OpCounts[] }[] }) {
   const all = [mine, ...refs.map((r) => r.counts)].flat();
   const shown = METRICS.filter((m) => all.some((c) => c[m] > 0));
   return (
@@ -155,3 +155,21 @@ export function ModelResults({ model, scenario, mine }: { model: ModelGrade; sce
     </div>
   );
 }
+
+// While designing: your model's counts as you change it, and what is still to choose. References
+// stay hidden until you submit.
+export function LiveCounts({ model, scenario, warnings }: { model: Parameters<typeof countCosts>[0] | null; scenario: ScenarioPublic; warnings: string[] }) {
+  return (
+    <section aria-labelledby="live-counts" className="space-y-2">
+      <h3 id="live-counts" className="text-sm font-medium">Your model&rsquo;s costs so far</h3>
+      {warnings.length > 0 && (
+        <ul className="space-y-1 text-[13px] text-orange-800" aria-label="Still to choose">
+          {warnings.map((w) => <li key={w}>{w}</li>)}
+        </ul>
+      )}
+      {model ? <CountsTable mine={countCosts(model, scenario.workload ?? [])} refs={[]} /> : <p className="text-sm text-neutral-600">Put an entity in a database to see counts.</p>}
+      <p className="text-xs text-neutral-600">{OURS_NOTE}</p>
+    </section>
+  );
+}
+
