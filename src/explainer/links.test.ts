@@ -3,8 +3,9 @@ import { loadScenario, loadTerms } from "@/src/content";
 import { CHAPTERS } from "@/src/scene/chapters";
 import { chapterItems } from "@/src/scene/chapter";
 import { loadLesson } from "@/src/scene/load";
-import { chapterScenarios } from "./data";
-import { conceptIn, linkIndex, revisits } from "./links";
+import { loadProblems } from "@/src/problems/load";
+import { chapterScenarios, chapterTries, lessonsFor } from "./data";
+import { conceptIn, linkIndex, placements, revisits, tries } from "./links";
 
 const load = (n: number) => {
   const sections = loadLesson("ddia-1e", n)!;
@@ -57,5 +58,44 @@ describe("chapter 1 specifics", () => {
     expect(conceptIn("Report a high percentile, not the mean.", links)?.term).toBe("percentiles");
     expect(conceptIn("The fan-out per post is not stated.", links)?.term).toBe("fan-out");
     expect(conceptIn("Add a queue.", links)).toBeUndefined();
+  });
+});
+
+describe("small problems", () => {
+  const ch1 = { book: "ddia-1e", n: 1 };
+  const { sections, blocks } = load(1);
+  const problems = loadProblems();
+  const find = (id: string) => problems.find((p) => p.id === id)!;
+  const titleOf = (id: string) => sections.flatMap((s) => s.steps).find((s) => s.id === id)!.title;
+
+  it("places a problem on one step of each section it cites", () => {
+    expect(placements(ch1, sections, find("slow-model-call")).map(titleOf)).toEqual(["Many calls make a slow one likely"]);
+    expect(placements(ch1, sections, find("celebrity-timeline")).map(titleOf)).toEqual(["Two ways to build a timeline"]);
+  });
+
+  it("places nothing for a chapter or section the lesson does not have", () => {
+    const p = find("slow-model-call");
+    expect(placements(ch1, sections, { ...p, refs: [{ book: "ddia-1e", chapter: 1, section: "No such section" }] })).toEqual([]);
+    expect(placements(ch1, sections, { ...p, refs: [{ book: "ddia-1e", chapter: 11, section: "Describing Performance" }] })).toEqual([]);
+  });
+
+  it("offers at most two on a step, warm-ups first", () => {
+    const p = find("slow-model-call");
+    const three = (["stretch", "core", "warmup"] as const).map((tier) => ({ ...p, id: tier, tier }));
+    expect(Object.values(tries(ch1, sections, three))[0].map((t) => t.id)).toEqual(["warmup", "core"]);
+  });
+
+  it("links every chip to its problem page", () => {
+    const all = Object.values(chapterTries("ddia-1e", 1)).flat();
+    expect(all.length).toBeGreaterThan(0);
+    for (const t of all) expect(t.href).toBe(`/practice/${t.id}`);
+  });
+
+  it("says where a pattern is taught, with a ?step= the chapter page has", () => {
+    const lessons = lessonsFor("P14");
+    expect(lessons.map((l) => l.title)).toContain("Many calls make a slow one likely");
+    const keys = chapterItems(sections, blocks).map((x) => x.key);
+    for (const l of lessons) expect(keys).toContain(decodeURIComponent(l.href.split("?step=")[1]));
+    expect(lessonsFor("P6")).toEqual([]);
   });
 });

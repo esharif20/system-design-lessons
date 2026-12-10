@@ -27,6 +27,7 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 | Book indexing with `--context`, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate). Context sentences are off by default now; the default run is the re-ingest row below |
 | Neon re-ingest, one book (GH-39) | gemini-embedding-2 batch | about 4p ($0.05) upper | No context sentences now (ADR 0006 amendment), so embeddings only: about 1.5M characters of text, at most 500K tokens at the estimator's 3 characters a token, at $0.10 per 1M. Run with `--max-gbp 0.2` |
 | CI citation check, one run | Claude Haiku judge plus online query embeddings | 0p to 20p | The verdict cache means only changed claims are judged; chapter 1 from an empty cache is at most about 20p (118 claims, 3 votes each). Capped by `--max-gbp 0.2`, and recorded in the ledger against the monthly cap |
+| Progress sync (GH-63), per visit | Neon only, no model | £0 | Signed out: no database use. Signed in: one read of mastery on /today, and one write per five attempts or on leaving the page, so a visit wakes Neon at most a few times; each write is under 10 small statements |
 | Chapter content build | Claude Code subscription | £0 API | Written in Claude Code sessions, not through the API |
 
 ## Caps
@@ -35,7 +36,7 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 
 | Limit | Value |
 |---|---|
-| Monthly worst case (owner, 10 Dec 2026: £7 for the whole site) | £7 |
+| Monthly worst case (owner, 10 Dec 2026: £6 for the whole site, lowered from £7) | £6 |
 | Global daily AI spend | £0.50 |
 | AI sessions per signed-in person | 3 a day |
 | Alert thresholds (email) | 50%, 80% and 100% of the monthly budget |
@@ -51,7 +52,7 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 |---|---|
 | Me alone: 30 sessions, 100 Ask the book questions, 2 books indexed | about $1.60 (£1.25) |
 | Me plus 30 visitors × 3 sessions | about $4.30 (£3.30) |
-| Worst case, held by the caps | £7 |
+| Worst case, held by the caps | £6 |
 
 ## Neon checker (Antigravity CLI, Gemini 4 Neon)
 
@@ -70,8 +71,8 @@ Used once per milestone batch and for redesign critiques only.
 | Ask the book answers (owner only) | about 1p each, through the ledger | per question |
 | Citation check in CI (Haiku judge) | about 5-10p per full run | per run on content changes |
 
-## Scaling and the £7 ceiling (owner, 10 December 2026)
+## Scaling and the £6 ceiling (owner, 10 December 2026)
 - Vercel Hobby functions scale out per request and to zero when idle; Hobby pauses at its limits instead of billing. Region lhr1 (London).
 - Neon Free (London, eu-west-2) suspends compute when idle and autoscales it within the free plan's limits; it stops at its limits instead of billing.
-- So hosting is £0 and every penny of the £7 is AI spend, held by the ledger caps above (monthly £7, daily £0.50). Provider-side spend limits in the Anthropic and Google consoles are a second guard.
+- So hosting is £0 and every penny of the £6 is AI spend, held by the ledger caps above (monthly £6, daily £0.50). Provider-side spend limits in the Anthropic and Google consoles are a second guard.
 - One-off: the Neon book index, 1.8p (10 December 2026).

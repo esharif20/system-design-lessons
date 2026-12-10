@@ -13,7 +13,7 @@ Learn system design from the books, with diagrams you can hover, designs you can
 | Retrieval recall@5: 100% with hybrid search against 92% for Gemini File Search, on 50 questions | [evals/REPORT.md](evals/REPORT.md) |
 | Ablation: dropping the model-written context sentences left recall@5 at 100% (MRR 0.920 with, 0.925 without), so they were dropped | [evals/REPORT.md](evals/REPORT.md) |
 | Cited claims checked with `pnpm rag:cite` on 10 December 2026: 202 (chapter 1) and 260 (chapter 2), 0 failing; 32 of them are marked as our own and not judged | [src/rag/cite/](src/rag/cite/); the CI job skips without its database secret |
-| Spend caps: £7 a month and £0.50 a day, a reserve-then-settle ledger and a switch-off at 100% | [docs/costs.md](docs/costs.md), [budget.config.ts](src/budget/budget.config.ts) |
+| Spend caps: £6 a month and £0.50 a day, a reserve-then-settle ledger and a switch-off at 100% | [docs/costs.md](docs/costs.md), [budget.config.ts](src/budget/budget.config.ts) |
 | A reviewer agent with tools that reads your design and runs the simulator on it | [src/review/reviewer.ts](src/review/reviewer.ts) |
 
 Limits worth knowing: 50 questions on one book is a small set; the AI grader has not been validated

@@ -7,6 +7,7 @@ import { MotionConfig } from "motion/react";
 import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EndCards, type ScenarioCard } from "@/src/explainer/EndCards";
 import { PracticeChip } from "@/src/explainer/PracticeChip";
+import type { Try } from "@/src/explainer/links";
 import { TermHover } from "@/src/explainer/TermHover";
 import { segments, type Terms } from "@/src/explainer/parse";
 import CountUp from "@/src/ui/bits/CountUp";
@@ -136,12 +137,13 @@ const Arrow = ({ dir }: { dir: "left" | "right" }) => (
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 }); // "30M", not en-GB's "30m"
 
-export function ChapterLesson({ chapter, sections, terms, title, scenarios = [], startAt }: {
+export function ChapterLesson({ chapter, sections, terms, title, scenarios = [], tries = {}, startAt }: {
   chapter: string; // "ddia-1e/1"
   sections: LessonSection[];
   terms: Terms;
   title: string;
   scenarios?: ScenarioCard[]; // practice, offered at the end of the chapter
+  tries?: Record<string, Try[]>; // small problems, by lesson step id
   startAt?: string;
 }) {
   const outline = CHAPTERS[chapter];
@@ -380,7 +382,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
-            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} />
+            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} />
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
             {(step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
             {control && (
