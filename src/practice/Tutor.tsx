@@ -8,7 +8,7 @@ import { citation, type Terms } from "@/src/explainer/parse";
 import { signIn } from "@/src/ui/auth";
 import { Prose } from "./Prose";
 import { tutorBlocked, useTutor } from "./tutorClient";
-import { EXPLAIN_MAX, TUTOR_LIMITS, type ExplainTrigger, type TutorDesign, type TutorExplainResponse, type TutorHintResponse } from "./tutorTypes";
+import { EXPLAIN_MAX, TUTOR_LIMITS, type ExplainTrigger, type TutorDesign, type TutorExplainResponse, type TutorHintResponse, type TutorPrediction } from "./tutorTypes";
 
 const RUNG_NAME: Record<number, string> = {
   1: "Where to look",
@@ -31,7 +31,8 @@ function Blocked({ error }: { error: unknown }) {
   );
 }
 
-export function StuckButton({ problemId, design, runs, values, terms }: { problemId: string; design: () => TutorDesign | null; runs: number; values?: Record<string, number>; terms: Terms }) {
+// The server works out the ceiling from the designs it has run for this attempt, so no run count is sent.
+export function StuckButton({ problemId, design, values, terms }: { problemId: string; design: () => TutorDesign | null; values?: Record<string, number>; terms: Terms }) {
   const session = useTutor();
   const id = useId();
   const [hints, setHints] = useState<TutorHintResponse[]>([]);
@@ -51,7 +52,7 @@ export function StuckButton({ problemId, design, runs, values, terms }: { proble
     setError(null);
     try {
       const sessionId = await session.ensure();
-      const h = await session.api.hint({ sessionId, problemId, design: d, runs, ...(values && Object.keys(values).length ? { values } : {}), ...(showMe ? { showMe: true } : {}) });
+      const h = await session.api.hint({ sessionId, problemId, design: d, ...(values && Object.keys(values).length ? { values } : {}), ...(showMe ? { showMe: true } : {}) });
       setHints((x) => [...x, h]);
     } catch (e) {
       setError(e);
@@ -102,7 +103,9 @@ const PROMPT: Record<ExplainTrigger, string> = {
   solved: "It works. In a sentence or two, why does your design meet the requirements?",
 };
 
-export function ExplainBack({ problemId, trigger, terms }: { problemId: string; trigger: ExplainTrigger; terms: Terms }) {
+// The server checks the trigger against `design` (it must pass for "solved"), and for a missed
+// prediction against the guess, so both are sent with the learner's words.
+export function ExplainBack({ problemId, trigger, design, values, prediction, terms }: { problemId: string; trigger: ExplainTrigger; design: TutorDesign; values?: Record<string, number>; prediction?: TutorPrediction; terms: Terms }) {
   const session = useTutor();
   const id = useId();
   const [text, setText] = useState("");
@@ -120,7 +123,7 @@ export function ExplainBack({ problemId, trigger, terms }: { problemId: string; 
     setError(null);
     try {
       const sessionId = await session.ensure();
-      setResult(await session.api.explain({ sessionId, problemId, trigger, text: trimmed }));
+      setResult(await session.api.explain({ sessionId, problemId, trigger, design, ...(values && Object.keys(values).length ? { values } : {}), ...(prediction ? { prediction } : {}), text: trimmed }));
       setSent((n) => n + 1);
     } catch (e) {
       setError(e);
@@ -149,10 +152,11 @@ export function ExplainBack({ problemId, trigger, terms }: { problemId: string; 
       {result && (
         <div aria-live="polite" className="grid gap-2">
           <ul className="grid gap-1" aria-label="Points">
-            {result.points.map((p) => (
-              <li key={p.point} className="t-ui flex gap-2">
+            {result.points.map((p, i) => (
+              // A point the server hides (null) is one the learner has not reached yet: named, it would give the answer away.
+              <li key={p.point ?? `hidden-${i}`} className="t-ui flex gap-2">
                 <span aria-hidden className={p.covered ? "text-good" : "text-muted"}>{p.covered ? "✓" : "○"}</span>
-                <span>{p.point}<span className="sr-only">{p.covered ? ": covered" : ": not yet"}</span></span>
+                {p.point === null ? <span className="text-muted">One more idea to find</span> : <span>{p.point}<span className="sr-only">{p.covered ? ": covered" : ": not yet"}</span></span>}
               </li>
             ))}
           </ul>

@@ -10,6 +10,7 @@ import { ms, msToSlider, sliderToMs } from "@/src/scenario/runs";
 import { useAttempt, variantLine } from "./attempts";
 import { Prose } from "./Prose";
 import { useAsk, type Ask } from "./questionClient";
+import { variant } from "@/src/problems/variant";
 import { ExplainBack } from "./Tutor";
 
 // Off by more than three times either way, as GH-58 counts a big miss.
@@ -50,6 +51,9 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
   }
 
   const hits = rows?.filter((r) => r.inBand).length ?? 0;
+  // The tutor checks a missed guess on the problem's main load, the first test case.
+  const main = rows?.find((r) => r.testCase === problem.testCases[0]?.id);
+  const start = variant(problem, values).start;
   return (
     // min-w-0 throughout: the results table scrolls in its own box instead of widening the page.
     <div className="grid min-w-0 gap-6">
@@ -117,7 +121,9 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
             </div>
           </section>
         )}
-        {rows && !busy && rows.some(farOff) && <ExplainBack key={JSON.stringify(rows.map((r) => r.guess))} problemId={problem.id} trigger="prediction_missed" terms={terms} />}
+        {rows && !busy && main && farOff(main) && start && (
+          <ExplainBack key={JSON.stringify(rows.map((r) => r.guess))} problemId={problem.id} trigger="prediction_missed" design={{ graph: start }} values={values} prediction={{ ...(problem.predict?.op ? { op: problem.predict.op } : {}), p99Ms: main.guess! }} terms={terms} />
+        )}
       </div>
 
       {fix && ran && (
