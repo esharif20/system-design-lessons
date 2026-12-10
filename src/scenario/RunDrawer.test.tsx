@@ -6,6 +6,7 @@ import { loadScenario } from "@/src/content";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { boardToGraph, type BoardElement } from "./board";
 import { BoardScreen } from "./BoardScreen";
+import { RunDrawer } from "./RunDrawer";
 import { toView } from "./view";
 import type { WhiteboardProps } from "./Whiteboard";
 
@@ -36,4 +37,29 @@ it("names a blank box on the Run screen", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Run my design" }));
   const problems = await screen.findByLabelText("Problems on your board");
   expect(problems.textContent).toContain("Ignored a rectangle that is not a component (doodle).");
+});
+
+it("folds the results away to one verdict line, remembers that, and opens again on a run", async () => {
+  window.localStorage.clear();
+  const graph = boardToGraph(drawn).graph;
+  const drawer = () => render(<RunDrawer scenario={toView(scenario)} graph={graph} onBottleneck={() => {}} />);
+  const body = () => document.getElementById("run-results-body")!;
+  const toggle = () => screen.getByRole("button", { name: /(Hide|Show) results/ });
+  drawer();
+  fireEvent.click(screen.getByRole("button", { name: "Run my design" }));
+  await screen.findByRole("list", { name: "Test case checks" });
+  const verdicts = () => screen.queryAllByText(/^(Passed|Failed|Not passed):/);
+  expect(verdicts()).toHaveLength(1);
+
+  fireEvent.click(toggle());
+  expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  expect(body().hidden).toBe(true);
+  expect(verdicts().filter((v) => !body().contains(v))).toHaveLength(1);
+
+  cleanup();
+  drawer();
+  expect(body().hidden).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Run my design" }));
+  expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  expect(body().hidden).toBe(false);
 });

@@ -2,18 +2,29 @@
 // The zoom rule (GH-45): nothing that scales the canvas opens a component's notes. Excalidraw is a
 // stand-in that hands back onChange, so the test drives the camera and selection itself.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Whiteboard from "./Whiteboard";
 
 let onChange: (els: unknown[], app: unknown) => void;
+let initialData: { appState: { currentItemArrowType?: string } };
+const updateScene = vi.fn();
+let scene: unknown[] = [];
+let appState: unknown = {};
+const excalidraw = { updateScene, getAppState: () => appState, getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene };
 vi.mock("@excalidraw/excalidraw/index.css", () => ({}));
 vi.mock("@excalidraw/excalidraw", () => ({
-  Excalidraw: (props: { onChange: typeof onChange }) => {
+  Excalidraw: (props: { onChange: typeof onChange; initialData: typeof initialData; excalidrawAPI: (a: unknown) => void }) => {
     onChange = props.onChange;
+    initialData = props.initialData;
+    const { excalidrawAPI } = props;
+    useEffect(() => excalidrawAPI(excalidraw), [excalidrawAPI]);
     return <div data-testid="canvas" tabIndex={0}><textarea aria-label="label editor" /></div>;
   },
   convertToExcalidrawElements: (x: unknown) => x,
   viewportCoordsToSceneCoords: () => ({ x: 0, y: 0 }),
+  newElementWith: (e: object, patch: object) => ({ ...e, ...patch }),
+  CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY" },
 }));
 afterEach(cleanup);
 
@@ -52,5 +63,47 @@ describe("opening a component's notes", () => {
     expect(onDrill).toHaveBeenCalledWith("n1");
     act(() => onChange([box], app(1, false)));
     expect(screen.queryByRole("button", { name: "Open notes" })).toBeNull();
+  });
+});
+
+describe("the quick arrow type control", () => {
+  const arrow = (id: string, extra: object = {}) => ({ id, type: "arrow", roundness: null, elbowed: false, ...extra });
+  const state = (ids: string[], tool = "selection", type = "sharp") => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 }, activeTool: { type: tool }, currentItemArrowType: type, selectedElementIds: Object.fromEntries(ids.map((i) => [i, true])) });
+  const change = (els: unknown[], app: ReturnType<typeof state>) => { scene = els; appState = app; act(() => onChange(els, app)); };
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("shows for the arrow tool or a selected arrow, and starts straight", () => {
+    setup();
+    expect(initialData.appState.currentItemArrowType).toBe("sharp");
+    expect(screen.queryByRole("group", { name: "Arrow type" })).toBeNull();
+    change([], state([], "arrow"));
+    expect(button("Straight arrows").getAttribute("aria-pressed")).toBe("true");
+    change([arrow("a", { roundness: { type: 2 } })], state(["a"]));
+    expect(button("Curved arrows").getAttribute("aria-pressed")).toBe("true");
+    change([arrow("a")], state([]));
+    expect(screen.queryByRole("group", { name: "Arrow type" })).toBeNull();
+  });
+
+  it("sets the type for new arrows and curves or straightens the selected ones", () => {
+    setup();
+    updateScene.mockClear();
+    const els = [arrow("a"), arrow("other"), arrow("bent", { elbowed: true })];
+    change(els, state(["a", "bent"]));
+    fireEvent.click(button("Curved arrows"));
+    const sent = updateScene.mock.calls[0][0];
+    expect(sent.appState).toEqual({ currentItemArrowType: "round" });
+    expect(sent.elements.map((e: { roundness: unknown }) => e.roundness)).toEqual([{ type: 2 }, null, null]);
+    change(sent.elements, state(["a"], "selection", "round"));
+    fireEvent.click(button("Straight arrows"));
+    expect(updateScene.mock.calls[1][0].elements[0].roundness).toBeNull();
+  });
+
+  it("leaves selected arrows alone for elbow, and says it is for new arrows only", () => {
+    setup();
+    updateScene.mockClear();
+    change([arrow("a")], state(["a"]));
+    expect(button("Elbow arrows").title).toContain("new arrows only");
+    fireEvent.click(button("Elbow arrows"));
+    expect(updateScene).toHaveBeenCalledWith({ appState: { currentItemArrowType: "elbow" } });
   });
 });
