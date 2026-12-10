@@ -2,7 +2,15 @@
 // the lesson steps it covers. Steps no scene covers (the summary) show their lesson text.
 import type { ChapterOutline } from "@/src/scene/types";
 import { appendLogBlock } from "./scenes/append-log";
+import { compactionBlock } from "./scenes/compaction";
+import { sstableBlock } from "./scenes/sstable";
+import { lsmEngineBlock } from "./scenes/lsm-engine";
+import { btreeBlock } from "./scenes/btree";
+import { indexShapesBlock } from "./scenes/index-shapes";
+import { inMemoryBlock } from "./scenes/in-memory";
+import { warehouseBlock } from "./scenes/warehouse";
+import { columnStoreBlock } from "./scenes/column-store";
 
 export const ch03: ChapterOutline = {
-  blocks: [appendLogBlock],
+  blocks: [appendLogBlock, compactionBlock, sstableBlock, lsmEngineBlock, btreeBlock, indexShapesBlock, inMemoryBlock, warehouseBlock, columnStoreBlock],
 };
