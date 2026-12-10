@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
 import type { Domain } from "@/src/contracts/scenario";
+import { orderOutlines, snapArrows, upgradeBoard, type El } from "@/src/whiteboard/outline";
 import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
@@ -34,6 +35,8 @@ const ARROW_TYPES: { type: ArrowType; label: string; hint: string; path: string 
 ];
 // Excalidraw's own A key picks the arrow tool and, pressed again, cycles these three.
 const KEY_HINT = " Press A for the arrow tool, again to switch type.";
+// The middle of each edge of a component's box, as fractions of its width and height.
+const DOTS = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]] as const;
 const typeOf = (e: BoardElement & { elbowed?: boolean; roundness?: unknown }): ArrowType => (e.elbowed ? "elbow" : e.roundness ? "round" : "sharp");
 
 export type WhiteboardProps = {
@@ -59,6 +62,8 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const selected = useRef<Selection>(null);
   const [chosen, setChosen] = useState<string | null>(null); // the one selected component
   const card = useRef<string | null>(null);
+  const [drawing, setDrawing] = useState(false); // the arrow tool is on
+  const [hovered, setHovered] = useState<string | null>(null);
   // The arrow type control: null while no arrow is selected and the arrow tool is off.
   const [arrow, setArrow] = useState<{ type: ArrowType | "mixed" } | null>(null);
   // Excalidraw's style panel covers the board, so it stays closed until the person asks for it.
@@ -73,8 +78,9 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
       const types = new Set(els.filter((e) => !e.isDeleted && e.type === "arrow" && app.selectedElementIds[e.id]).map(typeOf));
-      const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "sharp") : null;
+      const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "round") : null;
       setArrow((prev) => (prev?.type === type ? prev : type && { type }));
+      setDrawing(app.activeTool?.type === "arrow");
       const sel: Selection = resolveSelection(els, ids);
       if (sel?.elementId !== selected.current?.elementId) {
         selected.current = sel;
@@ -159,8 +165,8 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   }, [handle, onHandle]);
 
   const initialData = useMemo(() => {
-    const elements = initial.length || !domain ? initial : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
-    return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, currentItemArrowType: "sharp" as const, viewBackgroundColor: "transparent" } };
+    const elements = initial.length || !domain ? upgradeBoard(initial as El[]) : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
+    return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, currentItemArrowType: "round" as const, viewBackgroundColor: "transparent" } };
   }, [initial, domain]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
@@ -171,12 +177,48 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     const { graph, warnings } = boardToGraph(live);
     onGraph(graph, warnings, live);
     refresh(live, app as never);
-  }, [onGraph, refresh]);
+    // Keeps arrows on the outlines (outline.ts). Never mid-gesture: Excalidraw is still writing then.
+    const state = app as { activeTool?: { type: string }; selectedElementIds: Record<string, boolean>; cursorButton?: string; newElement?: unknown; multiElement?: unknown };
+    const api = apiRef.current;
+    if (!api || locked || state.cursorButton === "down" || state.newElement || state.multiElement) return;
+    const all = api.getSceneElementsIncludingDeleted() as unknown as El[];
+    const raised = state.activeTool?.type === "arrow" || all.some((e) => e.type === "arrow" && state.selectedElementIds[e.id]);
+    const next = orderOutlines(snapArrows(all), raised);
+    if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [onGraph, refresh, locked]);
+
+  // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
+  // once Excalidraw has the new tool and the outlines are on top.
+  function startArrow(e: React.PointerEvent) {
+    const canvas = wrap.current!.querySelector("canvas.interactive");
+    if (!canvas || e.button !== 0) return;
+    e.preventDefault();
+    const press = { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true };
+    let released = false;
+    const up = () => (released = true);
+    window.addEventListener("pointerup", up, { once: true });
+    apiRef.current!.setActiveTool({ type: "arrow" });
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        window.removeEventListener("pointerup", up);
+        if (!released) canvas.dispatchEvent(new PointerEvent("pointerdown", press));
+      }),
+    );
+  }
 
   return (
     <div
       ref={wrap}
       className={`relative h-full w-full ${styleOpen ? "" : "sdm-style-closed"}`}
+      onPointerMove={(e) => {
+        const rect = wrap.current!.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / view.zoom - view.scrollX;
+        const y = (e.clientY - rect.top) / view.zoom - view.scrollY;
+        const near = 10 / view.zoom;
+        const hit = boxes.findLast(({ group: g }) => x >= g.x - near && x <= g.x + g.w + near && y >= g.y - near && y <= g.y + g.h + near);
+        setHovered(hit?.sdmId ?? null);
+      }}
+      onPointerLeave={() => setHovered(null)}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const t = e.dataTransfer.getData(DRAG_TYPE) as ComponentType;
@@ -225,6 +267,21 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       )}
       {/* Utilisation badges follow their component as the camera moves. */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
+        {/* Where an arrow can start or end. Over the canvas while the arrow tool is on, so presses go through. */}
+        {!locked && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ sdmId, group: g }) =>
+          DOTS.map(([fx, fy]) => (
+            <span
+              key={`dot-${sdmId}-${fx}-${fy}`}
+              data-connection-dot={sdmId}
+              aria-hidden
+              onPointerDown={startArrow}
+              style={{ left: (g.x + g.w * fx + view.scrollX) * view.zoom, top: (g.y + g.h * fy + view.scrollY) * view.zoom }}
+              className={`absolute flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center ${drawing ? "" : "pointer-events-auto cursor-crosshair"}`}
+            >
+              <span className="size-2 rounded-full border border-paper bg-accent shadow-sm" />
+            </span>
+          )),
+        )}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}

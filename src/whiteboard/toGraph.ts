@@ -1,4 +1,5 @@
 import { DesignGraph, GraphEdge, GraphNode } from "@/src/contracts/graph";
+import { isOutline, type El } from "./outline";
 import type { CanvasElement } from "./types";
 
 // Graph ids come from customData.sdm.id, not Excalidraw element ids: Excalidraw regenerates element
@@ -32,6 +33,14 @@ export function canvasToGraph(elements: readonly CanvasElement[]): { graph: Desi
     }
     nodes.push(parsed.data);
     nodeIdByElement.set(el.id, parsed.data.id);
+  }
+
+  // Arrows bind to a component's invisible outline (outline.ts): it stands for the node in its group.
+  const groupNode = new Map<string, string>();
+  for (const el of elements as readonly El[]) if (nodeIdByElement.has(el.id) && el.groupIds?.[0]) groupNode.set(el.groupIds[0], nodeIdByElement.get(el.id)!);
+  for (const el of elements as readonly El[]) {
+    const node = !el.isDeleted && isOutline(el) ? groupNode.get(el.groupIds?.[0] ?? "") : undefined;
+    if (node) nodeIdByElement.set(el.id, node);
   }
 
   const cards = new Set(elements.filter((e) => !e.isDeleted && e.customData?.sdmEntity).map((e) => e.id));

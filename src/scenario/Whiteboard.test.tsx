@@ -72,9 +72,9 @@ describe("the quick arrow type control", () => {
   const change = (els: unknown[], app: ReturnType<typeof state>) => { scene = els; appState = app; act(() => onChange(els, app)); };
   const button = (name: string) => screen.getByRole("button", { name });
 
-  it("shows for the arrow tool or a selected arrow, and starts straight", () => {
+  it("shows for the arrow tool or a selected arrow, and starts curved", () => {
     setup();
-    expect(initialData.appState.currentItemArrowType).toBe("sharp");
+    expect(initialData.appState.currentItemArrowType).toBe("round");
     expect(screen.queryByRole("group", { name: "Arrow type" })).toBeNull();
     change([], state([], "arrow"));
     expect(button("Straight arrows").getAttribute("aria-pressed")).toBe("true");

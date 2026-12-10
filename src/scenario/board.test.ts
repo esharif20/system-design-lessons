@@ -158,7 +158,8 @@ describe("groupBox", () => {
   });
   it("skips deleted parts and other groups' parts", () => {
     const els = [...group("rate_limiter"), { id: "x", type: "rectangle", x: 0, y: 0, width: 999, height: 999, groupIds: ["grp_other"] } as BoardElement];
-    els[0] = { ...els[0], isDeleted: true };
+    // The funnel and the outline over the whole box both reach below the label rectangle.
+    for (const i of [0, 1]) els[i] = { ...els[i], isDeleted: true };
     const b = groupBox(els, els.find((e) => e.id === "el_n")!);
     expect(b).toEqual({ x: 300, y: 200, w: 176, h: 52 });
   });

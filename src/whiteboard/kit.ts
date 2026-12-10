@@ -2,8 +2,10 @@
 // skeletons (outline, marks, label). The outline carries customData.sdm, so arrows bind to it and
 // canvasToGraph reads it; every other piece carries customData.sdmPart and is skipped quietly.
 // Marks are `line` elements because Excalidraw lets arrows bind to rectangles, diamonds and
-// ellipses but not to lines, so an arrow can only ever land on the outline.
+// ellipses but not to lines. Under them all lies an invisible rectangle over the whole box, which is
+// what arrows bind to (outline.ts).
 import { PROFILES, type ComponentType } from "@/src/contracts/components";
+import { boxOf, outlineShape, type El } from "./outline";
 
 export type Skeleton = Record<string, unknown> & { id: string; type: string };
 
@@ -257,7 +259,9 @@ function sdmFor(type: ComponentType, id: string) {
 // layer order so its bound label draws over the marks behind it.
 export function createComponentGroup(type: ComponentType, x: number, y: number, id: string = freshId(type), label: string | null = TYPE_LABEL[type]): Skeleton[] {
   const group = `grp_${id}`;
-  return draft(type).map((d, i) => {
+  const drafts = draft(type);
+  const ring = outlineShape(id, boxOf((drafts as unknown as El[]).map((d) => ({ ...d, x: d.x! + x, y: d.y! + y }))), [group]);
+  const parts = drafts.map((d, i) => {
     const { main: isMain, vertical, ...rest } = d as Draft & { vertical?: string };
     const el: Skeleton = {
       ...rest,
@@ -272,6 +276,7 @@ export function createComponentGroup(type: ComponentType, x: number, y: number, 
     if (isMain && label !== null) el.label = { text: label, fontSize: 16, fontFamily: 1, verticalAlign: vertical ?? "middle", textAlign: "center", strokeColor: INK };
     return el;
   });
+  return [ring, ...parts];
 }
 
 // Just the outline, for callers that place one shape (reference graphs lay out their own groups).

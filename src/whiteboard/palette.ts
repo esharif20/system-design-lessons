@@ -3,6 +3,7 @@ import type { DataModel, Domain } from "@/src/contracts/scenario";
 import type { SdmEntityData } from "./types";
 
 import { createComponent, createComponentGroup, mainId, TYPE_LABEL, type Skeleton } from "./kit";
+import { GAP, outlineId } from "./outline";
 
 export { createComponent, createComponentGroup, type Skeleton };
 
@@ -41,20 +42,21 @@ export function graphToElements(graph: DesignGraph, opts: { labels?: boolean } =
     m.customData = { sdm: { id: n.id, type: n.type, profile: n.profile, params: n.params, ...(n.label ? { label: n.label } : {}) } };
     out.push(...group);
   }
-  const pos = new Map(out.filter((s) => s.id.startsWith("el_")).map((s) => [s.id, s as unknown as { x: number; y: number }]));
+  const pos = new Map(out.filter((s) => s.id.startsWith("ring_")).map((s) => [s.id, s as unknown as { x: number; y: number; width: number; height: number }]));
   for (const e of graph.edges) {
-    const a = pos.get(`el_${e.from}`)!;
-    const b = pos.get(`el_${e.to}`)!;
+    const a = pos.get(outlineId(e.from))!;
+    const b = pos.get(outlineId(e.to))!;
     const { from: _f, to: _t, id, ...rest } = e;
     out.push({
       id: `ar_${id}`,
       type: "arrow",
-      x: a.x + W,
-      y: a.y + H / 2,
-      width: Math.max(b.x - a.x - W, 1),
-      height: b.y - a.y,
-      start: { id: `el_${e.from}` },
-      end: { id: `el_${e.to}` },
+      x: a.x + a.width + GAP,
+      y: a.y + a.height / 2,
+      width: Math.max(b.x - a.x - a.width - 2 * GAP, 1),
+      height: b.y + b.height / 2 - a.y - a.height / 2,
+      roundness: { type: 2 },
+      start: { id: outlineId(e.from) },
+      end: { id: outlineId(e.to) },
       customData: { sdm: { id, ...rest } },
     });
   }
