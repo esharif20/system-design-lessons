@@ -324,7 +324,7 @@
         {
           "id": "cache-down",
           "label": "Take the timeline cache down for a while",
-          "lessonMd": "Every read goes to the timeline cache. In this simulator a cache that is down fails those reads; a real system needs a fallback, and that fallback is fan-out on read.",
+          "lessonMd": "While the cache is down, timeline reads fall back to the database. Here the sharded database has room for them; one sized only for misses would not.",
           "failures": [
             {
               "nodeId": "*",
@@ -354,12 +354,22 @@
         {
           "when": {
             "all": [
+              "probe-passes:cache-down"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "With the cache down, timelines fall back to the database and take %{cache-down.p99.home_timeline} ms at p99, with the database %{cache-down.bottleneckPct}% busy at its busiest component."
+        },
+        {
+          "when": {
+            "all": [
               "probe-fails:cache-down"
             ],
             "none": []
           },
           "type": "essential",
-          "md": "With the cache down, %{cache-down.errorPct}% of requests failed. The cached timelines are now the only fast path to a timeline."
+          "md": "With the cache down, timelines fall back to the database and take %{cache-down.p99.home_timeline} ms at p99: it cannot carry every read alone."
         }
       ],
       "refs": [

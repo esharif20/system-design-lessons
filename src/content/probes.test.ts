@@ -50,11 +50,11 @@ function check(slug: string, claims: Record<string, Claim>, offered: Record<stri
 
 describe("home-timeline probes", () => {
   check("home-timeline", {
-    // Reads sent to a down cache fail and nothing falls through: the database gets no busier.
-    "cache-down": (b, a, { ref }) => {
-      expect(worst(a, "errorRate")).toBeGreaterThan(0.2);
-      expect(passes(a, "errors")).toBe(false);
-      expect(util(a, dbOf(ref.graph))).toBeLessThanOrEqual(util(b, dbOf(ref.graph)) * 1.1 + 0.005);
+    // Reads fall back to the database (GH-66): no errors from the cache, and the database takes every
+    // read, many times its load behind a warm cache.
+    "cache-down": (b, a, { ref, tc }) => {
+      if (tc.failures.every((f) => f.kind !== "down")) expect(passes(a, "errors")).toBe(true);
+      expect(util(a, dbOf(ref.graph))).toBeGreaterThan(5 * util(b, dbOf(ref.graph)));
     },
     // Hurts most with no cache; barely moves p99 behind one.
     "db-slow": (b, a, { ref }) => {

@@ -23,7 +23,10 @@ it("enables only the probes whose targets are on the board, and says why the oth
 });
 
 it("reruns the design with the probe and shows before, after, what happened and the lesson", async () => {
-  const g = graphOf("hybrid");
+  // The hybrid design with its database sized only for cache misses: with the cache down, reads fall
+  // back to the database (GH-66), which cannot carry them, so a check breaks.
+  const hybrid = graphOf("hybrid");
+  const g = { ...hybrid, nodes: hybrid.nodes.map((n) => (n.type === "database" ? { ...n, params: { shards: 2, concurrency: 1, serviceMs: 1.5 } } : n)) };
   const run = vi.fn(async (graph: typeof g, t: typeof tc) => monteCarlo(graph, t, OPTS));
   render(<BreakIt probes={scenario.probes} graph={g} testCase={tc} before={monteCarlo(g, tc, OPTS)} run={run} labelOf={(id) => `[${id}]`} />);
   fireEvent.click(screen.getByRole("button", { name: /Kill the cache/ }));
@@ -32,7 +35,7 @@ it("reruns the design with the probe and shows before, after, what happened and 
   expect(run.mock.calls[0][1].failures.some((f) => f.nodeType === "cache" && f.kind === "down")).toBe(true);
   const result = table.closest("details")!;
   expect(result.open).toBe(true);
-  expect(within(result).getByText(/^With \[cache\] down, the error rate rose from 0% to/)).toBeTruthy();
+  expect(within(result).getByText(/^With \[cache\] down, \[db\] went from \d+% to \d+% busy/)).toBeTruthy();
   const busiestAfter = within(result).getByRole("rowheader", { name: "Busiest part" }).parentElement!.lastElementChild!;
   expect(busiestAfter.textContent).not.toContain("[cache]");
   expect(within(result).getByRole("list", { name: "Checks that changed" }).textContent).toContain("passed before, fails now");

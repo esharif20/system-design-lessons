@@ -6,7 +6,7 @@
   "tier": "warmup",
   "minutes": 8,
   "format": "pick",
-  "briefMd": "A shop's page servers spend about 20 ms of work on each page. On a normal day 800 pages a second arrive, so about 16 pages are being worked on at any moment. On launch day the load is two and a half times that for a few seconds.\n\nThe biggest machine on offer runs 32 workers. Small machines run 4.\n\nChoose how many machines of which size. Keep the p99 under 150 ms and errors under 1% on both days, and say what your choice costs.",
+  "briefMd": "A shop's page servers spend about 20 ms of work on each page. On a normal day 800 pages a second arrive, so about 16 pages are being worked on at any moment. On launch day the load is two and a half times that for a few seconds.\n\nThe biggest machine on offer runs 32 workers. Small machines run 4.\n\nChoose how many machines of which size. Keep the p99 under 150 ms and errors under 1% on both days, and while one machine is down. Say what your choice costs.",
   "refs": [
     {
       "book": "ddia-1e",
@@ -95,6 +95,49 @@
         }
       ],
       "seed": 2
+    },
+    {
+      "id": "machine-dies",
+      "label": "A normal day, and one page server dies for 10 seconds",
+      "load": {
+        "rps": 800,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "render_page",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "app_server",
+          "atS": 12,
+          "durationS": 10,
+          "kind": "down",
+          "instances": 1
+        }
+      ],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "render_page",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 3
     }
   ],
   "approaches": [
@@ -179,6 +222,13 @@
         },
         {
           "testCase": "launch",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "machine-dies",
           "pass": [
             "page_p99",
             "errors"
@@ -327,6 +377,13 @@
             "page_p99",
             "errors"
           ]
+        },
+        {
+          "testCase": "machine-dies",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
         }
       ],
       "probes": [
@@ -454,7 +511,7 @@
           }
         ]
       },
-      "whyMd": "One machine has 32 workers, and the launch needs about 40 at once. Pages queue for the rest of the burst: the launch p99 is %{launch.p99} ms. There is no bigger machine to buy, which is where scaling up stops.",
+      "whyMd": "One machine has 32 workers, and the launch needs about 40 at once. Pages queue for the rest of the burst: the launch p99 is %{launch.p99} ms. There is no bigger machine to buy, which is where scaling up stops. And when that one machine dies, every page fails until it is back: %{machine-dies.errorPct}% of requests that day.",
       "claims": [
         {
           "kind": "fails",
@@ -467,6 +524,13 @@
           "kind": "fails",
           "testCase": "normal",
           "invariants": []
+        },
+        {
+          "kind": "fails",
+          "testCase": "machine-dies",
+          "invariants": [
+            "errors"
+          ]
         }
       ],
       "refs": [
@@ -568,6 +632,6 @@
     }
   ],
   "limitsMd": [
-    "This simulator fails a whole component at once, not one machine in it, so it cannot show the main reason one big machine is risky: when it dies, everything stops. Here the single machine loses on capacity instead."
+    "A machine that dies here loses the requests waiting on it only from the moment it goes down; requests already in its queue still finish, which real crashes do not allow."
   ]
 }
