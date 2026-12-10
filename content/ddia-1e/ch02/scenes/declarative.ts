@@ -22,7 +22,9 @@ const entities: Entity[] = [
   { id: "reduce", kind: "app_server", variant: "worker", at: [8.2, 8.2], label: "reduce", priority: 4 },
   { id: "report", kind: "table", tone: "async", rows: 2, at: [12.2, 12.4], label: "monthlySharkReport", priority: 4 },
   // The aggregation pipeline's two stages, beside the SQL that does the same.
-  { id: "obs", kind: "table", rows: 5, at: [-0.2, 0], label: "observations", priority: 3 },
+  { id: "obs", kind: "table", rows: 4, at: [-0.2, 0], label: "observations", priority: 3 },
+  // MongoDB keeps the same sightings as documents, where the SQL pane keeps a table.
+  { id: "obsdocs", kind: "document", rows: 4, at: [-0.2, 0], label: "observations", priority: 3 },
   { id: "match", kind: "code", rows: 1, at: [3.7, 4.2], label: "$match", priority: 3 },
   { id: "group", kind: "code", rows: 2, at: [7.9, 8.4], label: "$group", priority: 3 },
   { id: "groupby", kind: "code", rows: 2, at: [5.8, 6.3], label: "WHERE … GROUP BY", priority: 3 },
@@ -32,13 +34,16 @@ const entities: Entity[] = [
 const links: Link[] = [
   { id: "sql-opt", from: "sql", to: "opt", ops: ["read"], bend: "direct" },
   { id: "opt-animals", from: "opt", to: "animals", ops: ["read"], bend: "direct" },
+  // Step 5.2: the optimiser splits one query across two cores.
+  { id: "core1", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: -0.4 },
+  { id: "core2", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: 0.4 },
   { id: "loop-animals", from: "loop", to: "animals", ops: ["read"], bend: "direct" },
   { id: "css-nav", from: "css", to: "nav", ops: ["write"], bend: "direct" },
   { id: "dom-nav", from: "dom", to: "nav", ops: ["write"], bend: "direct" },
   { id: "s1-reduce", from: "s1", to: "reduce", ops: ["write"] },
   { id: "s2-reduce", from: "s2", to: "reduce", ops: ["write"] },
   { id: "reduce-report", from: "reduce", to: "report", ops: ["write"], bend: "direct" },
-  { id: "obs-match", from: "obs", to: "match", ops: ["read"], bend: "direct" },
+  { id: "obs-match", from: "obsdocs", to: "match", ops: ["read"], bend: "direct" },
   { id: "match-group", from: "match", to: "group", ops: ["read"], bend: "direct" },
   { id: "group-monthly", from: "group", to: "monthly", ops: ["write"], bend: "direct" },
   { id: "obs-groupby", from: "obs", to: "groupby", ops: ["read"], bend: "direct" },
@@ -116,11 +121,12 @@ export const declarative: SceneSpec = {
         {
           label: "Declarative SQL",
           show: ["sql", "opt", "animals"],
-          links: { "sql-opt": "active", "opt-animals": "active" },
-          flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "opt-animals", op: "read", rate: "rps" }],
+          // Two lanes into the table: the same query split across two cores, over rows it moved.
+          links: { "sql-opt": "active", core1: "active", core2: "active" },
+          flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "core1", op: "read", rate: "rps" }, { link: "core2", op: "read", rate: "rps" }],
           util: {},
           scan: { animals: { mode: "sweep", match: MOVED } },
-          tags: { animals: "rows moved", opt: "can run in parallel" },
+          tags: { animals: "rows moved", opt: "2 cores at once" },
         },
       ],
       body: [
@@ -195,16 +201,18 @@ export const declarative: SceneSpec = {
       name: "Pipeline",
       title: "NoSQL reinvents SQL",
       tag: "recap",
-      show: ["obs", "match", "group", "monthly"],
-      camera: { focus: ["obs", "match", "group", "monthly"] },
+      show: ["obsdocs", "match", "group", "monthly"],
+      camera: { focus: ["obsdocs", "match", "group", "monthly"] },
       panes: [
         {
           label: "Aggregation pipeline",
-          show: ["obs", "match", "group", "monthly"],
+          show: ["obsdocs", "match", "group", "monthly"],
           links: { "obs-match": "active", "match-group": "active", "group-monthly": "active" },
           flows: [{ link: "obs-match", op: "read", rate: "rps" }, { link: "match-group", op: "read", rate: "rps" }, { link: "group-monthly", op: "write", rate: "rps" }],
           util: {},
-          tags: { match: "like WHERE", group: "like GROUP BY" },
+          // The two December shark sightings (lit) pass $match; $group adds them: 3 + 4.
+          scan: { obsdocs: { mode: "sweep", match: [1, 3] } },
+          tags: { match: "like WHERE", group: "like GROUP BY", monthly: "1995-12: 7" },
         },
         {
           label: "SQL",
@@ -212,6 +220,8 @@ export const declarative: SceneSpec = {
           links: { "obs-groupby": "active", "groupby-monthly": "active" },
           flows: [{ link: "obs-groupby", op: "read", rate: "rps" }, { link: "groupby-monthly", op: "write", rate: "rps" }],
           util: {},
+          scan: { obs: { mode: "sweep", match: [1, 3] } },
+          tags: { monthly: "1995-12: 7" },
         },
       ],
       body: [
