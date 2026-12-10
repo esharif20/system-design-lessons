@@ -14,6 +14,9 @@ const entities: Entity[] = [
   { id: "app", kind: "app_server", at: [0, 0], label: "App", priority: 4 },
   { id: "users", kind: "table", rows: 3, at: [4, 4.2], label: "users", priority: 3 },
   { id: "regions", kind: "table", rows: 2, at: [8.4, -0.2], label: "regions", priority: 3 },
+  // The same data in a document store, for the "join in the app" pane: documents, not tables.
+  { id: "udocs", kind: "document", rows: 3, at: [4, 4], label: "user documents", priority: 3 },
+  { id: "rdocs", kind: "document", rows: 2, at: [8.4, -0.4], label: "region documents", priority: 3 },
   // Step 2.7: organisations become documents of their own.
   { id: "org", kind: "document", rows: 3, tone: "compute", at: [8.2, 8], label: "Organisation", priority: 4 },
 ];
@@ -25,6 +28,8 @@ const links: Link[] = [
   { id: "a-users", from: "app", to: "users", ops: ["read"], bend: "direct" },
   { id: "users-regions", from: "users", to: "regions", ops: ["read"], bend: "direct" },
   { id: "a-regions", from: "app", to: "regions", ops: ["read"] },
+  { id: "a-udocs", from: "app", to: "udocs", ops: ["read"], bend: "direct" },
+  { id: "a-rdocs", from: "app", to: "rdocs", ops: ["read"] },
   { id: "r1-org", from: "r1", to: "org", ops: ["read"] },
   { id: "r3-org", from: "r3", to: "org", ops: ["read"] },
   { id: "r1-r3", from: "r1", to: "r3", ops: ["read"], bend: "direct" },
@@ -96,12 +101,12 @@ export const normalise: SceneSpec = {
         },
         {
           label: "Join in the app",
-          show: ["app", "users", "regions"],
-          links: { "a-users": "active", "a-regions": "active" },
-          flows: [{ link: "a-users", op: "read", rate: "rps" }, { link: "a-regions", op: "read", rate: "rps" }],
+          show: ["app", "udocs", "rdocs"],
+          links: { "a-udocs": "active", "a-rdocs": "active" },
+          flows: [{ link: "a-udocs", op: "read", rate: "rps" }, { link: "a-rdocs", op: "read", rate: "rps" }],
           util: {},
-          linkTags: { "a-regions": "2nd query" },
-          tags: { app: "caches regions" },
+          linkTags: { "a-rdocs": "2nd query" },
+          tags: { app: "matches the IDs" },
         },
       ],
       body: [
