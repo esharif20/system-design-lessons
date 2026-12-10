@@ -6,13 +6,13 @@ export const fanout: SceneSpec = {
   id: "fanout",
   title: "Fan-out on write vs read",
   entities: [
-    { id: "readers", kind: "crowd", at: [5.0, 10.6], label: "Readers", priority: 3 },
-    { id: "author", kind: "author", at: [-0.6, 2.4], label: "Author", priority: 2 },
-    { id: "celebrity", kind: "author", variant: "celebrity", at: [-0.8, 7.6], label: "Celebrity", priority: 3 },
+    { id: "readers", kind: "crowd", at: [5.6, 12.4], label: "Readers", priority: 3 },
+    { id: "author", kind: "author", at: [0.4, 3.8], label: "Author", priority: 2 },
+    { id: "celebrity", kind: "author", variant: "celebrity", at: [0.2, 8.8], label: "Celebrity", priority: 3 },
     { id: "api", kind: "app_server", at: [6.0, 3.0], label: "Timeline API", instances: 128, priority: 4 },
     { id: "store", kind: "database", at: [5.4, -5.4], label: "Post store", shards: 32, priority: 4 },
     // Merged Timeline caches block: one cache chassis whose top holds the grid of follower inboxes.
-    { id: "cache", kind: "cache", variant: "timelines", at: [15.6, 3.4], label: "Timeline caches", priority: 4 },
+    { id: "cache", kind: "cache", variant: "timelines", at: [13.6, 3.4], label: "Timeline caches", priority: 4 },
   ],
   links: [
     { id: "read", from: "readers", to: "api", ops: ["read"] },

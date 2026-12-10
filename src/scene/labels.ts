@@ -596,7 +596,7 @@ export function placeLabels(input: PlacementInput): PlacedScene {
   // Order focus items first (most-constrained first), then non-focus items, so focus labels never
   // lose a slot to a peripheral unfocused entity.
   solvable.sort((a, b) => Number(b.inFocus) - Number(a.inFocus) || a.cands.length - b.cands.length || b.priority - a.priority);
-  const weightOf = (it: Item) => (it.inFocus ? 100 : 1);
+  const weightOf = (it: Item) => (it.inFocus ? (it.kind === "entity" ? 120 : 100) : 1);
   const suffixWeight = Array<number>(solvable.length + 1).fill(0);
   for (let i = solvable.length - 1; i >= 0; i--) suffixWeight[i] = suffixWeight[i + 1] + weightOf(solvable[i]);
   const maxWeight = suffixWeight[0];
