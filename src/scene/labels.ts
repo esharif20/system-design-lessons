@@ -858,6 +858,9 @@ export function frameAndPlace(input: FrameInput): FramedScene {
       const link = links.find((x) => x.id === linkId);
       const t = tracks.get(linkId);
       if (!link || !t || !focusIds.includes(link.from) || !focusIds.includes(link.to)) continue;
+      // Phones: a caption wider than ~40% of the stage would zoom the figure out to keep it on
+      // screen; it becomes a numbered marker instead, so the blocks keep their size.
+      if (view.markTags && l.box.w > stage.w * 0.4) continue;
       const [sx, sy] = pointAt(t, t.length * l.linkSpot.frac);
       extents.push({
         sx,

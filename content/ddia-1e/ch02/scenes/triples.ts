@@ -8,7 +8,7 @@ const V = 1.6; // vertex footprint
 const entities: Entity[] = [
   { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4 },
   { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4 },
-  { id: "triples", kind: "table", tone: "async", rows: 6, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4 },
+  { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4 },
   // Step 6.8: one graph, two file formats.
   { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4 },
   { id: "rdfxml", kind: "code", rows: 8, at: onScreen(0, 190, 3, 2), label: "RDF/XML", priority: 4 },
@@ -59,8 +59,11 @@ export const triples: SceneSpec = {
       show: STATEMENTS,
       links: { married: "active", "lucy-t": "active", "alain-t": "active" },
       flows: [{ link: "lucy-t", op: "write", rate: "rps" }, { link: "alain-t", op: "write", rate: "rps" }],
-      linkTags: { married: "marriedTo", "lucy-t": "(lucy, age, 33)" },
-      tags: { triples: "subject, predicate, object" },
+      // Two rows, one per statement: the property from Lucy, the edge from the couple.
+      linkTags: { married: "marriedTo", "lucy-t": "(lucy, age, 33)", "alain-t": "(lucy, marriedTo, alain)" },
+      rows: { triples: 2 },
+      scan: { triples: { mode: "sweep", match: [0, 1] } },
+      tags: { triples: "subject | pred. | object" },
       camera: { focus: STATEMENTS },
       body: [
         "A triple-store holds every fact as subject, predicate, object, as in (Jim, likes, bananas).",
