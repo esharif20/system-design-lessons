@@ -33,8 +33,8 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 
 | Limit | Value |
 |---|---|
-| Monthly worst case | £30 |
-| Global daily AI spend | £1 |
+| Monthly worst case (owner, 10 Dec 2026: £7 for the whole site) | £7 |
+| Global daily AI spend | £0.50 |
 | AI sessions per signed-in person | 3 a day |
 | Alert thresholds (email) | 50%, 80% and 100% of the monthly budget |
 | At 100% | AI features switch off for everyone except the owner |
@@ -49,7 +49,7 @@ These are set in `src/budget/budget.config.ts`. Change a number and push, and it
 |---|---|
 | Me alone: 30 sessions, 100 Ask the book questions, 2 books indexed | about $1.60 (£1.25) |
 | Me plus 30 visitors × 3 sessions | about $4.30 (£3.30) |
-| Worst case, held by the caps | £30 |
+| Worst case, held by the caps | £7 |
 
 ## Neon checker (Antigravity CLI, Gemini 4 Neon)
 
@@ -67,3 +67,9 @@ Used once per milestone batch and for redesign critiques only.
 | Gemini File Search baseline index (eval only) | about 80p | once |
 | Ask the book answers (owner only) | about 1p each, through the ledger | per question |
 | Citation check in CI (Haiku judge) | about 5-10p per full run | per run on content changes |
+
+## Scaling and the £7 ceiling (owner, 10 December 2026)
+- Vercel Hobby functions scale out per request and to zero when idle; Hobby pauses at its limits instead of billing. Region lhr1 (London).
+- Neon Free (London, eu-west-2) suspends compute when idle and autoscales it within the free plan's limits; it stops at its limits instead of billing.
+- So hosting is £0 and every penny of the £7 is AI spend, held by the ledger caps above (monthly £7, daily £0.50). Provider-side spend limits in the Anthropic and Google consoles are a second guard.
+- One-off: the Neon book index, 1.8p (10 December 2026).

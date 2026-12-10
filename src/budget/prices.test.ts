@@ -6,8 +6,8 @@ import { approxTokens, costMicros, worstCaseMicros } from "./prices";
 
 describe("budget config", () => {
   it("holds the caps from docs/costs.md in microdollars", () => {
-    expect(BUDGET.monthlyCapMicros).toBe(39_150_000); // £30 at $1.305
-    expect(BUDGET.dailyCapMicros).toBe(1_305_000); // £1
+    expect(BUDGET.monthlyCapMicros).toBe(9_135_000); // £7 at $1.305
+    expect(BUDGET.dailyCapMicros).toBe(652_500); // £0.50
     expect(BUDGET.sessionsPerPersonPerDay).toBe(3);
     expect(BUDGET.alertThresholds).toEqual([50, 80, 100]);
     expect(gbpToMicros(0.5)).toBe(652_500);
