@@ -42,12 +42,12 @@ describe("/practice", () => {
   });
 });
 
-describe("problems the page cannot play yet", () => {
-  it("leaves count-graded problems out of the catalogue and their pages", () => {
+describe("every format plays", () => {
+  it("lists every problem, count-graded ones included, each with a page", () => {
     const listed = new Set(catalogue().problems.map((p) => p.id));
-    for (const p of loadProblems().filter((x) => x.grading === "model")) {
-      expect(listed.has(p.id)).toBe(false);
-      expect(problemPage(p.id)).toBeNull();
+    for (const p of loadProblems()) {
+      expect(listed.has(p.id)).toBe(true);
+      expect(problemPage(p.id)).not.toBeNull();
     }
   });
 });

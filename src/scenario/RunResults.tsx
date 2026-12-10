@@ -56,8 +56,9 @@ export function Verdict({ mine }: { mine: SimResult }) {
 
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
 // `boardWarnings` are the board's own (shapes that are not components, loose arrows); `labelOf` lets
-// the unserved warnings name what the person drew instead of node ids.
-export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string }) {
+// the unserved warnings name what the person drew instead of node ids. `showCost` false hides cost
+// where nothing is costed (practice problems with no cost check would read "0.0p").
+export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf, showCost = true }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string; showCost?: boolean }) {
   const p99 = worstP99(mine.samples);
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
@@ -94,12 +95,12 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
           );
         })}
       </ul>
-      <p className="mt-3 text-sm">Monthly cost: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span></p>
+      {showCost && <p className="mt-3 text-sm">Monthly cost: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span></p>}
       <details className="mt-2">
         <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread across 20 runs</summary>
         <div className="mt-2 grid gap-4 sm:grid-cols-3">
           {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
-          <Histogram title="Monthly cost" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />
+          {showCost && <Histogram title="Monthly cost" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />}
           {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
         </div>
         <p className="mt-2 text-xs text-neutral-600">Blue: your design. Grey dashed ticks: three reference designs, unnamed until you submit.</p>

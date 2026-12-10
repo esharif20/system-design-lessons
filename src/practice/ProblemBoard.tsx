@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type Problem } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
+import { variant } from "@/src/problems/variant";
 import { analyse } from "@/src/sim";
 import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
@@ -18,25 +19,32 @@ import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
 import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
+import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
-const boardKey = (id: string) => `problem:${id}`;
+// Each variant keeps its own board: its start design has different numbers.
+const boardKey = (id: string, seed: number) => `problem:${id}${seed ? `:${seed}` : ""}`;
 
-// The saved board, or the problem's start design. Excalidraw's converter touches window, so it is
+// The saved board, or the variant's start design. Excalidraw's converter touches window, so it is
 // fetched here rather than imported.
-async function initialElements(problem: Problem): Promise<unknown[]> {
-  const saved = load(window.localStorage, boardKey(problem.id)).elements;
+async function initialElements(key: string, start: DesignGraph | undefined): Promise<unknown[]> {
+  const saved = load(window.localStorage, key).elements;
   if (saved.length) return saved;
-  if (!problem.start) return [];
+  if (!start) return [];
   const { convertToExcalidrawElements } = await import("@excalidraw/excalidraw");
-  return convertToExcalidrawElements(graphToElements(problem.start, { labels: true }) as never) as unknown[];
+  return convertToExcalidrawElements(graphToElements(start, { labels: true }) as never) as unknown[];
 }
 
 export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Terms }) {
   const reduced = useReducedMotion();
+  const { seed, values, record } = useAttempt(problem);
+  const v = useMemo(() => variant(problem, values), [problem, values]);
+  const key = boardKey(problem.id, seed ?? 0);
+  // Cost is only shown where the problem checks it; elsewhere every design reads "0.0p".
+  const costed = useMemo(() => v.testCases.some((tc) => tc.invariants.some((i) => i.kind === "monthly_cost_below")), [v.testCases]);
   const [initial, setInitial] = useState<{ n: number; elements: unknown[] } | null>(null);
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
@@ -54,12 +62,13 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   const fitted = useRef(false);
 
   useEffect(() => {
+    if (seed === null) return; // the URL is read after hydration
     let live = true;
-    initialElements(problem).then((els) => live && setInitial({ n: 0, elements: els }));
+    initialElements(key, v.start).then((els) => live && setInitial({ n: 0, elements: els }));
     return () => {
       live = false;
     };
-  }, [problem]);
+  }, [seed, key, v.start]);
 
   useEffect(() => () => worker.current?.terminate(), []);
 
@@ -76,8 +85,11 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       setWhy(e.data.why);
       const f = e.data.feedback;
       if (!f || !ran) return;
-      setFeedback({ value: f, unchanged: !!problem.start && graphHash(problem.start) === graphHash(ran) });
+      const unchanged = !!v.start && graphHash(v.start) === graphHash(ran);
+      setFeedback({ value: f, unchanged });
       saveResult(problem.id, f.match.kind === "approach" ? f.match.id : null, f.passed);
+      // Running the untouched start design is how you find the fault, not an attempt at fixing it.
+      if (!unchanged) record(f.passed);
     };
     worker.current.onerror = () => {
       setChecking(false);
@@ -85,7 +97,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       worker.current?.terminate();
       worker.current = null;
     };
-    worker.current.postMessage({ id, problem, graph: ran } satisfies FeedbackRequest);
+    worker.current.postMessage({ id, problem, graph: ran, values } satisfies FeedbackRequest);
   }
 
   const onGraph = useCallback(
@@ -93,20 +105,20 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       setBoardWarnings((prev) => (prev.join("\n") === warnings.join("\n") ? prev : warnings));
       setGraph((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
       setElements((prev) => (prev.length === els.length && prev.every((e, i) => e === els[i]) ? prev : els));
-      save(window.localStorage, boardKey(problem.id), { elements: els.filter((e) => !e.isDeleted) });
+      save(window.localStorage, key, { elements: els.filter((e) => !e.isDeleted) });
       // A fresh board opens centred and whole, clear of the toolbar.
       if (!fitted.current && handle.current && els.length) {
         fitted.current = true;
         requestAnimationFrame(() => handle.current?.overview());
       }
     },
-    [problem.id],
+    [key],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   const reset = async () => {
-    save(window.localStorage, boardKey(problem.id), { elements: [] });
-    const els = await initialElements(problem);
+    save(window.localStorage, key, { elements: [] });
+    const els = await initialElements(key, v.start);
     setInitial((i) => ({ n: (i?.n ?? 0) + 1, elements: els }));
     setGraph(boardToGraph(els as BoardElement[]).graph);
     setSelection(null);
@@ -119,17 +131,17 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     const out: Record<string, { u: number; bottleneck: boolean }> = {};
     if (!graph.nodes.length) return out;
     try {
-      for (const n of analyse(graph, problem.testCases[0]).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
+      for (const n of analyse(graph, v.testCases[0]).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
     } catch {
       // An unfinished design has no figures yet.
     }
     return out;
-  }, [graph, problem.testCases, bottleneck]);
+  }, [graph, v.testCases, bottleneck]);
 
   // The run drawer reads only the test cases and the reference graphs, which it draws as unlabelled ticks.
   const scenario = useMemo(
-    () => ({ testCases: problem.testCases, references: problem.approaches.map((a) => ({ id: a.id, rank: a.rank, graph: a.graph })), grading: "sim", probes: [] }) as unknown as ScenarioView,
-    [problem],
+    () => ({ id: `problem:${problem.id}`, testCases: v.testCases, references: problem.approaches.map((a) => ({ id: a.id, rank: a.rank, graph: a.graph })), grading: "sim", probes: [] }) as unknown as ScenarioView,
+    [problem, v.testCases],
   );
 
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
@@ -140,8 +152,11 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   const node = selection?.kind === "node" ? graph.nodes.find((n) => n.id === selection.sdmId) : undefined;
   const edge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
 
+  const line = variantLine(problem, values);
+
   return (
     <div className="grid gap-6">
+      {line && <p className="t-ui rounded-[10px] border border-accent bg-paper p-3">{line}</p>}
       <section aria-label="Board" className="overflow-hidden rounded-[10px] border border-grid-major bg-paper">
         <div className="flex flex-col md:flex-row">
           <div className="hidden shrink-0 md:flex">
@@ -165,7 +180,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           <summary className="min-h-11 cursor-pointer px-4 py-3 text-base font-semibold text-accent">Add a component</summary>
           <Palette sheet palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
         </details>
-        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={(id) => { setBottleneck(id); if (id) check(graph); }} />
+        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onBottleneck={(id) => { setBottleneck(id); if (id) check(graph); }} />
       </section>
 
       <div aria-live="polite">
@@ -174,7 +189,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
         {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} />}
       </div>
 
-      {/* Predict and spot problems describe no approaches, so there is nothing to reveal. */}
+      {/* A problem with no approaches has nothing to reveal. */}
       {problem.approaches.length === 0 ? null : feedback || revealed ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} />
       ) : (
