@@ -4,7 +4,7 @@ import { USD_PER_GBP } from "@/src/contracts";
 export const gbpToMicros = (gbp: number) => Math.round(gbp * USD_PER_GBP * 1_000_000);
 
 export const BUDGET = {
-  monthlyCapMicros: gbpToMicros(7), // owner, 10 Dec 2026: £7 a month for the whole site (Vercel and Neon are £0 on free plans)
+  monthlyCapMicros: gbpToMicros(6), // owner, 10 Dec 2026: £6 a month (lowered from £7) for the whole site (Vercel and Neon are £0 on free plans)
   dailyCapMicros: gbpToMicros(0.5), // all users together, per UTC day, so one busy day cannot spend the month
   sessionsPerPersonPerDay: 3,
   alertThresholds: [50, 80, 100], // percent of the monthly cap, one email each per month

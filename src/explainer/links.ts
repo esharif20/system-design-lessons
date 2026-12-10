@@ -1,5 +1,6 @@
 // The lesson and the practice, linked both ways. Everything is derived from the content: each
-// scenario's `concepts` (term + section) against each lesson step's Ref line and bold terms. Pure,
+// scenario's `concepts` (term + section) against each lesson step's Ref line and bold terms, and each
+// small problem's `refs` (chapter + section) against the same Ref lines and the steps' words. Pure,
 // so the chapter page can build it in the browser and the scenario page on the server.
 import { chapterItems } from "@/src/scene/chapter";
 import type { LessonSection, LessonStep } from "@/src/scene/lesson";
@@ -43,6 +44,49 @@ export function linkIndex(sections: LessonSection[], terms: Terms, scenarios: Pr
   const practiceFor = (stepId: string): Practice[] =>
     scenarios.filter((s) => (s.concepts ?? []).some((c) => stepsFor(s.id, c.term).includes(stepId)));
   return { stepsFor, practiceFor };
+}
+
+// The parts of a small problem that placing and listing it needs (a Problem satisfies this).
+export type Placeable = {
+  id: string; title: string; pattern: string; tier: "warmup" | "core" | "stretch"; minutes: number; briefMd: string;
+  refs: { book: string; chapter: number; section?: string }[];
+  approaches: { title: string; tradeoffsMd: string }[];
+  wrong: { title: string; whyMd: string }[];
+};
+export type Try = { id: string; title: string; minutes: number; href: string };
+
+const words = (t: string) => new Set((t.toLowerCase().match(/[a-z][a-z0-9]+/g) ?? []).map((w) => w.replace(/(?<=..)s$/, "")));
+const TIERS = ["warmup", "core", "stretch"];
+
+// A ref names only a section, and some sections run to nine steps. So within it the problem goes on
+// the one step that shares most of its words, rare words counting for more and long steps for less.
+export function placements(chapter: { book: string; n: number }, sections: LessonSection[], problem: Placeable): string[] {
+  const steps = sections.flatMap((s) => s.steps);
+  const bags = steps.map((s) => words(`${s.title} ${s.text} ${s.key}`));
+  const rarity = (w: string) => Math.log(steps.length / bags.filter((b) => b.has(w)).length);
+  const said = words(
+    [problem.title, problem.briefMd, ...problem.approaches.flatMap((a) => [a.title, a.tradeoffsMd]), ...problem.wrong.flatMap((w) => [w.title, w.whyMd])].join(" "),
+  );
+  const score = (i: number) => [...bags[i]].reduce((sum, w) => (said.has(w) ? sum + rarity(w) : sum), 0) / Math.sqrt(bags[i].size);
+  const best = problem.refs
+    .filter((r) => r.book === chapter.book && r.chapter === chapter.n)
+    .flatMap((r) => {
+      const own = steps.flatMap((s, i) => (inSection(s, r.section) ? [{ id: s.id, score: score(i) }] : []));
+      return own.sort((a, b) => b.score - a.score).slice(0, 1).map((x) => x.id);
+    });
+  return [...new Set(best)];
+}
+
+// The "Try it" chips of each step: warm-ups first, at most two.
+export function tries(chapter: { book: string; n: number }, sections: LessonSection[], problems: Placeable[]): Record<string, Try[]> {
+  const out: Record<string, Try[]> = {};
+  for (const p of [...problems].sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier))) {
+    for (const step of placements(chapter, sections, p)) {
+      const list = (out[step] ??= []);
+      if (list.length < 2) list.push({ id: p.id, title: p.title, minutes: p.minutes, href: `/practice/${p.id}` });
+    }
+  }
+  return out;
 }
 
 // One link per concept of a scenario, to the first step that teaches it.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { engine } from "@/src/sim";
 import { cacheAside, problem, result, start } from "./__fixtures__/problem";
+import { loadProblem } from "./load";
 import { probeApproximation, problemFeedback, renderTemplate, resultValues, RUN_REQUESTS, SCALED_NOTE, type Sim } from "./feedback";
 
 // A fake simulator: the cold-cache probe (hit rate 0.2) is slow, everything else is quick.
@@ -69,5 +70,21 @@ describe("problemFeedback", () => {
     const b = problemFeedback(engine, problem, cacheAside, { seed: 7 });
     expect(a.values).toEqual(b.values);
     expect(a.results).toHaveLength(2);
+  });
+
+  // GH-66 review: only a cache-aside read falls back to the database, so a read-through board must
+  // not be told it did.
+  it("tells a read-through board its reads failed with the cache down, not that they fell back", () => {
+    const p = loadProblem("celebrity-timeline");
+    const g = p.approaches.find((a) => a.id === "hybrid")!.graph!;
+    const through = { ...g, edges: g.edges.map((e) => (e.id === "e_miss" ? { ...e, from: "cache", missOf: undefined } : e)) };
+    const aside = problemFeedback(engine, p, g).lines.map((l) => l.md).join("\n");
+    const f = problemFeedback(engine, p, through);
+    expect(f.match.id).toBe("hybrid");
+    expect(f.tags).toContain("probe-fails:cache-down");
+    const text = f.lines.map((l) => l.md).join("\n");
+    expect(text).not.toMatch(/fall back/);
+    expect(text).toMatch(/% of requests fail/);
+    expect(aside).toMatch(/fall back to the database/);
   });
 });

@@ -8,7 +8,7 @@
   "tier": "warmup",
   "minutes": 6,
   "format": "failure",
-  "briefMd": "A news site serves about 900 requests a second. Nine in ten are article reads, answered from a cache in front of the database; one in ten saves a comment. The database is sized for the reads that miss the cache, about one in ten, plus the comments.\n\nOne evening the cache restarts. Before you run it, decide what breaks first.",
+  "briefMd": "A news site serves about 900 requests a second. Nine in ten are article reads, answered from a cache in front of the database; one in ten saves a comment. The database is sized for the reads that miss the cache, about one in ten, plus the comments.\n\nOne evening the cache restarts. Before you run it, decide what breaks first. Then change the design so a restart does not break the targets: reads under 100 ms at p99, errors under 1%.",
   "refs": [
     {
       "book": "ddia-1e",
@@ -241,23 +241,11 @@
         }
       }
     ],
-    "answer": "reads-fail",
+    "answer": "reads-slow",
     "options": [
       {
-        "id": "reads-fail",
-        "label": "While the cache is down, reads fail and the error budget is blown; latency for the rest stays low",
-        "claim": {
-          "kind": "fails",
-          "testCase": "cache-restart",
-          "invariants": [
-            "errors"
-          ]
-        },
-        "whyMd": "Right. During the restart %{cache-restart.errorPct}% of requests failed, while the reads that got an answer took %{cache-restart.p99.read_article} ms at p99. Nothing in this design sends a read anywhere else when the cache does not answer."
-      },
-      {
         "id": "reads-slow",
-        "label": "While the cache is down, the database takes every read and reads slow down past 100 ms",
+        "label": "While the cache is down, every read goes to the database and reads slow down past 100 ms; nothing fails",
         "claim": {
           "kind": "fails",
           "testCase": "cache-restart",
@@ -265,7 +253,19 @@
             "read_p99"
           ]
         },
-        "whyMd": "That is what happens once the cache is back and empty, not while it is down. During the restart reads failed instead: %{cache-restart.errorPct}% of requests. Read p99 stayed at %{cache-restart.p99.read_article} ms."
+        "whyMd": "Right. Cache-aside code falls back to the database when the cache does not answer, so nothing fails. But the database was sized for the one read in ten that misses; now it takes all of them, and reads take %{cache-restart.p99.read_article} ms at p99."
+      },
+      {
+        "id": "reads-fail",
+        "label": "While the cache is down, reads fail and the error budget is blown",
+        "claim": {
+          "kind": "fails",
+          "testCase": "cache-restart",
+          "invariants": [
+            "errors"
+          ]
+        },
+        "whyMd": "Not here: each read falls back to the database, so %{cache-restart.errorPct}% of requests failed. The cost shows up as waiting instead: reads take %{cache-restart.p99.read_article} ms at p99."
       },
       {
         "id": "nothing",
@@ -275,7 +275,7 @@
           "testCase": "cache-restart",
           "invariants": []
         },
-        "whyMd": "A cache stops being an optimisation once the database is sized as if it were there. Here %{cache-restart.errorPct}% of requests failed during the restart."
+        "whyMd": "A cache stops being an optimisation once the database is sized as if it were always there. During the restart reads take %{cache-restart.p99.read_article} ms at p99."
       },
       {
         "id": "cold-is-fine",
@@ -289,9 +289,576 @@
       }
     ]
   },
+  "approaches": [
+    {
+      "id": "read-replicas",
+      "rank": 2,
+      "title": "Size the database for every read: replicas",
+      "matches": [
+        "db:replicas"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Readers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.9,
+              "serviceMs": 0.5,
+              "instances": 2
+            },
+            "label": "Article cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 2,
+              "replicas": 4
+            },
+            "label": "Articles database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "read_article"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "read_article"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_write",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "save_comment"
+            ]
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins because the database can carry the whole read load on its own, so the cache going away costs speed, not the service. Replicas also share the load on an ordinary evening.\n\nLoses on cost: four copies that sit mostly idle while the cache is warm. They insure against one event, so check how often the cache really restarts.",
+      "expect": [
+        {
+          "testCase": "evening",
+          "pass": [
+            "read_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "cache-restart",
+          "pass": [
+            "read_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "cold",
+          "label": "The cache is back but empty (steady state at a 20% hit rate)",
+          "lessonMd": "A restarted cache starts empty. Until it fills, most reads miss and go to the database.",
+          "patch": [
+            {
+              "nodeType": "cache",
+              "params": {
+                "hitRate": 0.2
+              }
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "During the restart reads take %{cache-restart.p99.read_article} ms at p99, and %{cold.p99.read_article} ms while the cache is cold."
+        },
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Replicas in this simulator are always up to date; real followers can lag a little behind the leader."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 5,
+          "page": 217,
+          "section": "Problems with Replication Lag"
+        }
+      ]
+    },
+    {
+      "id": "shard",
+      "rank": 1,
+      "title": "Size the database for every read: shards",
+      "matches": [
+        "db:sharded"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Readers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.9,
+              "serviceMs": 0.5,
+              "instances": 2
+            },
+            "label": "Article cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 2,
+              "shards": 3
+            },
+            "label": "Articles database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "read_article"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "read_article"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_write",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "save_comment"
+            ]
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins the same way: three shards together can take every read when the cache is gone, and they also split the comments.\n\nLoses on effort: articles need a partition key, and the load is mostly repeat reads, which copies of one database handle more simply.",
+      "expect": [
+        {
+          "testCase": "evening",
+          "pass": [
+            "read_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "cache-restart",
+          "pass": [
+            "read_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "cold",
+          "label": "The cache is back but empty (steady state at a 20% hit rate)",
+          "lessonMd": "A restarted cache starts empty. Until it fills, most reads miss and go to the database.",
+          "patch": [
+            {
+              "nodeType": "cache",
+              "params": {
+                "hitRate": 0.2
+              }
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "During the restart reads take %{cache-restart.p99.read_article} ms at p99, and %{cold.p99.read_article} ms while the cache is cold."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 6,
+          "page": 268,
+          "section": "Partitioning of Key-Value Data"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "more-cache-servers",
+      "title": "Add more cache servers",
+      "matches": [
+        "cache:scale-out",
+        "fails:cache-restart.read_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Readers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.9,
+              "serviceMs": 0.5,
+              "instances": 4
+            },
+            "label": "Article cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 2
+            },
+            "label": "Articles database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "read_article"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "read_article"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_write",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "save_comment"
+            ]
+          }
+        ]
+      },
+      "whyMd": "A restart takes the whole cache tier with it, however many servers it has, and the reads still land on a database sized for misses: %{cache-restart.p99.read_article} ms at p99.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "cache-restart",
+          "invariants": [
+            "read_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "cache-restart",
+          "nodeType": "database"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 23,
+          "section": "Reliability"
+        }
+      ]
+    },
+    {
+      "id": "more-app-servers",
+      "title": "Add more app servers",
+      "matches": [
+        "tier:scale-out",
+        "fails:cache-restart.read_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Readers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 12,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.9,
+              "serviceMs": 0.5,
+              "instances": 2
+            },
+            "label": "Article cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 2
+            },
+            "label": "Articles database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "read_article"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "read_article"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_write",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "save_comment"
+            ]
+          }
+        ]
+      },
+      "whyMd": "The app servers pass reads on; they were never the limit. During the restart the database still takes every read: %{cache-restart.p99.read_article} ms at p99.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "cache-restart",
+          "invariants": [
+            "read_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "testCase": "cache-restart",
+          "nodeType": "database"
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 23,
+          "section": "Reliability"
+        }
+      ]
+    }
+  ],
   "limitsMd": [
-    "In this simulator a cache that is down fails the reads sent to it. Real cache-aside code usually falls back to the database, which would then take every read at once and slow down instead.",
-    "A cache failure here hits every cache in the design at once, so adding a second cache does not help.",
+    "A cache failure here hits every cache in the design at once, so more cache servers do not help.",
     "The cold cache is shown as a steady 20% hit rate, not as a cache that fills over time."
   ]
 }

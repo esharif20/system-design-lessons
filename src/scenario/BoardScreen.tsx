@@ -12,6 +12,7 @@ import { EndScreen } from "./EndScreen";
 import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
+import { recordCapstone } from "@/src/progress/recordCapstone";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
 import { entityOf, storeKindOf } from "@/src/whiteboard/toModel";
@@ -186,12 +187,14 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   async function submit() {
     setSubmitting(true);
     setSubmitError(null);
+    let fixed = false; // the design was submitted, with or without an account
     try {
       const sid = await port.ensureSession();
       const estimates = Object.fromEntries(Object.entries(port.estimates).filter(([, v]) => v.trim() !== "" && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
       await port.api.submit({ sessionId: sid, graph, notesMd: overall, componentNotes: pruneNotes(notes, graph.nodes.map((n) => n.id)), estimates, dataModel: model?.model ?? undefined, predictions: submittablePredictions(loadPredictions(window.localStorage, scenario.id)) });
       setSubmittedModel(model?.model ?? null);
       port.onSubmitted(sid);
+      fixed = true;
     } catch (e) {
       // Signed out, or not the owner: the design is fixed in the page and the references open, but
       // there is no AI review or grade.
@@ -199,10 +202,12 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
         setOwnerOnly(e.code === "owner_only");
         setSubmittedModel(model?.model ?? null);
         port.onSubmitted(null);
+        fixed = true;
       }
       else setSubmitError(e);
     } finally {
       setSubmitting(false);
+      if (fixed) recordCapstone(scenario, graph);
     }
   }
 

@@ -11,7 +11,9 @@ import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCos
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 
-type Done = (ok: boolean, missed: boolean) => void;
+// `down`: the call failed because a node on it was down (a failure window), not because it was
+// turned away or broke downstream. A cache-aside read treats that as a miss (see runSeq).
+type Done = (ok: boolean, missed: boolean, down?: boolean) => void;
 type Job = { svc: number; done: Action };
 type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
 type Msg = { t0: number; op: Op; depth: number };
@@ -28,7 +30,8 @@ type NodeState = {
   bh: number;
   free: number;
   consumerWork: number; // processing ms of messages enqueued in the window
-  windows: { from: number; to: number; down: boolean; factor: number }[];
+  // `lost`: unit indexes out of service (a failure of some instances); the node keeps serving.
+  windows: { from: number; to: number; down: boolean; factor: number; lost?: Set<number> }[];
   tokens: number; // rate limiters: the bucket
   refilledAt: number;
   offered: number; // rate limiters: arrivals in the window, and those turned away
@@ -98,7 +101,15 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       warnings.push(`ignored failure: unknown node ${fl.nodeId}`);
       continue;
     }
-    for (const id of ids) state.get(id)!.windows.push({ from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 });
+    for (const id of ids) {
+      const st = state.get(id)!;
+      const w = { from: fl.atS * f * 1000, to: (fl.atS + fl.durationS) * f * 1000, down: fl.kind === "down", factor: fl.kind === "slow" ? (fl.factor ?? 2) : 1 };
+      // Some instances down: the last k units go (database followers before leaders), the rest serve.
+      const k = fl.kind === "down" ? fl.instances : undefined;
+      if (fl.kind === "slow" && fl.instances !== undefined) warnings.push(`ignored instances on a slow failure of ${id}: every instance slows`);
+      if (k !== undefined && k < st.n.units) st.windows.push({ ...w, down: false, lost: new Set(Array.from({ length: k }, (_, i) => st.n.units - 1 - i)) });
+      else st.windows.push(w);
+    }
   }
 
   const start = (u: Unit, svc: number, done: Action) => {
@@ -127,13 +138,15 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       return;
     }
     let factor = 1;
+    let lost: Set<number> | undefined;
     for (const w of s.windows) {
       if (now >= w.from && now < w.to) {
         if (w.down) {
-          cb(false, false);
+          cb(false, false, true);
           return;
         }
         factor *= w.factor;
+        if (w.lost) lost = lost ? new Set([...lost, ...w.lost]) : w.lost;
       }
     }
     if (Number.isFinite(n.limitRps)) {
@@ -164,7 +177,29 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       }
     }
     const cl = n.classes[ci];
-    const u = s.units[cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0)];
+    let ui = cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0);
+    if (lost?.has(ui)) {
+      // A shard holds its own data, so its requests fail while it is down. Interchangeable units (app
+      // instances, replicas) pass the request to a survivor in the class; with none left there, to a
+      // survivor of another class that serves this kind of request (a follower's reads go to the
+      // leader). None at all fails it.
+      const shard = (n.type === "database" && ci === 0) || n.type === "search_index" || n.type === "queue";
+      const aliveIn = (c: number) => Array.from({ length: n.classes[c].count }, (_, i) => n.classes[c].first + i).filter((i) => !lost!.has(i));
+      let alive = shard ? [] : aliveIn(ci);
+      if (!shard && !alive.length) {
+        const other = n.classes.findIndex((c, j) => j !== ci && (op.kind === "read" ? c.readShare : c.writeShare) > 0 && aliveIn(j).length > 0);
+        if (other >= 0) {
+          ci = other;
+          alive = aliveIn(other);
+        }
+      }
+      if (!alive.length) {
+        cb(false, false, true);
+        return;
+      }
+      ui = alive[Math.floor(s.routeRng() * alive.length)];
+    }
+    const u = s.units[ui];
     const svc = serviceDraw(s.svcRng, op.kind === "read" ? n.readMs : n.writeMs, n.cv) * factor;
     if (inWindow(now)) {
       s.work[ci] += svc;
@@ -217,13 +252,15 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let pending = e.fanout;
     let allOk = true;
     let anyMiss = false;
-    const one: Done = (ok, missed) => {
+    let anyDown = false;
+    const one: Done = (ok, missed, down) => {
       allOk &&= ok;
       anyMiss ||= missed;
-      if (--pending === 0) cb(allOk, anyMiss);
+      anyDown ||= !ok && !!down;
+      if (--pending === 0) cb(allOk, anyMiss, anyDown);
     };
     for (let i = 0; i < e.fanout; i++) {
-      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed) => heap.push(now + half, () => one(ok, missed))));
+      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed, down) => heap.push(now + half, () => one(ok, missed, down))));
       else callNode(e.to, op, depth + 1, one);
     }
   };
@@ -236,6 +273,9 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       return;
     }
     let hits: Map<string, boolean> | undefined;
+    // Edges a later cache-aside edge depends on: if the cache on one is down, the read goes to the
+    // miss edge's target instead of failing, as cache-aside code falls back to the store (GH-66).
+    const lookups = new Set(groups.flat().map((e) => e.missOf).filter((x): x is string => !!x));
     let gi = 0;
     const next = () => {
       if (gi >= groups.length) {
@@ -258,9 +298,10 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           continue;
         }
         pending++;
-        callEdge(e, op, depth, (ok, missed) => {
-          allOk &&= ok;
-          (hits ??= new Map()).set(e.id, !missed);
+        callEdge(e, op, depth, (ok, missed, down) => {
+          const fallThrough = !ok && !!down && lookups.has(e.id);
+          allOk &&= ok || fallThrough;
+          (hits ??= new Map()).set(e.id, !missed && !fallThrough);
           finish();
         });
       }
