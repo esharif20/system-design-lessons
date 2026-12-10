@@ -13,6 +13,8 @@ const entities: Entity[] = [
   // NoSQL forks two ways from the relational era.
   { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4 },
   { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  // Step 2.2: one app using each store for the work it suits (polyglot persistence).
+  { id: "papp", kind: "app_server", at: [3.4, -10.2], label: "Your app", priority: 4 },
   // Step 3.1: an IMS tree, every record under exactly one parent.
   { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
   { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
@@ -52,6 +54,9 @@ const links: Link[] = [
   // Step 3.4: document stores take nesting from IMS and references from relational.
   { id: "ims-doc", from: "ims", to: "docdb", ops: ["write"], bend: "direct" },
   { id: "rel-graph", from: "rel", to: "graphdb", ops: ["write"] },
+  { id: "p-rel", from: "papp", to: "rel", ops: ["read"], bend: "direct" },
+  { id: "p-doc", from: "papp", to: "docdb", ops: ["read"], bend: "direct" },
+  { id: "p-graph", from: "papp", to: "graphdb", ops: ["read"], bend: "direct" },
 ];
 
 const ERAS = ["ims", "net", "rel"];
@@ -92,18 +97,20 @@ export const history: SceneSpec = {
       name: "NoSQL",
       title: "The birth of NoSQL",
       tag: "setup",
-      show: FORK,
-      links: { "rel-doc": "idle", "rel-graph": "idle" },
-      tags: { docdb: "#NoSQL, 2009" },
+      // Peers, not a pipeline: one app reads each store for the work it suits.
+      show: ["papp", ...FORK],
+      links: { "p-rel": "active", "p-doc": "active", "p-graph": "active" },
+      flows: (["p-rel", "p-doc", "p-graph"] as const).map((link) => ({ link, op: "read" as const, rate: "rps" })),
+      tags: { docdb: "#NoSQL, 2009", graphdb: "#NoSQL, 2009" },
       highlight: ["docdb", "graphdb"],
-      camera: { focus: FORK },
+      camera: { focus: ["papp", ...FORK] },
       body: [
         "NoSQL started in 2009 as a Twitter hashtag for one meetup. Its topic was open-source databases that were distributed and not relational.",
         "It names no particular technology; people later reread it as \"Not Only SQL\".",
         "Different needs suit different stores, so the book expects relational and non-relational databases to be used side by side.",
       ],
       callout: { kind: "key", text: "NoSQL is a movement with several motives, and polyglot persistence is the likely outcome." },
-      changed: [{ sign: "+", text: "Non-relational stores beside the relational one" }],
+      changed: [{ sign: "+", text: "Non-relational stores beside the relational one, all used by one app" }],
     }),
     step({
       id: "ims",
