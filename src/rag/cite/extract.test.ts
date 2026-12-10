@@ -127,3 +127,20 @@ describe("loadChapters on the real content", () => {
     ]);
   });
 });
+
+describe("hover explanations", () => {
+  const ref = { book: "ddia-1e", chapter: 1, section: "Describing Load" };
+  const claims = extractClaims({
+    book: "ddia-1e",
+    chapter: 1,
+    dir: "content/ddia-1e/ch01",
+    scenes: [{ file: "f.ts", scene: { id: "s", steps: [], entities: [{ id: "db", explain: { line: "Where data is kept", why: ["Reads end here.", "In this model it is the bottleneck."], ref } }, { id: "bare" }] } }],
+  });
+
+  it("claims each block's line and why under its own ref, with model sentences as ours", () => {
+    expect(claims.map((c) => [c.id, c.text, c.ref?.section, c.ours ?? false])).toEqual([
+      ["explain:s:db", "Where data is kept. Reads end here.", "Describing Load", false],
+      ["explain:s:db:model", "In this model it is the bottleneck.", "Describing Load", true],
+    ]);
+  });
+});
