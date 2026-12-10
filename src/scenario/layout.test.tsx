@@ -96,7 +96,7 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
         // The brief's line stays a readable measure (IBM Plex averages about half an em a character, so 37em is at most 75).
         expect(m.measureCh).toBeLessThanOrEqual(37);
         if (m.timerRight !== null) expect(m.timerRight).toBeCloseTo(width - edge, 0);
-      });
+      }, 90_000); // a cold headless Chrome launch on a busy CI runner can pass 30 s
     }
   }
 });

@@ -108,7 +108,7 @@ export const graph: SceneSpec = {
       camera: { focus: ALL, phoneFocus: ["lucy", "alain", "idaho", "london", "beaune"], phoneShow: ["cotedor", "bourgogne"] },
       body: [
         "The graph sections share one small example graph (Figure 2-5).",
-        "Lucy comes from Idaho and Alain from Beaune, France. They are married and live in London.",
+        "Two people share it: Lucy, from Idaho, and Alain, from Beaune in France. The couple have married and settled in London.",
         "It could come from a social network or a family-history database.",
       ],
       callout: { kind: "key", text: "The graph sections all use this one example." },
