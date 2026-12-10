@@ -2,16 +2,17 @@
 // seeded run of RUN_REQUESTS per graph, test case and seed, never Monte Carlo: a run takes tens of
 // milliseconds, so the whole file stays well under a minute. A failure here is a content fix.
 import { describe, expect, it } from "vitest";
-import type { DesignGraph, Invariant, InvariantResult, Problem, SimResult, TestCase } from "@/src/contracts";
+import type { DesignGraph, Problem, SimResult, TestCase } from "@/src/contracts";
 import { engine, unservedOps } from "@/src/sim";
 import { missingTargets } from "@/src/sim/probe";
-import { classify, holds, OTHER, resultTags, structureTags } from "./classify";
+import { checkClaim, claimVerdict, invariantVerdict, MARGIN } from "./claims";
+import { classify, holds, OTHER, opKinds, resultTags, structureTags } from "./classify";
 import { problemFeedback, renderTemplate, run } from "./feedback";
+import { predictResult, spotResult } from "./questions";
 import { loadPatterns, loadProblems } from "./load";
 import { variant } from "./variant";
 
 const SEEDS = [1, 2, 3];
-const MARGIN = 0.2; // every pass or fail sits at least this far from its threshold
 const problems = loadProblems();
 
 const memo = new Map<string, SimResult>();
@@ -20,14 +21,6 @@ const runAt = (id: string, graph: DesignGraph, tc: TestCase, seed: number) => {
   if (!memo.has(k)) memo.set(k, run(engine, graph, tc, seed));
   return memo.get(k)!;
 };
-
-// Pass means the actual value is on the good side of the threshold by MARGIN, fail on the bad side.
-function clear(inv: Invariant, r: InvariantResult, want: "pass" | "fail"): boolean {
-  const higherIsBad = inv.kind !== "throughput_at_least";
-  const bad = higherIsBad ? r.actual >= r.threshold * (1 + MARGIN) : r.actual <= r.threshold * (1 - MARGIN);
-  const good = higherIsBad ? r.actual <= r.threshold * (1 - MARGIN) : r.actual >= r.threshold * (1 + MARGIN);
-  return want === "pass" ? good && r.pass : bad && !r.pass;
-}
 
 const caseOf = (p: Problem, id?: string) => p.testCases.find((t) => t.id === (id ?? p.testCases[0].id))!;
 const describeRun = (r: SimResult) => r.invariants.map((i) => `${i.id}=${i.actual.toFixed(3)}/${i.threshold}`).join(", ");
@@ -54,9 +47,13 @@ describe("patterns", () => {
 
 for (const p of problems) {
   describe(p.id, () => {
-    it("parses, and its start design fails the main test case and reads as no known approach", () => {
-      expect(p.approaches.length).toBeGreaterThanOrEqual(2);
-      expect(p.wrong.length).toBeGreaterThanOrEqual(2);
+    it("parses, and its start design fails a test case and reads as no known approach", () => {
+      // A spot question stands in for the fix step; its options are the mistakes.
+      if (p.spot) expect(p.spot.options.length).toBeGreaterThanOrEqual(3);
+      else {
+        expect(p.approaches.length).toBeGreaterThanOrEqual(2);
+        expect(p.wrong.length).toBeGreaterThanOrEqual(2);
+      }
       if (!p.start) return;
       const results = p.testCases.map((tc) => runAt("start", p.start!, tc, tc.seed));
       expect(results.some((r) => r.invariants.some((i) => !i.pass))).toBe(true);
@@ -77,7 +74,7 @@ for (const p of problems) {
                 for (const id of ids) {
                   const inv = tc.invariants.find((i) => i.id === id)!;
                   const res = r.invariants.find((i) => i.id === id)!;
-                  expect(clear(inv, res, want), `${v.name}: ${a.id} should ${want} ${tc.id}.${id} by ${MARGIN * 100}% at seed ${seed} (${describeRun(r)})`).toBe(true);
+                  expect(invariantVerdict(inv, res), `${v.name}: ${a.id} should ${want} ${tc.id}.${id} by ${MARGIN * 100}% at seed ${seed} (${describeRun(r)})`).toBe(want);
                 }
               }
             }
@@ -96,23 +93,14 @@ for (const p of problems) {
             for (const seed of v.seeds) {
               const r = runAt(w.id, w.graph, tc, seed);
               const at = `${v.name}: ${w.id} on ${tc.id} at seed ${seed} (${describeRun(r)})`;
-              if (c.kind === "fails") {
-                expect(r.invariants.filter((i) => !i.pass).map((i) => i.id).sort(), at).toEqual([...c.invariants].sort());
-                for (const id of c.invariants) expect(clear(tc.invariants.find((i) => i.id === id)!, r.invariants.find((i) => i.id === id)!, "fail"), `${at}: ${id} by the margin`).toBe(true);
-              } else if (c.kind === "bottleneck") {
-                const top = r.nodes.find((n) => n.bottleneck);
-                expect(w.graph.nodes.find((n) => n.id === top?.id)?.type, at).toBe(c.nodeType);
-              } else {
-                const p99 = c.op ? r.ops[c.op].p99Ms : Math.max(...Object.values(r.ops).map((o) => o.p99Ms));
-                expect(p99, `${at}: p99 above ${c.ms} ms by the margin`).toBeGreaterThanOrEqual(c.ms * (1 + MARGIN));
-              }
+              expect(claimVerdict(w.graph, tc, r, c), `${at}: ${JSON.stringify(c)}`).toBe("holds");
             }
           }
         }
       }
     });
 
-    // Item 3: tags round-trip, and exactly one predicate holds for each authored design, so no two
+    // Item 3: tags round-trip, and each authored design reaches its own predicate with no tie, so no two
     // approaches overlap.
     it("every design classifies to itself, and to nothing else", () => {
       const candidates = [...p.approaches, ...p.wrong];
@@ -120,10 +108,39 @@ for (const p of problems) {
         const results = p.testCases.map((tc) => runAt(d.id, d.graph, tc, tc.seed));
         const { tags, match } = classify(p, d.graph, results);
         expect(match.id, `${d.id} tags: ${tags.join(" ")}`).toBe(d.id);
-        expect(tags).toEqual([...new Set([...structureTags(d.graph, p.start), ...results.flatMap((r) => resultTags(d.graph, r))])].sort());
-        const holding = candidates.filter((c) => holds(new Set(tags), c)).map((c) => c.id);
-        expect(holding, `${d.id} tags: ${tags.join(" ")}`).toEqual([d.id]);
+        expect(tags).toEqual([...new Set([...structureTags(d.graph, p.start, opKinds(p)), ...results.flatMap((r) => resultTags(d.graph, r))])].sort());
+        // A more specific predicate may override a broader one, but never tie with another.
+        const spec = (c: (typeof candidates)[number]) => c.matches.length + c.unless.length;
+        const holding = candidates.filter((c) => holds(new Set(tags), c));
+        const top = Math.max(...holding.map(spec));
+        expect(holding.filter((c) => spec(c) === top).map((c) => c.id), `${d.id} tags: ${tags.join(" ")}`).toEqual([d.id]);
       }
+    });
+
+    // Predict problems: the start design's p99 lies in each band at every seed.
+    it.runIf(!!p.predict)("predict bands hold the simulated p99 at three seeds", () => {
+      for (const seed of SEEDS) {
+        for (const row of predictResult(engine, p, {}, { seed }).rows) {
+          expect(row.actual, `${row.testCase} at seed ${seed}`).toBeGreaterThanOrEqual(row.band.low);
+          expect(row.actual, `${row.testCase} at seed ${seed}`).toBeLessThanOrEqual(row.band.high);
+        }
+      }
+    });
+
+    // Spot questions: the answer's claim holds and every other option's fails, clear of the margin, at
+    // three seeds; every explanation renders.
+    it.runIf(!!p.spot)("spot options: only the answer holds, and every why renders", () => {
+      const spot = p.spot!;
+      for (const o of spot.options) {
+        for (const pr of spot.probes) expect(missingTargets(p.start!, pr)).toEqual([]);
+        for (const seed of SEEDS) {
+          const { verdict, result } = checkClaim(engine, p.start!, p.testCases, o.claim, { seed, probes: spot.probes });
+          expect(verdict, `${o.id} at seed ${seed} (${describeRun(result)})`).toBe(o.id === spot.answer ? "holds" : "fails");
+        }
+      }
+      const r = spotResult(engine, p, spot.answer);
+      expect(r.correct).toBe(true);
+      for (const o of spot.options) expect(renderTemplate(o.whyMd, r.values).missing, o.id).toEqual([]);
     });
 
     // Item 4: every template renders on its own approach, with every probe run.
