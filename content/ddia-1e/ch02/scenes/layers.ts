@@ -113,7 +113,7 @@ export const layers: SceneSpec = {
         "Chapter 3 turns to how databases store these models as bytes.",
       ],
       callout: { kind: "watch", text: "Specialised data can need specialised tools beyond relational, document and graph models." },
-      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }, { sign: "-", text: "The hardware floor, to make room" }],
+      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }, { sign: "−", text: "The hardware floor, to make room" }],
     }),
   ],
 };
