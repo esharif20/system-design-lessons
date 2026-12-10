@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Pattern, Problem } from "@/src/contracts";
 import { loadTerms } from "@/src/content";
-import { publicRef, publicTerms, type PublicTerm } from "@/src/content/public";
+import { publicTerms, type PublicTerm } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
 import { loadPatterns, loadProblem, loadProblems } from "@/src/problems/load";
 import type { Summary } from "./filter";
@@ -36,13 +36,9 @@ export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
   };
 }
 
-// PDF page numbers never reach the browser (ADR 0008 amendment).
-export const publicProblem = (p: Problem) => ({
-  ...p,
-  refs: p.refs.map(publicRef),
-  approaches: p.approaches.map((a) => ({ ...a, refs: a.refs.map(publicRef), probes: a.probes.map((pr) => ({ ...pr, ref: pr.ref && publicRef(pr.ref) })) })),
-  wrong: p.wrong.map((w) => ({ ...w, refs: w.refs.map(publicRef) })),
-});
+// PDF page numbers never reach the browser (ADR 0008 amendment). Refs sit at several depths and new
+// formats add more, so every `page` key is dropped rather than each ref by name.
+export const publicProblem = (p: Problem): Problem => JSON.parse(JSON.stringify(p), (key, value) => (key === "page" ? undefined : value));
 
 export function problemPage(id: string): { problem: Problem; pattern: Pattern; terms: PublicTerm[] } | null {
   let problem: Problem;
@@ -60,6 +56,5 @@ export function problemPage(id: string): { problem: Problem; pattern: Pattern; t
     }
   }
   const pattern = loadPatterns().find((x) => x.id === problem.pattern)!;
-  // The extra page fields are gone; the type only says they are optional to the engine.
-  return { problem: publicProblem(problem) as unknown as Problem, pattern, terms: [...terms.values()] };
+  return { problem: publicProblem(problem), pattern, terms: [...terms.values()] };
 }
