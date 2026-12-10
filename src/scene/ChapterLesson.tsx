@@ -22,6 +22,7 @@ import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
+import { TimeBars } from "./TimeBars";
 import { legendOps } from "./legend";
 import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, StepState } from "./types";
@@ -318,10 +319,11 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             </ul>
           )}
           <div className="scn-stagebox">{stage}</div>
+          {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(block.scene.steps[item.scene.step].control ? sliders[item.scene.block] : block.base ?? 1)} />}
           {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
-                {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
+                {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{(item.scene && block.scene.steps[item.scene.step].opLabels?.[op]) || OP_LABEL[op]}</li>)}
                 <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
               </ul>
               <div className="scn-buttons">

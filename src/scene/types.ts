@@ -21,7 +21,7 @@ export type Entity = {
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
   scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
-  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place" | "graph";
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "fleet" | "person" | "place" | "graph";
   rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
   cols?: number; // table: columns drawn (default 2, a key column and the rest), e.g. 3 for (subject, predicate, object)
   priority?: number; // label priority when two labels collide (higher stays expanded)
@@ -116,6 +116,16 @@ export type StepSpec = ViewSpec & {
   panes?: PaneSpec[]; // side-by-side compare
   lesson?: string; // lesson.md step this belongs to ("3.3"): the panel shows its book example
   chart?: ChartSpec;
+  opLabels?: Partial<Record<Op, string>>; // this step's names for packet kinds in the legend ("Lookup")
+  timeline?: TimelineSpec; // rows of bars under the stage (TimeBars.tsx)
+};
+
+// `value` and `when` are metric names (or a literal width); a row shows when `when` is at least 1.
+export type TimeTone = "work" | "wait" | "net" | "slow";
+export type TimelineSpec = {
+  title: string;
+  rows: { label: string; when?: string; segs: { text: string; value: number | string; tone: TimeTone }[] }[];
+  barrier?: string; // caption for the dashed line at the longest row's end
 };
 
 export type SceneSpec = {
