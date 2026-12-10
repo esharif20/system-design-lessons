@@ -22,6 +22,7 @@ import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
+import { legendOps } from "./legend";
 import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, StepState } from "./types";
 import "./scene.css";
@@ -320,7 +321,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
           {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
-                {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
+                {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
                 <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
               </ul>
               <div className="scn-buttons">

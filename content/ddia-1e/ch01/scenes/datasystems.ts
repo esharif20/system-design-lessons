@@ -42,7 +42,7 @@ export const datasystems: SceneSpec = {
   title: "Thinking about data systems",
   entities: compositeEntities,
   links: compositeLinks,
-  legend: ["read", "write", "reply"],
+  legend: ["read", "write", "reply", "fail"],
   steps: [
     {
       id: "api",

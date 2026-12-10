@@ -68,7 +68,7 @@ export const maintainability: SceneSpec = {
   title: "Maintainability",
   entities: maintEntities,
   links: [...starLinks, ...meshLinks, ...rippleLinks, ...monitorLinks],
-  legend: ["read", "write", "fanout"],
+  legend: ["read", "write", "fanout", "reply"],
   steps: [
     {
       id: "after",
