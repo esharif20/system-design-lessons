@@ -1,0 +1,176 @@
+// Scene "triples-datalog" (S9; DDIA 1e, ch. 2, Triple-Stores and SPARQL, The Foundation: Datalog;
+// lesson.md 6.7-6.11). The example graph as subject-predicate-object statements; Turtle and RDF/XML;
+// SPARQL over the triples; how a graph differs from CODASYL; Datalog rules firing in rounds.
+import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, onScreen, step } from "./step";
+
+const V = 1.6; // vertex footprint
+const entities: Entity[] = [
+  { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4 },
+  { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4 },
+  { id: "triples", kind: "table", tone: "async", rows: 6, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4 },
+  // Step 6.8: one graph, two file formats.
+  { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4 },
+  { id: "rdfxml", kind: "code", rows: 8, at: onScreen(0, 190, 3, 2), label: "RDF/XML", priority: 4 },
+  // Step 6.9: SPARQL matches patterns over the triples.
+  { id: "sparql", kind: "code", rows: 2, at: onScreen(0, 0, 3, 2), label: "SPARQL", priority: 4 },
+  // Step 6.10: CODASYL's ordered path from a root, against a graph's direct lookup.
+  { id: "root", kind: "vertex", tone: "async", at: onScreen(0, 0, V, V), label: "Root record", priority: 3 },
+  { id: "child", kind: "vertex", tone: "async", at: onScreen(0, 130, V, V), label: "Child 1 of n", priority: 3 },
+  { id: "target", kind: "vertex", tone: "async", variant: "place", at: onScreen(0, 260, V, V), label: "Wanted record", priority: 3 },
+  { id: "index", kind: "table", rows: 3, at: onScreen(0, 0, 2.4, 2), label: "Index on name", priority: 3 },
+  { id: "any", kind: "vertex", variant: "place", at: onScreen(0, 190, V, V), label: "Any vertex", priority: 3 },
+  // Step 6.11: Datalog facts, rules, and the facts the rules derive.
+  { id: "facts", kind: "table", tone: "async", rows: 5, at: onScreen(-160, 0, 2.4, 2), label: "Facts", priority: 4 },
+  { id: "rules", kind: "code", rows: 3, at: onScreen(0, 170, 3, 2), label: "Rules", priority: 4 },
+  { id: "derived", kind: "table", rows: 3, at: onScreen(160, 0, 2.4, 2), label: "within_recursive", priority: 4 },
+];
+
+const links: Link[] = [
+  { id: "married", from: "lucy", to: "alain", ops: ["read"], bend: "direct" },
+  { id: "lucy-t", from: "lucy", to: "triples", ops: ["write"], bend: "direct" },
+  { id: "alain-t", from: "alain", to: "triples", ops: ["write"], bend: "direct" },
+  { id: "convert", from: "turtle", to: "rdfxml", ops: ["write"], bend: "direct" },
+  { id: "sparql-t", from: "sparql", to: "triples", ops: ["read"], bend: "direct" },
+  { id: "walk1", from: "root", to: "child", ops: ["read"], bend: "direct" },
+  { id: "walk2", from: "child", to: "target", ops: ["read"], bend: "direct" },
+  { id: "jump", from: "index", to: "any", ops: ["read"], bend: "direct" },
+  { id: "facts-rules", from: "facts", to: "rules", ops: ["read"], bend: "direct" },
+  { id: "rules-derived", from: "rules", to: "derived", ops: ["write"], bend: "direct", offset: 0.35 },
+  { id: "derived-rules", from: "derived", to: "rules", ops: ["read"], bend: "direct", offset: 0.35 },
+];
+
+const STATEMENTS = ["lucy", "alain", "triples"];
+
+export const triples: SceneSpec = {
+  id: "triples-datalog",
+  title: "Triples, SPARQL and Datalog",
+  entities,
+  links,
+  legend: ["read", "write"],
+  steps: [
+    step({
+      id: "triples",
+      lesson: "6.7",
+      name: "Triples",
+      title: "Triple-stores and Turtle",
+      tag: "setup",
+      show: STATEMENTS,
+      links: { married: "active", "lucy-t": "active", "alain-t": "active" },
+      flows: [{ link: "lucy-t", op: "write", rate: "rps" }, { link: "alain-t", op: "write", rate: "rps" }],
+      linkTags: { married: "marriedTo", "lucy-t": "(lucy, age, 33)" },
+      tags: { triples: "subject, predicate, object" },
+      camera: { focus: STATEMENTS },
+      body: [
+        "A triple-store holds every fact as subject, predicate, object, as in (Jim, likes, bananas).",
+        "If the object is a plain value, the triple is a property, such as (lucy, age, 33).",
+        "If it is another vertex, the triple is an edge: (lucy, marriedTo, alain).",
+      ],
+      callout: { kind: "key", text: "Triples express the same graph with one uniform statement shape." },
+      changed: [{ sign: "+", text: "Every property and edge becomes a three-part statement" }],
+    }),
+    step({
+      id: "rdf",
+      lesson: "6.8",
+      name: "RDF",
+      title: "RDF and the semantic web",
+      tag: "insight",
+      show: ["turtle", "rdfxml"],
+      links: { convert: "active" },
+      flows: [{ link: "convert", op: "write", rate: "rps" }],
+      linkTags: { convert: "Apache Jena" },
+      tags: { turtle: "compact", rdfxml: "verbose" },
+      camera: { focus: ["turtle", "rdfxml"] },
+      body: [
+        "The semantic web hoped sites would publish machine-readable data in RDF, forming a web of data.",
+        "The hype peaked in the early 2000s; when the book was written, it had still not worked in practice.",
+        "Triples still make a good internal data model.",
+      ],
+      callout: { kind: "key", text: "Judge triples on their own merits, separately from the semantic web's hype." },
+      changed: [{ sign: "+", text: "The same triples as Turtle and as RDF/XML" }],
+    }),
+    step({
+      id: "sparql",
+      lesson: "6.9",
+      name: "SPARQL",
+      title: "SPARQL",
+      tag: "solution",
+      show: ["sparql", "triples"],
+      links: { "sparql-t": "active" },
+      flows: [{ link: "sparql-t", op: "read", rate: "rps" }],
+      scan: { triples: { mode: "sweep", match: [1, 3, 4] } },
+      tags: { sparql: "bornIn / within*" },
+      camera: { focus: ["sparql", "triples"] },
+      body: [
+        "SPARQL, pronounced \"sparkle\", queries triple-stores that use RDF.",
+        "It came before Cypher, and Cypher borrowed its pattern matching, so the two look alike.",
+        "The emigrants query is even shorter in SPARQL.",
+      ],
+      callout: { kind: "key", text: "RDF uses predicates for both properties and edges, so one syntax matches both." },
+      changed: [{ sign: "+", text: "A SPARQL pattern matching triples" }],
+    }),
+    step({
+      id: "codasyl",
+      lesson: "6.10",
+      name: "Not CODASYL",
+      title: "Graph databases are not CODASYL again",
+      tag: "insight",
+      show: ["root", "child", "target"],
+      camera: { focus: ["root", "child", "target"] },
+      panes: [
+        {
+          label: "CODASYL",
+          show: ["root", "child", "target"],
+          links: { walk1: "active", walk2: "active" },
+          flows: [{ link: "walk1", op: "read", rate: "rps" }, { link: "walk2", op: "read", rate: "rps" }],
+          util: {},
+          tags: { root: "start here", child: "ordered list" },
+        },
+        {
+          label: "Graph",
+          show: ["index", "any"],
+          links: { jump: "active" },
+          flows: [{ link: "jump", op: "read", rate: "rps" }],
+          util: {},
+          tags: { any: "by ID or index" },
+        },
+      ],
+      body: [
+        "A graph database can look like the old network model, but it differs in four ways.",
+        "No schema limits what links to what, and any vertex can be reached directly.",
+        "Nothing is stored in order, and queries can be declarative.",
+      ],
+      callout: { kind: "key", text: "Graphs keep CODASYL's many-to-many power and drop its rigidity." },
+      changed: [{ sign: "~", text: "A walk from a root, against a direct jump" }],
+    }),
+    step({
+      id: "datalog",
+      lesson: "6.11",
+      name: "Datalog",
+      title: "Datalog, the foundation",
+      tag: "recap",
+      show: ["facts", "rules", "derived"],
+      links: { "facts-rules": "active", "rules-derived": "active", "derived-rules": "active" },
+      flows: [{ link: "facts-rules", op: "read", rate: "rps" }, { link: "rules-derived", op: "write", rate: "rps" }, { link: "derived-rules", op: "read", rate: "rps" }],
+      scan: { derived: { mode: "loop", match: [0, 1, 2] } },
+      tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "3 rounds" },
+      camera: { focus: ["facts", "rules", "derived"] },
+      body: [
+        "Datalog is older than SPARQL and Cypher, and later languages build on it.",
+        "A fact is written predicate(subject, object). Rules define new predicates from facts and from other rules.",
+        "Round by round, the rules find North America, then the USA, then Idaho within North America (Figure 2-6).",
+      ],
+      callout: { kind: "key", text: "Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data." },
+      changed: [{ sign: "+", text: "Facts, rules and the facts the rules derive" }],
+    }),
+  ],
+};
+
+export const triplesBlock: SceneBlock = {
+  scene: triples,
+  title: "Triples, SPARQL and Datalog",
+  covers: ["6.7", "6.8", "6.9", "6.10", "6.11"],
+  metrics: () => CH2_METRICS,
+  source: "book",
+  sourceNote: CH2_NOTE,
+};

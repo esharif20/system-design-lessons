@@ -9,7 +9,8 @@ import { layersBlock } from "./scenes/layers";
 import { normaliseBlock } from "./scenes/normalise";
 import { resumeBlock } from "./scenes/resume";
 import { schemaBlock } from "./scenes/schema";
+import { triplesBlock } from "./scenes/triples";
 
 export const ch02: ChapterOutline = {
-  blocks: [layersBlock, historyBlock, resumeBlock, normaliseBlock, schemaBlock, declarativeBlock, graphBlock, graphsqlBlock],
+  blocks: [layersBlock, historyBlock, resumeBlock, normaliseBlock, schemaBlock, declarativeBlock, graphBlock, graphsqlBlock, triplesBlock],
 };
