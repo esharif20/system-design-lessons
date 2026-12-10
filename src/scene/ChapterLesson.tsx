@@ -290,6 +290,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   }
 
   const control = step?.control;
+  const whatIf = written?.whatIf && !asking ? <WhatIfControl whatIf={written.whatIf} choice={choice} onChoose={setChoice} /> : null;
   const bi = item.scene?.block ?? 0;
 
   return (
@@ -352,7 +353,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             </ul>
           )}
           <div className="scn-stagebox">{stage}</div>
-          {written?.whatIf && !asking && <WhatIfControl whatIf={written.whatIf} choice={choice} onChoose={setChoice} />}
+          {/* Phones keep the stage sticky over the page, so there the control sits in the panel, by the slider. */}
+          {!isPhone && whatIf}
           {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(block.scene.steps[item.scene.step].control ? sliders[item.scene.block] : block.base ?? 1)} />}
           {block && !step?.chart && (
             <div className="scn-controls">
@@ -408,6 +410,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               />
             )}
             {!asking && (step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
+            {isPhone && whatIf}
             {control && (
               <div className="scn-control">
                 <span className="scn-control-label">{control.label}: <span className="num">{format(sliders[bi], "int")}</span></span>
@@ -436,7 +439,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             </div>}
             <div className="scn-book">
               <span className="scn-book-label">From the book</span>
-              <p><Rich text={item.lesson.book} terms={terms} /></p>
+              {/* The book's example often states the answer, so it waits for the prediction. */}
+              {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
               <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
             </div>
             {step && !asking && step.changed.length > 0 && (

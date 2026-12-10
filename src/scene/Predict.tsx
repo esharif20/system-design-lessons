@@ -45,6 +45,7 @@ export function maskStep(step: StepState): StepState {
     ...step,
     chips: step.chips.map((c) => ({ ...c, value: "?", level: "ok" as const, changed: false })),
     util: {},
+    down: undefined, // a faulted block would hint at the answer
     held: {},
     flags: [],
     tags: {},

@@ -95,6 +95,7 @@ describe("predict, then reveal", () => {
     mount("fanout-read");
     expect(chipValues().every((v) => v === "?")).toBe(true);
     expect(document.querySelector(".scn-callout")).toBeNull();
+    expect(document.querySelector(".scn-book")!.textContent).toContain("Shown after you answer");
     fireEvent.click(screen.getByRole("button", { name: "It struggles to keep up" }));
     expect(chipValues().some((v) => v === "?")).toBe(false);
     const panel = document.querySelector(".scn-predict")!;

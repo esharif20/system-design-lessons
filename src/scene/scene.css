@@ -773,7 +773,10 @@
 
 @media (max-width: 639px) {
   .scn-seg-btn, .scn-predict-option, .scn-predict-skip { min-height: 44px; }
+  .scn-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .scn-seg-btn { padding: 6px 8px; line-height: 1.2; text-wrap: balance; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scn-whatif-note, .scn-predict[data-state="reveal"], .scn-chip[data-revealed] { animation: none; }
 }
+.scn-book-wait { font-family: var(--font-sans); font-style: normal; font-size: var(--t-label); color: var(--muted); }
