@@ -11,11 +11,13 @@ import type { ChapterCard } from "./chapters";
 
 // Each live chapter's card shows the chapter at a glance, drawn with the lessons' own scene kit.
 const MAPS: Record<number, ChapterMapSpec> = { 1: ch01Map, 2: ch02Map };
+// Chapter 1's map is squarer than 2:1, so on large screens a 2:1 box would leave it short of both sides.
+const WIDE_BOX: Record<number, string> = { 1: "min-[120rem]:aspect-[16/9]" };
 
 function MapPreview({ map }: { map: ChapterMapSpec }) {
   return (
     <figure className="mt-5" data-preview={`ch${map.chapter}`}>
-      <div className="relative aspect-square bg-paper w-full overflow-hidden rounded-[10px] border border-grid-major sm:aspect-[2/1]">
+      <div className={`relative aspect-square bg-paper w-full overflow-hidden rounded-[10px] border border-grid-major sm:aspect-[2/1] ${WIDE_BOX[map.chapter] ?? ""}`}>
         <ChapterMap map={map} />
       </div>
       <figcaption className="mt-2 text-xs text-muted">{map.caption}</figcaption>
@@ -44,10 +46,10 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
             className="!rounded-[10px] !p-5 !shadow-none sm:!p-6"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[13px] font-medium text-accent">
+              <span className="text-[0.8125rem] font-medium text-accent">
                 Chapter <span className="num">{c.n}</span>
               </span>
-              <span className="rounded-full bg-[#f3faf5] px-2.5 py-0.5 text-[13px] font-semibold text-good">
+              <span className="rounded-full bg-[#f3faf5] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-good">
                 Live
               </span>
             </div>
@@ -93,7 +95,7 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
               >
                 <span className="num w-6 shrink-0 text-sm font-medium text-muted">{c.n}</span>
                 <div className="min-w-0">
-                  <h3 className="text-[15px] font-medium leading-snug text-ink">
+                  <h3 className="text-[0.9375rem] font-medium leading-snug text-ink">
                     <DecryptedText text={c.title} animateOn="hover" speed={40} />
                   </h3>
                   <p className="mt-0.5 text-sm leading-snug text-muted text-pretty">

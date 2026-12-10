@@ -195,9 +195,11 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         onChange={onChange as never}
       />
       <style>{".sdm-style-closed .App-menu__left{display:none}"}</style>
+      {/* Beside Excalidraw's zoom and undo buttons, in rem as they are, so they never overlap at a larger
+          root size. Where it shows its compact bottom bar instead, above that bar. */}
       {!locked && (
-        <div className="absolute bottom-20 start-3 z-10 flex items-end gap-2 sm:bottom-3 sm:start-[236px]">
-          <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 sm:block">
+        <div className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
+          <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 sm:block">
             {styleOpen ? "Hide style" : "Style"}
           </button>
           {arrow && (

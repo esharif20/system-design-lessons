@@ -263,7 +263,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     </div>
   );
 
-  // Wide: palette 220 / board / inspector 340. Narrower: the board is full-bleed and both side panels are bottom sheets.
+  // Wide: palette / board / inspector, the side widths in rem so they grow on large screens. Narrower: the board is full-bleed and both side panels are bottom sheets.
   if (desktop) {
     return (
       <div className="flex min-h-0 flex-1">
@@ -273,7 +273,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
         <PanelHandle side="start" collapsed={panels.palette} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
         {board}
         <PanelHandle side="end" collapsed={panels.inspector} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />
-        <aside id="inspector" hidden={panels.inspector} className="w-[340px] shrink-0 overflow-y-auto bg-paper p-4" aria-label="Inspector">{inspector}</aside>
+        <aside id="inspector" hidden={panels.inspector} className="w-[21.25rem] shrink-0 overflow-y-auto bg-paper p-4" aria-label="Inspector">{inspector}</aside>
       </div>
     );
   }
