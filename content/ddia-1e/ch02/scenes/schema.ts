@@ -82,8 +82,10 @@ export const schema: SceneSpec = {
       show: [...WRITE, "store", "reader"],
       camera: { focus: WRITE },
       panes: [
-        onWrite({ tags: { table: "ALTER: fast" }, flags: [{ at: "table", text: "UPDATE every row: slow", level: "warn" }] }),
-        onRead({ tags: { store: "old and new", reader: "splits old names" } }),
+        // The backfill: a cursor walks every row, one at a time. On read, only the old records (lit)
+        // still hold a full name, and the reading code splits those as it meets them.
+        onWrite({ tags: { table: "ALTER: fast" }, scan: { table: { mode: "loop", match: [0, 1, 2, 3] } }, flags: [{ at: "table", text: "UPDATE every row: slow", level: "warn" }] }),
+        onRead({ scan: { store: { mode: "sweep", match: [0, 3] } }, tags: { store: "lit: old names", reader: "splits old names" } }),
       ],
       body: [
         "With documents, you start writing first_name and last_name, and add read-time code for old records.",
