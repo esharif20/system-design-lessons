@@ -2,6 +2,7 @@
 // { error: ErrorCode, message } with the status below.
 import { z } from "zod";
 import { DesignGraph } from "./graph";
+import { DataModel, type OpCounts } from "./scenario";
 
 export const ERROR_STATUS = {
   bad_request: 400,
@@ -38,6 +39,7 @@ export const SubmitRequest = z.object({
   notesMd: z.string().max(4000), // overall reasoning
   componentNotes: z.record(z.string(), z.string().max(1000)).default({}), // by graph node id: the drill-in note
   estimates: z.record(z.string(), z.number()),
+  dataModel: DataModel.optional(), // scenarios graded by model (ADR 0009): the learner's data model
 });
 
 // POST /api/review (signed in, submitted session): one reviewer turn, streamed as an AI SDK UI
@@ -57,6 +59,14 @@ export type GradeResponse = {
     factsAsked: number;
     factsThatMatter: number;
     references?: { id: string; youBeatShare: number }[]; // share of Monte Carlo runs where your p99 beats it; set once src/sim replaces the stub
+    // Scenarios graded by model (ADR 0009): the counts of the learner's data model per workload
+    // operation, where it departs from the domain, and each requirement, marked by code from the
+    // counts or by the AI grader. Reference counts are worked out in the page from public data.
+    model?: {
+      counts: OpCounts[];
+      gaps: string[];
+      requirements: { id: string; check: string; pass: boolean; by: "code" | "ai"; critique?: string }[];
+    };
   };
   rubric: { id: string; pass: boolean; critique: string; component?: string }[]; // component = graph node id
   validated: false; // grades are unvalidated until the first calibration run (ADR 0005)

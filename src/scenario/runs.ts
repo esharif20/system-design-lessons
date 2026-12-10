@@ -47,7 +47,10 @@ export function ms(v: number): string {
 export function structureStars(code: GradeResponse["code"], bestReferenceId?: string): { stars: 0 | 1 | 2 | 3; gold: boolean; parts: { label: string; got: number; of: number }[] } {
   const parts = [
     { label: "Estimates in range", got: code.estimates.filter((e) => e.pass).length, of: code.estimates.length },
-    { label: "Test cases passed", got: code.invariantsPassed, of: code.invariantsTotal },
+    // A data-model scenario has no test cases: its code-checked requirements take their place (ADR 0009).
+    code.model
+      ? { label: "Requirements met, checked by code", got: code.model.requirements.filter((r) => r.by === "code" && r.pass).length, of: code.model.requirements.filter((r) => r.by === "code").length }
+      : { label: "Test cases passed", got: code.invariantsPassed, of: code.invariantsTotal },
     { label: "Facts that matter asked", got: code.factsAsked, of: code.factsThatMatter },
   ];
   const share = parts.map((p) => (p.of === 0 ? 1 : Math.min(1, p.got / p.of)));

@@ -9,6 +9,7 @@ import { MODELS } from "@/src/budget/budget.config";
 import type { ComponentType, GradeResponse } from "@/src/contracts";
 import { componentTypesPrompt } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
+import type { DataModel } from "@/src/contracts/scenario";
 
 // `component`: the check is about this kind of component; the grader names which node.
 export type RubricItem = { id: string; check: string; guide: string; component?: ComponentType };
@@ -21,6 +22,7 @@ export type GraderInput = {
   notesMd: string;
   componentNotes?: Record<string, string>; // by graph node id
   graph: DesignGraph;
+  dataModel?: DataModel | null; // data-model scenarios (ADR 0009)
   transcript: { role: "user" | "assistant"; text: string }[];
 };
 
@@ -67,7 +69,7 @@ export function buildPrompt(input: GraderInput, rubric: RubricItem[]): string {
       .join("\n") || "(none)";
   return [
     `<checks>\n${checks}\n</checks>`,
-    `<answer>\n<notes>\n${input.notesMd || "(none)"}\n</notes>\n<component_notes>\n${componentNotes}\n</component_notes>\n<design>\n${JSON.stringify(input.graph)}\n</design>\n<review_transcript>\n${transcript}\n</review_transcript>\n</answer>`,
+    `<answer>\n<notes>\n${input.notesMd || "(none)"}\n</notes>\n<component_notes>\n${componentNotes}\n</component_notes>\n<design>\n${JSON.stringify(input.graph)}\n</design>\n${input.dataModel ? `<data_model>\n${JSON.stringify(input.dataModel)}\n</data_model>\n` : ""}<review_transcript>\n${transcript}\n</review_transcript>\n</answer>`,
   ].join("\n\n");
 }
 
