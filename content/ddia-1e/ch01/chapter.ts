@@ -25,7 +25,7 @@ export const ch01: ChapterOutline = {
     { ...maintainabilityBlock, source: "book", sourceNote: BOOK_NOTE },
     { ...growthBlock, sourceNote: "Packets illustrate. Load, busy levels and p99 come from the simulator; the growth examples in the text are the book's." },
     {
-      scene: fanout, title: "Twitter's home timelines", covers: ["3.3", "3.4", "3.5", "3.6"], featured: true, metrics: (audience) => fanoutMetrics(twitter, audience), slider: 10_000,
+      scene: fanout, title: "Twitter's home timelines", covers: ["3.3", "3.4", "3.5", "3.6"], featured: true, metrics: (audience) => fanoutMetrics(twitter, audience), slider: 5_000_000,
       sourceNote: "Packets illustrate. Twitter's rates and follower counts are the book's; loads and p99 come from the simulator.",
     },
     { ...latencyBlock, sourceNote: "Packets illustrate. The agreement's targets are the book's; the bars and their percentiles are our example requests; the rest come from the simulator." },

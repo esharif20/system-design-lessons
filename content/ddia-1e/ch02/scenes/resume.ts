@@ -121,9 +121,30 @@ export const resume: SceneSpec = {
       tag: "insight",
       show: ["app", "doc"],
       links: { "a-doc": "active" },
-      flows: [{ link: "a-doc", op: "read", rate: "rps" }, { link: "a-doc", op: "write", rate: "rps" }],
-      tags: { doc: "rewritten whole" },
-      rows: { doc: 8 },
+      // Two panes, both ways the one continuous document cuts: a render reads every line in one
+      // fetch; a one-field edit (the lit line) still rewrites every line.
+      panes: [
+        {
+          label: "Render the profile: one fetch",
+          show: ["app", "doc"],
+          links: { "a-doc": "active" },
+          flows: [{ link: "a-doc", op: "read", rate: "rps" }],
+          util: {},
+          rows: { doc: 8 },
+          scan: { doc: { mode: "loop", match: [] } },
+          tags: { doc: "read in full" },
+        },
+        {
+          label: "Change one field: rewrite it all",
+          show: ["app", "doc"],
+          links: { "a-doc": "active" },
+          flows: [{ link: "a-doc", op: "write", rate: "rps" }],
+          util: {},
+          rows: { doc: 8 },
+          scan: { doc: { mode: "loop", match: [3] } },
+          tags: { doc: "all rewritten" },
+        },
+      ],
       camera: { focus: ["app", "doc"] },
       body: [
         "Documents are usually saved as one continuous string, so rendering a whole profile takes one fetch.",
@@ -131,7 +152,7 @@ export const resume: SceneSpec = {
         "The database usually reads all of it, even for one field, and rewrites all of it on update.",
       ],
       callout: { kind: "watch", text: "Keep documents small and avoid writes that grow them." },
-      changed: [{ sign: "~", text: "A one-field update usually rewrites the whole document" }],
+      changed: [{ sign: "~", text: "A render reads every line; a one-field update rewrites every line" }],
     }),
   ],
 };

@@ -224,9 +224,10 @@ export const history: SceneSpec = {
       title: "One tree, then tables, then two new directions",
       tag: "recap",
       show: ARC,
+      // A timeline, not a pipeline: no packets, the arrows read "then", and each era carries its year.
       links: { "ims-rel": "active", "a-rel-doc": "active", "a-rel-graph": "active" },
-      flows: [{ link: "ims-rel", op: "write", rate: "rps" }, { link: "a-rel-doc", op: "write", rate: "rps" }, { link: "a-rel-graph", op: "write", rate: "rps" }],
-      tags: { "a-doc": "self-contained", "a-graph": "all linked" },
+      flows: [],
+      tags: { "a-ims": "1968", "a-rel": "1970", "a-doc": "2009, NoSQL", "a-graph": "2009, NoSQL" },
       camera: { focus: ARC },
       body: [
         "IMS kept data as a single tree. Many-to-many links were hard to express in it, which motivated the relational model.",
@@ -234,7 +235,7 @@ export const history: SceneSpec = {
         "When the book was written, all three were popular, and each suited different kinds of data.",
       ],
       callout: { kind: "key", text: "No single model fits every job; emulating one in another is usually awkward." },
-      changed: [{ sign: "+", text: "The whole arc, from IMS to documents and graphs" }],
+      changed: [{ sign: "+", text: "The whole arc as a timeline, from IMS in 1968 to documents and graphs in 2009" }],
     }),
   ],
 };

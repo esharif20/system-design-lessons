@@ -25,7 +25,7 @@ import {
   type SlotName,
 } from "./labels";
 import { projectBox } from "./overlay";
-import { burstSize, PacketField, visualRate, type Lane } from "./packets";
+import { burstSize, flowRates, PacketField, visualRate, type Lane } from "./packets";
 import { EntityShape, QUEUE_SLOTS } from "./primitives/entity";
 import { LinkPath } from "./primitives/link";
 import { pawnCount, STACK_MAX } from "./primitives/people";
@@ -321,6 +321,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         s.setAttribute("visibility", k >= QUEUE_SLOTS - fill ? "visible" : "hidden");
       });
     };
+    const rates = flowRates(view.flows.map((fl) => fl.perSecond), view.flows.map((fl) => fl.fanout));
     const lanes: Lane[] = view.flows.flatMap((flow) => {
       const link = links.find((l) => l.id === flow.link);
       const t = tracks.get(flow.link);
@@ -338,7 +339,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           const tileEl = svg.current?.querySelector(`[data-entity="${to.id}"] [data-tile="${i}"]`);
           tileEl?.querySelectorAll("[data-slab]").forEach((s, k) => s.setAttribute("visibility", k < tileCounts.current[i] ? "visible" : "hidden"));
         };
-      } else if (to.kind === "queue") {
+      } else if (to.kind === "queue" && view.queueFill?.[to.id] !== 0) {
+        // A queue set to 0 is one that drains as fast as work arrives: arrivals never stack in it.
         const baseFill = view.queueFill?.[to.id] ?? 3;
         onArrive = () => {
           const cur = queueCounts.current.get(to.id) ?? baseFill;
@@ -351,7 +353,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         op: flow.op,
         ...(flow.tint ? { tint: flow.tint } : {}),
         ...(flow.speed !== undefined ? { speed: flow.speed } : {}),
-        eventsPerSecond: visualRate(flow.perSecond),
+        eventsPerSecond: rates[view.flows.indexOf(flow)] ?? visualRate(flow.perSecond),
         burst,
         tracks: laneTracks,
         onArrive,

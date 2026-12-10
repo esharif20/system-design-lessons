@@ -6,6 +6,7 @@
 import { MotionConfig } from "motion/react";
 import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EndCards, type ScenarioCard } from "@/src/explainer/EndCards";
+import { PracticeChip } from "@/src/explainer/PracticeChip";
 import { TermHover } from "@/src/explainer/TermHover";
 import { segments, type Terms } from "@/src/explainer/parse";
 import CountUp from "@/src/ui/bits/CountUp";
@@ -21,6 +22,7 @@ import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
 import { Scene } from "./Scene";
+import { legendOps } from "./legend";
 import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, StepState } from "./types";
 import "./scene.css";
@@ -319,7 +321,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
           {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
-                {block.scene.legend.map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
+                {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{OP_LABEL[op]}</li>)}
                 <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
               </ul>
               <div className="scn-buttons">
@@ -356,6 +358,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
+            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} />
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
             {(step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
             {control && (
