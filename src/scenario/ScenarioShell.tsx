@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { RevisitList } from "@/src/explainer/Revisit";
 import { createScenarioApi } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { BriefPanel, Markdown } from "./BriefPanel";
@@ -119,7 +120,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             scenario={scenario}
             step={step}
             task={
-              step === "clarify" ? <ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} />
+              step === "clarify" ? <><ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} /><RevisitList links={scenario.revisit} /></>
               : step === "estimate" ? <EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} />
               : null
             }

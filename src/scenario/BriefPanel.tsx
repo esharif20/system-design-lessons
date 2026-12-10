@@ -1,3 +1,4 @@
+import { RevisitList } from "@/src/explainer/Revisit";
 import type { ScenarioView } from "./view";
 
 // Minimal markdown for the brief: paragraphs, "- " lists, **bold**. Briefs are our own content.
@@ -37,6 +38,7 @@ export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
       </p>
       <h1 className="t-h1 mt-2 text-balance">{scenario.title}</h1>
       <div className="mt-3 max-w-[34rem] text-[17px] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
+      <RevisitList links={scenario.revisit} />
     </div>
   );
 }

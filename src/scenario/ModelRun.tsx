@@ -1,6 +1,8 @@
 "use client";
 // The Run step of a scenario graded by model (ADR 0009): there is no traffic to simulate, so running
 // counts what each operation costs on the learner's data model and marks what code can mark.
+import { conceptIn, type Revisit } from "@/src/explainer/links";
+import { RevisitLink } from "@/src/explainer/Revisit";
 import { useState } from "react";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
 import { countCosts } from "@/src/sim/counts";
@@ -8,7 +10,7 @@ import { checkModel, type ModelCheck } from "./modelCheck";
 import { CountCharts, CountsTable, OURS_NOTE } from "./ModelResults";
 
 type Props = {
-  scenario: Pick<ScenarioPublic, "id" | "workload" | "charts" | "domain">;
+  scenario: Pick<ScenarioPublic, "id" | "workload" | "charts" | "domain"> & { revisit?: Revisit[] };
   model: DataModel | null;
   warnings: string[];
   check?: typeof checkModel; // tests pass their own
@@ -64,7 +66,10 @@ export function ModelRun({ scenario, model, warnings, check = checkModel }: Prop
           <ul aria-label="Requirement checks" className="space-y-2">
             {ran.result.requirements.map((r) => (
               <li key={r.id} className={`t-ui flex items-start justify-between gap-3 rounded-lg px-3 py-2 ${r.pass ? "bg-[#eaf6ee]" : "bg-[#fcefe8]"}`}>
-                <span className="min-w-0">{r.check}<span className="t-caption block">{r.critique}</span></span>
+                <span className="min-w-0">
+                  {r.check}<span className="t-caption block">{r.critique}</span>
+                  {!r.pass && (() => { const link = conceptIn(`${r.check} ${r.critique ?? ""}`, scenario.revisit ?? []); return link && <RevisitLink link={link} />; })()}
+                </span>
                 <strong className={`shrink-0 ${r.pass ? "text-good" : "text-bad"}`}>{r.pass ? "Pass" : "Fail"}</strong>
               </li>
             ))}

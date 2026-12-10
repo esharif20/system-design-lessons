@@ -2,12 +2,15 @@
 // simulator's checks, the counts of your data model beside each reference's, and the scenario's
 // charts. Every count rests on example sizes of ours; the page says so where the numbers are.
 import type { CountMetric, GradeResponse, OpCounts, ScenarioPublic } from "@/src/contracts";
+import { conceptIn, type Revisit } from "@/src/explainer/links";
+import { RevisitLink } from "@/src/explainer/Revisit";
 import { countCosts, countSeries } from "@/src/sim/counts";
 import { grouped } from "./runs";
 
 type ModelGrade = NonNullable<GradeResponse["code"]["model"]>;
 // Only what these views read, so the page can pass its scenario view with the revealed references.
 export type ModelScenario = Pick<ScenarioPublic, "workload" | "domain" | "charts"> & {
+  revisit?: Revisit[];
   referenceSolutions: { rank: number; title: string; model?: ScenarioPublic["referenceSolutions"][number]["model"] }[];
 };
 
@@ -24,7 +27,7 @@ const num = (n: number) => (Number.isInteger(n) ? grouped(n) : n.toLocaleString(
 
 export const OURS_NOTE = "Counts use example sizes of ours, not figures from the book.";
 
-function Requirements({ rows }: { rows: ModelGrade["requirements"] }) {
+function Requirements({ rows, revisit = [] }: { rows: ModelGrade["requirements"]; revisit?: Revisit[] }) {
   const passed = rows.filter((r) => r.pass).length;
   const sorted = [...rows].sort((a, b) => Number(a.pass) - Number(b.pass)); // failures first
   return (
@@ -44,6 +47,7 @@ function Requirements({ rows }: { rows: ModelGrade["requirements"] }) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span>{r.check}</span>
               {r.critique && <span className="text-xs opacity-90">{r.critique}</span>}
+              {!r.pass && (() => { const link = conceptIn(`${r.check} ${r.critique ?? ""}`, revisit); return link && <RevisitLink link={link} />; })()}
             </span>
             <span className="shrink-0 text-xs font-semibold">
               {r.pass ? "Met" : "Not yet"}
@@ -149,7 +153,7 @@ export function ModelResults({ model, scenario, mine }: { model: ModelGrade; sce
   const refs = [...(scenario?.referenceSolutions ?? [])].sort((a, b) => b.rank - a.rank).flatMap((r) => (r.model ? [{ title: r.title, model: r.model, counts: countCosts(r.model, workload) }] : []));
   return (
     <div className="space-y-5">
-      <Requirements rows={model.requirements} />
+      <Requirements rows={model.requirements} revisit={scenario?.revisit} />
       <section aria-labelledby="counts-heading">
         <h3 id="counts-heading" className="text-sm font-medium">What each operation costs</h3>
         <p className="mt-1 text-xs text-neutral-600">{OURS_NOTE}</p>

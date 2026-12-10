@@ -1,4 +1,6 @@
 import type { DataModel, GradeResponse } from "@/src/contracts";
+import { conceptIn } from "@/src/explainer/links";
+import { RevisitLink } from "@/src/explainer/Revisit";
 import { ModelResults, type ModelScenario } from "./ModelResults";
 import { structureStars } from "./runs";
 
@@ -38,6 +40,8 @@ export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataMod
             <li key={r.id} className={`border-l-2 pl-3 text-sm ${r.pass ? "border-green-700" : "border-orange-700"}`}>
               <p className="font-medium">{r.pass ? "Met" : "Not yet"}{r.component && <span className="ml-2 font-mono text-[11px] font-normal text-neutral-500">on {nodeLabel(r.component)}</span>}</p>
               <p className="mt-0.5 text-neutral-700">{r.critique}</p>
+              {/* The grade has no concept field, so it is read from the check's id and the critique. */}
+              {!r.pass && (() => { const link = conceptIn(`${r.id.replaceAll("_", " ")}. ${r.critique}`, scenario?.revisit ?? []); return link && <RevisitLink link={link} />; })()}
             </li>
           ))}
         </ul>

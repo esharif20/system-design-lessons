@@ -1,6 +1,10 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { loadScenario } from "@/src/content";
+import { loadScenario, loadTerms } from "@/src/content";
+import { publicTerms } from "@/src/content/public";
+import { revisits } from "@/src/explainer/links";
+import { CHAPTERS } from "@/src/scene/chapters";
+import { loadLesson } from "@/src/scene/load";
 import { ScenarioShell } from "@/src/scenario/ScenarioShell";
 import { toView } from "@/src/scenario/view";
 
@@ -12,7 +16,11 @@ async function Scenario({ params }: { params: Params }) {
   if (!Number.isInteger(n) || n < 1) notFound();
   let view;
   try {
-    view = toView(loadScenario(`${book}.${n}.${scenario}`));
+    const loaded = loadScenario(`${book}.${n}.${scenario}`);
+    view = toView(loaded);
+    const lesson = loadLesson(book, n);
+    const outline = CHAPTERS[`${book}/${n}`];
+    if (lesson && outline) view.revisit = revisits({ book, n }, lesson, outline.blocks, publicTerms(loadTerms(book, n)), { ...loaded, href: "" });
   } catch {
     notFound();
   }
