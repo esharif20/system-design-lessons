@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ComponentType } from "./components";
 import { DesignGraph } from "./graph";
-import { PageRef, Probe } from "./scenario";
+import { COUNT_METRICS, DataModel, Domain, domainGaps, PageRef, Probe, Workload } from "./scenario";
 import { TestCase } from "./sim";
 
 export const PATTERN_IDS = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15"] as const;
@@ -54,7 +54,15 @@ export type Tag = z.infer<typeof Tag>;
 // specific and is tried first.
 const recognise = { matches: z.array(Tag).min(1), unless: z.array(Tag).default([]) };
 
-// Outcomes on one test case, by invariant id.
+// Problems graded by counts (grading "model", ADR 0009) have one pseudo test case: their checks, under
+// this id, so expectations and claims name it like any other.
+export const COUNTS_CASE = "counts";
+
+// A pass bar on one operation's count, as the `code` of a scenario requirement: at most `max`.
+export const CountCheck = z.object({ id: z.string().regex(/^[a-z0-9-]+$/), label: z.string().min(1), op: z.string(), metric: z.enum(COUNT_METRICS), max: z.number().nonnegative() });
+export type CountCheck = z.infer<typeof CountCheck>;
+
+// Outcomes on one test case, by invariant id (by check id on the counts case).
 export const Expect = z.object({ testCase: z.string(), pass: z.array(z.string()).default([]), fail: z.array(z.string()).default([]) });
 
 // A feedback line. `when` is a predicate over the design's tags, including probe tags
@@ -71,7 +79,8 @@ export const Approach = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   rank: z.number().int().positive(), // 1 = weakest, as in referenceSolutions
   title: z.string().min(1),
-  graph: DesignGraph,
+  graph: DesignGraph.optional(), // simulator problems
+  model: DataModel.optional(), // count problems
   ...recognise,
   tradeoffsMd: z.string().min(1), // when it wins, when it loses, what it costs: our words
   expect: z.array(Expect).min(1),
@@ -85,19 +94,22 @@ export type Approach = z.infer<typeof Approach>;
 //   fails:      exactly these invariants fail (every other one passes)
 //   bottleneck: the busiest node is of this type
 //   p99_above:  an operation's p99 (default the worst) is above ms
+//   count:      an operation's count lies in [min, max] (count problems; exact, counts have no noise)
 // `probe` (spot questions only) names one of the question's probes, applied to the test case first.
 const on = { testCase: z.string().optional(), probe: z.string().optional() };
 export const Claim = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fails"), ...on, invariants: z.array(z.string()) }),
   z.object({ kind: z.literal("bottleneck"), ...on, nodeType: ComponentType }),
   z.object({ kind: z.literal("p99_above"), ...on, op: z.string().optional(), ms: z.number().positive() }),
+  z.object({ kind: z.literal("count"), ...on, op: z.string(), metric: z.enum(COUNT_METRICS), min: z.number().nonnegative().optional(), max: z.number().nonnegative().optional() }),
 ]);
 export type Claim = z.infer<typeof Claim>;
 
 export const WrongDesign = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   title: z.string().min(1),
-  graph: DesignGraph,
+  graph: DesignGraph.optional(),
+  model: DataModel.optional(),
   ...recognise,
   whyMd: z.string().min(1), // why it fails, quoting only what `claims` verify
   claims: z.array(Claim).min(1),
@@ -149,12 +161,18 @@ export const Problem = z
     tier: z.enum(["warmup", "core", "stretch"]),
     minutes: z.number().int().min(3).max(15),
     format: z.enum(["predict", "fix", "add", "pick", "failure", "key"]),
+    // "sim": designs are graphs run by the simulator. "model": designs are data models counted against
+    // `workload` (src/sim/counts.ts) and checked against `checks`, as chapter 2's scenarios are.
+    grading: z.enum(["sim", "model"]).default("sim"),
+    domain: Domain.optional(),
+    workload: Workload.optional(),
+    checks: z.array(CountCheck).default([]),
     briefMd: z.string().min(1),
     refs: z.array(PageRef).min(1),
     params: z.record(z.string(), ParamSpec).default({}),
     start: DesignGraph.optional(), // fix, add and failure formats begin from this design
     palette: z.array(ComponentType).min(1),
-    testCases: z.array(TestCase).min(1), // the main one first; invariants are the pass bar
+    testCases: z.array(TestCase).default([]), // sim problems: the main one first; invariants are the pass bar
     // Two or more of each, except a spot question with no fix step (its options are the mistakes).
     approaches: z.array(Approach).default([]),
     wrong: z.array(WrongDesign).default([]), // the common mistakes: the only content CI can falsify
@@ -169,7 +187,32 @@ export const Problem = z
     if (!p.spot && p.wrong.length < 2) ctx.addIssue({ code: "custom", path: ["wrong"], message: "a problem needs two wrong designs" });
     if (p.format === "predict" && !p.predict) ctx.addIssue({ code: "custom", path: ["predict"], message: "a predict problem needs bands" });
     if (p.format === "predict" && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: "a predict problem needs a start design" });
-    const cases = new Map(p.testCases.map((t) => [t.id, t]));
+    const model = p.grading === "model";
+    if (!model && p.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator problem needs a test case" });
+    if (model) {
+      if (!p.domain || !p.workload) return ctx.addIssue({ code: "custom", path: ["domain"], message: "a count problem needs a domain and a workload" });
+      if (p.checks.length === 0) ctx.addIssue({ code: "custom", path: ["checks"], message: "a count problem needs checks" });
+      if (p.start || p.spot || p.predict || p.testCases.length) ctx.addIssue({ code: "custom", message: "a count problem has no start design, question or test cases" });
+      const ents = new Set(p.domain.entities.map((e) => e.id));
+      const rels = new Set(p.domain.relationships.map((r) => r.id));
+      p.workload.forEach((op, i) => {
+        const names = [op.entity, ...(op.kind === "read" ? op.follow : op.kind === "traverse" ? [op.via] : [])];
+        for (const [k, id] of names.entries()) if (k === 0 ? !ents.has(id) : !rels.has(id)) ctx.addIssue({ code: "custom", path: ["workload", i], message: `${op.id} names ${id}, not in the domain` });
+      });
+      const ops = new Set(p.workload.map((o) => o.id));
+      p.checks.forEach((c, i) => {
+        if (!ops.has(c.op)) ctx.addIssue({ code: "custom", path: ["checks", i], message: `unknown operation ${c.op}` });
+      });
+    }
+    // Each design is a graph on a simulator problem and a data model, true to the domain, on a count one.
+    for (const [list, key] of [[p.approaches, "approaches"], [p.wrong, "wrong"]] as const) {
+      list.forEach((d, i) => {
+        if (model ? !d.model || d.graph : !d.graph || d.model) ctx.addIssue({ code: "custom", path: [key, i], message: `${d.id} needs ${model ? "a data model and no graph" : "a graph and no data model"}` });
+        if (model && d.model && p.domain) for (const gap of domainGaps(d.model, p.domain)) ctx.addIssue({ code: "custom", path: [key, i, "model"], message: `${d.id}: ${gap}` });
+      });
+    }
+    const cases = new Map<string, { invariants: { id: string }[] }>(model ? [[COUNTS_CASE, { invariants: p.checks }]] : p.testCases.map((t) => [t.id, t]));
+    const mainCase = model ? COUNTS_CASE : p.testCases[0]?.id;
     const invariantIds = (tc: string) => new Set(cases.get(tc)?.invariants.map((i) => i.id) ?? []);
     p.predict?.bands.forEach((b, i) => {
       if (!cases.has(b.testCase)) ctx.addIssue({ code: "custom", path: ["predict", "bands", i], message: `unknown test case ${b.testCase}` });
@@ -183,7 +226,7 @@ export const Problem = z
       const probes = new Set(s.probes.map((x) => x.id));
       s.options.forEach((o, i) => {
         if (o.claim.probe && !probes.has(o.claim.probe)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `unknown probe ${o.claim.probe}` });
-        const tc = o.claim.testCase ?? p.testCases[0].id;
+        const tc = o.claim.testCase ?? mainCase;
         if (!cases.has(tc)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `unknown test case ${tc}` });
         else if (o.claim.kind === "fails") for (const id of o.claim.invariants) if (!invariantIds(tc).has(id)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `${tc} has no invariant ${id}` });
       });
@@ -201,8 +244,10 @@ export const Problem = z
     p.wrong.forEach((w, i) => {
       w.claims.forEach((c, j) => {
         if (c.probe) ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: "probes in claims are for spot questions" });
-        const tc = c.testCase ?? p.testCases[0].id;
+        const tc = c.testCase ?? mainCase;
         if (!cases.has(tc)) return ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `unknown test case ${tc}` });
+        if ((c.kind === "count") !== model && c.kind !== "fails") ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `a ${c.kind} claim does not fit a ${p.grading} problem` });
+        if (c.kind === "count" && !p.workload?.some((o) => o.id === c.op)) ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `unknown operation ${c.op}` });
         if (c.kind === "fails") for (const id of c.invariants) if (!invariantIds(tc).has(id)) ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `${tc} has no invariant ${id}` });
       });
     });

@@ -30,6 +30,7 @@ export function claimVerdict(graph: DesignGraph, tc: TestCase, r: SimResult, cla
     const top = r.nodes.find((n) => n.bottleneck);
     return graph.nodes.find((n) => n.id === top?.id)?.type === claim.nodeType ? "holds" : "fails";
   }
+  if (claim.kind === "count") throw new Error("count claims are checked on data models (src/problems/model.ts)");
   const p99 = claim.op ? (r.ops[claim.op]?.p99Ms ?? 0) : worstP99(r);
   return p99 >= claim.ms * (1 + MARGIN) ? "holds" : p99 <= claim.ms * (1 - MARGIN) ? "fails" : "close";
 }
