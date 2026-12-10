@@ -12,8 +12,9 @@ const entities: Entity[] = [
   { id: "vertices", kind: "table", rows: 4, at: at(-130, 170, 2.4, 2), label: "vertices", priority: 4 },
   { id: "edges", kind: "table", rows: 4, cols: 3, at: at(130, 170, 2.4, 2), label: "edges", priority: 4 },
   // Step 6.6: the same question in two languages, from the same spot above the tables.
-  { id: "cypher", kind: "code", rows: 4, at: at(0, 0, 3, 2), label: "Cypher", priority: 4 },
-  { id: "sql", kind: "code", rows: 8, at: at(0, 0, 3, 2), label: "SQL", priority: 4 },
+  // Card sizes follow the line counts, 4 against 29.
+  { id: "cypher", kind: "code", rows: 2, scale: 0.75, at: at(0, 0, 2.25, 1.5), label: "Cypher", priority: 4 },
+  { id: "sql", kind: "code", rows: 8, scale: 1.35, at: at(0, -20, 4.05, 2.7), label: "SQL", priority: 4 },
   // The Cypher pane walks a graph, not tables: Lucy, then WITHIN up from Idaho.
   { id: "q-lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-200, 170, 1.6, 1.6), label: "Lucy", priority: 4 },
   { id: "q-idaho", kind: "vertex", tone: "async", variant: "place", at: at(0, 170, 1.6, 1.6), label: "Idaho", priority: 4 },
@@ -95,6 +96,7 @@ export const graphsql: SceneSpec = {
           flows: [{ link: "s-e", op: "read", rate: "rps" }, { link: "join", op: "read", rate: "rps" }],
           util: {},
           scan: { edges: { mode: "loop", match: [] }, vertices: { mode: "loop", match: [] } },
+          linkTags: { join: "hop 1, 2, 3 …" },
           tags: { sql: "WITH RECURSIVE", edges: "one join per hop" },
         },
       ],
