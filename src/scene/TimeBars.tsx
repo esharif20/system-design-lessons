@@ -7,7 +7,7 @@ import "./timebars.css";
 
 export type BoundRow = { label: string; total: number; segs: { text: string; value: number; tone: string }[] };
 
-export function bindTimeline(t: TimelineSpec, m: Metrics): { rows: BoundRow[]; longest: number } {
+export function bindTimeline(t: TimelineSpec, m: Metrics): { rows: BoundRow[]; longest: number; slowest: number } {
   const num = (v: number | string) => {
     if (typeof v === "number") return v;
     if (!(v in m)) throw new Error(`scene metric "${v}" is not defined`);
@@ -19,14 +19,15 @@ export function bindTimeline(t: TimelineSpec, m: Metrics): { rows: BoundRow[]; l
       const segs = r.segs.map((s) => ({ text: fill(s.text, m), value: num(s.value), tone: s.tone }));
       return { label: fill(r.label, m), total: segs.reduce((n, s) => n + s.value, 0), segs };
     });
-  return { rows, longest: Math.max(0, ...rows.map((r) => r.total)) };
+  const slowest = Math.max(0, ...rows.map((r) => r.total));
+  return { rows, longest: t.scale === undefined ? slowest : num(t.scale), slowest };
 }
 
 export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metrics }) {
   if (!spec) return null;
-  const { rows, longest } = bindTimeline(spec, metrics);
+  const { rows, longest, slowest } = bindTimeline(spec, metrics);
   return (
-    <figure className="scn-time" data-barrier={spec.barrier ? true : undefined}>
+    <figure className="scn-time" data-barrier={spec.barrier ? true : undefined} style={{ "--at": `${(slowest / longest) * 100}%` } as React.CSSProperties}>
       <figcaption>{fill(spec.title, metrics)}</figcaption>
       <ul>
         {rows.map((r, k) => (
@@ -42,7 +43,7 @@ export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metr
           </li>
         ))}
       </ul>
-      {spec.barrier && <p className="scn-time-barrier">{fill(spec.barrier, metrics)} →|</p>}
+      {spec.barrier && <p className="scn-time-barrier">┆ {fill(spec.barrier, metrics)}</p>}
     </figure>
   );
 }

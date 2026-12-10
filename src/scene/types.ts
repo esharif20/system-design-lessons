@@ -125,7 +125,8 @@ export type TimeTone = "work" | "wait" | "net" | "slow";
 export type TimelineSpec = {
   title: string;
   rows: { label: string; when?: string; segs: { text: string; value: number | string; tone: TimeTone }[] }[];
-  barrier?: string; // caption for the dashed line at the longest row's end
+  barrier?: string; // caption for a dashed line at the end of the longest row shown
+  scale?: number | string; // the axis end, if rows can appear and disappear (default: the longest row)
 };
 
 export type SceneSpec = {

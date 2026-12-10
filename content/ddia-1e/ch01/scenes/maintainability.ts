@@ -28,8 +28,28 @@ const maintEntities: Entity[] = [
   { id: "cache", kind: "cache", at: [10.68, 5.4], label: "Cache", priority: 3 },
   { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.1, 9.9], label: "Search index", priority: 3 },
   { id: "queue", kind: "queue", at: [2.4, 13.8], label: "Message queue", priority: 3 },
-  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", at: [2.92, -8.3], label: "Monitoring", priority: 3 },
 ];
+
+// Operability is about watching and servicing the boxes, so it has its own layout: the five boxes in
+// a row under Monitoring, each wired to it.
+const opsEntities: Entity[] = [
+  { id: "o-db", kind: "database", at: [3, 13], label: "Database", priority: 3 },
+  { id: "o-index", kind: "database", tone: "async", variant: "search", at: [5.5, 10.5], label: "Search index", priority: 3 },
+  { id: "o-api", kind: "app_server", at: [8, 8], label: "API", priority: 4 },
+  { id: "o-queue", kind: "queue", scale: 0.7, at: [10.4, 6], label: "Message queue", priority: 3 },
+  { id: "o-cache", kind: "cache", at: [14.2, 2], label: "Cache", priority: 3 },
+  { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", at: [3.5, 3.5], label: "Monitoring", priority: 4 },
+  { id: "ops", kind: "author", at: [10.2, -1.6], label: "Operations", priority: 3 },
+];
+const opsBoxes = ["o-db", "o-index", "o-api", "o-queue", "o-cache"];
+const opsCast = [...opsBoxes, "monitor", "ops"];
+const opsLinks: Link[] = [
+  ...opsBoxes.map((id): Link => ({ id: `m-${id}`, from: id, to: "monitor", ops: ["metrics"], bend: "direct" })),
+  { id: "alert", from: "monitor", to: "ops", ops: ["alert"], bend: "direct" },
+  { id: "patch", from: "ops", to: "o-cache", ops: ["patch"], bend: "direct" },
+];
+const watching = Object.fromEntries(opsBoxes.map((id) => [`m-${id}`, "async" as const]));
+const signals = opsBoxes.map((id) => ({ link: `m-${id}`, op: "reply" as const, rate: "rps" }));
 
 const starLinks: Link[] = [
   { id: "c-api", from: "client", to: "api", ops: ["read", "write"] },
@@ -54,9 +74,6 @@ const rippleLinks: Link[] = [
   { id: "idx-cache", from: "index", to: "cache", ops: ["change"], bend: "x" },
   { id: "idx-queue", from: "index", to: "queue", ops: ["change"], bend: "y" },
 ];
-const monitorLinks: Link[] = [
-  { id: "m-db", from: "db", to: "monitor", ops: ["metrics"] },
-];
 const all = ["client", "api", "db", "cache", "index", "queue"];
 // The comparison panes count links between the five boxes only, so they leave the user out.
 const boxes = all.filter((id) => id !== "client");
@@ -66,8 +83,8 @@ const tangled = Object.fromEntries(meshLinks.map((l) => [l.id, "warn" as const])
 export const maintainability: SceneSpec = {
   id: "maintainability",
   title: "Maintainability",
-  entities: maintEntities,
-  links: [...starLinks, ...meshLinks, ...rippleLinks, ...monitorLinks],
+  entities: [...maintEntities, ...opsEntities],
+  links: [...starLinks, ...meshLinks, ...rippleLinks, ...opsLinks],
   legend: ["read", "write", "fanout", "reply"],
   steps: [
     {
@@ -86,15 +103,20 @@ export const maintainability: SceneSpec = {
       ],
       util: {},
       queueFill: { queue: 3 },
-      flags: [
-        { at: "api", text: "Bug fixes, new features", level: "warn" },
-        { at: "db", text: "Technical debt", level: "warn" },
-        { at: "queue", text: "A new platform", level: "warn" },
-      ],
       chips: [
         { id: "work", label: "Kinds of maintenance work", metric: "work.kinds", format: "int" },
         { id: "principles", label: "Principles to guard against legacy", metric: "principles", format: "int" },
       ],
+      timeline: {
+        title: "Where the cost goes over a system's life (illustration)",
+        rows: [
+          { label: "Building it", segs: [{ text: "build", value: 1, tone: "net" }] },
+          {
+            label: "Keeping it going",
+            segs: ["bug fixes", "operation", "failures", "new platforms", "new uses", "tech debt", "features"].map((text) => ({ text, value: 0.6, tone: "work" as const })),
+          },
+        ],
+      },
       camera: { focus: all, phoneFocus: ["api", "cache"] },
       body: [
         "The system is live. Now the work begins: fixing bugs, keeping it running, investigating failures and moving to new platforms.",
@@ -102,7 +124,7 @@ export const maintainability: SceneSpec = {
         "Few people enjoy a legacy system. Three habits keep this one from becoming legacy for the next person.",
       ],
       callout: { kind: "key", text: "Design now to cut the pain of maintenance later." },
-      changed: [{ sign: "+", text: "Maintenance work on every box" }],
+      changed: [{ sign: "+", text: "The cost of keeping it going" }],
     },
     {
       id: "operability",
@@ -110,21 +132,42 @@ export const maintainability: SceneSpec = {
       name: "Operability",
       title: "Make routine work easy for operations",
       tag: "solution",
-      show: [...all, "monitor"],
-      links: { ...starActive, "m-db": "async" },
-      flows: [
-        { link: "c-api", op: "read", rate: "rps" },
-        { link: "api-db", op: "read", rate: "rps" },
-        { link: "api-cache", op: "read", rate: "rps" },
-        { link: "api-queue", op: "write", rate: "rps" },
-        { link: "m-db", op: "reply", rate: "rps" },
-      ],
+      show: opsCast,
+      links: { ...watching, alert: "active" },
+      flows: [...signals, { link: "alert", op: "reply", rate: "rps" }],
       util: {},
-      queueFill: { queue: 2 },
-      highlight: ["monitor"],
-      tags: { api: "dashboard and defaults", db: "can be drained", cache: "automation hooks", queue: "no surprises" },
+      opLabels: { reply: "Health signal", write: "Patch" },
+      panes: [
+        {
+          label: "1 · Alert",
+          show: opsCast,
+          links: { ...watching, alert: "warn" },
+          flows: [{ link: "m-o-cache", op: "reply", rate: "rps" }, { link: "alert", op: "reply", rate: "rps" }],
+          util: {},
+          flags: [{ at: "o-cache", text: "Needs a patch", level: "warn" }],
+          phoneFocus: ["monitor", "ops", "o-cache"],
+        },
+        {
+          label: "2 · Drain",
+          show: opsCast,
+          links: { ...watching, "m-o-cache": "off" },
+          flows: signals.slice(0, 4),
+          util: {},
+          flags: [{ at: "o-cache", text: "Drained: no traffic", level: "warn" }],
+          phoneFocus: ["o-cache", "o-queue"],
+        },
+        {
+          label: "3 · Patch",
+          show: opsCast,
+          links: { ...watching, patch: "active" },
+          flows: [{ link: "patch", op: "write", rate: "rps" }],
+          util: {},
+          tags: { "o-cache": "patched" },
+          phoneFocus: ["ops", "o-cache"],
+        },
+      ],
       chips: [{ id: "duties", label: "Duties of an operations team", metric: "duties", format: "int" }],
-      camera: { focus: [...all, "monitor"], phoneFocus: ["monitor", "api", "db", "cache"] },
+      camera: { focus: opsCast, phoneFocus: ["monitor", "ops", "o-cache"] },
       body: [
         "Operations watch health, trace problems, apply patches, plan capacity and run deployments.",
         "They also keep it secure, track how systems interact, move platforms, write down processes and keep what they learn.",
@@ -151,8 +194,8 @@ export const maintainability: SceneSpec = {
       camera: { focus: all, phoneFocus: ["api", "db", "cache"] },
       body: [
         "Complexity slows everyone down, raises cost and hides bugs.",
-        "On the left every box talks to every other: {mesh.links} links. On the right each talks only to the API: {star.links}.",
-        "Both panes are our illustration. The book's examples: a high-level language hides machine code and registers; SQL hides storage, concurrency and crash recovery.",
+        "Tangled, every box talks to every other: {mesh.links} links. Behind one API, each talks only to the API: {star.links}.",
+        "Both views are our illustration. The book's examples: a high-level language hides machine code and registers; SQL hides storage, concurrency and crash recovery.",
       ],
       callout: { kind: "key", text: "Simplicity comes from removing accidental complexity, mainly through good abstractions." },
       changed: [{ sign: "−", text: "{mesh.links} direct links" }, { sign: "+", text: "One API in front of the four tools" }],
@@ -178,7 +221,7 @@ export const maintainability: SceneSpec = {
           util: {},
           queueFill: { queue: 2 },
           flags: [],
-          tags: { api: "one clean interface" },
+          tags: { api: "one door in" },
         },
       ],
     },

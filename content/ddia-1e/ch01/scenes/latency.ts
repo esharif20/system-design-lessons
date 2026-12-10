@@ -11,6 +11,9 @@ import diagrams from "../diagrams.json";
 const pct = diagrams.percentiles;
 const SLOW_SHARE = diagrams.fanout.slowShare; // example: 1 backend call in 100 is slow
 
+// Seven example call times in the book's Figure 1-5 range: six finish in 76 to 143 ms, one takes 487 ms.
+const CALL_MS = [76, 90, 143, 105, 82, 120, 487];
+
 const runs = () => ({ normal: percentilesRun(false), slow: percentilesRun(true) });
 let cached: ReturnType<typeof runs> | undefined;
 const once = () => (cached ??= runs());
@@ -26,12 +29,15 @@ export function latencyMetrics(calls: number): Metrics {
     "run.util": util(normal, "backend"),
     "slow.p50": b.p50Ms, "slow.p95": b.p95Ms, "slow.p99": b.p99Ms,
     "slow.util": util(slow, "backend"),
-    "svc.app": svc("app"), "svc.backend": svc("backend"), "svc.total": svc("app") + svc("backend"),
+    "svc.app": svc("app"), "svc.backend": svc("backend"), "spell.backend": svc("backend") * 4, /* the slow spell is four times slower */ "svc.total": svc("app") + svc("backend"),
     "book.n": pct.responseTimesMs.length, "book.max": Math.max(...pct.responseTimesMs),
     "book.mean": pct.mean, "book.p50": pct.p50, "book.p95": pct.p95, "book.p99": pct.p99,
     // The book's example agreement (DDIA 1e, ch. 1, Describing Performance).
     "slo.p50": 200, "slo.p99": 1000,
-    calls, "slow.share": SLOW_SHARE, chance: chanceAtLeastOneSlow(SLOW_SHARE, calls),
+    calls, "calls.more": calls - CALL_MS.length,
+    "calls.over": calls > CALL_MS.length ? 1 : 0,
+    ...Object.fromEntries(CALL_MS.map((_, i) => [`call.${i + 1}`, calls > i ? 1 : 0])),
+    "slow.share": SLOW_SHARE, chance: chanceAtLeastOneSlow(SLOW_SHARE, calls),
   };
 }
 
@@ -56,7 +62,7 @@ export const latency: SceneSpec = {
     { id: "bqueue", kind: "queue", scale: 0.78, at: [9.8, 3.3], label: "Request queue", priority: 3 },
     { id: "backend", kind: "database", at: [11.4, 3], label: "Backend", priority: 3 },
     { id: "backendq", kind: "database", at: [15.4, 3], label: "Backend", priority: 3 },
-    { id: "backends", kind: "database", at: [12.8, 3], label: "Backend services", shards: 8, faultedShard: 6, priority: 3 },
+    { id: "backends", kind: "database", at: [12.8, 3], label: "Backend services", shards: 8, priority: 3 },
     // Step 3.7's batch job: records in, records out, and nobody waiting on any one of them.
     { id: "input", kind: "table", rows: 6, at: [-0.4, -9], label: "Input records", priority: 3 },
     { id: "batch", kind: "app_server", at: [5.8, -9], label: "Batch job", priority: 3 },
@@ -67,6 +73,7 @@ export const latency: SceneSpec = {
     { id: "rep-c", from: "app", to: "client", ops: ["reply"], offset: 0.35 },
     { id: "call", from: "app", to: "backend", ops: ["read"], offset: -0.35 },
     { id: "rep-b", from: "backend", to: "app", ops: ["reply"], offset: 0.35 },
+    { id: "rep-q", from: "backendq", to: "app", ops: ["reply"], offset: 0.7 },
     { id: "app-q", from: "app", to: "bqueue", ops: ["read"] },
     { id: "q-back", from: "bqueue", to: "backendq", ops: ["read"] },
     { id: "calls", from: "app", to: "backends", ops: ["read"], offset: -0.35 },
@@ -126,11 +133,12 @@ export const latency: SceneSpec = {
       title: "Response time is more than processing",
       tag: "insight",
       show: ["client", "app", "bqueue", "backendq"],
-      links: { req: "active", "rep-c": "active", "app-q": "active", "q-back": "active" },
+      links: { req: "active", "rep-c": "active", "app-q": "active", "q-back": "active", "rep-q": "active" },
       flows: [
         { link: "req", op: "read", rate: "run.rps" },
         { link: "app-q", op: "read", rate: "run.rps" },
         { link: "q-back", op: "read", rate: "run.rps" },
+        { link: "rep-q", op: "reply", rate: "run.rps" },
         { link: "rep-c", op: "reply", rate: "run.rps" },
       ],
       util: { backendq: "run.util" },
@@ -141,6 +149,21 @@ export const latency: SceneSpec = {
         { id: "svc", label: "Service time, average", metric: "svc.total", format: "ms" },
         { id: "p99", label: "Slowest 1% wait at least", metric: "run.p99", format: "ms" },
       ],
+      timeline: {
+        title: "One request's time (widths of network and queue waits are an illustration)",
+        rows: [
+          {
+            label: "What the client waits",
+            segs: [
+              { text: "net", value: 25, tone: "net" }, { text: "wait", value: 25, tone: "wait" },
+              { text: "app", value: "svc.app", tone: "work" }, { text: "wait", value: 25, tone: "wait" },
+              { text: "backend {svc.backend} ms", value: "svc.backend", tone: "work" }, { text: "net", value: 25, tone: "net" },
+            ],
+          },
+          { label: "Service time, {svc.total} ms", segs: [{ text: "app", value: "svc.app", tone: "work" }, { text: "backend", value: "svc.backend", tone: "work" }] },
+          { label: "Slowest 1%", segs: [{ text: "{run.p99} ms or more", value: "run.p99", tone: "slow" }] },
+        ],
+      },
       camera: { focus: ["client", "app", "bqueue", "backendq"], phoneFocus: ["app", "bqueue", "backendq"] },
       body: [
         "On average the app and backend spend {svc.total|ms} actually working on a request. That is the **service time**.",
@@ -268,6 +291,14 @@ export const latency: SceneSpec = {
         { id: "p99", label: "p99", metric: "slow.p99", format: "ms", level: "bad" },
         { id: "p99-before", label: "p99 without the slow spell", metric: "run.p99", format: "ms" },
       ],
+      timeline: {
+        title: "One quick request behind one slow one, in the backend's queue (illustration)",
+        rows: [
+          { label: "Request ahead", segs: [{ text: "slow spell, {spell.backend} ms", value: "spell.backend", tone: "slow" }] },
+          { label: "Quick request: client's timer", segs: [{ text: "waits in the queue", value: "spell.backend", tone: "wait" }, { text: "{svc.backend} ms", value: "svc.backend", tone: "work" }] },
+          { label: "Same request: server's timer", segs: [{ text: "{svc.backend} ms", value: "svc.backend", tone: "work" }] },
+        ],
+      },
       camera: { focus: [] },
       body: [
         "Same service, same load. This time the backend runs four times slower for 0.4 seconds.",
@@ -333,6 +364,16 @@ export const latency: SceneSpec = {
       id: "amplify",
       lesson: "3.15",
       name: "Many calls, one slow",
+      opLabels: { fanout: "Parallel call" },
+      timeline: {
+        title: "The calls of one request, side by side (example times, as in the book's Figure 1-5)",
+        scale: 487,
+        barrier: "The reply waits for the slowest call",
+        rows: [
+          ...CALL_MS.map((ms, i) => ({ label: `Call ${i + 1}`, when: `call.${i + 1}`, segs: [{ text: `${ms} ms`, value: ms, tone: ms > 400 ? ("slow" as const) : ("work" as const) }] })),
+          { label: "and {calls.more} more calls", when: "calls.over", segs: [] },
+        ],
+      },
       title: "Tail latency amplification",
       tag: "problem",
       show: ["client", "app", "backends"],
