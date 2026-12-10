@@ -54,7 +54,7 @@ export function groupedPalette(scenarioPalette: readonly ComponentType[] = [], q
 
 type Add = (t: ComponentType) => void;
 const ITEM =
-  "flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-1.5 py-1 text-start text-[13px] font-medium leading-tight transition-[transform,border-color] duration-150 ease-out hover:border-[#004add] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#004add] active:scale-[0.97]";
+  "flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-1.5 py-1 text-start text-[0.8125rem] font-medium leading-tight transition-[transform,border-color] duration-150 ease-out hover:border-[#004add] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#004add] active:scale-[0.97]";
 
 function Item({ t, onAdd, wide }: { t: ComponentType; onAdd: Add; wide?: boolean }) {
   return (
@@ -92,7 +92,7 @@ export function Palette({ palette, onAdd, sheet, rail }: { palette: readonly Com
 
   if (rail) {
     return (
-      <nav aria-label="Component bar" className="flex w-[55px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-neutral-200 bg-white py-3">
+      <nav aria-label="Component bar" className="flex w-[3.4375rem] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-neutral-200 bg-white py-3">
         {groupedPalette(palette).map((g, gi) => (
           <div key={g.id} role="group" aria-label={g.label} className={`flex flex-col items-center gap-1.5 ${gi ? "border-t border-neutral-200 pt-1.5" : ""}`}>
             {g.types.map((t) => (
@@ -137,15 +137,15 @@ export function Palette({ palette, onAdd, sheet, rail }: { palette: readonly Com
   }
 
   return (
-    <nav aria-label="Component bar" className="hidden w-[248px] shrink-0 flex-col gap-3 overflow-y-auto border-e border-neutral-200 bg-white p-3 lg:flex">
+    <nav aria-label="Component bar" className="hidden w-[15.5rem] shrink-0 flex-col gap-3 overflow-y-auto border-e border-neutral-200 bg-white p-3 lg:flex">
       {searching && <Search value={query} onChange={setQuery} />}
       {total === 0 ? empty : groups.map((g) => (
         <section key={g.id} aria-label={g.label}>
-          <h3 className="px-0.5 pb-1.5 text-[13px] font-semibold text-neutral-700">{g.label}</h3>
+          <h3 className="px-0.5 pb-1.5 text-[0.8125rem] font-semibold text-neutral-700">{g.label}</h3>
           <div className="grid grid-cols-2 gap-1.5">{g.types.map((t) => <Item key={t} t={t} onAdd={onAdd} />)}</div>
         </section>
       ))}
-      <p className="px-0.5 text-[13px] leading-snug text-neutral-600">Click, press Enter or drag onto the board, then draw arrows between boxes.</p>
+      <p className="px-0.5 text-[0.8125rem] leading-snug text-neutral-600">Click, press Enter or drag onto the board, then draw arrows between boxes.</p>
     </nav>
   );
 }
