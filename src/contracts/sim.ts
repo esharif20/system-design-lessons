@@ -120,3 +120,18 @@ export interface SimEngine {
     opts: { seed?: number; runs: number; maxRequests?: number }, // server callers pass SIM_LIMITS.server
   ): CompareResult;
 }
+
+// "Predict, then run" (GH-58): the learner's guess before a run, kept with the run and sent with the
+// submitted design so the reviewer can ask about a large miss. Never graded. Numbers and node ids
+// only: the free-text "why was it different?" stays in the browser.
+export const Prediction = z.object({
+  graphHash: z.string(), // the design it was made for
+  testCaseId: z.string(),
+  probeId: z.string().optional(), // set when it was made before a "Break it" probe
+  at: z.string(), // ISO time
+  skipped: z.boolean(),
+  op: z.string(), // the operation whose p99 was guessed
+  guess: z.object({ nodeId: z.string(), p99Ms: z.number().positive() }).optional(), // absent when skipped
+  actual: z.object({ nodeId: z.string(), p99Ms: z.number().nonnegative() }).optional(), // absent until the run finishes
+});
+export type Prediction = z.infer<typeof Prediction>;

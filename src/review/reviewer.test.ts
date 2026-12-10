@@ -7,7 +7,8 @@ import { SIM_LIMITS } from "@/src/contracts";
 import { aiSession, ledger } from "@/src/db/schema";
 import { alice, makeDeps, streamModel, uiEvents, NOW } from "./__fixtures__/deps";
 import { graph, scenarioHidden, scenarioPublic } from "./__fixtures__/scenario";
-import { reviewerTools } from "./reviewer";
+import { predictionLines, reviewerTools } from "./reviewer";
+import { graphHash } from "@/src/contracts";
 import { modelOf, scenario as modelScenario } from "./__fixtures__/modelScenario";
 import { reviewRoute, type RouteCtx } from "./routes";
 import { getOwnSession, startSession } from "./sessions";
@@ -301,3 +302,20 @@ describe("review findings", () => {
     expect(JSON.stringify(events.find((e) => e.type === "error"))).toContain("Today's AI budget is used up");
   });
 });
+
+describe("predictionLines (GH-58)", () => {
+  const base = { testCaseId: "base", at: "2026-12-10T10:00:00Z", op: "read" };
+  it("quotes each guess against the run, marks older designs and leaves out skips", () => {
+    const labelled = { ...graph, nodes: graph.nodes.map((n) => (n.id === "app" ? { ...n, label: "API" } : n)) };
+    const lines = predictionLines([
+      { ...base, graphHash: graphHash(graph), skipped: false, guess: { nodeId: "web", p99Ms: 50 }, actual: { nodeId: "app", p99Ms: 2100 } },
+      { ...base, graphHash: "old", skipped: false, guess: { nodeId: "app", p99Ms: 30 }, actual: { nodeId: "app", p99Ms: 40 } },
+      { ...base, graphHash: graphHash(graph), skipped: true },
+    ], labelled, scenarioPublic);
+    expect(lines.split("\n")).toEqual([
+      "- Normal day: guessed web strains first and read p99 50 ms; the run gave API and 2.1 s.",
+      "- Normal day (an earlier version of the design): guessed API strains first and read p99 30 ms; the run gave API and 40 ms.",
+    ]);
+  });
+});
+

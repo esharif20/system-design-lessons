@@ -1,0 +1,898 @@
+{
+  "id": "one-database-melts",
+  "title": "One database melts",
+  "pattern": "P3",
+  "secondary": [
+    "P2"
+  ],
+  "tier": "warmup",
+  "minutes": 10,
+  "format": "fix",
+  "briefMd": "A small shop runs on four app servers and one database. During the evening sale it takes about 900 requests a second. Nine in ten are product page views; the rest are orders.\n\nThe product page p99 is now over half a second. The target is under 100 ms, with fewer than 1% errors.\n\nRun the design to find the component that is out of capacity, then change the design so it copes. Change as little as you can.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37,
+      "section": "Approaches for Coping with Load"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 34,
+      "section": "Describing Performance"
+    }
+  ],
+  "params": {
+    "rps": {
+      "label": "Requests a second at the sale's peak",
+      "unit": "requests/s",
+      "min": 900,
+      "max": 1100,
+      "default": 900,
+      "target": {
+        "kind": "rps"
+      }
+    }
+  },
+  "start": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "client",
+        "type": "client",
+        "profile": "browser",
+        "params": {},
+        "label": "Shoppers"
+      },
+      {
+        "id": "lb",
+        "type": "load_balancer",
+        "profile": "generic",
+        "params": {
+          "instances": 2
+        },
+        "label": "Load balancer"
+      },
+      {
+        "id": "app",
+        "type": "app_server",
+        "profile": "generic",
+        "params": {
+          "instances": 4,
+          "concurrency": 8,
+          "serviceMs": 4
+        },
+        "label": "App servers"
+      },
+      {
+        "id": "db",
+        "type": "database",
+        "profile": "generic",
+        "params": {
+          "concurrency": 1,
+          "serviceMs": 1.25
+        },
+        "label": "Shop database"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_client_lb",
+        "from": "client",
+        "to": "lb"
+      },
+      {
+        "id": "e_lb_app",
+        "from": "lb",
+        "to": "app"
+      },
+      {
+        "id": "e_app_db",
+        "from": "app",
+        "to": "db"
+      }
+    ]
+  },
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "testCases": [
+    {
+      "id": "evening-sale",
+      "label": "Evening sale: 900 requests a second, nine in ten are product views",
+      "load": {
+        "rps": 900,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "view_product",
+            "share": 0.9,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "place_order",
+            "share": 0.1,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "view_p99",
+          "kind": "p99_below",
+          "op": "view_product",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "approaches": [
+    {
+      "id": "cache-aside",
+      "rank": 3,
+      "title": "Cache-aside in front of the database",
+      "matches": [
+        "cache:aside"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "generic",
+            "params": {
+              "hitRate": 0.9,
+              "serviceMs": 0.5,
+              "instances": 2
+            },
+            "label": "Product cache"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 1.25
+            },
+            "label": "Shop database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "ops": [
+              "view_product"
+            ]
+          },
+          {
+            "id": "e_app_db_miss",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "view_product"
+            ],
+            "order": 1,
+            "missOf": "e_app_cache"
+          },
+          {
+            "id": "e_app_db_write",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "place_order"
+            ]
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins when reads repeat: product pages are read far more often than they change, so most views never reach the database. It is the cheapest fix here, one small cache cluster.\n\nLoses when the cache is cold or gone. After a restart or a deploy the hit rate is low and the database takes nearly the full read load again. You also have to decide how a cached page learns that the product changed.",
+      "expect": [
+        {
+          "testCase": "evening-sale",
+          "pass": [
+            "view_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "cold-cache",
+          "label": "Cold cache (steady state at a 20% hit rate)",
+          "lessonMd": "Four views in five now miss the cache and land on the database. A cache protects the database only while it is warm.",
+          "patch": [
+            {
+              "nodeType": "cache",
+              "params": {
+                "hitRate": 0.2
+              }
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        },
+        {
+          "id": "cache-down",
+          "label": "Take the cache down for a while",
+          "lessonMd": "In this simulator a cache that is down fails the reads sent to it. Real code falls back to the database, which then takes every view at once.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "cache",
+              "atS": 10,
+              "durationS": 10,
+              "kind": "down"
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 23,
+            "section": "Reliability"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Views now take %{p99.view_product} ms at p99. The busiest component is the %{bottleneck} at %{bottleneckPct}% busy."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:cold-cache"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At a 20% hit rate the view p99 rises to %{cold-cache.p99.view_product} ms, and the %{cold-cache.bottleneck} is %{cold-cache.bottleneckPct}% busy. Plan how the cache fills after a restart, for example by warming it before it takes traffic."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:cold-cache"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "Even at a 20% hit rate your design holds: views take %{cold-cache.p99.view_product} ms at p99."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:cache-down"
+            ],
+            "none": []
+          },
+          "type": "essential",
+          "md": "With the cache down, %{cache-down.errorPct}% of requests failed. One cache with no fallback is a single point of failure."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 30,
+          "section": "Describing Load"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 34,
+          "section": "Describing Performance"
+        }
+      ]
+    },
+    {
+      "id": "read-replicas",
+      "rank": 2,
+      "title": "Read replicas",
+      "matches": [
+        "db:replicas"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 1.25,
+              "replicas": 3
+            },
+            "label": "Shop database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins when reads dominate and must be fresh enough from a copy: three copies share the views, and orders still go to the leader. No new kind of component to run.\n\nLoses on cost and on freshness. Every replica is a full database, and a follower can lag behind the leader, so a shopper may not see a price change at once. The leader still takes every write, so a write-heavy load is not helped.",
+      "expect": [
+        {
+          "testCase": "evening-sale",
+          "pass": [
+            "view_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "db-slow",
+          "label": "Slow the database to a third of its speed",
+          "lessonMd": "Replicas share the reads, but every copy slows together when the hardware or a bad query does. Headroom on each copy is what absorbs it.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "database",
+              "atS": 10,
+              "durationS": 10,
+              "kind": "slow",
+              "factor": 3
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        },
+        {
+          "id": "burst-2x",
+          "label": "Twice the load for 10 seconds",
+          "lessonMd": "Twice the views spread over three copies. Replicas take a burst of reads well; a burst of writes would land on the leader alone.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 2
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 37,
+            "section": "Approaches for Coping with Load"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Views now take %{p99.view_product} ms at p99. The busiest component is the %{bottleneck} at %{bottleneckPct}% busy."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:db-slow"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "With the database three times slower, the view p99 reaches %{db-slow.p99.view_product} ms. More replicas, or a cache in front, would give the copies room to slow down."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:burst-2x"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "Under twice the load your design holds: the view p99 is %{burst-2x.p99.view_product} ms."
+        },
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Replicas in this simulator are always up to date. Real followers lag behind the leader, so a shopper can read a stale price for a moment."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 5,
+          "page": 217,
+          "section": "Problems with Replication Lag"
+        }
+      ]
+    },
+    {
+      "id": "shard",
+      "rank": 1,
+      "title": "Shard the database",
+      "matches": [
+        "db:sharded"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 1.25,
+              "shards": 3
+            },
+            "label": "Shop database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins when both reads and writes outgrow one machine: each shard holds part of the data and takes its part of the load.\n\nLoses on effort here. The load is mostly repeat reads, which a cache handles for less. Sharding needs a partition key, and a skewed key makes one shard hot while the others idle. Queries that span shards get harder.",
+      "expect": [
+        {
+          "testCase": "evening-sale",
+          "pass": [
+            "view_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "db-slow",
+          "label": "Slow the database to a third of its speed",
+          "lessonMd": "Each shard slows together with the rest when they share a cause. The tail grows on every shard at once.",
+          "failures": [
+            {
+              "nodeId": "*",
+              "nodeType": "database",
+              "atS": 10,
+              "durationS": 10,
+              "kind": "slow",
+              "factor": 3
+            }
+          ],
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 34,
+            "section": "Describing Performance"
+          }
+        },
+        {
+          "id": "burst-2x",
+          "label": "Twice the load for 10 seconds",
+          "lessonMd": "Twice the load spread evenly over the shards. In a real system the split is rarely even.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 2
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 6,
+            "page": 268,
+            "section": "Partitioning of Key-Value Data"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Views now take %{p99.view_product} ms at p99. The busiest component is the %{bottleneck} at %{bottleneckPct}% busy."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:db-slow"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "With the database three times slower, the view p99 reaches %{db-slow.p99.view_product} ms."
+        },
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "This simulator splits load evenly across shards. A real partition key can put a popular product's traffic on one shard, a hot spot."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 6,
+          "page": 268,
+          "section": "Partitioning of Key-Value Data"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "more-app-servers",
+      "title": "Add more app servers",
+      "matches": [
+        "tier:scale-out",
+        "fails:evening-sale.view_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 12,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 1.25
+            },
+            "label": "Shop database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Three times the app servers, and the view p99 is still %{p99.view_product} ms. The app servers were never the problem: the database is the busiest component, and every view still reaches it.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "view_p99"
+          ]
+        },
+        {
+          "kind": "bottleneck",
+          "nodeType": "database"
+        },
+        {
+          "kind": "p99_above",
+          "op": "view_product",
+          "ms": 250
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    },
+    {
+      "id": "queue-the-orders",
+      "title": "Put the orders on a queue",
+      "matches": [
+        "write:async-queue",
+        "fails:evening-sale.view_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 8,
+              "serviceMs": 4
+            },
+            "label": "App servers"
+          },
+          {
+            "id": "q",
+            "type": "queue",
+            "profile": "generic",
+            "params": {
+              "consumers": 2
+            },
+            "label": "Order queue"
+          },
+          {
+            "id": "w",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 1,
+              "concurrency": 2,
+              "serviceMs": 2
+            },
+            "label": "Order writer"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 1,
+              "serviceMs": 1.25
+            },
+            "label": "Shop database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "ops": [
+              "view_product"
+            ]
+          },
+          {
+            "id": "e_app_q",
+            "from": "app",
+            "to": "q",
+            "ops": [
+              "place_order"
+            ]
+          },
+          {
+            "id": "e_q_w",
+            "from": "q",
+            "to": "w"
+          },
+          {
+            "id": "e_w_db",
+            "from": "w",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Orders now return quickly, but the view p99 is still %{p99.view_product} ms. Orders are one request in ten. The queue moves them off the request path, yet the worker still writes every one to the same database, and the views still go there too.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "view_p99"
+          ]
+        },
+        {
+          "kind": "p99_above",
+          "op": "view_product",
+          "ms": 150
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 11,
+          "page": 582,
+          "section": "Messaging Systems"
+        }
+      ]
+    }
+  ]
+}

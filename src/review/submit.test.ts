@@ -28,5 +28,15 @@ describe("submit", () => {
     await submit(deps.db, "alice", { sessionId: b.sessionId, graph, notesMd: "", componentNotes: {}, estimates: {} });
     expect((await getOwnSession(deps.db, "alice", b.sessionId)).dataModel).toBeNull();
   });
-});
 
+  it("stores the guesses made before runs, and an empty list when none are sent (GH-58)", async () => {
+    const { deps } = await makeDeps();
+    const p = { graphHash: "h", testCaseId: "base", at: "2026-12-10T10:00:00Z", skipped: false, op: "read", guess: { nodeId: "app", p99Ms: 50 }, actual: { nodeId: "app", p99Ms: 400 } };
+    const a = await startSession(deps, alice, false, "test-book.1.counter");
+    await submit(deps.db, "alice", { sessionId: a.sessionId, graph, notesMd: "", componentNotes: {}, estimates: {}, predictions: [p] });
+    expect((await getOwnSession(deps.db, "alice", a.sessionId)).predictions).toEqual([p]);
+    const b = await startSession(deps, alice, false, "test-book.1.counter");
+    await submit(deps.db, "alice", { sessionId: b.sessionId, graph, notesMd: "", componentNotes: {}, estimates: {} });
+    expect((await getOwnSession(deps.db, "alice", b.sessionId)).predictions).toEqual([]);
+  });
+});

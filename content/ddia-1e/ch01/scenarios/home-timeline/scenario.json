@@ -714,6 +714,84 @@
       ]
     }
   ],
+  "probes": [
+    {
+      "id": "cache-down",
+      "label": "Kill the cache",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 20,
+          "durationS": 30,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "Here a cache that is down fails every read sent to it; nothing falls through to the database. One cache with no fallback is a single point of failure, however fast it is.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 23,
+        "section": "Reliability"
+      }
+    },
+    {
+      "id": "db-slow",
+      "label": "Slow the database to a third of its speed",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "atS": 20,
+          "durationS": 30,
+          "kind": "slow",
+          "factor": 3
+        }
+      ],
+      "lessonMd": "A slow database hurts most when every timeline read goes to it. Behind a cache that answers nearly all reads, the same slowdown barely moves p99.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 34,
+        "section": "Describing Performance"
+      }
+    },
+    {
+      "id": "burst-3x",
+      "label": "Three times the load for 20 seconds",
+      "burst": {
+        "atS": 20,
+        "durationS": 20,
+        "multiplier": 3
+      },
+      "lessonMd": "A component already near its limit cannot take three times the work: requests queue behind it and the tail grows. A design with headroom takes the burst with little change.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 34,
+        "section": "Describing Performance"
+      }
+    },
+    {
+      "id": "cold-cache",
+      "label": "Cold cache (steady state at a low hit rate)",
+      "patch": [
+        {
+          "nodeType": "cache",
+          "params": {
+            "hitRate": 0.2
+          }
+        }
+      ],
+      "lessonMd": "This holds the hit rate at 20% for the whole run; it is not a timed warm-up. Four reads in five now miss and go to the database, so its load rises many times over: the hit rate is a load parameter too.",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 1,
+        "page": 29,
+        "section": "Describing Load"
+      }
+    }
+  ],
   "concepts": [
     {
       "term": "load parameters",
