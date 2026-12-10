@@ -190,3 +190,6 @@ export type SceneBlock = {
   sourceNote?: string; // the legend's line on whose numbers these are, when a block mixes the book's with ours
 };
 export type ChapterOutline = { blocks: SceneBlock[] };
+
+// A chapter at a glance, for the book page card: one still step drawn with the lesson kit.
+export type ChapterMapSpec = { chapter: number; scene: SceneSpec; metrics: Metrics; caption: string };
