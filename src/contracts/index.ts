@@ -5,3 +5,4 @@ export * from "./scenario";
 export * from "./api";
 export * from "./money";
 export * from "./problem";
+export * from "./tutor";

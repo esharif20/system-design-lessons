@@ -180,6 +180,9 @@ export const Problem = z
     spot: Spot.optional(),
     // What the simulator cannot show in this problem, said plainly to the learner.
     limitsMd: z.array(z.string().min(1)).default([]),
+    // Explain-back (GH-67): the points a good one-to-three-sentence "why" covers, in our words. The
+    // tutor marks which were covered; it never scores.
+    explainChecks: z.array(z.string().min(1)).default([]),
   })
   .superRefine((p, ctx) => {
     if (["fix", "add", "failure"].includes(p.format) && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: `a ${p.format} problem needs a start design` });

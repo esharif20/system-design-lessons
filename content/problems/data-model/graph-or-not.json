@@ -663,5 +663,10 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "The features follow links between records several steps deep, and some depths are not fixed.",
+    "A graph store or recursive queries can follow links of any depth in one query.",
+    "Documents holding lists of ids need one query per step, so deep or growing paths cost many queries."
   ]
 }

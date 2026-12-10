@@ -638,5 +638,11 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "A server that works on one request at a time makes others wait behind it.",
+    "Waiting grows sharply as the load nears the server's capacity, not in step with it.",
+    "The tail grows much faster than the mean, so the mean hides how slow the worst requests are.",
+    "Keeping use well below capacity, or turning away excess requests, keeps p99 down."
   ]
 }

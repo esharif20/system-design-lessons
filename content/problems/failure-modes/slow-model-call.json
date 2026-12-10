@@ -921,5 +921,11 @@
   ],
   "limitsMd": [
     "This simulator has no timeouts, so a call that slows down is waited for in full. In a real design you would cap the answer call and fall back to a shorter answer."
+  ],
+  "explainChecks": [
+    "The answer call dominates the time, so the total depends on it more than on the other calls.",
+    "Calls made one after another add up; running quick calls side by side saves little.",
+    "When the provider slows down, requests pile up behind the slow call and the tail grows.",
+    "A faster model, or answering in the background, removes the slow call from the wait."
   ]
 }

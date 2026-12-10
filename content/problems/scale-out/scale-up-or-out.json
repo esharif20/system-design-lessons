@@ -633,5 +633,11 @@
   ],
   "limitsMd": [
     "Failover here is instant and loses nothing: when one of several machines dies, its next requests go straight to a survivor, with no health-check delay. When the only machine dies, requests already queued on it still finish and only new ones fail. Real failures are messier, which favours spare machines more than this shows."
+  ],
+  "explainChecks": [
+    "Capacity has to cover the launch-day peak, not the normal day.",
+    "With one machine, losing it fails every request until it returns.",
+    "With several machines, the survivors must have room for the lost one's share.",
+    "Small machines lose less capacity per failure, but each one has fewer workers to absorb bursts."
   ]
 }
