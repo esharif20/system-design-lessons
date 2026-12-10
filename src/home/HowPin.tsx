@@ -7,7 +7,6 @@ import MagicBento from "@/src/ui/bits/MagicBento";
 
 export type PinStep = { n: number; title: string; body: string; fragment: ReactNode };
 
-const NAV = 72; // the sticky header; the pin sits under it
 const PIN_MEDIA = "(min-width: 1024px) and (prefers-reduced-motion: no-preference)";
 
 // Desktop with motion: the stage sticks while the track scrolls past, and one smoothed GSAP scrub turns
@@ -23,6 +22,8 @@ export function HowPin({ steps }: { steps: PinStep[] }) {
     const el = track.current;
     if (!el) return;
     gsap.registerPlugin(ScrollTrigger);
+    // the sticky header the pin sits under; read, because it grows with the root size on large screens
+    const nav = () => document.querySelector("header")?.offsetHeight ?? 0;
     const mm = gsap.matchMedia();
     mm.add(PIN_MEDIA, () => {
       const pin = el.querySelector<HTMLElement>(".hiw-pin")!;
@@ -32,7 +33,7 @@ export function HowPin({ steps }: { steps: PinStep[] }) {
       const n = shots.length;
       const geo = { pre: 0, row: 0 };
       const measure = () => {
-        geo.pre = Math.max(1, window.innerHeight * 0.75 - NAV);
+        geo.pre = Math.max(1, window.innerHeight * 0.75 - nav());
         geo.row = (el.offsetHeight - pin.offsetHeight) / n;
         return geo.pre + geo.row * n;
       };
@@ -61,7 +62,7 @@ export function HowPin({ steps }: { steps: PinStep[] }) {
         scrollTrigger: {
           trigger: el,
           start: "top 75%",
-          end: () => `bottom ${NAV + pin.offsetHeight}px`,
+          end: () => `bottom ${nav() + pin.offsetHeight}px`,
           scrub: 0.5,
           invalidateOnRefresh: true,
           onRefresh: () => { measure(); write(); },

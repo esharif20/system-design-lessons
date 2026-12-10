@@ -21,6 +21,19 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Layout (GH-52): one rule set for large screens. --frame is how wide a page's content grows, --nav-h
+   the sticky header every full-height section sits under. On big, tall screens the root size steps up,
+   so everything set in rem (type, cards, panels, controls) grows with the screen; text measures are in
+   rem too, so lines stay the same length in characters. */
+:root {
+  --frame: 1600px;
+  --nav-h: calc(3.5rem + 1px);
+}
+@media (min-width: 1920px) { :root { --frame: 1840px; } }
+@media (min-width: 2400px) { :root { --frame: 2240px; } }
+@media (min-width: 1900px) and (min-height: 1000px) { html { font-size: 112.5%; } }
+@media (min-width: 2400px) and (min-height: 1250px) { html { font-size: 125%; } }
+
 @theme inline {
   --color-paper: var(--paper);
   --color-ink: var(--ink);
