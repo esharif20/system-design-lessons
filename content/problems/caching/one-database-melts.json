@@ -280,7 +280,7 @@
         {
           "id": "cache-down",
           "label": "Take the cache down for a while",
-          "lessonMd": "In this simulator a cache that is down fails the reads sent to it. Real code falls back to the database, which then takes every view at once.",
+          "lessonMd": "While the cache is down, every view falls back to the database, which was sized for the one view in ten that misses.",
           "failures": [
             {
               "nodeId": "*",
@@ -335,7 +335,7 @@
             "none": []
           },
           "type": "essential",
-          "md": "With the cache down, %{cache-down.errorPct}% of requests failed. One cache with no fallback is a single point of failure."
+          "md": "With the cache down, views fall back to the database and take %{cache-down.p99.view_product} ms at p99. A database sized only for cache misses cannot carry the reads alone."
         }
       ],
       "refs": [

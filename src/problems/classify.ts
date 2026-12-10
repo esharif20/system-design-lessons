@@ -44,7 +44,7 @@ export type OpKinds = ReadonlyMap<string, "read" | "write">;
 // Operation kinds from a problem's test cases, so fan-out can be told apart by direction.
 export const opKinds = (p: Pick<Problem, "testCases">): OpKinds => new Map(p.testCases.flatMap((t) => t.load.operations.map((o) => [o.name, o.kind] as const)));
 
-// `baseline` is the problem's start design: with it, `tier:scale-out`, `lb:scale-out`, `llm:faster` and
+// `baseline` is the problem's start design: with it, `tier:scale-out`, `lb:scale-out`, `cache:scale-out`, `llm:faster` and
 // `llm:more-concurrency` compare against it; without one, the first two mean more than one instance
 // and the last two never apply. `ops` gives each operation's kind for the fan-out tags.
 export function structureTags(graph: DesignGraph, baseline?: DesignGraph, ops: OpKinds = new Map()): Tag[] {
@@ -82,6 +82,8 @@ export function structureTags(graph: DesignGraph, baseline?: DesignGraph, ops: O
   if (baseline ? size > tierSize(baseline) : graph.nodes.some((n) => n.type === "app_server" && (n.params.instances ?? 1) > 1)) tags.add("tier:scale-out");
   if (has("app_server") && total(graph, "app_server", "instances") === 1) tags.add("tier:single");
   if (graph.nodes.some((n) => n.type === "app_server" && (n.params.concurrency ?? 1) >= BIG_MACHINE)) tags.add("tier:scale-up");
+  const caches = total(graph, "cache", "instances");
+  if (has("cache") && (baseline ? caches > total(baseline, "cache", "instances") : caches > 1)) tags.add("cache:scale-out");
   const lbs = total(graph, "load_balancer", "instances");
   if (has("load_balancer") && (baseline ? lbs > total(baseline, "load_balancer", "instances") : lbs > 1)) tags.add("lb:scale-out");
   if (baseline && has("llm_call")) {

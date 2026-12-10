@@ -324,7 +324,7 @@
         {
           "id": "cache-down",
           "label": "Take the timeline cache down for a while",
-          "lessonMd": "Every read goes to the timeline cache. In this simulator a cache that is down fails those reads; a real system needs a fallback, and that fallback is fan-out on read.",
+          "lessonMd": "While the cache is down, a cache-aside read falls back to the database, so the database must have room for every read; a read-through cache has no path of its own and its reads fail.",
           "failures": [
             {
               "nodeId": "*",
@@ -354,12 +354,48 @@
         {
           "when": {
             "all": [
-              "probe-fails:cache-down"
+              "probe-passes:cache-down",
+              "cache:aside"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "With the cache down, timelines fall back to the database and take %{cache-down.p99.home_timeline} ms at p99; the busiest part is then the %{cache-down.bottleneck}, at %{cache-down.bottleneckPct}%."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:cache-down",
+              "cache:aside"
             ],
             "none": []
           },
           "type": "essential",
-          "md": "With the cache down, %{cache-down.errorPct}% of requests failed. The cached timelines are now the only fast path to a timeline."
+          "md": "With the cache down, timelines fall back to the database and take %{cache-down.p99.home_timeline} ms at p99: it cannot carry every read alone."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:cache-down"
+            ],
+            "none": [
+              "cache:aside"
+            ]
+          },
+          "type": "essential",
+          "md": "With the cache down, %{cache-down.errorPct}% of requests fail: reads that go only through the cache have nowhere else to go. Let the app read the database itself on a miss."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:cache-down"
+            ],
+            "none": [
+              "cache:aside"
+            ]
+          },
+          "type": "note",
+          "md": "With the cache down, timelines take %{cache-down.p99.home_timeline} ms at p99 and %{cache-down.errorPct}% of requests fail."
         }
       ],
       "refs": [
