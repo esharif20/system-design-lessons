@@ -2,7 +2,7 @@
 // The problem's board: the lesson scenarios' whiteboard, component bar, inspector and run drawer,
 // without their submit and review steps.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { graphHash, type DesignGraph, type Problem } from "@/src/contracts";
+import { graphHash, type DesignGraph, type Problem, type SimResult } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
 import { variant } from "@/src/problems/variant";
@@ -14,6 +14,7 @@ import { EdgeInspector, NodeInspector } from "@/src/scenario/Inspector";
 import { Palette } from "@/src/scenario/Palette";
 import { load, save } from "@/src/scenario/persist";
 import { RunDrawer } from "@/src/scenario/RunDrawer";
+import { SplitView } from "@/src/scenario/SplitView";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import type { ScenarioView } from "@/src/scenario/view";
 import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
@@ -23,7 +24,8 @@ import { ApproachCard } from "./ApproachCard";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
-import { Reveal } from "./Reveal";
+import { Prose } from "./Prose";
+import { plain, Reveal } from "./Reveal";
 import { ExplainBack, StuckButton } from "./Tutor";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
@@ -63,6 +65,9 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   // The last run's GH-58 guess, when it was more than 3 times off on the main test case: the one the
   // tutor's server checks a missed prediction against.
   const [missed, setMissed] = useState<{ op?: string; p99Ms: number } | null>(null);
+  // The approach set beside the board, with the board as it was when asked.
+  const [compared, setCompared] = useState<{ id: string; graph: DesignGraph; elements: unknown[]; runs?: { mine: SimResult; theirs: SimResult }; error?: string } | null>(null);
+  const compareWorker = useRef<Worker | null>(null);
   const handle = useRef<BoardHandle | null>(null);
   const worker = useRef<Worker | null>(null);
   const request = useRef(0);
@@ -77,7 +82,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     };
   }, [seed, key, v.start]);
 
-  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(() => () => { worker.current?.terminate(); compareWorker.current?.terminate(); }, []);
 
   // With no graph: only the numbers the wrong designs' text quotes.
   function check(ran?: DesignGraph) {
@@ -111,6 +116,26 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     };
     worker.current.postMessage({ id, problem, graph: ran, values } satisfies FeedbackRequest);
   }
+
+  // Its own worker, so a comparison and a run's feedback cannot take each other's replies.
+  function openCompare(approachId: string) {
+    const approach = problem.approaches.find((a) => a.id === approachId)!;
+    const snapshot = { id: approachId, graph, elements: elements.filter((e) => !e.isDeleted) as unknown[] };
+    compareWorker.current?.terminate();
+    const w = (compareWorker.current = new Worker(new URL("./feedback.worker.ts", import.meta.url), { type: "module" }));
+    const failed = () => setCompared({ ...snapshot, error: "The two designs could not be run. Close this and try again." });
+    w.onmessage = (e: MessageEvent<FeedbackResponse>) => {
+      if ("error" in e.data || !e.data.feedback || !e.data.against) return failed();
+      setCompared({ ...snapshot, runs: { mine: e.data.feedback.results[0], theirs: e.data.against.results[0] } });
+    };
+    w.onerror = failed;
+    setCompared(snapshot);
+    w.postMessage({ id: 0, problem, graph, against: approach.graph, values } satisfies FeedbackRequest);
+  }
+  const closeCompare = () => { compareWorker.current?.terminate(); setCompared(null); };
+  const shown = compared && problem.approaches.find((a) => a.id === compared.id);
+  // Nothing to set beside an approach until the board has a part on it.
+  const onCompare = graph.nodes.length ? openCompare : undefined;
 
   const onGraph = useCallback(
     (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
@@ -198,7 +223,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       <div aria-live="polite">
         {checking && <p className="t-ui text-muted">Working out your approach</p>}
         {error && <p role="alert" className="t-ui text-bad">{error}</p>}
-        {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} />}
+        {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} />}
       </div>
 
       {feedback && !checking && ranGraph && !feedback.unchanged && feedback.value.passed ? (
@@ -210,9 +235,25 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
 
       {/* A problem with no approaches has nothing to reveal. */}
       {problem.approaches.length === 0 ? null : feedback || revealed ? (
-        <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} />
+        <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} onCompare={onCompare} />
       ) : (
         <button type="button" onClick={() => { setRevealed(true); check(); }} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
+      )}
+
+      {compared && shown && (
+        <SplitView
+          full
+          mineElements={compared.elements}
+          mineGraph={compared.graph}
+          mineResult={compared.runs?.mine ?? null}
+          reference={{ id: shown.id, title: shown.title, graph: shown.graph! }}
+          refResult={compared.runs?.theirs ?? null}
+          testCaseLabel={v.testCases[0].label}
+          status={compared.error ?? "Running both designs"}
+          showCost={costed}
+          why={<div className="mt-3"><Prose md={plain(shown.tradeoffsMd)} terms={terms} /></div>}
+          onClose={closeCompare}
+        />
       )}
     </div>
   );

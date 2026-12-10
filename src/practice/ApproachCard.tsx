@@ -4,7 +4,7 @@ import { renderTemplate, type ProblemFeedback } from "@/src/problems/feedback";
 import type { ModelFeedback } from "@/src/problems/model";
 import { grouped } from "@/src/scenario/runs";
 import { Prose } from "./Prose";
-import { plain } from "./Reveal";
+import { CompareButton, plain } from "./Reveal";
 
 const LINE = {
   essential: { label: "Fix this", box: "border-bad" },
@@ -16,7 +16,7 @@ const LINE = {
 const count = (n: number) => (Number.isInteger(n) ? grouped(n) : n.toLocaleString("en-GB", { maximumFractionDigits: 1 }));
 
 // Simulator problems bring probes and run notes; count problems (GH-65) bring checks and gaps instead.
-export function ApproachCard({ feedback: f, unchanged, terms }: { feedback: ProblemFeedback | ModelFeedback; unchanged: boolean; terms: Terms }) {
+export function ApproachCard({ feedback: f, unchanged, terms, onCompare }: { feedback: ProblemFeedback | ModelFeedback; unchanged: boolean; terms: Terms; onCompare?: (approachId: string) => void }) {
   const model = "checks" in f;
   const title = f.title ?? (model ? "A data model of your own" : unchanged ? "The design you started with" : "A design of your own");
   return (
@@ -33,6 +33,7 @@ export function ApproachCard({ feedback: f, unchanged, terms }: { feedback: Prob
           <p>{model ? "This data model matches none of the approaches we describe, so there is no written feedback. The counts below still apply." : unchanged ? "Nothing has changed yet. Find what is out of capacity in the run results, then change the design and run it again." : "This design matches none of the approaches we describe, so there is no written feedback. The run results above still apply."}</p>
         )}
       </div>
+      {onCompare && !model && f.match.kind === "approach" && <CompareButton onClick={() => onCompare(f.match.id!)} />}
       {model && f.checks.length > 0 && (
         <ul className="mt-4 grid gap-2" aria-label="Checks">
           {f.checks.map((c) => (

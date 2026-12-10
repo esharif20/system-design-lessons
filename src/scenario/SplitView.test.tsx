@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadScenario } from "@/src/content";
+import type { SimResult } from "@/src/contracts";
+import { SplitView } from "./SplitView";
+
+// Excalidraw needs a canvas: the boards are replaced by what they were asked to mark.
+vi.mock("./ReadOnlyLoader", () => ({
+  ReadOnlyLoader: ({ source, marks }: { source: { kind: string }; marks?: string[] }) => <div data-testid={`board-${source.kind}`}>{marks?.join(",")}</div>,
+}));
+afterEach(cleanup);
+
+const reference = loadScenario("ddia-1e.1.home-timeline").referenceSolutions.find((r) => r.graph.nodes.some((n) => n.type === "cache"))!;
+const mineGraph = { version: 1 as const, nodes: [...reference.graph.nodes.filter((n) => n.type !== "cache"), { id: "mine_q", type: "rate_limiter" as const, profile: "generic", params: {} }], edges: [] };
+
+const result = (samples: Record<string, number[]>): SimResult =>
+  ({ testCaseId: "peak", seed: 7, monthlyCostUsd: 100, ops: {}, nodes: [], invariants: [], samples }) as unknown as SimResult;
+// The learner's worst operation is "read"; the reference's worst is "write".
+const mineResult = result({ "read.p99Ms": [900], "write.p99Ms": [100] });
+const refResult = result({ "read.p99Ms": [20], "write.p99Ms": [300] });
+
+const view = (over: Partial<Parameters<typeof SplitView>[0]> = {}) =>
+  render(<SplitView mineElements={[]} mineGraph={mineGraph} mineResult={mineResult} reference={reference} refResult={refResult} testCaseLabel="Evening peak" onClose={() => {}} {...over} />);
+
+describe("compare view", () => {
+  it("marks the reference's missing parts and the learner's extras, and says them in words", () => {
+    view();
+    expect(screen.getByTestId("board-graph").textContent).toBe(reference.graph.nodes.filter((n) => n.type === "cache").map((n) => n.id).join(","));
+    expect(screen.getByTestId("board-elements").textContent).toBe("mine_q");
+    const differs = screen.getByRole("region", { name: "What differs" });
+    expect(differs.textContent).toContain("The reference puts a cache");
+    expect(differs.textContent).toContain("Not in the reference: a rate limiter.");
+    expect(differs.textContent).toContain(reference.whyMd);
+  });
+
+  it("reads both p99s at the learner's worst operation", () => {
+    view();
+    const row = screen.getByRole("row", { name: /p99/ });
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["p99 (read)", "900 ms", "20 ms"]);
+    expect(screen.getByText("Same load for both: Evening peak")).toBeTruthy();
+  });
+
+  it("does not claim the same load for runs on different seeds", () => {
+    view({ refResult: { ...refResult, seed: 8 } });
+    expect(screen.queryByText(/Same load for both/)).toBeNull();
+  });
+});
