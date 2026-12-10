@@ -102,11 +102,30 @@ export const resume: SceneSpec = {
       tag: "insight",
       show: ["app", "doc", "org"],
       links: { "a-doc": "active", "a-org": "active" },
-      flows: [{ link: "a-doc", op: "read", rate: "rps" }, { link: "a-org", op: "read", rate: "rps" }],
-      linkTags: { "a-org": "join in app code" },
-      tags: { doc: "loaded whole" },
       highlight: ["org"],
       camera: { focus: ["app", "doc", "org"] },
+      // Both sides of "neither wins": the tree is one read; a many-to-many reference costs the app a
+      // second query and the join.
+      panes: [
+        {
+          label: "A tree: one read",
+          show: ["app", "doc"],
+          links: { "a-doc": "active" },
+          flows: [{ link: "a-doc", op: "read", rate: "rps" }],
+          util: {},
+          tags: { doc: "loaded whole" },
+        },
+        {
+          label: "Many-to-many: join in the app",
+          show: ["app", "doc", "org"],
+          links: { "a-doc": "active", "a-org": "active" },
+          flows: [{ link: "a-doc", op: "read", rate: "rps" }, { link: "a-org", op: "read", rate: "rps" }],
+          util: {},
+          linkTags: { "a-org": "2nd query" },
+          tags: { app: "joins by hand" },
+          highlight: ["org"],
+        },
+      ],
       body: [
         "If data is a tree loaded all at once, documents keep code simple, and shredding it into tables makes the schema clumsy.",
         "Once the app needs many-to-many links, you either denormalise and keep copies consistent yourself, or join in the app, which is usually slower.",
