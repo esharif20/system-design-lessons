@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import { canvasToGraph } from "./toGraph";
 import { createComponent, graphToElements } from "./palette";
-import { createComponentGroup, DEFAULT_PROFILE, mainId } from "./kit";
+import { createComponentGroup, DEFAULT_PROFILE, mainId, SIZE } from "./kit";
 import { COMPONENT_TYPES } from "@/src/contracts/components";
 
 import "./testEnv";
@@ -116,7 +116,36 @@ describe("whiteboard", () => {
     }
   });
 
-    it("a kit board survives save and reload", () => {
+  // GH-55: Excalidraw resizes a line by scaling its points against its stored box, so a box left at
+  // the converter's default (100 wide, 0 high) flattened the rate limiter's funnel into a bar.
+  it("every mark's box is the box of its points, so resizing a group keeps its shape", () => {
+    for (const type of COMPONENT_TYPES) {
+      const els = toCanvas(createComponentGroup(type, 0, 0, "n")) as { type: string; width: number; height: number; points?: [number, number][] }[];
+      for (const l of els.filter((e) => e.type === "line")) {
+        const xs = l.points!.map((p) => p[0]);
+        const ys = l.points!.map((p) => p[1]);
+        expect(l.width, type).toBeCloseTo(Math.max(...xs) - Math.min(...xs), 1);
+        expect(l.height, type).toBeCloseTo(Math.max(...ys) - Math.min(...ys), 1);
+      }
+    }
+  });
+
+  it("a fresh group is exactly its kit size, as a saved and reloaded one is", () => {
+    for (const type of COMPONENT_TYPES) {
+      type El = { type: string; x: number; y: number; width: number; height: number; points?: [number, number][] };
+      const shapes = (toCanvas(createComponentGroup(type, 0, 0, "n")) as El[]).filter((e) => e.type !== "text");
+      // A line's x and y are where its points start, not its left and top edge.
+      const left = (e: El) => e.x + Math.min(0, ...(e.points ?? []).map((p) => p[0]));
+      const top = (e: El) => e.y + Math.min(0, ...(e.points ?? []).map((p) => p[1]));
+      const box = (es: El[]) => [Math.max(...es.map((e) => left(e) + e.width)) - Math.min(...es.map(left)), Math.max(...es.map((e) => top(e) + e.height)) - Math.min(...es.map(top))].map(Math.round);
+      expect(box(shapes), type).toEqual(box(restoreElements(JSON.parse(JSON.stringify(shapes)), null) as never));
+      // Curves are drawn as polygons, which fall a pixel or two short of the true curve.
+      expect(Math.abs(box(shapes)[0] - SIZE[type].w), type).toBeLessThanOrEqual(2);
+      expect(Math.abs(box(shapes)[1] - SIZE[type].h), type).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("a kit board survives save and reload", () => {
     const els = toCanvas(COMPONENT_TYPES.flatMap((t, i) => createComponentGroup(t, i * 220, 0, `n${i}`)));
     const json = JSON.parse(serializeAsJSON(els, {} as never, {}, "local"));
     const back = canvasToGraph(restoreElements(json.elements, null) as never[]);

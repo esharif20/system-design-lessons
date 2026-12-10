@@ -72,6 +72,7 @@ export const TYPE_TONE: Record<ComponentType, keyof typeof TONE> = {
 
 const INK = "#14181f";
 const BOLT = "#ffd43b";
+// The drawn box of each glyph: a dropped component is centred on the pointer by it.
 export const SIZE: Record<ComponentType, { w: number; h: number }> = {
   client: { w: 168, h: 94 },
   load_balancer: { w: 184, h: 112 },
@@ -80,11 +81,11 @@ export const SIZE: Record<ComponentType, { w: number; h: number }> = {
   database: { w: 150, h: 104 },
   queue: { w: 176, h: 84 },
   llm_call: { w: 168, h: 104 },
-  cdn: { w: 172, h: 96 },
+  cdn: { w: 172, h: 80 },
   object_store: { w: 150, h: 104 },
-  search_index: { w: 176, h: 96 },
+  search_index: { w: 172, h: 96 },
   api_gateway: { w: 176, h: 104 },
-  worker: { w: 176, h: 96 },
+  worker: { w: 176, h: 76 },
   rate_limiter: { w: 176, h: 104 },
 };
 
@@ -98,12 +99,21 @@ function line(pts: Pt[], o: { fill?: string; stroke?: string; width?: number } =
   const [x0, y0] = pts[0];
   const closed = o.fill !== undefined;
   const pp = closed ? [...pts, pts[0]] : pts;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  // The box must match the points. Excalidraw's converter otherwise sets a line to 100 by 0
+  // (`width || 100`), and a group resize then scales the points by that wrong box, which flattened
+  // the rate limiter's funnel into a bar (GH-55). A box is never 0 wide or high, because the
+  // converter would read 0 as "use the default".
+  const span = (v: number[]) => Math.max(Math.max(...v) - Math.min(...v), 0.01);
   return {
     ...base,
     id: "",
     type: "line",
     x: x0,
     y: y0,
+    width: span(xs),
+    height: span(ys),
     points: pp.map(([x, y]) => [x - x0, y - y0]),
     backgroundColor: o.fill ?? "transparent",
     strokeColor: o.stroke ?? INK,
@@ -164,10 +174,10 @@ function draft(type: ComponentType): Draft[] {
     case "load_balancer": // a diamond with a fan-out beside it: one road in, several out
       return [
         main("diamond", 0, 0, 184, 112, t.body),
-        line([[132, 14], [150, 14], [172, 2]], { width: 2.5 }),
-        line([[150, 14], [180, 14]], { width: 2.5 }),
-        line([[150, 14], [172, 26]], { width: 2.5 }),
-        ...([[172, 2], [180, 14], [172, 26]] as Pt[]).map(([x, y]) => line(ellipsePts(x, y, 4, 4, 8), { fill: INK })),
+        line([[132, 16], [150, 16], [172, 4]], { width: 2.5 }),
+        line([[150, 16], [180, 16]], { width: 2.5 }),
+        line([[150, 16], [172, 28]], { width: 2.5 }),
+        ...([[172, 4], [180, 16], [172, 28]] as Pt[]).map(([x, y]) => line(ellipsePts(x, y, 4, 4, 8), { fill: INK })),
       ];
     case "cache": // a lightning bolt as tall as the part, with the label block behind it
       return [main("rectangle", 40, 12, 128, 80, t.body), line([[34, 0], [0, 60], [24, 60], [12, 104], [60, 40], [34, 40], [52, 0]], { fill: BOLT })];
