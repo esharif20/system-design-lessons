@@ -185,6 +185,9 @@ export const ScenarioPublic = z
     });
     s.referenceSolutions.forEach((r, i) => {
       if (!r.model) return ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id} needs a data model` });
+      // A store is a database on the solution's board: the two must name the same thing (GH-42b).
+      const dbs = new Set(r.graph.nodes.filter((n) => n.type === "database").map((n) => n.id));
+      for (const st of r.model.stores) if (!dbs.has(st.id)) ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id}: store ${st.id} is not a database in its design` });
       for (const gap of domainGaps(r.model, s.domain!)) ctx.addIssue({ code: "custom", path: ["referenceSolutions", i, "model"], message: `${r.id}: ${gap}` });
     });
   });

@@ -18,7 +18,8 @@ export const modelOf = (works_at: "reference" | "copied") => ({
   entities: domain.entities.map((e) => ({ ...e, store: "db" })),
   relationships: domain.relationships.map((r) => ({ ...r, storage: r.id === "positions" ? "embedded" : works_at })),
 });
-const graph = { version: 1, nodes: [], edges: [] };
+// The reference designs hold one database, "db": the store their data models name.
+const graph = { version: 1, nodes: [{ id: "db", type: "database", profile: "generic", params: {} }], edges: [] };
 export const scenario = ScenarioPublic.parse({
   id: "demo.2.profile", book: "demo", chapter: 2, kind: "classic", title: "Profiles", timeLimitMin: 30, briefMd: "Store profiles.",
   palette: ["client", "app_server", "database"], estimates: [], testCases: [], concepts: [],

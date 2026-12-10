@@ -1,4 +1,6 @@
 import type { DesignGraph } from "@/src/contracts/graph";
+import type { DataModel, Domain } from "@/src/contracts/scenario";
+import type { SdmEntityData } from "./types";
 
 import { createComponent, createComponentGroup, mainId, TYPE_LABEL, type Skeleton } from "./kit";
 
@@ -58,3 +60,55 @@ export function graphToElements(graph: DesignGraph, opts: { labels?: boolean } =
   }
   return out;
 }
+
+// Entity cards (ADR 0009): one per domain entity, a plain labelled box. The card's data says which
+// store keeps the entity and how its relationships are stored; the label is only for people.
+export const CARD = { w: 140, h: 44 };
+const CARD_GAP = 12;
+export const cardId = (entityId: string) => `card_${entityId}`;
+
+export function createEntityCard(entity: { id: string; label: string }, x: number, y: number, data: Omit<SdmEntityData, "id"> = {}, opts: { labels?: boolean } = {}): Skeleton {
+  const card: Skeleton = {
+    id: cardId(entity.id),
+    type: "rectangle",
+    x,
+    y,
+    width: CARD.w,
+    height: CARD.h,
+    roundness: { type: 3 },
+    strokeColor: "#1f2937",
+    backgroundColor: "#fff7d6",
+    fillStyle: "solid",
+    customData: { sdmEntity: { id: entity.id, ...data } },
+  };
+  if (opts.labels) card.label = { text: entity.label, fontSize: 16, fontFamily: 1, textAlign: "center", verticalAlign: "middle", strokeColor: "#1f2937" };
+  return card;
+}
+
+// A fresh board's cards, in a row from (x, y), not yet in any store.
+export function domainCards(domain: Domain, x: number, y: number, opts: { labels?: boolean } = {}): Skeleton[] {
+  return domain.entities.map((e, i) => createEntityCard(e, x + i * (CARD.w + CARD_GAP), y, {}, opts));
+}
+
+// A reference solution's board: its design, each store marked with its kind, and a column of entity
+// cards under each store's column, in a band below the design so nothing overlaps.
+export function modelToElements(graph: DesignGraph, model: DataModel, opts: { labels?: boolean } = {}): Skeleton[] {
+  const out = graphToElements(graph, opts);
+  const kind = new Map(model.stores.map((s) => [s.id, s.kind]));
+  const outlines = out.filter((s) => s.id.startsWith("el_"));
+  for (const s of outlines) {
+    const sdm = (s.customData as { sdm: Record<string, unknown> }).sdm;
+    if (kind.has(String(sdm.id))) sdm.storeKind = kind.get(String(sdm.id));
+  }
+  const bottom = Math.max(0, ...outlines.map((s) => (s.y as number) + H));
+  const storeX = new Map(outlines.map((s) => [String((s.customData as { sdm: { id: string } }).sdm.id), s.x as number]));
+  const used = new Map<string, number>();
+  const storage = (entityId: string) => Object.fromEntries(model.relationships.filter((r) => r.from === entityId).map((r) => [r.id, r.storage]));
+  for (const e of model.entities) {
+    const k = used.get(e.store) ?? 0;
+    used.set(e.store, k + 1);
+    out.push(createEntityCard(e, storeX.get(e.store) ?? 0, bottom + GAP_Y + k * (CARD.h + CARD_GAP), { store: e.store, storage: storage(e.id) }, opts));
+  }
+  return out;
+}
+

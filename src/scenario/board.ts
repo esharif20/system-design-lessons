@@ -3,6 +3,9 @@
 import { ComponentParams, PROFILES, type ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
+import { canvasToModel, entityOf } from "@/src/whiteboard/toModel";
+import type { DataModelKind, Domain } from "@/src/contracts/scenario";
+import type { SdmEntityData } from "@/src/whiteboard/types";
 import type { CanvasElement } from "@/src/whiteboard/types";
 
 export type BoardElement = CanvasElement & {
@@ -163,3 +166,36 @@ export function nodeLabels(elements: readonly BoardElement[], fallback: (sdmId: 
   }
   return (id) => out.get(id) ?? fallback(id);
 }
+
+// Data-model boards (ADR 0009). The model from the scene, beside the graph.
+export const boardToModel = (elements: readonly BoardElement[], domain: Domain) => canvasToModel(elements, domain);
+
+// A copy of a card with its entity data merged and the version bumped, as patchSdm does for components.
+export function patchEntity<T extends BoardElement>(el: T, patch: Partial<Omit<SdmEntityData, "id">>): T {
+  const cur = entityOf(el);
+  if (!cur) return el;
+  const next: SdmEntityData = { ...cur, ...patch, storage: { ...cur.storage, ...patch.storage } };
+  return { ...el, customData: { ...el.customData, sdmEntity: next }, version: (el.version ?? 0) + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) };
+}
+export const patchStoreKind = <T extends BoardElement>(el: T, kind: DataModelKind): T => patchSdm(el, { storeKind: kind });
+
+// The entity card selected, by its own element or its label: the entity inspector shows for it.
+export function resolveEntitySelection(elements: readonly BoardElement[], selectedIds: readonly string[]): { elementId: string; entityId: string } | null {
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const found = new Map<string, string>();
+  for (const id of selectedIds) {
+    let el = byId.get(id);
+    if (el?.containerId) el = byId.get(el.containerId);
+    const card = el && !el.isDeleted ? entityOf(el) : undefined;
+    if (el && card) found.set(el.id, card.id);
+  }
+  if (found.size !== 1 || selectedIds.some((id) => !found.has(id) && !found.has(byId.get(id)?.containerId ?? ""))) return null;
+  const [[elementId, entityId]] = [...found];
+  return { elementId, entityId };
+}
+
+// The databases on the board a card can be kept in, with the names the person gave them.
+export function storesOnBoard(elements: readonly BoardElement[], label: (sdmId: string) => string): { id: string; label: string }[] {
+  return elements.filter((e) => !e.isDeleted && sdmOf(e).type === "database").map((e) => ({ id: String(sdmOf(e).id), label: label(String(sdmOf(e).id)) }));
+}
+
