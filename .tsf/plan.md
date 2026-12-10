@@ -19,7 +19,8 @@ lane u: GH-51 GH-50(ch1 WEAK) (done)
 lane v: GH-52 (done)
 lane k: GH-28
 lane z: GH-56 (done)
-lane b2: GH-57 GH-58 (done) GH-64
+lane b2: GH-57 GH-58 (done)
+lane b3: GH-64 GH-68 (builder-b2)
 lane m9: GH-59 GH-62 GH-65 GH-66 GH-67
 lane q: GH-61 GH-60 GH-63
 lane r: GH-31 GH-34 GH-32 GH-33
