@@ -196,6 +196,22 @@ export const triples: SceneSpec = {
       // Figure 2-6's rounds: rule 1 gives three rows, then each pass of rule 2 adds two, then one.
       linkTags: { "derived-rules": "next round" },
       tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "rows: 3, +2, +1" },
+      whatIf: {
+        label: "Which rules run",
+        base: "Rules 1 and 2",
+        options: [{
+          id: "rule1",
+          label: "Rule 1 only",
+          note: "Rule 1 on its own names each place and stops, so nothing says Idaho is within North America. Rule 2, which uses its own results, is what climbs the WITHIN chain.",
+          links: { "facts-rules": "active", "rules-derived": "active", "derived-rules": "idle" },
+          flows: [{ link: "facts-rules", op: "read", rate: "rps" }, { link: "rules-derived", op: "write", rate: "rps" }],
+          rows: { derived: 3 },
+          scan: { derived: { mode: "loop", match: [0, 1, 2] } },
+          linkTags: {},
+          tags: { facts: "within(idaho, usa)", rules: "rule 1 only", derived: "rows: 3" },
+          ref: DATALOG,
+        }],
+      },
       camera: { focus: ["facts", "rules", "derived"] },
       body: [
         "Datalog is older than SPARQL and Cypher, and later languages build on it.",

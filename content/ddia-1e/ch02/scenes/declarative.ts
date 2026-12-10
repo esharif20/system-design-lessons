@@ -127,6 +127,13 @@ export const declarative: SceneSpec = {
       opLabels: { read: "Query" },
       tag: "insight",
       show: ["sql", "opt", "animals"],
+      predict: {
+        question: "Why can a database more safely speed up or parallelise a SQL query than a hand-written loop?",
+        options: [{ id: "pattern", label: "SQL says what is wanted, not the order of steps" }, { id: "hardware", label: "SQL runs on faster machines" }, { id: "short", label: "SQL text is quicker to parse" }],
+        answer: "pattern",
+        why: "A declarative query gives only the pattern of results, so the database is free to choose the method, the order and how to split the work.",
+        ref: QUERY,
+      },
       camera: { focus: ["sql", "opt", "animals"] },
       panes: [
         {

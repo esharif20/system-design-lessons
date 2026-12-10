@@ -5,6 +5,7 @@ import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
 const MANY = { book: "ddia-1e", chapter: 2, section: "Many-to-One and Many-to-Many Relationships" };
+const TODAY = { book: "ddia-1e", chapter: 2, section: "Relational Versus Document Databases Today" };
 const MISMATCH = { book: "ddia-1e", chapter: 2, section: "The Object-Relational Mismatch" };
 
 // App code at the top; the users table under it; one-to-many tables in a row beneath (Figure 2-1).
@@ -179,6 +180,13 @@ export const resume: SceneSpec = {
           tags: { doc: "all rewritten" },
         },
       ],
+      predict: {
+        question: "You change one field of a large stored document. What does the database usually rewrite?",
+        options: [{ id: "field", label: "Only that field" }, { id: "doc", label: "The whole document" }, { id: "none", label: "Nothing until it is read" }],
+        answer: "doc",
+        why: "A document is usually stored as one continuous string, so an update typically rewrites all of it.",
+        ref: TODAY,
+      },
       camera: { focus: ["app", "doc"] },
       body: [
         "Documents are usually saved as one continuous string, so rendering a whole profile takes one fetch.",

@@ -72,6 +72,30 @@ export const graphsql: SceneSpec = {
       scan: { vertices: { mode: "sweep", match: [0, 1] }, edges: { mode: "sweep", match: [0] } },
       tags: { lucy: "id 1", idaho: "id 2", vertices: "1 Lucy, 2 Idaho", edges: "1 → 2, BORN_IN" },
       highlight: ["edges"],
+      whatIf: {
+        label: "Which way to follow the edge",
+        base: "Rows as stored",
+        options: [
+          {
+            id: "out",
+            label: "Out from Lucy",
+            note: "To find what leaves Lucy, look up the edges whose tail_vertex is her ID. An index on that column finds them.",
+            highlight: ["lucy"],
+            scan: { vertices: { mode: "sweep", match: [0] }, edges: { mode: "sweep", match: [0] } },
+            tags: { lucy: "start: id 1", idaho: "id 2", vertices: "1 Lucy, 2 Idaho", edges: "tail_vertex = 1" },
+            ref: PROP,
+          },
+          {
+            id: "in",
+            label: "Into Idaho",
+            note: "To find what points at Idaho, look up the edges whose head_vertex is its ID. A second index, on that column, means you can follow edges backwards too.",
+            highlight: ["idaho"],
+            scan: { vertices: { mode: "sweep", match: [1] }, edges: { mode: "sweep", match: [0] } },
+            tags: { lucy: "id 1", idaho: "start: id 2", vertices: "1 Lucy, 2 Idaho", edges: "head_vertex = 2" },
+            ref: PROP,
+          },
+        ],
+      },
       camera: { focus: ["lucy", "idaho", "vertices", "edges"] },
       body: [
         "Each vertex has an ID, its outgoing and incoming edges, and key-value properties.",
@@ -93,6 +117,13 @@ export const graphsql: SceneSpec = {
         { id: "cy", label: "Lines of Cypher", metric: "lines.cypher", format: "int", level: "ok" },
         { id: "sq", label: "Lines of SQL", metric: "lines.sql", format: "int", level: "warn" },
       ],
+      predict: {
+        question: "The Cypher query is 4 lines long. About how long is the same query in recursive SQL?",
+        options: [{ id: "same", label: "About 4 lines" }, { id: "long", label: "About 29 lines" }, { id: "huge", label: "About 400 lines" }],
+        answer: "long",
+        why: "{lines.sql} lines against {lines.cypher}: SQL has to spell out the walk up the WITHIN edges with recursive common table expressions.",
+        ref: SQLQ,
+      },
       camera: { focus: ["cypher", "q-lucy", "q-idaho", "q-usa"] },
       panes: [
         {
