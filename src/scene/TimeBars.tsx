@@ -23,6 +23,19 @@ export function bindTimeline(t: TimelineSpec, m: Metrics): { rows: BoundRow[]; l
   return { rows, longest: t.scale === undefined ? slowest : num(t.scale), slowest };
 }
 
+// The narrowest phone track in px and the width of one 11px character, both rounded against us.
+const PHONE_TRACK = 240;
+const CHAR = 6.2;
+
+// True when some word is wider than its segment on a phone. Words are never split, so such a row
+// names its segments in a key under the bar instead.
+export function needsKey(row: BoundRow, longest: number): boolean {
+  return row.segs.some((s) => {
+    const room = (s.value / longest) * PHONE_TRACK - 6;
+    return s.text.split(/\s+/).some((w) => w.length * CHAR > room);
+  });
+}
+
 export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metrics }) {
   if (!spec) return null;
   const { rows, longest, slowest } = bindTimeline(spec, metrics);
@@ -30,8 +43,10 @@ export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metr
     <figure className="scn-time" data-barrier={spec.barrier ? true : undefined} style={{ "--at": `${(slowest / longest) * 100}%` } as React.CSSProperties}>
       <figcaption>{fill(spec.title, metrics)}</figcaption>
       <ul>
-        {rows.map((r, k) => (
-          <li key={k}>
+        {rows.map((r, k) => {
+          const keyed = needsKey(r, longest);
+          return (
+          <li key={k} data-keyed={keyed || undefined}>
             <span className="scn-time-label">{r.label}</span>
             <span className="scn-time-track">
               <span className="scn-time-bar" style={{ width: `${(r.total / longest) * 100}%` }}>
@@ -40,8 +55,15 @@ export function TimeBars({ spec, metrics }: { spec?: TimelineSpec; metrics: Metr
                 ))}
               </span>
             </span>
+            {keyed && (
+              // The bar's own text stays for screen readers, so the key is for the eye only.
+              <span className="scn-time-key" aria-hidden="true">
+                {r.segs.map((s, i) => <span key={i}><i data-tone={s.tone} />{s.text}</span>)}
+              </span>
+            )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       {spec.barrier && <p className="scn-time-barrier">┆ {fill(spec.barrier, metrics)}</p>}
     </figure>
