@@ -62,7 +62,6 @@ const mixedEdges: Link[] = [
   { id: "friends", from: "p1", to: "p2", ops: ["read"] },
   { id: "checkin", from: "p1", to: "place", ops: ["read"] },
   { id: "attended", from: "p2", to: "event", ops: ["read"] },
-  { id: "held-at", from: "place", to: "event", ops: ["read"], bend: "direct" },
 ];
 
 // The emigrants query (Example 2-4): born somewhere WITHIN* the United States, living somewhere
@@ -84,9 +83,9 @@ export const graph: SceneSpec = {
       title: "When everything connects to everything",
       tag: "setup",
       show: ["p1", "p2", "place", "event"],
-      links: { friends: "active", checkin: "active", attended: "active", "held-at": "active" },
-      linkTags: { friends: "friend of", attended: "attended" },
-      tags: { place: "check-in location" },
+      // Every edge is typed and joins a person to something; the café-to-concert edge meant nothing.
+      links: { friends: "active", checkin: "active", attended: "active" },
+      linkTags: { friends: "friend of", checkin: "checked in", attended: "attended" },
       camera: { focus: ["p1", "p2", "place", "event"] },
       body: [
         "Documents suit trees, and tables handle a few many-to-many links.",

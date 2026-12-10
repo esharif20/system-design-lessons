@@ -10,7 +10,7 @@ const entities: Entity[] = [
   { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-130, 0, 1.6, 1.6), label: "Lucy", priority: 4 },
   { id: "idaho", kind: "vertex", tone: "async", variant: "place", at: at(130, 0, 1.6, 1.6), label: "Idaho", priority: 4 },
   { id: "vertices", kind: "table", rows: 4, at: at(-130, 170, 2.4, 2), label: "vertices", priority: 4 },
-  { id: "edges", kind: "table", rows: 4, at: at(130, 170, 2.4, 2), label: "edges", priority: 4 },
+  { id: "edges", kind: "table", rows: 4, cols: 3, at: at(130, 170, 2.4, 2), label: "edges", priority: 4 },
   // Step 6.6: the same question in two languages, from the same spot above the tables.
   { id: "cypher", kind: "code", rows: 4, at: at(0, 0, 3, 2), label: "Cypher", priority: 4 },
   { id: "sql", kind: "code", rows: 8, at: at(0, 0, 3, 2), label: "SQL", priority: 4 },
@@ -24,8 +24,6 @@ const links: Link[] = [
   { id: "born", from: "lucy", to: "idaho", ops: ["read"], bend: "direct" },
   { id: "lucy-row", from: "lucy", to: "vertices", ops: ["write"], bend: "direct" },
   { id: "idaho-row", from: "idaho", to: "vertices", ops: ["write"], bend: "direct" },
-  // Example 2-2 stores each edge as a row too: Lucy's BORN_IN edge, written from its tail.
-  { id: "edge-row", from: "lucy", to: "edges", ops: ["write"], bend: "direct" },
   { id: "c-lucy", from: "cypher", to: "q-lucy", ops: ["read"], bend: "direct" },
   { id: "q-born", from: "q-lucy", to: "q-idaho", ops: ["read"], bend: "direct" },
   { id: "q-within", from: "q-idaho", to: "q-usa", ops: ["read"], bend: "direct" },
@@ -50,10 +48,14 @@ export const graphsql: SceneSpec = {
       title: "Property graphs",
       tag: "setup",
       show: ["lucy", "idaho", "vertices", "edges"],
-      links: { born: "active", "lucy-row": "active", "idaho-row": "active", "edge-row": "active" },
-      flows: [{ link: "lucy-row", op: "write", rate: "rps" }, { link: "idaho-row", op: "write", rate: "rps" }, { link: "edge-row", op: "write", rate: "rps" }],
-      linkTags: { born: "BORN_IN", "edge-row": "BORN_IN row" },
-      tags: { lucy: "id, properties", vertices: "one row per vertex", edges: "tail, head, label" },
+      // Two vertex rows and one edge row, lit, with their contents as tags: the edge row names its
+      // tail and head by vertex ID, so it needs no arrow of its own from either vertex.
+      links: { born: "active", "lucy-row": "active", "idaho-row": "active" },
+      flows: [{ link: "lucy-row", op: "write", rate: "rps" }, { link: "idaho-row", op: "write", rate: "rps" }],
+      linkTags: { born: "BORN_IN" },
+      rows: { vertices: 2, edges: 1 },
+      scan: { vertices: { mode: "sweep", match: [0, 1] }, edges: { mode: "sweep", match: [0] } },
+      tags: { lucy: "id 1", idaho: "id 2", vertices: "1 Lucy, 2 Idaho", edges: "1 → 2, BORN_IN" },
       highlight: ["edges"],
       camera: { focus: ["lucy", "idaho", "vertices", "edges"] },
       body: [
@@ -62,7 +64,7 @@ export const graphsql: SceneSpec = {
         "Example 2-2 keeps the whole graph in two tables: one row per vertex, and one per edge.",
       ],
       callout: { kind: "key", text: "Any vertex may link to any other, and you can follow edges both ways." },
-      changed: [{ sign: "+", text: "A vertices table and an edges table" }],
+      changed: [{ sign: "+", text: "A vertices table with Lucy and Idaho, and an edges table with the BORN_IN edge between them" }],
     }),
     step({
       id: "recursive",

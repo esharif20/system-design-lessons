@@ -8,11 +8,13 @@ import { CH2_METRICS, CH2_NOTE, step } from "./step";
 const entities: Entity[] = [
   // The timeline, one screen row: each era 3.6 cells right of the last.
   { id: "ims", kind: "document", tone: "async", rows: 6, at: [0, -0.2], label: "IMS (hierarchical)", priority: 4 },
-  { id: "net", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Network model", priority: 3 },
+  { id: "net", kind: "vertex", tone: "async", variant: "graph", scale: 1.25, at: [3.8, -3.4], label: "Network model", priority: 3 },
   { id: "rel", kind: "table", rows: 4, at: [7, -7.2], label: "Relational", priority: 4 },
   // NoSQL forks two ways from the relational era.
   { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4 },
-  { id: "graphdb", kind: "vertex", at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  // Step 2.2: one app using each store for the work it suits (polyglot persistence).
+  { id: "papp", kind: "app_server", at: [3.4, -10.2], label: "Your app", priority: 4 },
   // Step 3.1: an IMS tree, every record under exactly one parent.
   { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
   { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
@@ -29,7 +31,7 @@ const entities: Entity[] = [
   { id: "a-ims", kind: "document", tone: "async", rows: 6, at: [20, 19.8], label: "Hierarchical", priority: 4 },
   { id: "a-rel", kind: "table", rows: 4, at: [24, 24.2], label: "Relational", priority: 4 },
   { id: "a-doc", kind: "document", rows: 5, at: [24.8, 31.8], label: "Document", priority: 4 },
-  { id: "a-graph", kind: "vertex", at: [32.2, 25], label: "Graph", priority: 4 },
+  { id: "a-graph", kind: "vertex", variant: "graph", scale: 1.25, at: [32.2, 25], label: "Graph", priority: 4 },
 ];
 
 const links: Link[] = [
@@ -52,6 +54,9 @@ const links: Link[] = [
   // Step 3.4: document stores take nesting from IMS and references from relational.
   { id: "ims-doc", from: "ims", to: "docdb", ops: ["write"], bend: "direct" },
   { id: "rel-graph", from: "rel", to: "graphdb", ops: ["write"] },
+  { id: "p-rel", from: "papp", to: "rel", ops: ["read"], bend: "direct" },
+  { id: "p-doc", from: "papp", to: "docdb", ops: ["read"], bend: "direct" },
+  { id: "p-graph", from: "papp", to: "graphdb", ops: ["read"], bend: "direct" },
 ];
 
 const ERAS = ["ims", "net", "rel"];
@@ -92,18 +97,20 @@ export const history: SceneSpec = {
       name: "NoSQL",
       title: "The birth of NoSQL",
       tag: "setup",
-      show: FORK,
-      links: { "rel-doc": "idle", "rel-graph": "idle" },
-      tags: { docdb: "#NoSQL, 2009" },
+      // Peers, not a pipeline: one app reads each store for the work it suits.
+      show: ["papp", ...FORK],
+      links: { "p-rel": "active", "p-doc": "active", "p-graph": "active" },
+      flows: (["p-rel", "p-doc", "p-graph"] as const).map((link) => ({ link, op: "read" as const, rate: "rps" })),
+      tags: { docdb: "#NoSQL, 2009", graphdb: "#NoSQL, 2009" },
       highlight: ["docdb", "graphdb"],
-      camera: { focus: FORK },
+      camera: { focus: ["papp", ...FORK] },
       body: [
         "NoSQL started in 2009 as a Twitter hashtag for one meetup. Its topic was open-source databases that were distributed and not relational.",
         "It names no particular technology; people later reread it as \"Not Only SQL\".",
         "Different needs suit different stores, so the book expects relational and non-relational databases to be used side by side.",
       ],
       callout: { kind: "key", text: "NoSQL is a movement with several motives, and polyglot persistence is the likely outcome." },
-      changed: [{ sign: "+", text: "Non-relational stores beside the relational one" }],
+      changed: [{ sign: "+", text: "Non-relational stores beside the relational one, all used by one app" }],
     }),
     step({
       id: "ims",
@@ -186,8 +193,9 @@ export const history: SceneSpec = {
       title: "Where documents stand",
       tag: "insight",
       show: ["ims", "rel", "docdb"],
+      // Each era's tag names what documents took from it (link captions shrink the phone figure).
       links: { "ims-doc": "active", "rel-doc": "active" },
-      tags: { ims: "nested tree", rel: "foreign key", docdb: "nested + IDs" },
+      tags: { ims: "gave: nesting", rel: "gave: IDs", docdb: "nested + IDs" },
       highlight: ["docdb"],
       camera: { focus: ["ims", "rel", "docdb"] },
       body: [
@@ -205,8 +213,10 @@ export const history: SceneSpec = {
       title: "The two models are converging",
       tag: "insight",
       show: ["rel", "docdb"],
+      // Features, not data: each arrow names what one model borrowed from the other.
       links: { "rel-doc": "active", "doc-rel": "active" },
-      tags: { rel: "JSON columns", docdb: "joins added" },
+      linkTags: { "doc-rel": "JSON columns", "rel-doc": "joins" },
+      tags: { rel: "now holds JSON", docdb: "now joins" },
       highlight: ["rel", "docdb"],
       camera: { focus: ["rel", "docdb"] },
       body: [

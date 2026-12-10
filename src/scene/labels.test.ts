@@ -228,7 +228,7 @@ function collectChapterCases(): Case[] {
             view: pane,
             phoneView: { ...pane, countsOff: true },
             focusDesktop: pane.show,
-            focusPhone: pane.show,
+            focusPhone: pane.phoneFocus ?? pane.show,
             desktopStage: { w: DESKTOP_STAGE.w, h: paneH },
             phoneStage: { w: PHONE_STAGE.w, h: PHONE_STAGE.h - 54 },
             desktopObstacles: stacked ? [{ x: 14, y: 12, w: captionW, h: 18 }] : [],

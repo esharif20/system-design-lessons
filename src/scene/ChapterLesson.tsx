@@ -234,7 +234,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         {panes.map((p, k) => (stacked || pane === k) && (
           <figure key={p.label} className="scn-pane" {...(stacked ? {} : { id: `pane-${k}`, role: "tabpanel", "aria-labelledby": `pane-tab-${k}` })}>
             {stacked && <figcaption className="scn-pane-label">{p.label}</figcaption>}
-            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={isPhone ? { ...p, countsOff: true } : p} focus={p.show} label={`${block.title}: ${p.label}`} />
+            <Scene {...common} maxPackets={Math.floor(maxPackets / 2)} view={isPhone ? { ...p, countsOff: true } : p} focus={(isPhone && p.phoneFocus) || p.show} label={`${block.title}: ${p.label}`} />
           </figure>
         ))}
       </div>

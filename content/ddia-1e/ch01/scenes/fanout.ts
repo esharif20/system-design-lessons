@@ -146,17 +146,19 @@ export const fanout: SceneSpec = {
           stacks: { store: "read.db.util" },
         },
         {
-          // The side-by-side miniature leaves the post store out for room; the write step shows it.
+          // The post store stays, as in the write step: it still takes every post, and reads skip it.
           label: "Fan-out on write",
-          show: ["readers", "author", "api", "cache"],
-          links: { read: "active", post: "active", "cache-read": "active", "cache-write": "active" },
+          show: ["readers", "author", "api", "store", "cache"],
+          phoneFocus: ["author", "api", "cache"],
+          links: { read: "active", post: "active", "store-write": "active", "cache-read": "active", "cache-write": "active" },
           flows: [
             { link: "read", op: "read", rate: "reads" },
             { link: "post", op: "write", rate: "posts" },
+            { link: "store-write", op: "write", rate: "posts" },
             { link: "cache-read", op: "read", rate: "reads" },
             { link: "cache-write", op: "fanout", rate: "posts", fanout: "followers" },
           ],
-          util: { cache: "write.cache.util" },
+          util: { store: "write.db.util", cache: "write.cache.util" },
         },
       ],
       chips: [

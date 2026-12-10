@@ -21,8 +21,9 @@ export type Entity = {
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
   scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
-  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place";
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "person" | "place" | "graph";
   rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
+  cols?: number; // table: columns drawn (default 2, a key column and the rest), e.g. 3 for (subject, predicate, object)
   priority?: number; // label priority when two labels collide (higher stays expanded)
 };
 
@@ -73,7 +74,8 @@ export type ViewSpec = {
 // A query over a table's rows: "loop" walks a cursor row by row (imperative code); "sweep" lights
 // every matching row at once (a declarative query). `match` lists the 0-based rows that qualify.
 export type Scan = { mode: "loop" | "sweep"; match: number[] };
-export type PaneSpec = ViewSpec & { label: string };
+// phoneFocus: on phones, frame these blocks of the pane; the rest stay drawn, partly off the edge.
+export type PaneSpec = ViewSpec & { label: string; phoneFocus?: string[] };
 
 // A flat chart beside (or instead of) the iso stage. Values come from series (arrays) and metrics.
 export type Series = Record<string, number[]>;
@@ -153,7 +155,7 @@ export type View = {
   // step's notes say which edge each number names.
   markTags?: boolean;
 };
-export type Pane = View & { label: string };
+export type Pane = View & { label: string; phoneFocus?: string[] };
 
 export type StepState = View & {
   id: string;

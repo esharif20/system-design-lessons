@@ -39,6 +39,13 @@ function Cursor({ x, y, w, rowD, rows, z, match, still }: { x: number; y: number
   );
 }
 
+// Where a table's column rules fall, as fractions of its width: two columns keep the narrow key column
+// of the first design; more columns share the width evenly, so (S, P, O) reads as three.
+export function colRules(cols = 2): number[] {
+  const n = Math.max(2, Math.min(5, cols));
+  return n === 2 ? [0.34] : Array.from({ length: n - 1 }, (_, i) => (i + 1) / n);
+}
+
 function Rows({ e, faces, rows, scan, still, kind }: { e: Entity; faces: Faces; rows: number; scan?: Scan; still: boolean; kind: "table" | "code" }) {
   const s = sizeOf(e);
   const k = e.scale ?? 1;
@@ -66,7 +73,7 @@ function Rows({ e, faces, rows, scan, still, kind }: { e: Entity; faces: Faces; 
           </g>
         );
       })}
-      {kind === "table" && <path d={seg(x + pad + iw * 0.34, y + pad, x + pad + iw * 0.34, y + s.d - pad, z)} {...LINE} strokeWidth={0.8} opacity={0.35} />}
+      {kind === "table" && colRules(e.cols).map((t) => <path key={t} d={seg(x + pad + iw * t, y + pad, x + pad + iw * t, y + s.d - pad, z)} {...LINE} strokeWidth={0.8} opacity={0.35} />)}
       {scan?.mode === "loop" && <Cursor x={x + pad} y={y0} w={iw} rowD={rowD} rows={rows} z={z} match={scan.match} still={still} />}
     </g>
   );
@@ -84,6 +91,14 @@ function DocLines({ e, rows, scan, still }: { e: Entity; rows: number; scan?: Sc
     <g>
       {/* The braces: a rule down the left edge, ticked at both ends. */}
       <path d={seg(x + pad, y + pad, x + pad, y + pad + rowD * rows, s.h)} {...LINE} strokeWidth={1.6} opacity={0.55} />
+      {/* Nesting: a bracket down the left of each run of indented lines, so an array inside the
+          document reads as a block within it. */}
+      {Array.from({ length: rows }, (_, r) => {
+        const lvl = DOC_INDENT[r % DOC_INDENT.length];
+        if (lvl < 1) return null;
+        const bx = x + pad + 0.18 * k + (lvl - 1) * 0.28 * k + 0.1 * k;
+        return <path key={`b${r}`} d={seg(bx, y + pad + rowD * r + 0.04 * k, bx, y + pad + rowD * (r + 1) - 0.04 * k, s.h)} {...LINE} strokeWidth={1.4} opacity={0.45} />;
+      })}
       {Array.from({ length: rows }, (_, r) => {
         const ind = DOC_INDENT[r % DOC_INDENT.length] * 0.28 * k;
         const ry = y + pad + rowD * (r + 0.5);
@@ -113,6 +128,12 @@ function VertexGlyph({ variant, cx, cy, z, size }: { variant?: Entity["variant"]
         <>
           <path d="M12 20s-5.5-5.4-5.5-9.5a5.5 5.5 0 0 1 11 0C17.5 14.6 12 20 12 20z" />
           <circle cx={12} cy={10.5} r={1.8} />
+        </>
+      ) : variant === "graph" ? (
+        // A graph store: four vertices and the edges between them, not one lone node.
+        <>
+          <path d="M6.5 7.5L17.5 6.5M6.5 7.5L7 17.5M17.5 6.5L17 17M7 17.5L17 17M6.5 7.5L17 17" />
+          {[[6.5, 7.5], [17.5, 6.5], [7, 17.5], [17, 17]].map(([gx, gy]) => <circle key={`${gx}`} cx={gx} cy={gy} r={2.4} fill={INK} fillOpacity={0.12} />)}
         </>
       ) : (
         <circle cx={12} cy={12} r={3} />
@@ -152,7 +173,7 @@ export function ModelShape({ e, faces, rows, scan, still, halo }: { e: Entity; f
         <g>
           {halo}
           <Cylinder cx={cx} cy={cy} r={VERTEX_R * k} h={s.h} faces={faces} />
-          <VertexGlyph variant={e.variant} cx={cx} cy={cy} z={s.h} size={0.95 * k} />
+          <VertexGlyph variant={e.variant} cx={cx} cy={cy} z={s.h} size={(e.variant === "graph" ? 1.3 : 0.95) * k} />
         </g>
       );
     }

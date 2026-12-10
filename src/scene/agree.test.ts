@@ -32,4 +32,38 @@ describe("pictures agree with the numbers", () => {
     const write = rates[step.flows.findIndex((f) => f.link === "db-write")];
     expect(read / write).toBeGreaterThan(20);
   });
+
+  it("a graph model is drawn as a graph, not one vertex", () => {
+    const lone = blocks.flatMap((b) => b.scene.entities)
+      .filter((e) => e.kind === "vertex" && /^(graph|graph stores|network model)$/i.test(e.label) && e.variant !== "graph")
+      .map((e) => e.label);
+    expect(lone).toEqual([]);
+  });
+
+  it("every query language the recap names is on the stage (layers/languages)", () => {
+    const block = blocks.find((b) => b.scene.id === "layers")!;
+    const step = bound(block).find((s) => s.id === "languages")!;
+    const stage = [...Object.values(step.tags), ...Object.values(step.linkTags ?? {})].join(" ");
+    for (const lang of ["SQL", "MapReduce", "Cypher", "SPARQL", "Datalog"]) {
+      expect(step.body.join(" ")).toContain(lang);
+      expect(stage).toContain(lang);
+    }
+  });
+
+  it("the property-graph tables hold the rows their captions list (graph-in-sql/tables)", () => {
+    const block = blocks.find((b) => b.scene.id === "graph-in-sql")!;
+    const step = bound(block).find((s) => s.id === "tables")!;
+    const listed = (id: string) => step.tags[id].split(",").length;
+    expect(step.rows?.vertices).toBe(listed("vertices"));
+    expect(step.rows?.edges).toBe(1);
+    expect(step.scan?.vertices.match.length).toBe(step.rows?.vertices);
+  });
+
+  it("the triple-store holds one row per statement drawn into it (triples-datalog/triples)", () => {
+    const block = blocks.find((b) => b.scene.id === "triples-datalog")!;
+    const step = bound(block).find((s) => s.id === "triples")!;
+    const statements = Object.values(step.linkTags ?? {}).filter((t) => /^\(.+, .+, .+\)$/.test(t));
+    expect(step.rows?.triples).toBe(statements.length);
+    expect(block.scene.entities.find((e) => e.id === "triples")?.cols).toBe(3);
+  });
 });
