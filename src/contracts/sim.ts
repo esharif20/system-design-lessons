@@ -37,6 +37,9 @@ export const Failure = z.object({
   durationS: z.number().positive(),
   kind: z.enum(["down", "slow"]),
   factor: z.number().positive().optional(), // for "slow": service time multiplier
+  // For "down": how many of the node's instances fail (app servers, workers, database replicas or
+  // shards); the rest keep serving. Absent, or at least the node's instance count: the whole node.
+  instances: z.number().int().positive().optional(),
 });
 
 export const Invariant = z.discriminatedUnion("kind", [
