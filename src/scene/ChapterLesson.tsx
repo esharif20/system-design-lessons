@@ -20,7 +20,7 @@ import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
 import { panesFitStacked } from "./fit";
 import { maskStep, PredictPanel, usePredictions } from "./Predict";
-import { applyWhatIf, WhatIfControl } from "./WhatIf";
+import { applyWhatIf, WhatIfControl, WhatIfShowing } from "./WhatIf";
 import { measureTextWidth, offStageTags, offStageCounts } from "./labels";
 import { MAX_PACKETS, MAX_PACKETS_PHONE } from "./packets";
 import { ChartView } from "./primitives/chart";
@@ -290,6 +290,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   }
 
   const control = step?.control;
+  const dimmed = !!(written?.whatIf && !asking && written.whatIf.options.some((o) => o.id === choice)); // the text describes the base
   const whatIf = written?.whatIf && !asking ? <WhatIfControl whatIf={written.whatIf} choice={choice} onChoose={setChoice} /> : null;
   const bi = item.scene?.block ?? 0;
 
@@ -398,6 +399,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
             <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} />
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
+            {written?.whatIf && !asking && <WhatIfShowing whatIf={written.whatIf} choice={choice} />}
             {written?.predict && (
               <PredictPanel
                 key={item.key}
@@ -409,7 +411,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 onAgain={() => preds.again(item.key)}
               />
             )}
-            {!asking && (step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text"><Rich text={p} terms={terms} /></p>)}
+            {!asking && (step ? step.body : sentences(item.lesson.text)).map((p, k) => <p key={k} className="scn-step-text" data-dimmed={dimmed || undefined}><Rich text={p} terms={terms} /></p>)}
             {isPhone && whatIf}
             {control && (
               <div className="scn-control">
@@ -433,7 +435,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 </span>
               </div>
             )}
-            {!asking && <div className="scn-callout" data-kind={step ? step.callout.kind : "key"}>
+            {!asking && <div className="scn-callout" data-kind={step ? step.callout.kind : "key"} data-dimmed={dimmed || undefined}>
               <span className="scn-callout-label">{CALLOUT_LABEL[step ? step.callout.kind : "key"]}</span>
               <p><Rich text={step ? step.callout.text : item.lesson.key} terms={terms} /></p>
             </div>}
@@ -444,7 +446,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
             </div>
             {step && !asking && step.changed.length > 0 && (
-              <div className="scn-changed">
+              <div className="scn-changed" data-dimmed={dimmed || undefined}>
                 <span className="scn-changed-label">What changed</span>
                 <ul>
                   {step.changed.map((c, k) => <li key={k} data-sign={c.sign}><span className="num" aria-hidden>{c.sign}</span><span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "−" ? "Removed: " : "Changed: "}</span>{c.text}</li>)}

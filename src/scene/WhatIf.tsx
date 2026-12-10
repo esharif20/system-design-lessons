@@ -30,7 +30,6 @@ export function WhatIfControl({ whatIf, choice, onChoose }: {
   const group = useRef<HTMLDivElement>(null);
   const all = [{ id: null, label: whatIf.base }, ...whatIf.options.map((o) => ({ id: o.id as string | null, label: o.label }))];
   const at = Math.max(0, all.findIndex((x) => x.id === choice));
-  const picked = whatIf.options.find((o) => o.id === choice);
 
   // A radiogroup: arrows move and choose, Home and End jump. The page's step keys stay out of it.
   const onKey = (e: React.KeyboardEvent) => {
@@ -64,12 +63,23 @@ export function WhatIfControl({ whatIf, choice, onChoose }: {
           ))}
         </div>
       </div>
-      {picked && (
-        <p className="scn-whatif-note" aria-live="polite" key={picked.id}>
-          {picked.note}{" "}
-          <span className="scn-whatif-src">{picked.ref ? `Book: ${picked.ref.section}` : "Our example"}</span>
-        </p>
-      )}
+    </div>
+  );
+}
+
+// The step panel's head while an option is chosen: what the stage shows now, and that the step's own
+// text below describes the step as written.
+export function WhatIfShowing({ whatIf, choice }: { whatIf: NonNullable<StepState["whatIf"]>; choice: string | null }) {
+  const picked = whatIf.options.find((o) => o.id === choice);
+  if (!picked) return null;
+  return (
+    <div className="scn-showing" aria-live="polite" key={picked.id}>
+      <span className="scn-showing-label">Showing: {picked.label}</span>
+      <p className="scn-whatif-note">
+        {picked.note}{" "}
+        <span className="scn-whatif-src">{picked.ref ? `Book: ${picked.ref.section}` : "Our example"}</span>
+      </p>
+      <p className="scn-showing-base">The text below describes {whatIf.base}.</p>
     </div>
   );
 }
