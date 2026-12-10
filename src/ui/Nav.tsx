@@ -84,7 +84,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
           System design<span className="text-accent">.</span>
         </Link>
 
-        <ul className="ms-auto hidden items-center gap-6 text-sm sm:flex">
+        <ul className="ms-auto hidden items-center gap-2 whitespace-nowrap text-sm sm:flex md:gap-6">
           {NAV_LINKS.map((l) => (
             <li key={l.label}>
               <Link
