@@ -23,7 +23,8 @@ const entities: Entity[] = [
   // Step 6.11: Datalog facts, rules, and the facts the rules derive.
   { id: "facts", kind: "table", tone: "async", rows: 5, at: onScreen(-160, 0, 2.4, 2), label: "Facts", priority: 4 },
   { id: "rules", kind: "code", rows: 3, at: onScreen(0, 170, 3, 2), label: "Rules", priority: 4 },
-  { id: "derived", kind: "table", rows: 3, at: onScreen(160, 0, 2.4, 2), label: "within_recursive", priority: 4 },
+  // Figure 2-6: rule 1 gives three rows, then two rule-2 rounds add two and one: six in all.
+  { id: "derived", kind: "table", rows: 6, at: onScreen(160, 0, 2.4, 2), label: "within_recursive", priority: 4 },
 ];
 
 const links: Link[] = [
@@ -53,7 +54,7 @@ export const triples: SceneSpec = {
       id: "triples",
       lesson: "6.7",
       name: "Triples",
-      title: "Triple-stores and Turtle",
+      title: "Triple-stores: three-part statements",
       tag: "setup",
       show: STATEMENTS,
       links: { married: "active", "lucy-t": "active", "alain-t": "active" },
@@ -64,7 +65,7 @@ export const triples: SceneSpec = {
       body: [
         "A triple-store holds every fact as subject, predicate, object, as in (Jim, likes, bananas).",
         "If the object is a plain value, the triple is a property, such as (lucy, age, 33).",
-        "If it is another vertex, the triple is an edge: (lucy, marriedTo, alain).",
+        "If it is another vertex, the triple is an edge: (lucy, marriedTo, alain). It is mostly the property graph, said another way.",
       ],
       callout: { kind: "key", text: "Triples express the same graph with one uniform statement shape." },
       changed: [{ sign: "+", text: "Every property and edge becomes a three-part statement" }],
@@ -103,7 +104,7 @@ export const triples: SceneSpec = {
       camera: { focus: ["sparql", "triples"] },
       body: [
         "SPARQL, pronounced \"sparkle\", queries triple-stores that use RDF.",
-        "It came before Cypher, and Cypher borrowed its pattern matching, so the two look alike.",
+        "Cypher's pattern matching comes from SPARQL, which is older, so the two read alike.",
         "The emigrants query is even shorter in SPARQL.",
       ],
       callout: { kind: "key", text: "RDF uses predicates for both properties and edges, so one syntax matches both." },
@@ -152,15 +153,15 @@ export const triples: SceneSpec = {
       show: ["facts", "rules", "derived"],
       links: { "facts-rules": "active", "rules-derived": "active", "derived-rules": "active" },
       flows: [{ link: "facts-rules", op: "read", rate: "rps" }, { link: "rules-derived", op: "write", rate: "rps" }, { link: "derived-rules", op: "read", rate: "rps" }],
-      scan: { derived: { mode: "loop", match: [0, 1, 2] } },
+      scan: { derived: { mode: "loop", match: [0, 1, 2, 3, 4, 5] } },
       tags: { facts: "within(idaho, usa)", rules: "migrated: Lucy", derived: "3 rounds" },
       camera: { focus: ["facts", "rules", "derived"] },
       body: [
         "Datalog is older than SPARQL and Cypher, and later languages build on it.",
-        "A fact is written predicate(subject, object). Rules define new predicates from facts and from other rules.",
-        "Round by round, the rules find North America, then the USA, then Idaho within North America (Figure 2-6).",
+        "A fact is written predicate(subject, object), and rules define new predicates from facts, from other rules, even from themselves.",
+        "Rule 1 names every place first. Rule 2 then climbs one WITHIN level per round, until Idaho is within North America (Figure 2-6).",
       ],
-      callout: { kind: "key", text: "Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data." },
+      callout: { kind: "key", text: "Datalog rules combine and reuse like functions, so a complex query grows piece by piece: awkward for one-offs, strong for complex data." },
       changed: [{ sign: "+", text: "Facts, rules and the facts the rules derive" }],
     }),
   ],

@@ -71,7 +71,7 @@ export const normalise: SceneSpec = {
       body: [
         "The résumé stores region_id, not the words \"Greater Seattle Area\".",
         "The words live in one place and everything else points at them.",
-        "People never read the ID, so it never has to change. Removing duplicates like this is normalisation.",
+        "Because people never read the ID, nothing ever forces it to change. Removing duplicates like this is normalisation.",
       ],
       callout: { kind: "key", text: "Store human-meaningful text once and refer to it by ID, so a change is one write, not many." },
       changed: [{ sign: "+", text: "A regions table every résumé points at" }],
