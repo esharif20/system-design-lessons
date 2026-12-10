@@ -40,18 +40,18 @@ describe("POST /api/tutor and /api/tutor/explain", () => {
   it("returns the hint shape without the internal source", async () => {
     const c = await ctx();
     const { sessionId } = await (await tutorStartRoute(post({ problemId: P }), c)).json();
-    const res = await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: start }, runs: 1 }), c);
+    const res = await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: start } }), c);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body).sort()).toEqual(["ceiling", "cites", "hintMd", "hintsLeft", "rung"]);
-    expect((await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: start }, runs: -1 }), c)).status).toBe(400);
+    expect((await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: { version: 1, nodes: "x" } } }), c)).status).toBe(400);
   });
 
   it("checks the switch on every call, not only at the start", async () => {
     const c = await ctx();
     const { sessionId } = await (await tutorStartRoute(post({ problemId: P }), c)).json();
     const off = { ...c, aiAccess: "owner" as const };
-    expect((await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: start }, runs: 1 }), off)).status).toBe(403);
-    expect((await tutorExplainRoute(post({ sessionId, problemId: P, trigger: "solved", text: "x" }), off)).status).toBe(403);
+    expect((await tutorHintRoute(post({ sessionId, problemId: P, design: { graph: start } }), off)).status).toBe(403);
+    expect((await tutorExplainRoute(post({ sessionId, problemId: P, trigger: "solved", design: { graph: start }, text: "x" }), off)).status).toBe(403);
   });
 });

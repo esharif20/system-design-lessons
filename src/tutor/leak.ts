@@ -21,6 +21,34 @@ function allowed(x: number, ok: readonly number[]): boolean {
   return FREE.includes(x) || ok.some((a) => near(a) || (Math.abs(a) <= 1 && near(a * 100)));
 }
 
+// Numbers written as words ("ten times", "twenty-five", "a thousand"). "A hundred" and "a thousand"
+// count as 100 and 1,000; "half" and "twice" are left alone as ordinary speech.
+const UNITS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const SCALES: Record<string, number> = { hundred: 100, thousand: 1000, million: 1_000_000 };
+const NUMBER_WORD = [...Object.keys(UNITS), ...Object.keys(TENS), ...Object.keys(SCALES)].join("|");
+const WORD_RUN = new RegExp(`\\b(?:a\\s+)?(?:(?:${NUMBER_WORD})(?:[\\s-]+(?:and\\s+)?)?)+\\b`, "gi");
+export function wordNumbers(text: string): { text: string; value: number }[] {
+  const out: { text: string; value: number }[] = [];
+  for (const m of text.matchAll(WORD_RUN)) {
+    const words = m[0].toLowerCase().split(/[\s-]+/).filter((w) => w && w !== "and");
+    let total = 0, part = 0, any = false;
+    for (const w of words) {
+      if (w === "a") part = 1;
+      else if (w in UNITS) part += UNITS[w];
+      else if (w in TENS) part += TENS[w];
+      else if (w === "hundred") part = (part || 1) * 100;
+      else {
+        total += (part || 1) * SCALES[w];
+        part = 0;
+      }
+      any ||= w !== "a";
+    }
+    if (any) out.push({ text: m[0].trim(), value: total + part });
+  }
+  return out;
+}
+
 export function findLeaks(hintMd: string, g: Pick<Ground, "missing" | "referenceLists" | "numbers" | "learnerWords">): Leak[] {
   const leaks: Leak[] = [];
   for (const w of g.missing) if (mentions(hintMd, w)) leaks.push({ kind: "names_missing", detail: w });
@@ -37,5 +65,6 @@ export function findLeaks(hintMd: string, g: Pick<Ground, "missing" | "reference
     const x = Number(m[0].replace(/,/g, ""));
     if (Number.isFinite(x) && !allowed(x, g.numbers)) leaks.push({ kind: "number", detail: m[0] });
   }
+  for (const w of wordNumbers(hintMd)) if (!allowed(w.value, g.numbers)) leaks.push({ kind: "number", detail: w.text });
   return leaks;
 }

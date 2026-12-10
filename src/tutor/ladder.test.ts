@@ -47,6 +47,16 @@ describe("findLeaks", () => {
   it("rejects a hint listing a reference design's parts", () => {
     expect(findLeaks("Put a load balancer, app server and replica set in front.", g).map((l) => l.kind)).toEqual(["reference_list"]);
   });
+  // GH-67 review 3 and 5: "-ing" names are their own words, and numbers written out count too.
+  it("rejects load balancing, rate limiting and written-out numbers", () => {
+    const lb = { ...g, missing: ["load balancer", "load balancing"] };
+    expect(findLeaks("Spread requests across several servers with load balancing.", lb).map((l) => l.kind)).toEqual(["names_missing"]);
+    expect(findLeaks("Rate limiting would help.", { ...g, missing: ["rate limiter", "rate limiting"] }).map((l) => l.kind)).toEqual(["names_missing"]);
+    expect(findLeaks("Your p99 is about ten times the limit.", g).map((l) => l.detail)).toEqual(["ten"]);
+    expect(findLeaks("Try twenty-five instances.", g).map((l) => l.detail)).toEqual(["twenty-five"]);
+    expect(findLeaks("One part, and a thousand requests a second.", g)).toEqual([]);
+  });
+
   it("rejects numbers the run did not produce", () => {
     expect(findLeaks("Try 4 instances and a 0.9 hit rate.", g).map((l) => l.detail)).toEqual(["4", "0.9"]);
     expect(findLeaks("About 1,000 a second.", g)).toEqual([]);

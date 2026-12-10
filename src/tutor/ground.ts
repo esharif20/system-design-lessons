@@ -5,6 +5,7 @@ import { type ComponentType, type DesignGraph, type Problem, type SimEngine } fr
 import { problemFeedback, type ProblemFeedback } from "@/src/problems/feedback";
 import { modelFeedback, type ModelFeedback } from "@/src/problems/model";
 import type { ParamValues } from "@/src/problems/variant";
+import { wordNumbers } from "./leak";
 
 export type Ground = {
   problem: Problem;
@@ -19,27 +20,30 @@ export type Ground = {
   referenceLists: string[][]; // each reference design's parts, by label or type, which a hint below rung 5 must not list
   learnerWords: string[]; // the same words for the learner's own parts
   bottleneck?: string; // the busiest part's label or type on the main test case
-  feedback: { lines: { type: "essential" | "actionable" | "note"; md: string }[] };
+  feedback: { lines: { type: "essential" | "actionable" | "note"; md: string }[]; values: Record<string, string | number> };
 };
 
+// The words that name each part, the "-ing" forms listed rather than guessed from suffix rules (GH-67
+// review: "load balancing" is not "load balancer" plus a suffix).
 export const TYPE_WORDS: Record<ComponentType, string[]> = {
   client: ["client"],
-  load_balancer: ["load balancer"],
+  load_balancer: ["load balancer", "load balancing", "balancer"],
   app_server: ["app server", "application server"],
-  cache: ["cache"],
+  cache: ["cache", "caching"],
   database: ["database"],
-  queue: ["queue"],
+  queue: ["queue", "queueing", "queuing"],
   llm_call: ["model call", "llm"],
   cdn: ["cdn"],
   object_store: ["object store"],
   search_index: ["search index"],
   api_gateway: ["api gateway", "gateway"],
-  worker: ["worker"],
-  rate_limiter: ["rate limiter", "limiter"],
+  worker: ["worker", "background job"],
+  rate_limiter: ["rate limiter", "rate limiting", "limiter", "throttling"],
 };
 const STORE_WORDS = { relational: ["relational", "sql table", "tables"], document: ["document"], graph: ["graph database", "property graph"] } as const;
 
-const numbersIn = (text: string) => [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => Number(m[0].replace(/,/g, ""))).filter(Number.isFinite);
+// Digits and written-out numbers ("nine in ten"), both of which a hint may repeat.
+const numbersIn = (text: string) => [...[...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => Number(m[0].replace(/,/g, ""))), ...wordNumbers(text).map((w) => w.value)].filter(Number.isFinite);
 const bestOf = (p: Problem) => [...p.approaches].sort((a, b) => b.rank - a.rank)[0];
 
 function common(problem: Problem) {
