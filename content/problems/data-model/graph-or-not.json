@@ -1,0 +1,667 @@
+{
+  "pattern": "P5",
+  "secondary": [],
+  "format": "pick",
+  "grading": "model",
+  "params": {},
+  "palette": [
+    "database"
+  ],
+  "id": "graph-or-not",
+  "title": "Do you need a graph database",
+  "tier": "core",
+  "minutes": 10,
+  "briefMd": "A professional network wants three features: people you may know (members two connections away), climbing from a place to its country through nested places, and a profile card showing a member's home and employer. Each member has about 20 connections, and places nest four levels deep today, more later.\n\nPick where the data lives and how the links are stored. Each feature should be one query to the database.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 78,
+      "section": "Property Graphs"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 83,
+      "section": "Graph Queries in SQL"
+    }
+  ],
+  "domain": {
+    "entities": [
+      {
+        "id": "person",
+        "label": "Member",
+        "count": 5000000
+      },
+      {
+        "id": "place",
+        "label": "Place",
+        "count": 50000
+      },
+      {
+        "id": "employer",
+        "label": "Employer",
+        "count": 100000
+      }
+    ],
+    "relationships": [
+      {
+        "id": "knows",
+        "from": "person",
+        "to": "person",
+        "label": "Connections",
+        "cardinality": "many_to_many",
+        "per": 20
+      },
+      {
+        "id": "within",
+        "from": "place",
+        "to": "place",
+        "label": "Place within a place",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "lives_in",
+        "from": "person",
+        "to": "place",
+        "label": "Member's home",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "works_at",
+        "from": "person",
+        "to": "employer",
+        "label": "Member's employer",
+        "cardinality": "many_to_one",
+        "per": 1
+      }
+    ]
+  },
+  "workload": [
+    {
+      "id": "people-you-may-know",
+      "label": "People you may know",
+      "kind": "traverse",
+      "perSecond": 300,
+      "entity": "person",
+      "via": "knows",
+      "depth": 2,
+      "maxDepth": 4
+    },
+    {
+      "id": "place-to-country",
+      "label": "Climb from a place to its country",
+      "kind": "traverse",
+      "perSecond": 500,
+      "entity": "place",
+      "via": "within",
+      "depth": 4,
+      "maxDepth": 8
+    },
+    {
+      "id": "profile-card",
+      "label": "Show a profile card",
+      "kind": "read",
+      "perSecond": 2000,
+      "entity": "person",
+      "follow": [
+        "lives_in",
+        "works_at"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "one-query-pymk",
+      "label": "People you may know is one query",
+      "op": "people-you-may-know",
+      "metric": "roundTrips",
+      "max": 1
+    },
+    {
+      "id": "one-query-climb",
+      "label": "Climbing to the country is one query",
+      "op": "place-to-country",
+      "metric": "roundTrips",
+      "max": 1
+    },
+    {
+      "id": "one-query-card",
+      "label": "A profile card is one query",
+      "op": "profile-card",
+      "metric": "roundTrips",
+      "max": 1
+    }
+  ],
+  "approaches": [
+    {
+      "id": "property-graph",
+      "rank": 2,
+      "title": "A property graph",
+      "model": {
+        "stores": [
+          {
+            "id": "graph",
+            "kind": "graph",
+            "label": "Graph database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "graph"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "graph"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "graph"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:graph"
+      ],
+      "unless": [
+        "stores:many"
+      ],
+      "tradeoffsMd": "Wins on queries that walk links: a traversal follows connections or places for as many steps as it needs, in one query, and the depth can grow without rewriting it.\n\nLoses on familiarity and tooling. A second kind of database to run, and the profile card, a plain lookup, gains nothing from it.",
+      "expect": [
+        {
+          "testCase": "counts",
+          "pass": [
+            "one-query-pymk",
+            "one-query-climb",
+            "one-query-card"
+          ],
+          "fail": []
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "People you may know is one query of %{people-you-may-know.hops} hops reaching %{people-you-may-know.lookups} records, and climbing to the country is %{place-to-country.hops} hops."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 82,
+          "section": "The Cypher Query Language"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 78,
+          "section": "Property Graphs"
+        }
+      ]
+    },
+    {
+      "id": "recursive-sql",
+      "rank": 1,
+      "title": "Tables with recursive queries",
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "main"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "main"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:relational",
+        "rel:within.reference"
+      ],
+      "unless": [],
+      "tradeoffsMd": "Wins on staying with one familiar database: a recursive query climbs places to any depth, and two joins find friends of friends.\n\nLoses on how the query reads and grows. Each extra step of people you may know is another join, and recursive queries are harder to write and tune than a traversal.",
+      "expect": [
+        {
+          "testCase": "counts",
+          "pass": [
+            "one-query-pymk",
+            "one-query-climb",
+            "one-query-card"
+          ],
+          "fail": []
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Climbing to the country is one recursive query %{place-to-country.joinDepth} joins deep; people you may know is %{people-you-may-know.joinDepth} joins."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 83,
+          "section": "Graph Queries in SQL"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "document-id-lists",
+      "title": "Documents holding lists of ids",
+      "model": {
+        "stores": [
+          {
+            "id": "docs",
+            "kind": "document",
+            "label": "Document store"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "docs"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "docs"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "docs"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:document",
+        "rel:within.reference"
+      ],
+      "unless": [
+        "store:graph"
+      ],
+      "whyMd": "Each document lists the ids it links to, but the database cannot follow them. The application fetches each level itself: climbing to the country takes %{place-to-country.roundTrips} queries and people you may know %{people-you-may-know.roundTrips}.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "one-query-pymk",
+            "one-query-climb",
+            "one-query-card"
+          ]
+        },
+        {
+          "kind": "count",
+          "op": "place-to-country",
+          "metric": "roundTrips",
+          "min": 5
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 64,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "nested-places",
+      "title": "Documents with places nested inside each other",
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "document"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "main"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "main"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "embedded"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "embedded"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:document",
+        "rel:within.embedded"
+      ],
+      "unless": [],
+      "whyMd": "Nesting the place chain makes the climb one read, but connections still have to be fetched level by level: people you may know takes %{people-you-may-know.roundTrips} queries, and a profile card %{profile-card.roundTrips}.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "one-query-pymk",
+            "one-query-card"
+          ]
+        },
+        {
+          "kind": "count",
+          "op": "place-to-country",
+          "metric": "roundTrips",
+          "max": 1
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 64,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "graph-plus-documents",
+      "title": "A graph for people and places, documents for employers",
+      "model": {
+        "stores": [
+          {
+            "id": "d",
+            "kind": "document"
+          },
+          {
+            "id": "g",
+            "kind": "graph"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "g"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "g"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "d"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:graph",
+        "stores:many"
+      ],
+      "unless": [],
+      "whyMd": "The traversals are one query each, but the profile card now needs both stores: %{profile-card.roundTrips} queries. Splitting data across databases costs a round trip wherever a feature needs both.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "one-query-card"
+          ]
+        },
+        {
+          "kind": "count",
+          "op": "profile-card",
+          "metric": "roundTrips",
+          "min": 2
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 64,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    }
+  ]
+}

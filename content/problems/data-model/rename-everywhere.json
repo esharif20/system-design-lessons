@@ -1,0 +1,801 @@
+{
+  "pattern": "P5",
+  "secondary": [],
+  "format": "pick",
+  "grading": "model",
+  "params": {},
+  "palette": [
+    "database"
+  ],
+  "id": "rename-everywhere",
+  "title": "Rename a user everywhere",
+  "tier": "core",
+  "minutes": 8,
+  "briefMd": "The same professional network now has a complaint: a member changed their photo, and their old face still shows on recommendations they wrote. About 50 members change a photo every second.\n\nChoose how profiles are stored so that a change is made in one place: a new photo, an organisation's new name or a renamed region should each rewrite one record. A profile must still be one query.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 57,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 2,
+      "page": 58,
+      "section": "Many-to-One and Many-to-Many Relationships"
+    }
+  ],
+  "domain": {
+    "entities": [
+      {
+        "id": "member",
+        "label": "Member",
+        "count": 20000000
+      },
+      {
+        "id": "position",
+        "label": "Position",
+        "count": 60000000
+      },
+      {
+        "id": "education",
+        "label": "School attended",
+        "count": 40000000
+      },
+      {
+        "id": "region",
+        "label": "Region",
+        "count": 2000
+      },
+      {
+        "id": "org",
+        "label": "Organisation",
+        "count": 1000000
+      },
+      {
+        "id": "recommendation",
+        "label": "Recommendation",
+        "count": 40000000
+      }
+    ],
+    "relationships": [
+      {
+        "id": "positions",
+        "from": "member",
+        "to": "position",
+        "label": "Member's positions",
+        "cardinality": "one_to_many",
+        "per": 3
+      },
+      {
+        "id": "works_at",
+        "from": "position",
+        "to": "org",
+        "label": "Position's organisation",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "schools",
+        "from": "member",
+        "to": "education",
+        "label": "Member's schools",
+        "cardinality": "one_to_many",
+        "per": 2
+      },
+      {
+        "id": "studied_at",
+        "from": "education",
+        "to": "org",
+        "label": "School's organisation",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "lives_in",
+        "from": "member",
+        "to": "region",
+        "label": "Member's region",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "recommendations",
+        "from": "member",
+        "to": "recommendation",
+        "label": "Recommendations received",
+        "cardinality": "one_to_many",
+        "per": 2
+      },
+      {
+        "id": "written_by",
+        "from": "recommendation",
+        "to": "member",
+        "label": "Recommendation's author",
+        "cardinality": "many_to_one",
+        "per": 1
+      }
+    ]
+  },
+  "workload": [
+    {
+      "id": "view-profile",
+      "label": "Show a profile",
+      "kind": "read",
+      "perSecond": 4200,
+      "entity": "member",
+      "follow": [
+        "positions",
+        "works_at",
+        "schools",
+        "studied_at",
+        "lives_in",
+        "recommendations",
+        "written_by"
+      ]
+    },
+    {
+      "id": "org-people",
+      "label": "List an organisation's people",
+      "kind": "read",
+      "perSecond": 200,
+      "entity": "org",
+      "follow": [
+        "works_at",
+        "positions"
+      ]
+    },
+    {
+      "id": "rename-org",
+      "label": "Rename an organisation",
+      "kind": "update",
+      "perSecond": 0.1,
+      "entity": "org"
+    },
+    {
+      "id": "new-photo",
+      "label": "Change a member's photo",
+      "kind": "update",
+      "perSecond": 50,
+      "entity": "member"
+    },
+    {
+      "id": "rename-region",
+      "label": "Rename a region",
+      "kind": "update",
+      "perSecond": 0.001,
+      "entity": "region"
+    }
+  ],
+  "checks": [
+    {
+      "id": "cheap-photo",
+      "label": "A new photo rewrites one record",
+      "op": "new-photo",
+      "metric": "copiesUpdated",
+      "max": 1
+    },
+    {
+      "id": "cheap-org-rename",
+      "label": "Renaming an organisation rewrites one record",
+      "op": "rename-org",
+      "metric": "copiesUpdated",
+      "max": 1
+    },
+    {
+      "id": "cheap-region-rename",
+      "label": "Renaming a region rewrites one record",
+      "op": "rename-region",
+      "metric": "copiesUpdated",
+      "max": 1
+    },
+    {
+      "id": "one-query-view",
+      "label": "A profile is still one query",
+      "op": "view-profile",
+      "metric": "roundTrips",
+      "max": 1
+    }
+  ],
+  "approaches": [
+    {
+      "id": "json-columns",
+      "rank": 2,
+      "title": "Embed a profile's own lists, reference shared things",
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 20000000,
+            "store": "main"
+          },
+          {
+            "id": "position",
+            "label": "Position",
+            "count": 60000000,
+            "store": "main"
+          },
+          {
+            "id": "education",
+            "label": "School attended",
+            "count": 40000000,
+            "store": "main"
+          },
+          {
+            "id": "region",
+            "label": "Region",
+            "count": 2000,
+            "store": "main"
+          },
+          {
+            "id": "org",
+            "label": "Organisation",
+            "count": 1000000,
+            "store": "main"
+          },
+          {
+            "id": "recommendation",
+            "label": "Recommendation",
+            "count": 40000000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "positions",
+            "from": "member",
+            "to": "position",
+            "label": "Member's positions",
+            "cardinality": "one_to_many",
+            "per": 3,
+            "storage": "embedded"
+          },
+          {
+            "id": "works_at",
+            "from": "position",
+            "to": "org",
+            "label": "Position's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "schools",
+            "from": "member",
+            "to": "education",
+            "label": "Member's schools",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "studied_at",
+            "from": "education",
+            "to": "org",
+            "label": "School's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "member",
+            "to": "region",
+            "label": "Member's region",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "recommendations",
+            "from": "member",
+            "to": "recommendation",
+            "label": "Recommendations received",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "written_by",
+            "from": "recommendation",
+            "to": "member",
+            "label": "Recommendation's author",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:relational",
+        "rel:positions.embedded",
+        "rel:written_by.reference"
+      ],
+      "unless": [],
+      "tradeoffsMd": "Wins because every shared thing has one home. A photo, an organisation's name and a region's name are each stored once and pointed at, so a change is one write and everyone sees it on the next read. The profile's own lists stay inside it, so a profile is still one query.\n\nLoses a few joins on every profile read, the price of never going stale.",
+      "expect": [
+        {
+          "testCase": "counts",
+          "pass": [
+            "cheap-photo",
+            "cheap-org-rename",
+            "cheap-region-rename",
+            "one-query-view"
+          ],
+          "fail": []
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "A new photo rewrites %{new-photo.copiesUpdated} record and renaming a region rewrites %{rename-region.copiesUpdated}. A profile is still %{view-profile.roundTrips} query."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 68,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "normalised-tables",
+      "rank": 1,
+      "title": "Normalised tables",
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 20000000,
+            "store": "main"
+          },
+          {
+            "id": "position",
+            "label": "Position",
+            "count": 60000000,
+            "store": "main"
+          },
+          {
+            "id": "education",
+            "label": "School attended",
+            "count": 40000000,
+            "store": "main"
+          },
+          {
+            "id": "region",
+            "label": "Region",
+            "count": 2000,
+            "store": "main"
+          },
+          {
+            "id": "org",
+            "label": "Organisation",
+            "count": 1000000,
+            "store": "main"
+          },
+          {
+            "id": "recommendation",
+            "label": "Recommendation",
+            "count": 40000000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "positions",
+            "from": "member",
+            "to": "position",
+            "label": "Member's positions",
+            "cardinality": "one_to_many",
+            "per": 3,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "position",
+            "to": "org",
+            "label": "Position's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "schools",
+            "from": "member",
+            "to": "education",
+            "label": "Member's schools",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "reference"
+          },
+          {
+            "id": "studied_at",
+            "from": "education",
+            "to": "org",
+            "label": "School's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "member",
+            "to": "region",
+            "label": "Member's region",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "recommendations",
+            "from": "member",
+            "to": "recommendation",
+            "label": "Recommendations received",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "reference"
+          },
+          {
+            "id": "written_by",
+            "from": "recommendation",
+            "to": "member",
+            "label": "Recommendation's author",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "matches": [
+        "store:relational",
+        "rel:positions.reference"
+      ],
+      "unless": [],
+      "tradeoffsMd": "Wins on updates for the same reason: nothing is stored twice. Each fact lives in one row.\n\nLoses on reads: a profile joins positions, schools and recommendations as separate tables, so one profile reads %{view-profile.lookups} records. Fine here; it is the next thing to watch as profiles grow.",
+      "expect": [
+        {
+          "testCase": "counts",
+          "pass": [
+            "cheap-photo",
+            "cheap-org-rename",
+            "cheap-region-rename",
+            "one-query-view"
+          ],
+          "fail": []
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "Every change rewrites one record. A profile is %{view-profile.roundTrips} query, %{view-profile.joinDepth} joins deep, reading %{view-profile.lookups} records."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 56,
+          "section": "The Object-Relational Mismatch"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "copy-author-names",
+      "title": "Copy authors' names and photos into recommendations",
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 20000000,
+            "store": "main"
+          },
+          {
+            "id": "position",
+            "label": "Position",
+            "count": 60000000,
+            "store": "main"
+          },
+          {
+            "id": "education",
+            "label": "School attended",
+            "count": 40000000,
+            "store": "main"
+          },
+          {
+            "id": "region",
+            "label": "Region",
+            "count": 2000,
+            "store": "main"
+          },
+          {
+            "id": "org",
+            "label": "Organisation",
+            "count": 1000000,
+            "store": "main"
+          },
+          {
+            "id": "recommendation",
+            "label": "Recommendation",
+            "count": 40000000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "positions",
+            "from": "member",
+            "to": "position",
+            "label": "Member's positions",
+            "cardinality": "one_to_many",
+            "per": 3,
+            "storage": "embedded"
+          },
+          {
+            "id": "works_at",
+            "from": "position",
+            "to": "org",
+            "label": "Position's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "schools",
+            "from": "member",
+            "to": "education",
+            "label": "Member's schools",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "studied_at",
+            "from": "education",
+            "to": "org",
+            "label": "School's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "member",
+            "to": "region",
+            "label": "Member's region",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "recommendations",
+            "from": "member",
+            "to": "recommendation",
+            "label": "Recommendations received",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "written_by",
+            "from": "recommendation",
+            "to": "member",
+            "label": "Recommendation's author",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          }
+        ]
+      },
+      "matches": [
+        "store:relational",
+        "rel:written_by.copied"
+      ],
+      "unless": [],
+      "whyMd": "This is the complaint. Each recommendation keeps its own copy of the author's photo, so a new photo rewrites %{new-photo.copiesUpdated} records, and any copy the update misses stays stale. In problem 8 the same choice passed; there, nothing asked how often photos change.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "cheap-photo"
+          ]
+        },
+        {
+          "kind": "count",
+          "op": "new-photo",
+          "metric": "copiesUpdated",
+          "min": 3
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 58,
+          "section": "Many-to-One and Many-to-Many Relationships"
+        }
+      ]
+    },
+    {
+      "id": "copied-documents",
+      "title": "One document per profile, with everything copied in",
+      "model": {
+        "stores": [
+          {
+            "id": "profiles",
+            "kind": "document",
+            "label": "Profile documents"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 20000000,
+            "store": "profiles"
+          },
+          {
+            "id": "position",
+            "label": "Position",
+            "count": 60000000,
+            "store": "profiles"
+          },
+          {
+            "id": "education",
+            "label": "School attended",
+            "count": 40000000,
+            "store": "profiles"
+          },
+          {
+            "id": "region",
+            "label": "Region",
+            "count": 2000,
+            "store": "profiles"
+          },
+          {
+            "id": "org",
+            "label": "Organisation",
+            "count": 1000000,
+            "store": "profiles"
+          },
+          {
+            "id": "recommendation",
+            "label": "Recommendation",
+            "count": 40000000,
+            "store": "profiles"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "positions",
+            "from": "member",
+            "to": "position",
+            "label": "Member's positions",
+            "cardinality": "one_to_many",
+            "per": 3,
+            "storage": "embedded"
+          },
+          {
+            "id": "works_at",
+            "from": "position",
+            "to": "org",
+            "label": "Position's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          },
+          {
+            "id": "schools",
+            "from": "member",
+            "to": "education",
+            "label": "Member's schools",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "studied_at",
+            "from": "education",
+            "to": "org",
+            "label": "School's organisation",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          },
+          {
+            "id": "lives_in",
+            "from": "member",
+            "to": "region",
+            "label": "Member's region",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          },
+          {
+            "id": "recommendations",
+            "from": "member",
+            "to": "recommendation",
+            "label": "Recommendations received",
+            "cardinality": "one_to_many",
+            "per": 2,
+            "storage": "embedded"
+          },
+          {
+            "id": "written_by",
+            "from": "recommendation",
+            "to": "member",
+            "label": "Recommendation's author",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          }
+        ]
+      },
+      "matches": [
+        "rel:works_at.copied",
+        "rel:lives_in.copied"
+      ],
+      "unless": [],
+      "whyMd": "Every shared name is copied into every profile that shows it. Renaming a region rewrites %{rename-region.copiesUpdated} records and renaming an organisation %{rename-org.copiesUpdated}.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "cheap-photo",
+            "cheap-org-rename",
+            "cheap-region-rename"
+          ]
+        },
+        {
+          "kind": "count",
+          "op": "rename-region",
+          "metric": "copiesUpdated",
+          "min": 10000
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 57,
+          "section": "Many-to-One and Many-to-Many Relationships"
+        }
+      ]
+    }
+  ]
+}

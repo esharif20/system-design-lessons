@@ -29,10 +29,13 @@ export function capstones(root = path.join(process.cwd(), "content")): Capstone[
   return out;
 }
 
+// Problems graded by data-model counts have no board; they stay out until the page can play them.
+const playable = (p: Problem) => p.grading === "sim";
+
 export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
   return {
     patterns: loadPatterns(),
-    problems: loadProblems().map(({ id, title, pattern, tier, minutes }) => ({ id, title, pattern, tier, minutes })),
+    problems: loadProblems().filter(playable).map(({ id, title, pattern, tier, minutes }) => ({ id, title, pattern, tier, minutes })),
   };
 }
 
@@ -47,6 +50,7 @@ export function problemPage(id: string): { problem: Problem; pattern: Pattern; t
   } catch {
     return null;
   }
+  if (!playable(problem)) return null;
   const terms = new Map<string, PublicTerm>();
   for (const r of problem.refs) {
     try {
