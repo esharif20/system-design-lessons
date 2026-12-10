@@ -26,25 +26,27 @@ export function SplitView({ mineElements, mineResult, reference, refResult, comp
   const r = refResult ? row(refResult) : null;
   const share = compare && m ? beatShare(compare, reference.id, "mine", m.key) : null;
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-white" role="dialog" aria-label={`${reference.title} next to your design`}>
-      <div className="flex items-center justify-between border-b border-neutral-300 px-4 py-2">
-        <h2 className="font-medium">{reference.title}</h2>
-        <button type="button" onClick={onClose} className="border border-neutral-300 px-3 py-1 text-sm">Close</button>
+    <div className="absolute inset-0 z-20 flex flex-col bg-paper" role="dialog" aria-label={`${reference.title} next to your design`}>
+      <div className="flex items-center justify-between gap-3 border-b border-grid-major px-4 py-2">
+        <h2 className="t-h3">{reference.title}</h2>
+        <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-lg border border-grid-major px-4 text-sm font-medium">Close</button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-neutral-300">
+      <div className="grid min-h-0 flex-1 grid-rows-2 divide-y divide-grid-major sm:grid-cols-2 sm:grid-rows-1 sm:divide-x sm:divide-y-0">
         <div className="relative"><p className="absolute left-3 top-2 z-10 text-[13px] font-medium text-muted">Your board</p><ReadOnlyLoader source={{ kind: "elements", elements: mineElements }} /></div>
         <div className="relative"><p className="absolute left-3 top-2 z-10 text-[13px] font-medium text-muted">Reference</p><ReadOnlyLoader source={{ kind: "graph", graph: reference.graph as DesignGraph }} /></div>
       </div>
-      <div className="border-t border-neutral-300 p-4 text-sm">
-        <table className="w-full max-w-md font-mono text-xs tabular-nums">
-          <thead><tr className="text-left text-neutral-500"><th className="font-normal"> </th><th className="font-normal">You</th><th className="font-normal">Reference</th></tr></thead>
+      <div className="t-ui grid max-h-[40%] shrink-0 gap-x-8 gap-y-2 overflow-y-auto border-t border-grid-major p-4 sm:grid-cols-2">
+        <table className="num w-full max-w-md self-start text-[13px]">
+          <thead><tr className="text-left text-muted"><th className="font-normal"> </th><th className="font-normal">You</th><th className="font-normal">Reference</th></tr></thead>
           <tbody>
             <tr><td>p99 {m?.key ? `(${opOf(m.key)})` : ""}</td><td>{m ? ms(m.p99) : "n/a"}</td><td>{r ? ms(r.p99) : "n/a"}</td></tr>
             <tr><td>Monthly cost</td><td>{m ? formatGbp(m.cost) : "n/a"}</td><td>{r ? formatGbp(r.cost) : "n/a"}</td></tr>
           </tbody>
         </table>
-        {share !== null && <p className="mt-2">The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs.</p>}
-        <p className="mt-2 max-w-prose text-neutral-700">{reference.whyMd}</p>
+        <div className="max-w-[34rem]">
+        {share !== null && <p>The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs.</p>}
+        <p className="mt-2 first:mt-0">{reference.whyMd}</p>
+        </div>
       </div>
     </div>
   );
