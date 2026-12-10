@@ -4,7 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { TIER_LABEL } from "@/src/practice/filter";
 import { problemPage } from "@/src/practice/data";
+import { Limits } from "@/src/practice/Limits";
+import { ModelBoard } from "@/src/practice/ModelBoard";
+import { PredictQuestion } from "@/src/practice/PredictQuestion";
 import { ProblemBoard } from "@/src/practice/ProblemBoard";
+import { SpotQuestion } from "@/src/practice/SpotQuestion";
+import { TutorProvider } from "@/src/practice/tutorClient";
 import { Prose } from "@/src/practice/Prose";
 import { citation } from "@/src/explainer/parse";
 
@@ -25,8 +30,19 @@ async function Problem({ params }: { params: Params }) {
         <div className="t-body max-w-[68ch]"><Prose md={problem.briefMd} terms={terms} /></div>
         <p className="t-caption">{problem.refs.map(citation).join("; ")}</p>
       </header>
-      {/* Keyed so that moving between problems starts a fresh board. */}
-      <ProblemBoard key={problem.id} problem={problem} terms={terms} />
+      {/* Keyed so that moving between problems starts afresh, with a new tutor session. */}
+      <TutorProvider key={problem.id} problemId={problem.id}>
+      {problem.predict ? (
+        <PredictQuestion key={problem.id} problem={problem} terms={terms} fix={problem.approaches.length > 0 ? <ProblemBoard problem={problem} terms={terms} /> : undefined} />
+      ) : problem.spot ? (
+        <SpotQuestion key={problem.id} problem={problem} terms={terms} />
+      ) : problem.grading === "model" ? (
+        <ModelBoard key={problem.id} problem={problem} terms={terms} />
+      ) : (
+        <ProblemBoard key={problem.id} problem={problem} terms={terms} />
+      )}
+      </TutorProvider>
+      <Limits limits={problem.limitsMd} terms={terms} />
     </div>
   );
 }

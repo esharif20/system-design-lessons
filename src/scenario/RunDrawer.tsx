@@ -48,7 +48,7 @@ function saveOpen(open: boolean) {
   }
 }
 
-export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[] }) {
+export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings, showCost = true }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[]; showCost?: boolean }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
   const [state, setState] = useState<{ mine: SimResult; refs: SimResult[]; graph: DesignGraph } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,7 +134,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
         {!asking?.probe && panel()}
         {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
         {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} /></div>}
+        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} /></div>}
         {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
         {warnings.length > 1 && (
           <details className="mt-2 text-xs text-neutral-600">

@@ -13,7 +13,10 @@ const H = 6.25;
 const GX = 2.25;
 const GY = 0.75;
 
-export function Catalogue({ patterns, problems }: { patterns: Pattern[]; problems: Summary[] }) {
+// Where each pattern is taught (lessonsFor, read on the server), first in reading order.
+export type LearnIt = Record<string, { chapter: number; title: string; href: string } | undefined>;
+
+export function Catalogue({ patterns, problems, learn = {} }: { patterns: Pattern[]; problems: Summary[]; learn?: LearnIt }) {
   const progress = parseProgress(useSyncExternalStore(subscribe, readRaw, () => null));
   const [filter, setFilter] = useState<Filter>({ pattern: "", tier: "", minutes: 0 });
   const map = useMemo(() => layout(patterns), [patterns]);
@@ -39,11 +42,19 @@ export function Catalogue({ patterns, problems }: { patterns: Pattern[]; problem
         {p.needs.length > 0 && <span className="t-caption mt-1 block xl:sr-only">Builds on {p.needs.map((n) => title.get(n)!.split(/[:,]/)[0].toLowerCase()).join(" and ")}.</span>}
       </>
     );
-    const box = "block h-full w-full overflow-hidden rounded-lg border-[1.5px] px-3 py-2 text-left";
+    const box = "flex h-full w-full flex-col overflow-hidden rounded-lg border-[1.5px] px-3 py-2 text-left";
+    const lesson = learn[p.id];
+    // A link cannot sit inside the card's button, so the box holds both side by side in the flow.
+    const learnIt = lesson && (
+      <Link href={lesson.href} className="t-caption mt-auto self-start pt-1 text-accent underline" aria-label={`Learn ${p.title} in chapter ${lesson.chapter}: ${lesson.title}`}>Learn it</Link>
+    );
     return mine.length ? (
-      <button type="button" onClick={() => pick(p.id)} className={`${box} border-ink bg-paper transition-colors hover:border-accent hover:bg-[#eef0fb] ${done === mine.length ? "bg-[#eaf6ee]" : ""}`}>{body}</button>
+      <div className={`${box} border-ink bg-paper transition-colors hover:border-accent hover:bg-[#eef0fb] ${done === mine.length ? "bg-[#eaf6ee]" : ""}`}>
+        <button type="button" onClick={() => pick(p.id)} className="min-w-0 text-left">{body}</button>
+        {learnIt}
+      </div>
     ) : (
-      <div className={`${box} border-dashed border-faint bg-paper`}>{body}</div>
+      <div className={`${box} border-dashed border-faint bg-paper`}>{body}{learnIt}</div>
     );
   };
 

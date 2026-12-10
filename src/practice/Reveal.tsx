@@ -9,7 +9,7 @@ export const plain = (md: string) => md.replace(/%\{[A-Za-z0-9_.-]+\}/g, "the fi
 
 export function Reveal({ problem, yours, why, terms }: { problem: Pick<Problem, "approaches" | "wrong">; yours?: string; why: Record<string, string>; terms: Terms }) {
   const groups = [
-    { title: "Other approaches", items: problem.approaches.filter((a) => a.id !== yours).sort((a, b) => b.rank - a.rank).map((a) => ({ id: a.id, title: a.title, md: a.tradeoffsMd })) },
+    { title: "Other approaches", items: problem.approaches.filter((a) => a.id !== yours).sort((a, b) => b.rank - a.rank).map((a) => ({ id: a.id, title: a.title, md: plain(a.tradeoffsMd) })) },
     { title: "Common wrong turns", items: problem.wrong.filter((w) => w.id !== yours).map((w) => ({ id: w.id, title: w.title, md: plain(why[w.id] ?? w.whyMd) })) },
   ];
   return (
