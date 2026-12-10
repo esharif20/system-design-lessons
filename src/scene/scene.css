@@ -633,3 +633,48 @@
   color: var(--sheet);
   box-shadow: 0 0 0 2px var(--sheet);
 }
+
+/* ---- hover and explain (GH-56) ---------------------------------------------------------------- */
+.scn-dimmable, .scn-label { transition: opacity 180ms ease-out; }
+.scn-dimmable[data-dim], .scn-label[data-dim] { opacity: 0.35; }
+.scn-svg [data-explain] { cursor: pointer; }
+.scn-lit-ring { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* Keyboard targets only: the pointer hits the drawn shapes underneath. */
+.scn-hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 8px;
+  background: transparent;
+  pointer-events: none;
+}
+.scn-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The popover is portalled to the body, so it takes its colours from :root. */
+.scn-explain { position: fixed; left: 0; top: 0; z-index: 50; width: max-content; max-width: min(17rem, calc(100vw - 16px)); }
+.scn-explain[data-open] { width: min(19rem, calc(100vw - 16px)); max-width: none; }
+/* The label never takes the pointer: it sits beside a block and must not steal another's hover. */
+.scn-explain:not([data-open]) { pointer-events: none; }
+.scn-explain-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.scn-explain[data-open] .scn-explain-card { padding: 12px 14px; border-radius: 10px; }
+.scn-explain-line { font-weight: 600; line-height: 1.35; }
+.scn-explain-fact { font-size: 0.8125rem; font-weight: 600; }
+.scn-explain-ref { font-size: 0.75rem; color: var(--muted); }
+
+/* The book page card: only blocks and labels take the pointer; the rest of the map is the link. */
+.scn-preview { position: relative; z-index: 1; pointer-events: none; }
+.scn-preview [data-explain]:not(.scn-hit) { pointer-events: auto; }
+.scn-preview .scn-label-card, .scn-preview .scn-label-chip { pointer-events: auto; }

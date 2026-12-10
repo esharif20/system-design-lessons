@@ -15,7 +15,7 @@ const WIDE_BOX: Record<number, string> = { 1: "min-[120rem]:aspect-[16/9]" };
 
 function MapPreview({ map }: { map: MapSpec }) {
   return (
-    <figure className="mt-5" data-preview={`ch${map.chapter}`}>
+    <figure className="scn-preview mt-5" data-preview={`ch${map.chapter}`}>
       <div className={`relative aspect-square bg-paper w-full overflow-hidden rounded-[10px] border border-grid-major sm:aspect-[2/1] ${WIDE_BOX[map.chapter] ?? ""}`}>
         <ChapterMap map={map} />
       </div>
@@ -34,11 +34,9 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
   return (
     <div className="flex flex-col gap-6">
       {liveChapters.map((c) => (
-        <Link
-          key={c.n}
-          href={c.href!}
-          className="group block rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
+        // The title's link stretches over the whole card. The map sits above it, outside the anchor,
+        // so hovering or tapping a block explains it instead of opening the chapter.
+        <div key={c.n} className="group relative rounded-[10px]">
           <SpotlightCard
             theme="light"
             spotlightColor="#004add"
@@ -57,7 +55,12 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
             </div>
 
             <h2 className="mt-3 text-balance font-[family-name:var(--font-display)] text-[1.875rem] font-normal leading-[1.1] tracking-[-0.02em] text-ink lg:text-[2.25rem]">
-              {c.title}
+              <Link
+                href={c.href!}
+                className="after:absolute after:inset-0 after:rounded-[10px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent"
+              >
+                {c.title}
+              </Link>
             </h2>
             <p className="mt-3 max-w-[36rem] text-base leading-relaxed text-muted text-pretty sm:text-[1.0625rem]">
               {c.summary}
@@ -74,7 +77,7 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
               </span>
             </div>
           </SpotlightCard>
-        </Link>
+        </div>
       ))}
 
       {comingChapters.length > 0 && (

@@ -4,23 +4,39 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const MANY = { book: "ddia-1e", chapter: 2, section: "Many-to-One and Many-to-Many Relationships" };
+const MISMATCH = { book: "ddia-1e", chapter: 2, section: "The Object-Relational Mismatch" };
+const MODELS = { book: "ddia-1e", chapter: 2, section: "Data Models and Query Languages" };
+const SUMMARY = { book: "ddia-1e", chapter: 2, section: "Summary" };
+
 const entities: Entity[] = [
-  { id: "world", kind: "author", at: [-2.8, -2.8], label: "The real world", priority: 2 },
-  { id: "objects", kind: "layer", tone: "compute", at: [0, 0], label: "App objects", priority: 4 },
-  { id: "model", kind: "layer", tone: "memory", at: [4.2, 4.2], label: "Data model", priority: 4 },
-  { id: "bytes", kind: "layer", tone: "storage", at: [8.4, 8.4], label: "Bytes", priority: 3 },
-  { id: "signals", kind: "layer", at: [12.6, 12.6], label: "Hardware", priority: 3 },
+  { id: "world", kind: "author", at: [-2.8, -2.8], label: "The real world", priority: 2,
+    explain: { line: "The real people and things an app describes", why: ["Software starts from things in life, such as people and events.", "Each layer below turns that picture into something more mechanical."], ref: MODELS } },
+  { id: "objects", kind: "layer", tone: "compute", at: [0, 0], label: "App objects", priority: 4,
+    explain: { line: "How your program’s code represents those things", why: ["Objects are bundles of data that the code works with.", "They must be translated before a database can store them."], ref: MISMATCH } },
+  { id: "model", kind: "layer", tone: "memory", at: [4.2, 4.2], label: "Data model", priority: 4,
+    explain: { line: "The general shape the data is stored in", why: ["A data model might be tables, documents or a graph.", "It decides which questions are easy to ask."], ref: MODELS } },
+  { id: "bytes", kind: "layer", tone: "storage", at: [8.4, 8.4], label: "Bytes", priority: 3,
+    explain: { line: "The data as raw storage and network units", why: ["The database’s own model is stored as bytes in memory, on disk or across a network.", "How they are arranged affects how the data can be searched and changed."], ref: MODELS } },
+  { id: "signals", kind: "layer", at: [12.6, 12.6], label: "Hardware", priority: 3,
+    explain: { line: "The physical machinery that holds and moves bytes", why: ["Hardware represents bytes as electricity, light or magnetism.", "Higher layers hide all of this from you."], ref: MODELS } },
   // The model floor's three shapes (step 1.2 on).
-  { id: "doc", kind: "document", rows: 6, at: [1.6, 8.8], label: "Document", priority: 3 },
-  { id: "tbl", kind: "table", rows: 4, at: [7.2, 7.2], label: "Tables", priority: 3 },
-  { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: [10.2, 1.2], label: "Graph", priority: 3 },
+  { id: "doc", kind: "document", rows: 6, at: [1.6, 8.8], label: "Document", priority: 3,
+    explain: { line: "Data kept as one nested, self-contained record", why: ["It suits data that comes as self-contained records.", "Links from one record to another are expected to be rare."], ref: SUMMARY } },
+  { id: "tbl", kind: "table", rows: 4, at: [7.2, 7.2], label: "Tables", priority: 3,
+    explain: { line: "Data kept as rows and columns in tables", why: ["This is the relational model, which links rows in different tables.", "A join combines linked rows when you read them."], ref: MANY } },
+  { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: [10.2, 1.2], label: "Graph", priority: 3,
+    explain: { line: "Data kept as things joined by links", why: ["A graph stores items and the relationships between them.", "It suits data where anything may be related to everything."], ref: SUMMARY } },
   // Models the chapter leaves out (step 7.3), in plain grey: one screen column beside the floors,
   // so a phone frames all three with the floors still readable.
   // Each drawn as its own kind of data: sequences as lines of code, collider events as a sharded
   // store, full-text search as an index from term to documents.
-  { id: "genome", kind: "code", tone: "neutral", rows: 6, at: [8.3, 0.7], label: "Genome search", priority: 2 },
-  { id: "physics", kind: "database", tone: "neutral", shards: 6, at: [12.3, 5.1], label: "Physics data", priority: 2 },
-  { id: "text", kind: "table", tone: "neutral", rows: 4, at: [16.7, 9.1], label: "Full-text search", priority: 2 },
+  { id: "genome", kind: "code", tone: "neutral", rows: 6, at: [8.3, 0.7], label: "Genome search", priority: 2,
+    explain: { line: "Searching long DNA sequences for close matches", why: ["Finding similar strings of letters needs its own kind of software.", "It is a need that general data models handle poorly."], ref: SUMMARY } },
+  { id: "physics", kind: "database", tone: "neutral", shards: 6, at: [12.3, 5.1], label: "Physics data", priority: 2,
+    explain: { line: "Enormous volumes of results from particle experiments", why: ["The sheer amount of data calls for custom systems.", "It shows that some jobs outgrow general-purpose databases."], ref: SUMMARY } },
+  { id: "text", kind: "table", tone: "neutral", rows: 4, at: [16.7, 9.1], label: "Full-text search", priority: 2,
+    explain: { line: "Finding documents by the words inside them", why: ["A search index lists which documents contain each word.", "It is often used alongside a database rather than replacing it."], ref: SUMMARY } },
 ];
 
 const links: Link[] = [

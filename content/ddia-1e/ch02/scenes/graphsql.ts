@@ -4,21 +4,34 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, onScreen, step } from "./step";
 
+const PROP = { book: "ddia-1e", chapter: 2, section: "Property Graphs" };
+const CYPHER = { book: "ddia-1e", chapter: 2, section: "The Cypher Query Language" };
+const SQLQ = { book: "ddia-1e", chapter: 2, section: "Graph Queries in SQL" };
+
 const at = onScreen;
 
 const entities: Entity[] = [
-  { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-130, 0, 1.6, 1.6), label: "Lucy", priority: 4 },
-  { id: "idaho", kind: "vertex", tone: "async", variant: "place", at: at(130, 0, 1.6, 1.6), label: "Idaho", priority: 4 },
-  { id: "vertices", kind: "table", rows: 4, at: at(-130, 170, 2.4, 2), label: "vertices", priority: 4 },
-  { id: "edges", kind: "table", rows: 4, cols: 3, at: at(130, 170, 2.4, 2), label: "edges", priority: 4 },
+  { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-130, 0, 1.6, 1.6), label: "Lucy", priority: 4,
+    explain: { line: "A person stored as a point in the graph", why: ["A vertex has an ID and properties, meaning named details.", "It becomes one row in the vertices table."], ref: PROP } },
+  { id: "idaho", kind: "vertex", tone: "async", variant: "place", at: at(130, 0, 1.6, 1.6), label: "Idaho", priority: 4,
+    explain: { line: "A place stored as another point in the graph", why: ["An edge records that Lucy was born here.", "Places and people are stored the same way."], ref: PROP } },
+  { id: "vertices", kind: "table", rows: 4, at: at(-130, 170, 2.4, 2), label: "vertices", priority: 4,
+    explain: { line: "A table with one row per thing", why: ["It holds each vertex’s ID and its details.", "Edges refer to these rows by ID."], ref: PROP } },
+  { id: "edges", kind: "table", rows: 4, cols: 3, at: at(130, 170, 2.4, 2), label: "edges", priority: 4,
+    explain: { line: "A table with one row per link", why: ["Each row names where the link starts, ends and means.", "Following links means looking up matching rows here."], ref: PROP } },
   // Step 6.6: the same question in two languages, from the same spot above the tables.
   // Card sizes follow the line counts, 4 against 29.
-  { id: "cypher", kind: "code", rows: 2, scale: 0.75, at: at(0, 0, 2.25, 1.5), label: "Cypher", priority: 4 },
-  { id: "sql", kind: "code", rows: 8, scale: 1.35, at: at(0, -20, 4.05, 2.7), label: "SQL", priority: 4 },
+  { id: "cypher", kind: "code", rows: 2, scale: 0.75, at: at(0, 0, 2.25, 1.5), label: "Cypher", priority: 4,
+    explain: { line: "A short query that draws the path you want", why: ["Cypher is a language designed for graphs.", "You sketch the pattern and the database finds matches."], ref: CYPHER } },
+  { id: "sql", kind: "code", rows: 8, scale: 1.35, at: at(0, -20, 4.05, 2.7), label: "SQL", priority: 4,
+    explain: { line: "The same question written for ordinary tables", why: ["SQL must join the tables again for each link followed.", "A recursive query, one that repeats itself, makes this possible."], ref: SQLQ } },
   // The Cypher pane walks a graph, not tables: Lucy, then WITHIN up from Idaho.
-  { id: "q-lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-200, 170, 1.6, 1.6), label: "Lucy", priority: 4 },
-  { id: "q-idaho", kind: "vertex", tone: "async", variant: "place", at: at(0, 170, 1.6, 1.6), label: "Idaho", priority: 4 },
-  { id: "q-usa", kind: "vertex", tone: "async", variant: "place", at: at(200, 170, 1.6, 1.6), label: "United States", priority: 4 },
+  { id: "q-lucy", kind: "vertex", tone: "compute", variant: "person", at: at(-200, 170, 1.6, 1.6), label: "Lucy", priority: 4,
+    explain: { line: "The person the graph query matches", why: ["The search checks where this person was born.", "It starts a chain of links to follow."], ref: CYPHER } },
+  { id: "q-idaho", kind: "vertex", tone: "async", variant: "place", at: at(0, 170, 1.6, 1.6), label: "Idaho", priority: 4,
+    explain: { line: "The state where that person was born", why: ["It is linked onwards to larger places that contain it.", "The query follows however many of those links exist."], ref: CYPHER } },
+  { id: "q-usa", kind: "vertex", tone: "async", variant: "place", at: at(200, 170, 1.6, 1.6), label: "United States", priority: 4,
+    explain: { line: "The country the query is looking for", why: ["Reaching it shows the person was born inside it.", "The query need not say how many steps that takes."], ref: CYPHER } },
 ];
 
 const links: Link[] = [

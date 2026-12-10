@@ -7,6 +7,7 @@
 //   inputs, not claims about the book, so they are not checked.
 // - scene steps: their words under the section of the lesson step they teach. Their numbers come
 //   from the simulator or diagrams.json through {placeholders}, so they are left out here.
+// - scene blocks: each hover explanation (its line and why) under its own ref; one marked ours has none (GH-56).
 // - diagrams.json: each diagram's scalar figures (arrays are sample or computed series).
 
 export type Ref = { section?: string; page?: number };
@@ -23,6 +24,7 @@ export type Claim = {
 
 type PageRef = { book: string; chapter: number; page: number; section?: string };
 type StepLike = { id: string; lesson?: string; title?: string; body?: string[]; card?: { text: string }; callout?: { text: string } };
+type EntityLike = { id: string; explain?: { line: string; why: string[]; ref?: { chapter: number; section?: string }; ours?: boolean } };
 export type ChapterContent = {
   book: string;
   chapter: number;
@@ -31,7 +33,7 @@ export type ChapterContent = {
   terms?: { term: string; definitionMd: string; ref: PageRef }[];
   scenarios?: { id: string; folder?: string; concepts: { term: string; ref: PageRef }[]; referenceSolutions: { id: string; title: string; whyMd: string; refs: PageRef[]; ours?: boolean }[] }[];
   diagrams?: Record<string, unknown>;
-  scenes?: { file: string; scene: { id: string; steps: StepLike[] } }[];
+  scenes?: { file: string; scene: { id: string; steps: StepLike[]; entities?: EntityLike[] } }[];
 };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -89,6 +91,13 @@ export function extractClaims(c: ChapterContent): Claim[] {
   }
   const bySection = sectionsByStep(lesson);
   for (const { file, scene } of c.scenes ?? []) {
+    for (const { id, explain } of scene.entities ?? []) {
+      if (!explain) continue;
+      const { book, model } = explain.ours ? { book: explain.why, model: [] } : splitModel(explain.why);
+      const claim = { file, chapter: explain.ref?.chapter ?? c.chapter, kind: "text" as const, ...(explain.ref ? { ref: { section: explain.ref.section } } : {}) };
+      out.push({ ...claim, id: `explain:${scene.id}:${id}`, text: [`${explain.line}.`, ...book].join(" "), ...(explain.ours ? { ours: true } : {}) });
+      if (model.length) out.push({ ...claim, id: `explain:${scene.id}:${id}:model`, text: model.join(" "), ours: true });
+    }
     for (const st of scene.steps) {
       const { book, model } = splitModel(st.body ?? []);
       const fill = (xs: (string | undefined)[]) => xs.filter(Boolean).join("\n").replace(/\{[^}]+\}/g, "N");

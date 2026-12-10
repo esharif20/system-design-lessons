@@ -4,14 +4,22 @@
 import type { Entity, Link, PaneSpec, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const TODAY = { book: "ddia-1e", chapter: 2, section: "Relational Versus Document Databases Today" };
+
 // Two columns that share a floor: each pane shows one, so they can stand in the same cells.
 const entities: Entity[] = [
-  { id: "src", kind: "client", at: [0.2, 0.4], label: "App writes", priority: 3 },
-  { id: "partner", kind: "author", at: [0.4, 0.4], label: "Partner system", priority: 3 },
-  { id: "gate", kind: "app_server", variant: "monitor", tone: "neutral", at: [4.2, 4.2], label: "Schema check", priority: 4 },
-  { id: "table", kind: "table", rows: 4, at: [8.2, 8.4], label: "users table", priority: 4 },
-  { id: "store", kind: "document", rows: 5, at: [4.2, 4], label: "Stored as is", priority: 4 },
-  { id: "reader", kind: "app_server", variant: "worker", at: [8.4, 8.4], label: "Reading code", priority: 4 },
+  { id: "src", kind: "client", at: [0.2, 0.4], label: "App writes", priority: 3,
+    explain: { line: "Your own application sending new records in", why: ["It produces the data that the database must keep.", "Its record shape can change as the app gains features."], ref: TODAY } },
+  { id: "partner", kind: "author", at: [0.4, 0.4], label: "Partner system", priority: 3,
+    explain: { line: "An outside system whose data you do not control", why: ["It sends records that may differ in shape.", "You cannot make it follow your rules."], ref: TODAY } },
+  { id: "gate", kind: "app_server", variant: "monitor", tone: "neutral", at: [4.2, 4.2], label: "Schema check", priority: 4,
+    explain: { line: "A check that each record matches the agreed shape", why: ["A schema lists which fields exist and what kind they are.", "The database rejects writes that do not fit."], ref: TODAY } },
+  { id: "table", kind: "table", rows: 4, at: [8.2, 8.4], label: "users table", priority: 4,
+    explain: { line: "A table where every row has the same columns", why: ["Only data that matches the declared columns gets in.", "Adding a new field means changing the table first."], ref: TODAY } },
+  { id: "store", kind: "document", rows: 5, at: [4.2, 4], label: "Stored as is", priority: 4,
+    explain: { line: "Documents saved in whatever shape they arrive", why: ["The database does not check their fields on the way in.", "Old and new shapes can therefore sit side by side."], ref: TODAY } },
+  { id: "reader", kind: "app_server", variant: "worker", at: [8.4, 8.4], label: "Reading code", priority: 4,
+    explain: { line: "Program code that interprets documents when reading them", why: ["It expects certain fields, so a schema is implied here.", "It must cope with every shape that was saved."], ref: TODAY } },
 ];
 
 const links: Link[] = [
