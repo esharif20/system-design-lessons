@@ -5,35 +5,60 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const REL = { book: "ddia-1e", chapter: 2, section: "Relational Model Versus Document Model" };
+const NOSQL = { book: "ddia-1e", chapter: 2, section: "The Birth of NoSQL" };
+const PAST = { book: "ddia-1e", chapter: 2, section: "Are Document Databases Repeating History?" };
+const SUMMARY = { book: "ddia-1e", chapter: 2, section: "Summary" };
+
 const entities: Entity[] = [
   // The timeline, one screen row: each era 3.6 cells right of the last.
-  { id: "ims", kind: "document", tone: "async", rows: 6, at: [0, -0.2], label: "IMS (hierarchical)", priority: 4 },
-  { id: "net", kind: "vertex", tone: "async", variant: "graph", scale: 1.25, at: [3.8, -3.4], label: "Network model", priority: 3 },
-  { id: "rel", kind: "table", rows: 4, at: [7, -7.2], label: "Relational", priority: 4 },
+  { id: "ims", kind: "document", tone: "async", rows: 6, at: [0, -0.2], label: "IMS (hierarchical)", priority: 4,
+    explain: { line: "IBM’s early database that stored data as trees", why: ["Each record sat inside exactly one parent record.", "It shows the same limits that nested documents can meet today."], ref: PAST } },
+  { id: "net", kind: "vertex", tone: "async", variant: "graph", scale: 1.25, at: [3.8, -3.4], label: "Network model", priority: 3,
+    explain: { line: "An older model where records link by pointers", why: ["A record could have several parents, unlike in a tree.", "Programs had to follow stored links by hand to reach data."], ref: PAST } },
+  { id: "rel", kind: "table", rows: 4, at: [7, -7.2], label: "Relational", priority: 4,
+    explain: { line: "Data stored as tables of rows and columns", why: ["You ask for rows by what they contain, not where they sit.", "It became the common choice that newer models are compared against."], ref: REL } },
   // NoSQL forks two ways from the relational era.
-  { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4 },
-  { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4,
+    explain: { line: "Newer databases that store whole documents", why: ["A document is a nested record, often written as JSON text.", "They offer flexible shapes and keep related data together."], ref: NOSQL } },
+  { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4,
+    explain: { line: "Newer databases built around things and links", why: ["They store items and the relationships between them directly.", "They suit data where connections matter as much as the items."], ref: NOSQL } },
   // Step 2.2: one app using each store for the work it suits (polyglot persistence).
-  { id: "papp", kind: "app_server", at: [3.4, -10.2], label: "Your app", priority: 4 },
+  { id: "papp", kind: "app_server", at: [3.4, -10.2], label: "Your app", priority: 4,
+    explain: { line: "An application that uses several kinds of database", why: ["It picks a different store for each kind of work.", "Using several together is called polyglot persistence."], ref: NOSQL } },
   // Step 3.1: an IMS tree, every record under exactly one parent.
-  { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
-  { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
+  { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2,
+    explain: { line: "A record stored beneath one parent", why: ["You reach it by going through its parent.", "This nesting suits one-to-many data, such as a person’s jobs."], ref: PAST } },
+  { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2,
+    explain: { line: "A second record lower down the tree", why: ["It belongs to a single parent in this model.", "If another parent needs it too, the data gets copied."], ref: PAST } },
   // A second parent that wants the same child: the tree has no way to say so.
-  { id: "ims2", kind: "document", tone: "async", rows: 4, at: [1.2, -4.9], label: "Another parent", priority: 3 },
+  { id: "ims2", kind: "document", tone: "async", rows: 4, at: [1.2, -4.9], label: "Another parent", priority: 3,
+    explain: { line: "A second parent wanting the same child record", why: ["A tree cannot let two parents share one child.", "This is the many-to-many problem that trees handle badly."], ref: PAST } },
   // Step 3.2: CODASYL records joined by stored pointers; one record has two parents.
-  { id: "n1", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Root", priority: 3 },
-  { id: "n2", kind: "vertex", tone: "async", variant: "person", at: [7.8, -3.4], label: "Resident", priority: 2 },
-  { id: "n3", kind: "vertex", tone: "async", variant: "person", at: [3.8, 0.6], label: "Resident", priority: 2 },
-  { id: "n4", kind: "vertex", tone: "async", variant: "place", at: [7.8, 0.6], label: "Seattle area", priority: 3 },
+  { id: "n1", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Root", priority: 3,
+    explain: { line: "The starting record for following the links", why: ["Programs began here and walked from record to record.", "The route taken to a record was called its access path."], ref: PAST } },
+  { id: "n2", kind: "vertex", tone: "async", variant: "person", at: [7.8, -3.4], label: "Resident", priority: 2,
+    explain: { line: "A record on one route from the root", why: ["It stores pointers, which say where related records are.", "You pass through it to reach what lies beyond."], ref: PAST } },
+  { id: "n3", kind: "vertex", tone: "async", variant: "person", at: [3.8, 0.6], label: "Resident", priority: 2,
+    explain: { line: "Another record on a second route", why: ["It links to the same record the other route reaches.", "So there is more than one path to the same data."], ref: PAST } },
+  { id: "n4", kind: "vertex", tone: "async", variant: "place", at: [7.8, 0.6], label: "Seattle area", priority: 3,
+    explain: { line: "A record shared by two parents", why: ["Both resident records point to it, so it is not copied.", "The network model could express this, unlike a tree."], ref: PAST } },
   // Step 3.3: the optimiser picks the access path; a new index changes only its route.
-  { id: "query", kind: "code", rows: 2, at: [-1.9, -15.8], label: "SQL query", priority: 3 },
-  { id: "opt", kind: "load_balancer", variant: "router", at: [2, -12.2], label: "Query optimiser", priority: 4 },
-  { id: "idx", kind: "table", tone: "async", rows: 2, at: [8, -12.2], label: "New index", priority: 3 },
+  { id: "query", kind: "code", rows: 2, at: [-1.9, -15.8], label: "SQL query", priority: 3,
+    explain: { line: "A request saying which data you want", why: ["SQL is the common language for asking relational databases.", "It does not say which route to take to find the rows."], ref: PAST } },
+  { id: "opt", kind: "load_balancer", variant: "router", at: [2, -12.2], label: "Query optimiser", priority: 4,
+    explain: { line: "The database part that picks how to run queries", why: ["It chooses which indexes to use and in what order.", "Programmers no longer have to plan access paths themselves."], ref: PAST } },
+  { id: "idx", kind: "table", tone: "async", rows: 2, at: [8, -12.2], label: "New index", priority: 3,
+    explain: { line: "A lookup shortcut added to speed up searches", why: ["An index works like the one at the back of a book.", "The optimiser can start using it without any query changing."], ref: PAST } },
   // Step 7.1 retells the arc as a column: the tree, then tables, then the fork.
-  { id: "a-ims", kind: "document", tone: "async", rows: 6, at: [20, 19.8], label: "Hierarchical", priority: 4 },
-  { id: "a-rel", kind: "table", rows: 4, at: [24, 24.2], label: "Relational", priority: 4 },
-  { id: "a-doc", kind: "document", rows: 5, at: [24.8, 31.8], label: "Document", priority: 4 },
-  { id: "a-graph", kind: "vertex", variant: "graph", scale: 1.25, at: [32.2, 25], label: "Graph", priority: 4 },
+  { id: "a-ims", kind: "document", tone: "async", rows: 6, at: [20, 19.8], label: "Hierarchical", priority: 4,
+    explain: { line: "The early approach of one big tree", why: ["It nested records inside each other.", "Its trouble with shared data led to the relational model."], ref: SUMMARY } },
+  { id: "a-rel", kind: "table", rows: 4, at: [24, 24.2], label: "Relational", priority: 4,
+    explain: { line: "Tables of rows that can refer to each other", why: ["It handled the links that a tree could not.", "Later models branched off to suit data it fitted awkwardly."], ref: SUMMARY } },
+  { id: "a-doc", kind: "document", rows: 5, at: [24.8, 31.8], label: "Document", priority: 4,
+    explain: { line: "The branch for self-contained nested records", why: ["It keeps related data together in one document.", "It suits cases with few links between documents."], ref: SUMMARY } },
+  { id: "a-graph", kind: "vertex", variant: "graph", scale: 1.25, at: [32.2, 25], label: "Graph", priority: 4,
+    explain: { line: "The branch for heavily connected data", why: ["It stores things and the links between them.", "It suits cases where anything may relate to anything."], ref: SUMMARY } },
 ];
 
 const links: Link[] = [

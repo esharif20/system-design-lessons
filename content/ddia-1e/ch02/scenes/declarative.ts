@@ -4,31 +4,52 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const QUERY = { book: "ddia-1e", chapter: 2, section: "Query Languages for Data" };
+const WEB = { book: "ddia-1e", chapter: 2, section: "Declarative Queries on the Web" };
+const MR = { book: "ddia-1e", chapter: 2, section: "MapReduce Querying" };
+
 // Columns of three or four blocks, each 4.2 cells down the screen from the last. Panes show one
 // column at a time, so different columns may share cells.
 const entities: Entity[] = [
-  { id: "sql", kind: "code", rows: 1, at: [-0.5, 0], label: "SQL query", priority: 3 },
-  { id: "opt", kind: "load_balancer", variant: "router", at: [4, 4.2], label: "Query optimiser", priority: 3 },
-  { id: "loop", kind: "code", rows: 5, at: [3.7, 4.2], label: "JavaScript loop", priority: 3 },
-  { id: "animals", kind: "table", rows: 6, at: [8.2, 8.4], label: "animals", priority: 4 },
+  { id: "sql", kind: "code", rows: 1, at: [-0.5, 0], label: "SQL query", priority: 3,
+    explain: { line: "A question that describes the results you want", why: ["SQL is declarative: you state what, not the steps.", "The database is then free to choose how to find it."], ref: QUERY } },
+  { id: "opt", kind: "load_balancer", variant: "router", at: [4, 4.2], label: "Query optimiser", priority: 3,
+    explain: { line: "The database part that plans how to answer", why: ["It picks a method, such as which index to use.", "It can improve the method without you changing the query."], ref: QUERY } },
+  { id: "loop", kind: "code", rows: 5, at: [3.7, 4.2], label: "JavaScript loop", priority: 3,
+    explain: { line: "Hand-written code that checks animals one by one", why: ["This is imperative code: it spells out each step in order.", "The computer must follow that order, which limits shortcuts."], ref: QUERY } },
+  { id: "animals", kind: "table", rows: 6, at: [8.2, 8.4], label: "animals", priority: 4,
+    explain: { line: "A table of animals, including some sharks", why: ["Each row is one animal with its family.", "Both approaches are trying to pick out the sharks."], ref: QUERY } },
   // The browser example: a navigation list styled by a CSS rule or by DOM code.
-  { id: "css", kind: "code", rows: 1, at: [3.7, 4.2], label: "CSS rule", priority: 3 },
-  { id: "dom", kind: "code", rows: 6, at: [3.7, 4.2], label: "DOM code", priority: 3 },
+  { id: "css", kind: "code", rows: 1, at: [3.7, 4.2], label: "CSS rule", priority: 3,
+    explain: { line: "One styling rule describing what should look highlighted", why: ["CSS says which elements match, and the browser does the rest.", "When the page changes, the styling updates by itself."], ref: WEB } },
+  { id: "dom", kind: "code", rows: 6, at: [3.7, 4.2], label: "DOM code", priority: 3,
+    explain: { line: "Code that finds page parts and recolours them", why: ["The DOM is the browser’s live tree of page elements.", "This code spells out every step and misses later changes."], ref: WEB } },
   // An HTML page, not a table: lines 0-1 are the Sharks item and its title, lines 2-3 the Whales one.
-  { id: "nav", kind: "document", tone: "compute", rows: 4, at: [8.2, 8.4], label: "Page: Sharks, Whales", priority: 4 },
+  { id: "nav", kind: "document", tone: "compute", rows: 4, at: [8.2, 8.4], label: "Page: Sharks, Whales", priority: 4,
+    explain: { line: "A web page menu with two animal sections", why: ["It is the thing both styling methods try to colour.", "The selected item can change when someone clicks."], ref: WEB } },
   // MapReduce: two December 1995 sightings emit one key each; reduce adds them.
-  { id: "s1", kind: "document", rows: 3, at: [0.4, 7.4], label: "Sighting: 3 sharks", priority: 3 },
-  { id: "s2", kind: "document", rows: 3, at: [7.6, 0.2], label: "Sighting: 4 sharks", priority: 3 },
-  { id: "reduce", kind: "app_server", variant: "worker", at: [8.2, 8.2], label: "reduce", priority: 4 },
-  { id: "report", kind: "table", tone: "async", rows: 2, at: [12.2, 12.4], label: "monthlySharkReport", priority: 4 },
+  { id: "s1", kind: "document", rows: 3, at: [0.4, 7.4], label: "Sighting: 3 sharks", priority: 3,
+    explain: { line: "One record of sharks seen at one time", why: ["It notes when they were seen and how many.", "The map step turns it into a month and a count."], ref: MR } },
+  { id: "s2", kind: "document", rows: 3, at: [7.6, 0.2], label: "Sighting: 4 sharks", priority: 3,
+    explain: { line: "A second shark sighting from the same month", why: ["It shares a month with the other sighting.", "So both counts are gathered together to be added."], ref: MR } },
+  { id: "reduce", kind: "app_server", variant: "worker", at: [8.2, 8.2], label: "reduce", priority: 4,
+    explain: { line: "A function that combines values sharing a key", why: ["It receives every count for one month and adds them.", "It has no side effects, so it can safely be rerun."], ref: MR } },
+  { id: "report", kind: "table", tone: "async", rows: 2, at: [12.2, 12.4], label: "monthlySharkReport", priority: 4,
+    explain: { line: "The saved totals of sharks for each month", why: ["It receives what the reduce step produces.", "You can then read the answer without recounting."], ref: MR } },
   // The aggregation pipeline's two stages, beside the SQL that does the same.
-  { id: "obs", kind: "table", rows: 4, at: [-0.2, 0], label: "observations", priority: 3 },
+  { id: "obs", kind: "table", rows: 4, at: [-0.2, 0], label: "observations", priority: 3,
+    explain: { line: "The same shark sightings, stored as table rows", why: ["Each row records one sighting and how many animals appeared.", "SQL can filter and total them in a single query."], ref: QUERY } },
   // MongoDB keeps the same sightings as documents, where the SQL pane keeps a table.
-  { id: "obsdocs", kind: "document", rows: 4, at: [-0.2, 0], label: "observations", priority: 3 },
-  { id: "match", kind: "code", rows: 1, at: [3.7, 4.2], label: "$match", priority: 3 },
-  { id: "group", kind: "code", rows: 2, at: [7.9, 8.4], label: "$group", priority: 3 },
-  { id: "groupby", kind: "code", rows: 2, at: [5.8, 6.3], label: "WHERE … GROUP BY", priority: 3 },
-  { id: "monthly", kind: "table", tone: "async", rows: 2, at: [12.4, 12.6], label: "Sharks per month", priority: 4 },
+  { id: "obsdocs", kind: "document", rows: 4, at: [-0.2, 0], label: "observations", priority: 3,
+    explain: { line: "Shark sightings stored as separate documents", why: ["Each document records one sighting and its count.", "The pipeline reads them as its starting input."], ref: MR } },
+  { id: "match", kind: "code", rows: 1, at: [3.7, 4.2], label: "$match", priority: 3,
+    explain: { line: "The stage that keeps only the shark sightings", why: ["A pipeline passes data through a series of stages.", "Filtering first means later stages handle less."], ref: MR } },
+  { id: "group", kind: "code", rows: 2, at: [7.9, 8.4], label: "$group", priority: 3,
+    explain: { line: "The stage that totals sharks for each month", why: ["It gathers documents from the same month and adds them.", "You declare the total wanted, not how to loop."], ref: MR } },
+  { id: "groupby", kind: "code", rows: 2, at: [5.8, 6.3], label: "WHERE … GROUP BY", priority: 3,
+    explain: { line: "One SQL clause pair that filters and totals", why: ["WHERE keeps the rows you want.", "GROUP BY gathers them by month so they can be added."], ref: QUERY } },
+  { id: "monthly", kind: "table", tone: "async", rows: 2, at: [12.4, 12.6], label: "Sharks per month", priority: 4,
+    explain: { line: "The result, with one total per month", why: ["Both the pipeline and SQL arrive at this table.", "It shows two ways of asking for the same answer."], ref: MR } },
 ];
 
 const links: Link[] = [

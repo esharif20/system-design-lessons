@@ -8,6 +8,8 @@ import { chanceAtLeastOneSlow, markersOf, PCT_GRAPH, percentilesRun } from "@/sr
 import type { Metrics, SceneBlock, SceneSpec, Series } from "@/src/scene/types";
 import diagrams from "../diagrams.json";
 
+const PERF = { book: "ddia-1e", chapter: 1, section: "Describing Performance" };
+
 const pct = diagrams.percentiles;
 const SLOW_SHARE = diagrams.fanout.slowShare; // example: 1 backend call in 100 is slow
 
@@ -57,16 +59,25 @@ export const latency: SceneSpec = {
   id: "latency",
   title: "Measuring response time",
   entities: [
-    { id: "client", kind: "client", scale: 1.25, at: [-0.4, 2.75], label: "Client", priority: 3 },
-    { id: "app", kind: "app_server", at: [5.8, 3], label: "App", priority: 3 },
-    { id: "bqueue", kind: "queue", scale: 0.78, at: [9.8, 3.3], label: "Request queue", priority: 3 },
-    { id: "backend", kind: "database", at: [11.4, 3], label: "Backend", priority: 3 },
-    { id: "backendq", kind: "database", at: [15.4, 3], label: "Backend", priority: 3 },
-    { id: "backends", kind: "database", at: [12.8, 3], label: "Backend services", shards: 8, priority: 3 },
+    { id: "client", kind: "client", scale: 1.25, at: [-0.4, 2.75], label: "Client", priority: 3,
+      explain: { line: "The program or person waiting for a reply", why: ["It sends a request and times how long the answer takes.", "That wait, the response time, is what the user actually feels."], ref: PERF } },
+    { id: "app", kind: "app_server", at: [5.8, 3], label: "App", priority: 3,
+      explain: { line: "The server that receives requests and calls others", why: ["It does a little work itself, then asks the services behind it.", "It cannot reply until the answers it needs have come back."], ref: PERF } },
+    { id: "bqueue", kind: "queue", scale: 0.78, at: [9.8, 3.3], label: "Request queue", priority: 3,
+      explain: { line: "The line where requests wait for the backend", why: ["When the backend is busy, new requests wait their turn here.", "That waiting adds to the time the client sees."], ref: PERF } },
+    { id: "backend", kind: "database", at: [11.4, 3], label: "Backend", priority: 3,
+      explain: { line: "The service behind the app that does heavier work", why: ["The app calls it and waits for its answer.", "If it slows down, everyone waiting on it slows too."], ref: PERF } },
+    { id: "backendq", kind: "database", at: [15.4, 3], label: "Backend", priority: 3,
+      explain: { line: "The service that works through the queued requests", why: ["It takes requests from the queue and sends answers back.", "If it stalls, the requests behind the slow ones are held up."], ref: PERF } },
+    { id: "backends", kind: "database", at: [12.8, 3], label: "Backend services", shards: 8, priority: 3,
+      explain: { line: "Several services that one request calls at once", why: ["Each holds part of what the reply needs.", "The reply waits for the slowest, so one straggler delays everything."], ref: PERF } },
     // Step 3.7's batch job: records in, records out, and nobody waiting on any one of them.
-    { id: "input", kind: "table", rows: 6, at: [-0.4, -9], label: "Input records", priority: 3 },
-    { id: "batch", kind: "app_server", at: [5.8, -9], label: "Batch job", priority: 3 },
-    { id: "output", kind: "table", rows: 6, at: [11.4, -9], label: "Output records", priority: 3 },
+    { id: "input", kind: "table", rows: 6, at: [-0.4, -9], label: "Input records", priority: 3,
+      explain: { line: "The pile of data a batch job reads", why: ["A batch job processes a large set of records in one run.", "No person is waiting on any single record."], ref: PERF } },
+    { id: "batch", kind: "app_server", at: [5.8, -9], label: "Batch job", priority: 3,
+      explain: { line: "A program that processes many records in one go", why: ["It reads every input record and produces results.", "What matters is throughput, meaning how much it finishes per second."], ref: PERF } },
+    { id: "output", kind: "table", rows: 6, at: [11.4, -9], label: "Output records", priority: 3,
+      explain: { line: "The results the batch job writes out", why: ["Finished records land here as the job works.", "Counting them over time shows how fast the job is going."], ref: PERF } },
   ],
   links: [
     { id: "req", from: "client", to: "app", ops: ["read"], offset: -0.35 },

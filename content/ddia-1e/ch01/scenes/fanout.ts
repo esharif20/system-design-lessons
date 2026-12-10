@@ -2,6 +2,8 @@
 // Steps hold names of metrics, never numbers: src/scene/bind.ts fills them from src/explainer/model.ts.
 import type { SceneSpec, StepSpec } from "@/src/scene/types";
 
+const LOAD = { book: "ddia-1e", chapter: 1, section: "Describing Load" };
+
 // Every write in this scene is a post, so the legend calls it that.
 const posts = (steps: StepSpec[]): StepSpec[] => steps.map((s) => ({ ...s, opLabels: { write: "Post", ...s.opLabels } }));
 
@@ -9,13 +11,19 @@ export const fanout: SceneSpec = {
   id: "fanout",
   title: "Fan-out on write vs read",
   entities: [
-    { id: "readers", kind: "crowd", at: [5.6, 12.4], label: "Readers", priority: 3 },
-    { id: "author", kind: "author", at: [0.4, 3.8], label: "Author", priority: 2 },
-    { id: "celebrity", kind: "author", variant: "celebrity", at: [0.2, 8.8], label: "Celebrity", priority: 3 },
-    { id: "api", kind: "app_server", at: [6.0, 3.0], label: "Timeline API", instances: 128, priority: 4 },
-    { id: "store", kind: "database", at: [5.4, -5.4], label: "Post store", shards: 32, priority: 4 },
+    { id: "readers", kind: "crowd", at: [5.6, 12.4], label: "Readers", priority: 3,
+      explain: { line: "People opening their home timelines to read posts", why: ["A home timeline lists recent posts from the accounts you follow.", "They read far more often than anyone posts, which shapes the design."], ref: LOAD } },
+    { id: "author", kind: "author", at: [0.4, 3.8], label: "Author", priority: 2,
+      explain: { line: "An ordinary user who writes new posts", why: ["Each of their posts must reach everyone who follows them.", "Their audience is modest, so copying a post per follower is affordable."], ref: LOAD } },
+    { id: "celebrity", kind: "author", variant: "celebrity", at: [0.2, 8.8], label: "Celebrity", priority: 3,
+      explain: { line: "A user followed by a huge number of people", why: ["One of their posts can mean millions of copies to deliver.", "They show why averages alone can mislead a design."], ref: LOAD } },
+    { id: "api", kind: "app_server", at: [6.0, 3.0], label: "Timeline API", instances: 128, priority: 4,
+      explain: { line: "The servers that accept posts and serve timelines", why: ["It takes in new posts and answers timeline requests.", "It decides whether the work happens at posting time or reading time."], ref: LOAD } },
+    { id: "store", kind: "database", at: [5.4, -5.4], label: "Post store", shards: 32, priority: 4,
+      explain: { line: "The database where every new post is saved", why: ["It is split into shards, meaning slices held on separate machines.", "When timelines are built at read time, it must answer many lookups."], ref: LOAD } },
     // Merged Timeline caches block: one cache chassis whose top holds the grid of follower inboxes.
-    { id: "cache", kind: "cache", variant: "timelines", at: [13.6, 3.4], label: "Timeline caches", priority: 4 },
+    { id: "cache", kind: "cache", variant: "timelines", at: [13.6, 3.4], label: "Timeline caches", priority: 4,
+      explain: { line: "Ready-made timelines held in memory, one per reader", why: ["Like a letterbox, each timeline receives new posts as they arrive.", "Reading one is then a single quick lookup."], ref: LOAD } },
   ],
   links: [
     { id: "read", from: "readers", to: "api", ops: ["read"] },

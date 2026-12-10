@@ -5,10 +5,29 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const GRAPH = { book: "ddia-1e", chapter: 2, section: "Graph-Like Data Models" };
+
+// What each block of the example graph says on hover.
+const LUCY_EXPLAIN: Record<string, Entity["explain"]> = {
+  lucy: { line: "A woman born in the US, living in London", why: ["Her vertex links to where she was born and now lives.", "Following those links upwards answers questions about regions."], ref: GRAPH },
+  alain: { line: "A man born in France, living in London", why: ["He is married to Lucy, shown as an edge between them.", "His places form a differently shaped chain from hers."], ref: GRAPH },
+  idaho: { line: "The US state where Lucy was born", why: ["An edge from Lucy points here.", "It links onwards to the country that contains it."], ref: GRAPH },
+  usa: { line: "The country that contains the state of Idaho", why: ["Places link to the larger places they sit within.", "Queries follow these links to find everyone born inside it."], ref: GRAPH },
+  namerica: { line: "The continent that contains the United States", why: ["It sits at the top of this chain of places.", "Anything inside the country is also inside it."], ref: GRAPH },
+  beaune: { line: "The French town where Alain was born", why: ["An edge from Alain points here.", "It sits inside several layers of larger regions."], ref: GRAPH },
+  cotedor: { line: "The French département that contains Beaune", why: ["A département is a local area, somewhat like a county.", "It adds a level that Lucy’s chain does not have."], ref: GRAPH },
+  bourgogne: { line: "The French region that contains Côte-d’Or", why: ["It is a larger area made of départements.", "Graphs cope easily when countries divide land differently."], ref: GRAPH },
+  france: { line: "The country that contains Alain’s birthplace", why: ["Smaller French places link up to it.", "It links onwards to its continent."], ref: GRAPH },
+  europe: { line: "The continent holding France and the United Kingdom", why: ["Chains of places from several countries meet here.", "This lets one query ask who was born or lives there."], ref: GRAPH },
+  london: { line: "The city where Lucy and Alain live", why: ["Both of them have an edge pointing here.", "One vertex is shared rather than copied for each person."], ref: GRAPH },
+  england: { line: "The part of the UK containing London", why: ["England is a country inside a larger country.", "The graph can hold that without any special rules."], ref: GRAPH },
+  uk: { line: "The country that contains England", why: ["It links the London chain up to Europe.", "Queries reach Europe by passing through it."], ref: GRAPH },
+};
+
 // Vertex centres (floor cells) are chosen on screen: one column per hierarchy, 110px between rows,
 // so every edge runs as one straight line. A vertex is 1.6 cells, so `at` is the centre minus 0.8.
 const v = (id: string, label: string, cx: number, cy: number, variant: "person" | "place", priority = 3): Entity => ({
-  id, kind: "vertex", tone: variant === "person" ? "compute" : "async", variant, at: [cx - 0.8, cy - 0.8], label, priority,
+  id, kind: "vertex", tone: variant === "person" ? "compute" : "async", variant, at: [cx - 0.8, cy - 0.8], label, priority, explain: LUCY_EXPLAIN[id],
 });
 
 export const lucyGraph: Entity[] = [
@@ -53,10 +72,14 @@ const IDLE = Object.fromEntries(lucyEdges.map((l) => [l.id, "idle" as const]));
 
 // Step 6.1: a small mixed graph, the kind Facebook keeps (people, places, events).
 const mixed: Entity[] = [
-  { id: "p1", kind: "vertex", variant: "person", at: [19.2, 19.2], label: "A person", priority: 3 },
-  { id: "p2", kind: "vertex", variant: "person", at: [19.2, 25], label: "A friend", priority: 3 },
-  { id: "place", kind: "vertex", tone: "async", variant: "place", at: [25, 19.2], label: "A café", priority: 3 },
-  { id: "event", kind: "vertex", tone: "model", at: [25, 25], label: "A concert", priority: 3 },
+  { id: "p1", kind: "vertex", variant: "person", at: [19.2, 19.2], label: "A person", priority: 3,
+    explain: { line: "A person, drawn as one point in a graph", why: ["A graph has vertices (things) and edges (links between them).", "This one links to a friend and to a place."], ref: GRAPH } },
+  { id: "p2", kind: "vertex", variant: "person", at: [19.2, 25], label: "A friend", priority: 3,
+    explain: { line: "Another person, linked as a friend", why: ["The edge between two people records their friendship.", "They also link to an event they went to."], ref: GRAPH } },
+  { id: "place", kind: "vertex", tone: "async", variant: "place", at: [25, 19.2], label: "A café", priority: 3,
+    explain: { line: "A place that someone has checked in to", why: ["It is a vertex too, though it is not a person.", "One graph can mix very different kinds of thing."], ref: GRAPH } },
+  { id: "event", kind: "vertex", tone: "model", at: [25, 25], label: "A concert", priority: 3,
+    explain: { line: "An event that someone went to", why: ["It joins the graph through an edge saying who attended.", "New kinds of thing slot in without redesigning everything."], ref: GRAPH } },
 ];
 const mixedEdges: Link[] = [
   { id: "friends", from: "p1", to: "p2", ops: ["read"] },

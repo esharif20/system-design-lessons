@@ -11,6 +11,16 @@ import { ComponentIcon } from "@/src/scenario/componentMeta";
 import { format, levelOf } from "./bind";
 import { CAMERA_EASE, CAMERA_S, lerpBox, viewBoxOf } from "./camera";
 import { nextMeasured } from "./fit";
+import {
+  blurExplain,
+  clickExplain,
+  closeExplain,
+  ExplainLayer,
+  explainHandlers,
+  focusExplain,
+  liveFacts,
+  useActive,
+} from "./explain";
 import { buildTracks, centre, screenBox, sizeOf } from "./geometry";
 import { pathOf, pointAt, project, tile, type Box, type Pt, type Track } from "./iso";
 import {
@@ -31,7 +41,7 @@ import { EntityShape, QUEUE_SLOTS } from "./primitives/entity";
 import { LinkPath } from "./primitives/link";
 import { pawnCount, STACK_MAX } from "./primitives/people";
 import { OP_COLOUR, SHARD_COLOUR } from "./tones";
-import type { Entity, Link, Op, PacketTint, View } from "./types";
+import type { Chip, Entity, Link, Op, PacketTint, View } from "./types";
 
 export type SceneProps = {
   entities: Entity[];
@@ -46,6 +56,7 @@ export type SceneProps = {
   previousShow?: string[]; // entities new in this step get a floor pulse
   label?: string; // accessible name of the stage
   onMarks?: (marks: { linkId: string; n: number; text: string }[]) => void; // phone link markers (View.markTags)
+  chips?: Chip[]; // the step's numbers: a block's card quotes its own
 };
 
 const PACKET_Z = 0.06; // slight lift so directional tokens ride cleanly on the ink wire
@@ -152,7 +163,7 @@ function Warn() {
 
 const isComponent = (k: string): k is ComponentType => (COMPONENT_TYPES as readonly string[]).includes(k);
 
-export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label, onMarks }: SceneProps) {
+export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label, onMarks, chips }: SceneProps) {
   const prefix = useId().replace(/:/g, "");
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const shown = useMemo(() => view.show.map((id) => byId.get(id)!).filter(Boolean), [view.show, byId]);
@@ -172,6 +183,14 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
   const [chromeObstacles, setChromeObstacles] = useState<Box[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const cameraKey = `${focus.join(",")}|${view.show.join(",")}`;
+  const hitEls = useRef(new Map<string, HTMLButtonElement>());
+
+  // ---- hover and explain: the lit block, its links, and what is left to dim ------------------
+  const active = useActive(prefix);
+  const hot = active && view.show.includes(active.id) ? byId.get(active.id) : undefined;
+  const hotId = hot?.explain ? hot.id : null;
+  const lit = hotId ? new Set(links.filter((l) => l.from === hotId || l.to === hotId).map((l) => l.id)) : null;
+  useEffect(() => () => closeExplain(prefix), [prefix, label]); // a new step starts with nothing open
 
   // ---- geometry for this view ---------------------------------------------------------------
   const tracks = useMemo(() => buildTracks(byId, links, view.show, view.ghost), [links, byId, view.show, view.ghost]);
@@ -264,6 +283,15 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       el.style.visibility = "";
       el.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
     }
+    // Focus boxes over the blocks: the keyboard's target and the popover's anchor.
+    for (const [id, el] of hitEls.current) {
+      const e = byIdRef.current.get(id);
+      if (!e) continue;
+      const b = projectBox(vb.current, W, H, screenBox(e));
+      el.style.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`;
+      el.style.width = `${b.w.toFixed(1)}px`;
+      el.style.height = `${b.h.toFixed(1)}px`;
+    }
   }, []);
 
   // ---- camera ---------------------------------------------------------------------------------
@@ -352,6 +380,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       }
       return [{
         op: flow.op,
+        link: flow.link,
         ...(flow.tint ? { tint: flow.tint } : {}),
         ...(flow.speed !== undefined ? { speed: flow.speed } : {}),
         eventsPerSecond: rates[view.flows.indexOf(flow)] ?? visualRate(flow.perSecond),
@@ -362,6 +391,8 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     });
     f.set(lanes);
   }, [view, links, tracks, byId, replay, reduced, maxPackets]);
+
+  useEffect(() => { field.current?.light(lit); }, [lit, view, replay, reduced, maxPackets]);
 
   // ---- the ticker: packets and overlay --------------------------------------------------------
   const pausedRef = useRef(paused);
@@ -473,12 +504,16 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
             const style = view.links[l.id];
             const t = tracks.get(l.id);
             if (!style || !t || !view.show.includes(l.from) || !view.show.includes(l.to)) return null;
-            return <LinkPath key={l.id} track={t} style={style} />;
+            return (
+              <g key={l.id} className="scn-dimmable" data-dim={(lit && !lit.has(l.id)) || undefined}>
+                <LinkPath track={t} style={style} lit={lit?.has(l.id)} />
+              </g>
+            );
           })}
         </g>
         <g ref={packetLayer} aria-hidden />
         <g aria-hidden>
-          {held.map((h) => <rect key={h.key} x={h.at[0] - 3.5} y={h.at[1] - 3.5} width={7} height={7} fill={OP_COLOUR.read} stroke="#c2410c" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
+          {held.map((h) => <rect className="scn-dimmable" data-dim={(hotId && !h.key.startsWith(`${hotId}-`)) || undefined} key={h.key} x={h.at[0] - 3.5} y={h.at[1] - 3.5} width={7} height={7} fill={OP_COLOUR.read} stroke="#c2410c" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />)}
         </g>
         <g aria-hidden>
           <AnimatePresence initial={false}>
@@ -490,7 +525,14 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, transition: { duration: 0.15, ease: "easeOut" } }}
                 transition={{ type: "spring", duration: 0.4, bounce: 0 }}
+                {...(e.explain && {
+                  ...explainHandlers(`${prefix}:${e.id}`),
+                  onClick: () => clickExplain(`${prefix}:${e.id}`),
+                  "data-explain": `${prefix}:${e.id}`,
+                })}
               >
+                <g className="scn-dimmable" data-dim={(hotId && hotId !== e.id) || undefined}>
+                {hotId === e.id && <path className="scn-lit-ring" d={pathOf(tile(e.at[0], e.at[1], sizeOf(e).w, sizeOf(e).d, 0.4))} />}
                 <EntityShape
                   e={e}
                   ghost={view.ghost.includes(e.id)}
@@ -502,6 +544,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                   scan={view.scan?.[e.id]}
                   staticFill={reduced}
                 />
+                </g>
               </motion.g>
             ))}
           </AnimatePresence>
@@ -509,6 +552,24 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
       </svg>
 
       <div className="scn-overlay">
+        {entities.filter((e) => e.explain && view.show.includes(e.id)).map((e) => {
+          const key = `${prefix}:${e.id}`;
+          return (
+            <button
+              key={e.id}
+              type="button"
+              className="scn-hit"
+              ref={(el) => { if (el) hitEls.current.set(e.id, el); else hitEls.current.delete(e.id); }}
+              data-explain={key}
+              aria-label={`About ${e.label}`}
+              aria-expanded={hotId === e.id && active!.state.open}
+              aria-describedby={hotId === e.id ? `${prefix}-explain` : undefined}
+              onFocus={() => focusExplain(key)}
+              onBlur={() => blurExplain(key)}
+              onClick={(ev) => clickExplain(key, ev.detail === 0)}
+            />
+          );
+        })}
         {shown.map((e) => {
           const util = view.util[e.id];
           const level = util === undefined ? null : levelOf(util);
@@ -520,16 +581,19 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
               key={e.id}
               ref={(el) => { if (el) labelEls.current.set(e.id, el); else labelEls.current.delete(e.id); }}
               className="scn-label"
+              data-dim={(hotId && hotId !== e.id) || undefined}
+              data-explain={e.explain ? `${prefix}:${e.id}` : undefined}
+              {...(e.explain && explainHandlers(`${prefix}:${e.id}`))}
               data-slot={slot}
               data-collapsed={isCollapsed || undefined}
             >
               {isCollapsed ? (
-                <button type="button" className="scn-label-chip" style={CARD_POS_STYLE} aria-label={`Show label: ${e.label}`} onClick={() => setExpanded(e.id)}>
+                <button type="button" className="scn-label-chip" style={CARD_POS_STYLE} aria-label={`Show label: ${e.label}`} onClick={() => { setExpanded(e.id); if (e.explain) clickExplain(`${prefix}:${e.id}`); }}>
                   {isComponent(e.kind) ? <ComponentIcon type={e.kind} size={14} /> : <span className="scn-dot" />}
                   {level === "bad" && <Warn />}
                 </button>
               ) : (
-                <div className="scn-label-card" style={CARD_POS_STYLE} onClick={() => expanded === e.id && setExpanded(null)}>
+                <div className="scn-label-card" style={CARD_POS_STYLE} onClick={() => { if (expanded === e.id) setExpanded(null); if (e.explain) clickExplain(`${prefix}:${e.id}`); }}>
                   {parts.flags.length === 1 && util !== undefined && !parts.flags[0].wrap && parts.flags[0].text.length <= 20 ? (
                     <span className="scn-pill num" data-level={level}>
                       {level === "bad" && <Warn />}
@@ -589,13 +653,13 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           const n = placed.labels.get(tag.id)?.marker;
           if (n) {
             return (
-              <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link">
+              <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link" data-dim={(lit && !lit.has(tag.linkId)) || undefined}>
                 <span className="num scn-marker" data-marker={n} style={MARKER_POS_STYLE} aria-label={`${n}: ${tag.text}`}>{n}</span>
               </div>
             );
           }
           return (
-            <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(tag.id) || undefined}>
+            <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(tag.id) || undefined} data-dim={(lit && !lit.has(tag.linkId)) || undefined}>
               <span className="num" data-op={tag.op} style={FLOW_POS_STYLE}>
                 {tag.text}
               </span>
@@ -603,6 +667,20 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
           );
         })}
       </div>
+      <ExplainLayer
+        {...(hot?.explain && active
+          ? {
+              id: `${prefix}-explain`,
+              explainKey: active.state.key,
+              explain: hot.explain,
+              facts: liveFacts(hot, view, chips),
+              open: active.state.open,
+              fade: reduced || active.state.byKey,
+              anchor: () => hitEls.current.get(hot.id) ?? null,
+              stage: () => wrap.current,
+            }
+          : { id: null })}
+      />
     </div>
   );
 }

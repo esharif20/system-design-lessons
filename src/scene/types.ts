@@ -1,6 +1,8 @@
 // Scene data. A scene is a fixed cast of entities and links; each step says which of them are on
 // stage and how they behave. Steps are authored with metric names, never numbers: bind.ts turns a
 // StepSpec into a StepState by reading a Metrics map computed from the simulator (model.ts).
+import type { PublicRef } from "@/src/content/public";
+
 export type Tone = "neutral" | "compute" | "memory" | "storage" | "async" | "model";
 // The component kinds the scene kit draws. A subset of ComponentType: the chapter scenes use these,
 // and newer palette types (CDN, object store, ...) appear on the whiteboard, not in the scene kit.
@@ -9,6 +11,9 @@ export type SceneComponentKind = "client" | "load_balancer" | "app_server" | "ca
 // card, and a layer (one floor in a stack of models).
 export type ModelKind = "table" | "document" | "vertex" | "code" | "layer";
 export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author" | ModelKind;
+
+// What a block says about itself on hover (GH-56): one plain line, then at most three sentences.
+export type Explain = { line: string; why: string[]; ref: PublicRef };
 
 export type Entity = {
   id: string;
@@ -25,6 +30,7 @@ export type Entity = {
   rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
   cols?: number; // table: columns drawn (default 2, a key column and the rest), e.g. 3 for (subject, predicate, object)
   priority?: number; // label priority when two labels collide (higher stays expanded)
+  explain?: Explain; // every lesson and chapter-map block has one (explain.test.ts)
 };
 
 export type LinkStyle = "idle" | "active" | "async" | "warn" | "cut" | "off";

@@ -4,16 +4,26 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const MISMATCH = { book: "ddia-1e", chapter: 2, section: "The Object-Relational Mismatch" };
+const TODAY = { book: "ddia-1e", chapter: 2, section: "Relational Versus Document Databases Today" };
+
 // App code at the top; the users table under it; one-to-many tables in a row beneath (Figure 2-1).
 const entities: Entity[] = [
-  { id: "app", kind: "app_server", at: [0, 0], label: "App objects", priority: 4 },
-  { id: "users", kind: "table", rows: 2, at: [3.8, 4], label: "users", priority: 4 },
-  { id: "positions", kind: "table", rows: 3, at: [4.4, 11.8], label: "positions", priority: 3 },
-  { id: "education", kind: "table", rows: 2, at: [8, 8.2], label: "education", priority: 3 },
-  { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3 },
+  { id: "app", kind: "app_server", at: [0, 0], label: "App objects", priority: 4,
+    explain: { line: "Your program’s code and the objects it handles", why: ["It works with a profile as one nested thing.", "It must translate that to and from whatever the database stores."], ref: MISMATCH } },
+  { id: "users", kind: "table", rows: 2, at: [3.8, 4], label: "users", priority: 4,
+    explain: { line: "A table holding one row of basics per person", why: ["It keeps the single-value details, such as a name.", "Other tables point back to this row using its ID."], ref: MISMATCH } },
+  { id: "positions", kind: "table", rows: 3, at: [4.4, 11.8], label: "positions", priority: 3,
+    explain: { line: "A table of the jobs people have held", why: ["One person can have many jobs, so each gets a row.", "Each row carries a user ID saying whose it is."], ref: MISMATCH } },
+  { id: "education", kind: "table", rows: 2, at: [8, 8.2], label: "education", priority: 3,
+    explain: { line: "A table of the places people studied", why: ["It holds one row for each course or school.", "The user ID links each row back to its person."], ref: MISMATCH } },
+  { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3,
+    explain: { line: "A table of ways to reach each person", why: ["A person may list several, so they live in separate rows.", "Rebuilding the full profile means fetching these too."], ref: MISMATCH } },
   // Example 2-1: the same profile as one JSON document, where the users table stood.
-  { id: "doc", kind: "document", rows: 6, scale: 1.3, at: [3.7, 3.5], label: "Résumé (JSON)", priority: 4 },
-  { id: "org", kind: "document", rows: 3, at: [7.6, 0.2], label: "Organisation", priority: 3 },
+  { id: "doc", kind: "document", rows: 6, scale: 1.3, at: [3.7, 3.5], label: "Résumé (JSON)", priority: 4,
+    explain: { line: "The whole profile kept as one JSON document", why: ["JSON is a text format that nests lists and fields.", "Reading the profile is one fetch, with no tables to combine."], ref: TODAY } },
+  { id: "org", kind: "document", rows: 3, at: [7.6, 0.2], label: "Organisation", priority: 3,
+    explain: { line: "A separate record for a company or school", why: ["Many profiles can refer to the same one.", "Following that link takes an extra lookup by the app."], ref: TODAY } },
 ];
 
 const links: Link[] = [

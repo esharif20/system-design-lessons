@@ -38,6 +38,7 @@ export const burstSize = (fanout = 1): number => Math.max(1, Math.min(12, Math.r
 
 export type Lane = {
   op: Op;
+  link?: string;
   tint?: PacketTint;
   speed?: number; // multiplier on SPEED (e.g. 0.45 for a slow straggler call)
   eventsPerSecond: number;
@@ -91,6 +92,7 @@ export class PacketField {
   private pool: Packet[] = [];
   private lanes: Lane[] = [];
   private due: number[] = [];
+  private lit: Set<string> | null = null;
 
   constructor(private layer: SVGGElement, private max: number, private prefix: string) {
     const ns = "http://www.w3.org/2000/svg";
@@ -107,6 +109,17 @@ export class PacketField {
     // Stagger the first event on each lane so a step does not start with every packet in a line.
     this.due = lanes.map((l, i) => (i * 0.21) % this.intervalOf(l));
     for (const p of this.pool) this.hide(p);
+  }
+
+  // Dim packets off the lit links (hover and explain); null lights all. Applied at once, so it
+  // also holds while the stage is paused.
+  light(lit: Set<string> | null) {
+    this.lit = lit;
+    for (const p of this.pool) if (p.live) p.el.style.opacity = this.shade(p.lane);
+  }
+
+  private shade(lane: number): string {
+    return this.lit && !this.lit.has(this.lanes[lane].link ?? "") ? "0.35" : "";
   }
 
   private intervalOf(lane: Lane): number {
@@ -153,6 +166,7 @@ export class PacketField {
           : `translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)}) rotate(${pos.deg.toFixed(1)})`;
       p.el.setAttribute("transform", transform);
       p.el.setAttribute("opacity", pos.opacity.toFixed(2));
+      p.el.style.opacity = this.shade(p.lane);
       p.el.setAttribute("visibility", "visible");
     }
   }

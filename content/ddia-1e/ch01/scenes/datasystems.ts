@@ -4,15 +4,24 @@
 // `datasystemsMetrics`: book facts, counts of the book's own lists, or examples marked in their label.
 import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
+const THINKING = { book: "ddia-1e", chapter: 1, section: "Thinking About Data Systems" };
+
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
 export const compositeEntities: Entity[] = [
-  { id: "client", kind: "client", at: [-3.6, 5.2], label: "A user", priority: 2 },
-  { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4 },
-  { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3 },
-  { id: "cache", kind: "cache", at: [11, 4.8], label: "Cache", priority: 3 },
-  { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.7, 9.3], label: "Search index", priority: 3 },
-  { id: "queue", kind: "queue", at: [1.8, 13.7], label: "Message queue", priority: 3 },
-  { id: "worker", kind: "app_server", variant: "worker", scale: 0.78, at: [8.72, 13.52], label: "Worker", priority: 2 },
+  { id: "client", kind: "client", at: [-3.6, 5.2], label: "A user", priority: 2,
+    explain: { line: "Someone using your app and waiting for answers", why: ["They send requests, such as saving or looking up something.", "They see one service, not the separate tools behind it."], ref: THINKING } },
+  { id: "api", kind: "app_server", at: [2.8, 4.8], label: "API", priority: 4,
+    explain: { line: "The single front door to your whole service", why: ["An API is the set of requests a program agrees to accept.", "Your code here decides which tool handles each request.", "Users never need to know how the tools are wired together."], ref: THINKING } },
+  { id: "db", kind: "database", at: [3.2, -3], label: "Database", priority: 3,
+    explain: { line: "The main, lasting store of your data", why: ["It keeps data safely, even after the machines restart.", "The other tools hold copies or pending work that come from it."], ref: THINKING } },
+  { id: "cache", kind: "cache", at: [11, 4.8], label: "Cache", priority: 3,
+    explain: { line: "A small, fast store of recently used answers", why: ["It keeps results in memory, so repeat reads skip the database.", "The application code must keep these copies up to date."], ref: THINKING } },
+  { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.7, 9.3], label: "Search index", priority: 3,
+    explain: { line: "A store arranged for finding things by keyword", why: ["It answers searches that a plain database would handle slowly.", "It holds a copy of the data, updated when the data changes."], ref: THINKING } },
+  { id: "queue", kind: "queue", at: [1.8, 13.7], label: "Message queue", priority: 3,
+    explain: { line: "A waiting line for jobs to do later", why: ["The API drops slow jobs here instead of doing them at once.", "That way the user is not kept waiting for them."], ref: THINKING } },
+  { id: "worker", kind: "app_server", variant: "worker", scale: 0.78, at: [8.72, 13.52], label: "Worker", priority: 2,
+    explain: { line: "A background program that carries out queued jobs", why: ["It takes jobs from the queue and runs them one by one.", "Users do not wait on it directly."], ref: THINKING } },
 ];
 
 export const compositeLinks: Link[] = [

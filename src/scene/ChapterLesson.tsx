@@ -230,7 +230,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   if (block && step?.chart) {
     stage = <ChartView chart={step.chart} reduced={reduced} label={`${block.title}, ${step.title}`} key={`${block.scene.id}-${step.id}`} />;
   } else if (block && step && item.scene) {
-    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets };
+    const common = { entities: block.scene.entities, links: block.scene.links, reduced, paused, replay, speed, maxPackets, chips: step.chips };
     const focus = isPhone && !whole ? phoneFocusOf(step, block.scene.entities) : step.camera.focus;
     const panes = step.panes;
     const onTabKey = (e: React.KeyboardEvent) => {

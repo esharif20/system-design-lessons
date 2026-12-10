@@ -4,29 +4,47 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, onScreen, step } from "./step";
 
+const TRIPLE = { book: "ddia-1e", chapter: 2, section: "Triple-Stores and SPARQL" };
+const DATALOG = { book: "ddia-1e", chapter: 2, section: "The Foundation: Datalog" };
+
 const V = 1.6; // vertex footprint
 const entities: Entity[] = [
-  { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4 },
-  { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4 },
-  { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4 },
+  { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4,
+    explain: { line: "A person who appears in the stored facts", why: ["Each detail about her becomes its own short statement.", "A statement has a subject, a predicate (the link) and an object."], ref: TRIPLE } },
+  { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4,
+    explain: { line: "A second person, married to Lucy", why: ["Facts linking him to others use the same three-part form.", "Here a person can be a statement’s object too."], ref: TRIPLE } },
+  { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4,
+    explain: { line: "A store of facts, each with three parts", why: ["Every property and link is kept as one such statement.", "One uniform shape makes the data easy to extend."], ref: TRIPLE } },
   // Step 6.8: one graph, two file formats.
-  { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4 },
-  { id: "rdfxml", kind: "code", rows: 8, at: onScreen(0, 190, 3, 2), label: "RDF/XML", priority: 4 },
+  { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4,
+    explain: { line: "A compact way to write triples as text", why: ["It is a file format that people can read easily.", "It carries the same facts as other formats."], ref: TRIPLE } },
+  { id: "rdfxml", kind: "code", rows: 8, at: onScreen(0, 190, 3, 2), label: "RDF/XML", priority: 4,
+    explain: { line: "A wordier way to write the same triples", why: ["It uses XML, a format built from nested tags.", "Tools can convert between it and Turtle."], ref: TRIPLE } },
   // The semantic web's hope: sites publish triples, and they merge into one web of data.
-  { id: "web", kind: "vertex", variant: "graph", scale: 1.25, at: onScreen(280, 95, 2, 2), label: "Web of data", priority: 4 },
+  { id: "web", kind: "vertex", variant: "graph", scale: 1.25, at: onScreen(280, 95, 2, 2), label: "Web of data", priority: 4,
+    explain: { line: "Facts from many websites merged into one graph", why: ["RDF is a standard way to publish triples.", "The hope was that separate sites’ data would join up."], ref: TRIPLE } },
   // Step 6.9: SPARQL matches patterns over the triples.
-  { id: "sparql", kind: "code", rows: 2, at: onScreen(0, 0, 3, 2), label: "SPARQL", priority: 4 },
+  { id: "sparql", kind: "code", rows: 2, at: onScreen(0, 0, 3, 2), label: "SPARQL", priority: 4,
+    explain: { line: "A query language for searching triples", why: ["You write patterns with blanks, called variables.", "The database fills the blanks with matching facts."], ref: TRIPLE } },
   // Step 6.10: CODASYL's ordered path from a root, against a graph's direct lookup.
-  { id: "root", kind: "vertex", tone: "async", at: onScreen(0, 0, V, V), label: "Root record", priority: 3 },
-  { id: "child", kind: "vertex", tone: "async", at: onScreen(0, 130, V, V), label: "Child 1 of n", priority: 3 },
-  { id: "target", kind: "vertex", tone: "async", variant: "place", at: onScreen(0, 260, V, V), label: "Wanted record", priority: 3 },
-  { id: "index", kind: "table", rows: 3, at: onScreen(0, 0, 2.4, 2), label: "Index on name", priority: 3 },
-  { id: "any", kind: "vertex", variant: "place", at: onScreen(0, 190, V, V), label: "Any vertex", priority: 3 },
+  { id: "root", kind: "vertex", tone: "async", at: onScreen(0, 0, V, V), label: "Root record", priority: 3,
+    explain: { line: "The fixed starting record in the old model", why: ["In CODASYL, you reached data by walking from here.", "The route had to be known in advance."], ref: TRIPLE } },
+  { id: "child", kind: "vertex", tone: "async", at: onScreen(0, 130, V, V), label: "Child 1 of n", priority: 3,
+    explain: { line: "One record in an ordered list along the way", why: ["You pass through records like this to get further.", "The program has to manage that order itself."], ref: TRIPLE } },
+  { id: "target", kind: "vertex", tone: "async", variant: "place", at: onScreen(0, 260, V, V), label: "Wanted record", priority: 3,
+    explain: { line: "The record the program is trying to reach", why: ["In the old model, only a set path led to it.", "The schema decided which records could link to it."], ref: TRIPLE } },
+  { id: "index", kind: "table", rows: 3, at: onScreen(0, 0, 2.4, 2), label: "Index on name", priority: 3,
+    explain: { line: "A lookup shortcut for finding vertices by name", why: ["It lets a query go straight to matching items.", "No walk from a starting record is needed."], ref: TRIPLE } },
+  { id: "any", kind: "vertex", variant: "place", at: onScreen(0, 190, V, V), label: "Any vertex", priority: 3,
+    explain: { line: "A vertex you can reach directly", why: ["A vertex is one thing in a graph.", "Any vertex may link to any other, in no set order."], ref: TRIPLE } },
   // Step 6.11: Datalog facts, rules, and the facts the rules derive.
-  { id: "facts", kind: "table", tone: "async", rows: 5, at: onScreen(-160, 0, 2.4, 2), label: "Facts", priority: 4 },
-  { id: "rules", kind: "code", rows: 3, at: onScreen(0, 170, 3, 2), label: "Rules", priority: 4 },
+  { id: "facts", kind: "table", tone: "async", rows: 5, at: onScreen(-160, 0, 2.4, 2), label: "Facts", priority: 4,
+    explain: { line: "The plain statements Datalog starts from", why: ["Each one says something true, such as one place containing another.", "Rules use them to work out more."], ref: DATALOG } },
+  { id: "rules", kind: "code", rows: 3, at: onScreen(0, 170, 3, 2), label: "Rules", priority: 4,
+    explain: { line: "Instructions for deriving new facts from known ones", why: ["Datalog is a language built from rules like these.", "A rule can use its own results, following chains of links."], ref: DATALOG } },
   // Figure 2-6: rule 1 gives three rows, then two rule-2 rounds add two and one: six in all.
-  { id: "derived", kind: "table", rows: 6, at: onScreen(160, 0, 2.4, 2), label: "within_recursive", priority: 4 },
+  { id: "derived", kind: "table", rows: 6, at: onScreen(160, 0, 2.4, 2), label: "within_recursive", priority: 4,
+    explain: { line: "New facts that the rules have worked out", why: ["Each round can add facts built on the previous round.", "It stops growing when nothing new follows."], ref: DATALOG } },
 ];
 
 const links: Link[] = [

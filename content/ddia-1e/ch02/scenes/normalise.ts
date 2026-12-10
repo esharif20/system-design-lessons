@@ -4,21 +4,33 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const LINKS = { book: "ddia-1e", chapter: 2, section: "Many-to-One and Many-to-Many Relationships" };
+
 // Three résumés in a row with the region beneath the middle one, so each arrow runs straight.
 const entities: Entity[] = [
-  { id: "r1", kind: "document", rows: 4, at: [0, 7.8], label: "Résumé A", priority: 3 },
-  { id: "r2", kind: "document", rows: 4, at: [4, 3.8], label: "Résumé B", priority: 3 },
-  { id: "r3", kind: "document", rows: 4, at: [8, -0.2], label: "Résumé C", priority: 3 },
-  { id: "region", kind: "table", rows: 3, at: [8, 8.2], label: "regions", priority: 4 },
+  { id: "r1", kind: "document", rows: 4, at: [0, 7.8], label: "Résumé A", priority: 3,
+    explain: { line: "One person’s stored profile, like an online CV", why: ["It records details such as where the person is and has worked.", "As features grow, it starts to point at other records."], ref: LINKS } },
+  { id: "r2", kind: "document", rows: 4, at: [4, 3.8], label: "Résumé B", priority: 3,
+    explain: { line: "A second person’s profile in the same system", why: ["It names the same region as the other profiles.", "It shows how shared details repeat across many records."], ref: LINKS } },
+  { id: "r3", kind: "document", rows: 4, at: [8, -0.2], label: "Résumé C", priority: 3,
+    explain: { line: "A third profile sharing details with the others", why: ["It refers to things that other profiles also use.", "If a shared detail is copied, this copy can fall out of date."], ref: LINKS } },
+  { id: "region", kind: "table", rows: 3, at: [8, 8.2], label: "regions", priority: 4,
+    explain: { line: "One shared list of place names with IDs", why: ["Each region’s name is written once and given an ID number.", "Profiles point to the ID, so renaming happens in one place."], ref: LINKS } },
   // Step 2.6: where the join runs.
-  { id: "app", kind: "app_server", at: [0, 0], label: "App", priority: 4 },
-  { id: "users", kind: "table", rows: 3, at: [4, 4.2], label: "users", priority: 3 },
-  { id: "regions", kind: "table", rows: 2, at: [8.4, -0.2], label: "regions", priority: 3 },
+  { id: "app", kind: "app_server", at: [0, 0], label: "App", priority: 4,
+    explain: { line: "Your program that asks the database for data", why: ["It requests user records and the regions they refer to.", "If the database cannot combine them, the app must do it."], ref: LINKS } },
+  { id: "users", kind: "table", rows: 3, at: [4, 4.2], label: "users", priority: 3,
+    explain: { line: "A table with one row per person", why: ["Each row stores a region ID rather than the region’s name.", "A join, which matches rows by ID, brings in the name."], ref: LINKS } },
+  { id: "regions", kind: "table", rows: 2, at: [8.4, -0.2], label: "regions", priority: 3,
+    explain: { line: "A table listing each region once", why: ["It turns a region ID into a readable name.", "Many users can share a single row here."], ref: LINKS } },
   // The same data in a document store, for the "join in the app" pane: documents, not tables.
-  { id: "udocs", kind: "document", rows: 3, at: [4, 4], label: "user documents", priority: 3 },
-  { id: "rdocs", kind: "document", rows: 2, at: [8.4, -0.4], label: "region documents", priority: 3 },
+  { id: "udocs", kind: "document", rows: 3, at: [4, 4], label: "user documents", priority: 3,
+    explain: { line: "User records stored as separate documents", why: ["Each document holds a region ID, not the name itself.", "The app must then look that ID up elsewhere."], ref: LINKS } },
+  { id: "rdocs", kind: "document", rows: 2, at: [8.4, -0.4], label: "region documents", priority: 3,
+    explain: { line: "Region records stored as their own documents", why: ["The app fetches them to turn IDs into names.", "That second lookup does the job of a join."], ref: LINKS } },
   // Step 2.7: organisations become documents of their own.
-  { id: "org", kind: "document", rows: 3, tone: "compute", at: [8.2, 8], label: "Organisation", priority: 4 },
+  { id: "org", kind: "document", rows: 3, tone: "compute", at: [8.2, 8], label: "Organisation", priority: 4,
+    explain: { line: "A company or school with its own record", why: ["Profiles point to it instead of just typing its name.", "This lets it carry its own page and details."], ref: LINKS } },
 ];
 
 const links: Link[] = [
