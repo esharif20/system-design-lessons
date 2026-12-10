@@ -64,6 +64,13 @@ export const normalise: SceneSpec = {
       tag: "problem",
       show: [...CARDS, "region"],
       links: { "r1-region": "active", "r2-region": "active", "r3-region": "active" },
+      predict: {
+        question: "A region is renamed. Each résumé stores its ID. How many places need writing?",
+        options: [{ id: "one", label: "One" }, { id: "each", label: "One for every résumé" }, { id: "none", label: "None at all" }],
+        answer: "one",
+        why: "The name is stored in one place and the résumés only refer to its ID, so the one record changes.",
+        ref: LINKS,
+      },
       camera: { focus: [...CARDS, "region"] },
       panes: [
         {
@@ -143,6 +150,25 @@ export const normalise: SceneSpec = {
       flows: [{ link: "r1-org", op: "read", rate: "rps" }, { link: "r3-org", op: "read", rate: "rps" }, { link: "r1-r3", op: "read", rate: "rps" }],
       linkTags: { "r1-r3": "recommends" },
       tags: { org: "own page, logo" },
+      chips: [{ id: "writes", label: "Writes to rename it (example)", metric: "writes.byId", format: "int" }],
+      whatIf: {
+        label: "How a résumé names its organisation",
+        base: "Refer by ID",
+        options: [{
+          id: "copy",
+          label: "Copy the name in",
+          note: "Copy the organisation's name into each résumé and a rename has to reach every copy: {writes.copied} writes here instead of {writes.byId} (example counts), with the risk that one copy is missed.",
+          show: ["r1", "r3"],
+          highlight: ["r1", "r3"],
+          links: {},
+          flows: [],
+          linkTags: {},
+          tags: { r1: "name copied", r3: "name copied" },
+          flags: [{ at: "r3", text: "A second write (example)", level: "warn" }],
+          chips: [{ id: "writes", label: "Writes to rename it (example)", metric: "writes.copied", format: "int" }],
+          ref: LINKS,
+        }],
+      },
       camera: { focus: ["r1", "r3", "org"] },
       body: [
         "A first version may fit neatly into separate documents.",
@@ -159,7 +185,8 @@ export const normaliseBlock: SceneBlock = {
   scene: normalise,
   title: "IDs, joins and growing links",
   covers: ["2.5", "2.6", "2.7"],
-  metrics: () => CH2_METRICS,
+  // Writes to rename one organisation that two résumés mention: our example counts.
+  metrics: () => ({ ...CH2_METRICS, "writes.byId": 1, "writes.copied": 2 }),
   source: "book",
   sourceNote: CH2_NOTE,
 };
