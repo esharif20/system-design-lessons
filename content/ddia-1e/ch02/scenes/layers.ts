@@ -104,7 +104,7 @@ export const layers: SceneSpec = {
       show: ["model", "bytes", "signals", "genome", "physics", "text"],
       links: { "m-b": "active", "b-s": "idle" },
       flows: [{ link: "m-b", op: "write", rate: "rps" }],
-      tags: { bytes: "chapter 3", genome: "not covered", physics: "not covered", text: "not covered" },
+      tags: { bytes: "chapter 3", genome: "not covered", physics: "not covered", text: "brief, ch. 3" },
       highlight: ["bytes"],
       camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome"] },
       body: [

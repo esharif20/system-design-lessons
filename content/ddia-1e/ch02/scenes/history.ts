@@ -71,7 +71,7 @@ export const history: SceneSpec = {
       title: "The relational model and its long reign",
       tag: "setup",
       show: ERAS,
-      tags: { ims: "1968", net: "1970s", rel: "1970, Codd" },
+      tags: { ims: "1968", net: "1970s rival", rel: "1970, Codd" },
       highlight: ["rel"],
       camera: { focus: ERAS },
       body: [
@@ -94,9 +94,9 @@ export const history: SceneSpec = {
       highlight: ["docdb", "graphdb"],
       camera: { focus: FORK },
       body: [
-        "NoSQL began in 2009 as a Twitter hashtag for a meetup about open-source, distributed, non-relational databases.",
+        "NoSQL started in 2009 as a Twitter hashtag for one meetup. Its topic was open-source databases that were distributed and not relational.",
         "It names no particular technology; people later reread it as \"Not Only SQL\".",
-        "Different needs suit different stores, so relational and non-relational databases will be used side by side.",
+        "Different needs suit different stores, so the book expects relational and non-relational databases to be used side by side.",
       ],
       callout: { kind: "key", text: "NoSQL is a movement with several motives, and polyglot persistence is the likely outcome." },
       changed: [{ sign: "+", text: "Non-relational stores beside the relational one" }],
@@ -117,7 +117,7 @@ export const history: SceneSpec = {
         "Like document databases, it handled one-to-many well, made many-to-many hard and had no joins.",
         "Developers duplicated data or resolved references by hand.",
       ],
-      callout: { kind: "watch", text: "Document databases face the same many-to-many problem as the 1960s and 1970s." },
+      callout: { kind: "watch", text: "Document databases met the same many-to-many problem that IMS met in the 1960s and 1970s." },
       changed: [{ sign: "+", text: "An IMS record tree" }],
     }),
     step({
@@ -155,7 +155,7 @@ export const history: SceneSpec = {
           links: { "q-opt": "active", "opt-rel": "active" },
           flows: [{ link: "q-opt", op: "read", rate: "rps" }, { link: "opt-rel", op: "read", rate: "rps" }],
           util: {},
-          tags: { rel: "full scan" },
+          tags: { rel: "full scan (example)" },
         },
         {
           label: "After a new index",
@@ -168,11 +168,11 @@ export const history: SceneSpec = {
         },
       ],
       body: [
-        "A relational table is just a set of rows. Read any rows by any condition, or insert anywhere.",
+        "A relational table is just a set of rows. Read any rows by any condition, or add a row to any table.",
         "The query optimiser picks the access path automatically.",
         "A new index speeds up old queries without changing them.",
       ],
-      callout: { kind: "key", text: "One optimiser, written once, serves every application on the database." },
+      callout: { kind: "key", text: "One optimiser, written once, serves every application on the database, and in the long run it beats access paths coded by hand." },
       changed: [{ sign: "+", text: "A new index; only the optimiser's route moves" }],
     }),
     step({
@@ -224,9 +224,9 @@ export const history: SceneSpec = {
       tags: { "a-doc": "self-contained", "a-graph": "all linked" },
       camera: { focus: ARC },
       body: [
-        "Data began as one big tree, which handled many-to-many badly, so the relational model arrived.",
-        "NoSQL later went two ways: documents for self-contained records, graphs for data where anything may relate to anything.",
-        "All three are in wide use, each good in its own domain.",
+        "IMS kept data as a single tree. Many-to-many links were hard to express in it, which motivated the relational model.",
+        "Some applications fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything may relate to anything.",
+        "When the book was written, all three were popular, and each suited different kinds of data.",
       ],
       callout: { kind: "key", text: "No single model fits every job; emulating one in another is usually awkward." },
       changed: [{ sign: "+", text: "The whole arc, from IMS to documents and graphs" }],
