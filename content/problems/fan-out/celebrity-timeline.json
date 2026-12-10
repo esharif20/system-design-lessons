@@ -918,5 +918,11 @@
   ],
   "limitsMd": [
     "Famous accounts here post at about 12 posts a second between them, far more than a real evening, so a short simulated run sees the effect. Each famous post fans out to 20,000 cache writes, a stand-in for millions."
+  ],
+  "explainChecks": [
+    "Fan-out on write makes reads cheap but costs one write per follower.",
+    "An account with millions of followers turns one post into millions of writes, which queue.",
+    "Fan-out on read makes every timeline read gather from many accounts, which is costly at this read rate.",
+    "A hybrid copies ordinary posts and fetches famous accounts' posts at read time."
   ]
 }

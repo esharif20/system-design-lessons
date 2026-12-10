@@ -894,5 +894,11 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "The database is the part out of capacity: every page view reaches it.",
+    "Adding app servers does not help, because they all wait on the same database.",
+    "Taking reads off the database (a cache or copies) or splitting its data brings its load back under capacity.",
+    "As a part nears full use, waiting time grows much faster than its load, which is why p99 jumps."
   ]
 }

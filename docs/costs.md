@@ -21,6 +21,8 @@ Prices were checked on 9 December 2026. Exchange rate: £1 = $1.305 (ECB). Each 
 | Reasoning grade, one session | Gemini Flash-Lite | about $0.008 | 20K in, 2K out at $0.25/$1.50 per 1M |
 | Clarifying-question answers | Claude Haiku 5.5 | under $0.002 | Short prompts against the fact sheet |
 | **One full AI session** | | **about $0.03 (2p)** | To be replaced by measured `usage` data in week one |
+| Practice tutor, one hint (GH-67) | Claude Haiku 5.5 | 0.015p measured | Mean of 7 hints in the persona test (evals/TUTOR.md, 10 December 2026), retries included, from the ledger at the prices above. A hint is about 1K tokens in and 300 out, two-thirds of it thinking. Rung 5 (the reveal) makes no model call. At most 6 hints an attempt, so at most about 0.1p |
+| Practice tutor, one explain-back (GH-67) | Claude Haiku 5.5 | 0.022p measured | Mean of 3 in the same run. At most 3 an attempt |
 | Ask the book, one question | Haiku plus embedding | about $0.002 | 5 to 10 retrieved chunks |
 | Book indexing with `--context`, one book | gemini-embedding-2 batch, plus Haiku for context sentences | about $0.25 | 300K tokens at $0.10 per 1M, plus about $0.20 of context sentences (estimate). Context sentences are off by default now; the default run is the re-ingest row below |
 | Neon re-ingest, one book (GH-39) | gemini-embedding-2 batch | about 4p ($0.05) upper | No context sentences now (ADR 0006 amendment), so embeddings only: about 1.5M characters of text, at most 500K tokens at the estimator's 3 characters a token, at $0.10 per 1M. Run with `--max-gbp 0.2` |

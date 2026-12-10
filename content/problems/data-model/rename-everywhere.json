@@ -797,5 +797,10 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "A value copied into many records must be rewritten in every one of them when it changes.",
+    "Keeping each value in one record and pointing to it means a change rewrites one record.",
+    "Reading a profile then needs a join or lookup, which is the price paid for cheap changes."
   ]
 }

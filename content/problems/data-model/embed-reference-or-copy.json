@@ -825,5 +825,10 @@
         }
       ]
     }
+  ],
+  "explainChecks": [
+    "Things that belong to one profile and are read with it can live inside it, so a profile is one read.",
+    "Things shared by many records, such as organisations, are better referenced, so a change is made once.",
+    "A copy makes reads cheap but every change must rewrite every copy."
   ]
 }
