@@ -1,0 +1,139 @@
+// Scene "schema" (S5; DDIA 1e, ch. 2, Schema flexibility in the document model; lesson.md 4.2-4.4).
+// The same writes stored two ways: through a gate that checks each record against a schema, or
+// stored as they come and made sense of by the code that reads them.
+import type { Entity, Link, PaneSpec, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, step } from "./step";
+
+// Two columns that share a floor: each pane shows one, so they can stand in the same cells.
+const entities: Entity[] = [
+  { id: "src", kind: "client", at: [0.2, 0.4], label: "App writes", priority: 3 },
+  { id: "partner", kind: "author", at: [0.4, 0.4], label: "Partner system", priority: 3 },
+  { id: "gate", kind: "app_server", variant: "monitor", tone: "neutral", at: [4.2, 4.2], label: "Schema check", priority: 4 },
+  { id: "table", kind: "table", rows: 4, at: [8.2, 8.4], label: "users table", priority: 4 },
+  { id: "store", kind: "document", rows: 5, at: [4.2, 4], label: "Stored as is", priority: 4 },
+  { id: "reader", kind: "app_server", variant: "worker", at: [8.4, 8.4], label: "Reading code", priority: 4 },
+];
+
+const links: Link[] = [
+  { id: "src-gate", from: "src", to: "gate", ops: ["write"], bend: "direct" },
+  { id: "gate-table", from: "gate", to: "table", ops: ["write"], bend: "direct" },
+  { id: "src-store", from: "src", to: "store", ops: ["write"], bend: "direct" },
+  { id: "store-reader", from: "store", to: "reader", ops: ["read"], bend: "direct" },
+  { id: "p-gate", from: "partner", to: "gate", ops: ["write"], bend: "direct" },
+  { id: "p-store", from: "partner", to: "store", ops: ["write"], bend: "direct" },
+];
+
+const WRITE = ["src", "gate", "table"];
+const READ = ["src", "store", "reader"];
+
+const onWrite = (extra: Partial<PaneSpec> = {}): PaneSpec => ({
+  label: "Schema-on-write",
+  show: WRITE,
+  links: { "src-gate": "active", "gate-table": "active" },
+  flows: [{ link: "src-gate", op: "write", rate: "rps" }, { link: "gate-table", op: "write", rate: "rps" }],
+  util: {},
+  ...extra,
+});
+const onRead = (extra: Partial<PaneSpec> = {}): PaneSpec => ({
+  label: "Schema-on-read",
+  show: READ,
+  links: { "src-store": "active", "store-reader": "active" },
+  flows: [{ link: "src-store", op: "write", rate: "rps" }, { link: "store-reader", op: "read", rate: "rps" }],
+  util: {},
+  ...extra,
+});
+
+export const schema: SceneSpec = {
+  id: "schema",
+  title: "Schema on write or on read",
+  entities,
+  links,
+  legend: ["write", "read", "fail"],
+  steps: [
+    step({
+      id: "when",
+      lesson: "4.2",
+      name: "When it applies",
+      title: "Schema-on-read versus schema-on-write",
+      tag: "insight",
+      show: [...WRITE, "store", "reader"],
+      camera: { focus: WRITE },
+      panes: [
+        onWrite({
+          flows: [{ link: "src-gate", op: "write", rate: "rps" }, { link: "src-gate", op: "fail", rate: "rps" }, { link: "gate-table", op: "write", rate: "rps" }],
+          flags: [{ at: "gate", text: "No first_name: rejected", level: "warn" }],
+        }),
+        onRead({ tags: { reader: "expects a shape" } }),
+      ],
+      body: [
+        "Calling document databases \"schemaless\" misleads: the code reading the data still expects a structure.",
+        "The difference is when the structure applies.",
+        "Schema-on-read interprets data when it is read. Schema-on-write checks every write.",
+      ],
+      callout: { kind: "key", text: "Reading code assumes a schema anyway. The choice is whether the database enforces it on write." },
+      changed: [{ sign: "+", text: "A write path with a schema check, and one without" }],
+    }),
+    step({
+      id: "split",
+      lesson: "4.3",
+      name: "Split a field",
+      title: "Splitting one name field into two",
+      tag: "problem",
+      show: [...WRITE, "store", "reader"],
+      camera: { focus: WRITE },
+      panes: [
+        onWrite({ tags: { table: "ALTER: fast" }, flags: [{ at: "table", text: "UPDATE every row: slow", level: "warn" }] }),
+        onRead({ tags: { store: "old and new", reader: "splits old names" } }),
+      ],
+      body: [
+        "With documents, you start writing first_name and last_name, and add read-time code for old records.",
+        "With a relational schema, you add the column and backfill it. ALTER TABLE is usually fast.",
+        "Rewriting every row is slow anywhere, so you can leave the column empty and fill it on read.",
+      ],
+      callout: { kind: "key", text: "Schema changes need not mean downtime; backfilling every row is the slow part on any database." },
+      changed: [{ sign: "~", text: "A full name becomes first_name and last_name" }],
+    }),
+    step({
+      id: "shapes",
+      lesson: "4.4",
+      name: "Many shapes",
+      title: "When schema-on-read wins",
+      tag: "solution",
+      show: ["partner", "gate", "table", "store", "reader"],
+      camera: { focus: ["partner", "gate", "table"] },
+      panes: [
+        {
+          label: "Schema-on-write",
+          show: ["partner", "gate", "table"],
+          links: { "p-gate": "warn", "gate-table": "idle" },
+          flows: [{ link: "p-gate", op: "fail", rate: "rps" }],
+          util: {},
+          flags: [{ at: "gate", text: "Rejects most shapes", level: "bad" }],
+        },
+        {
+          label: "Schema-on-read",
+          show: ["partner", "store", "reader"],
+          links: { "p-store": "active", "store-reader": "active" },
+          flows: [{ link: "p-store", op: "write", rate: "rps" }, { link: "store-reader", op: "read", rate: "rps" }],
+          util: {},
+          tags: { reader: "one rule per shape" },
+        },
+      ],
+      body: [
+        "Schema-on-read helps when records really differ in shape, such as data from a system you do not control.",
+        "When every record should look the same, a schema records that shape and makes the database hold to it.",
+      ],
+      callout: { kind: "key", text: "Use schema-on-read for varied data, and an explicit schema when records share one shape." },
+      changed: [{ sign: "+", text: "Records in many shapes from a partner system" }],
+    }),
+  ],
+};
+
+export const schemaBlock: SceneBlock = {
+  scene: schema,
+  title: "Schema on write or on read",
+  covers: ["4.2", "4.3", "4.4"],
+  metrics: () => CH2_METRICS,
+  source: "book",
+  sourceNote: CH2_NOTE,
+};

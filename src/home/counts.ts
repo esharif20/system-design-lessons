@@ -4,12 +4,15 @@ import path from "node:path";
 import type { Book } from "@/src/contracts";
 import { chapterDir, loadBook } from "@/src/content";
 
+// `dir` lets tests point elsewhere, so the build cannot tell these paths stay in content/ and would
+// trace the whole project. next.config.ts already ships content/ (outputFileTracingIncludes), so the
+// fs calls below are left out of tracing.
 const root = (dir?: string) => dir ?? path.join(process.cwd(), "content");
 
 export function bookIds(dir?: string): string[] {
   const r = root(dir);
-  return readdirSync(r, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(path.join(r, d.name, "book.json")))
+  return readdirSync(/*turbopackIgnore: true*/ r, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ r, d.name, "book.json")))
     .map((d) => d.name)
     .sort();
 }
@@ -17,7 +20,7 @@ export function bookIds(dir?: string): string[] {
 // Folders of the chapters a learner can open. A chapter's scenarios are written before it goes
 // live, and must not be counted (or offered as stars to earn) until then.
 function liveChapterDirs(r: string, book: string): Set<string> {
-  const { chapters = [] } = JSON.parse(readFileSync(path.join(r, book, "book.json"), "utf8")) as { chapters?: { n: number; status: string }[] };
+  const { chapters = [] } = JSON.parse(readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ r, book, "book.json"), "utf8")) as { chapters?: { n: number; status: string }[] };
   return new Set(chapters.filter((c) => c.status === "live").map((c) => chapterDir(c.n)));
 }
 
@@ -27,10 +30,10 @@ export function countScenarios(dir?: string, only?: string): number {
   let n = 0;
   for (const b of only ? [only] : bookIds(r)) {
     const live = liveChapterDirs(r, b);
-    for (const ch of readdirSync(path.join(r, b), { withFileTypes: true })) {
-      const sc = path.join(r, b, ch.name, "scenarios");
-      if (ch.isDirectory() && live.has(ch.name) && existsSync(sc)) {
-        n += readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(path.join(sc, d.name, "scenario.json"))).length;
+    for (const ch of readdirSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ r, b), { withFileTypes: true })) {
+      const sc = path.join(/*turbopackIgnore: true*/ r, b, ch.name, "scenarios");
+      if (ch.isDirectory() && live.has(ch.name) && existsSync(/*turbopackIgnore: true*/ sc)) {
+        n += readdirSync(/*turbopackIgnore: true*/ sc, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ sc, d.name, "scenario.json"))).length;
       }
     }
   }

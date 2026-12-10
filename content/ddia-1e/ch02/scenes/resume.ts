@@ -1,0 +1,148 @@
+// Scene "resume" (S2; DDIA 1e, ch. 2, The Object-Relational Mismatch and Relational Versus Document
+// Databases Today; lesson.md 2.3, 2.4, 4.1, 4.5). The book's résumé (Bill Gates's LinkedIn profile)
+// shredded into tables, then held as one JSON document; then what a document costs.
+import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, step } from "./step";
+
+// App code at the top; the users table under it; one-to-many tables in a row beneath (Figure 2-1).
+const entities: Entity[] = [
+  { id: "app", kind: "app_server", at: [0, 0], label: "App objects", priority: 4 },
+  { id: "users", kind: "table", rows: 2, at: [3.8, 4], label: "users", priority: 4 },
+  { id: "positions", kind: "table", rows: 3, at: [4.4, 11.8], label: "positions", priority: 3 },
+  { id: "education", kind: "table", rows: 2, at: [8, 8.2], label: "education", priority: 3 },
+  { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3 },
+  // Example 2-1: the same profile as one JSON document, where the users table stood.
+  { id: "doc", kind: "document", rows: 6, at: [4, 3.8], label: "Résumé (JSON)", priority: 4 },
+  { id: "org", kind: "document", rows: 3, at: [7.6, 0.2], label: "Organisation", priority: 3 },
+];
+
+const links: Link[] = [
+  { id: "a-u", from: "app", to: "users", ops: ["read"], bend: "direct" },
+  { id: "u-p", from: "users", to: "positions", ops: ["read"] },
+  { id: "u-e", from: "users", to: "education", ops: ["read"], bend: "direct" },
+  { id: "u-c", from: "users", to: "contact", ops: ["read"] },
+  { id: "a-doc", from: "app", to: "doc", ops: ["read", "write"], bend: "direct" },
+  { id: "a-org", from: "app", to: "org", ops: ["read"] },
+];
+
+const TABLES = ["app", "users", "positions", "education", "contact"];
+const TABLE_LINKS = { "a-u": "active", "u-p": "active", "u-e": "active", "u-c": "active" } as const;
+
+export const resume: SceneSpec = {
+  id: "resume",
+  title: "One résumé, two models",
+  entities,
+  links,
+  legend: ["read", "write"],
+  steps: [
+    step({
+      id: "shred",
+      lesson: "2.3",
+      name: "Shredded",
+      title: "Objects in code, tables in the database",
+      tag: "problem",
+      show: TABLES,
+      links: { ...TABLE_LINKS },
+      linkTags: { "a-u": "ORM" },
+      tags: { users: "user_id 251", positions: "user_id", education: "user_id", contact: "user_id" },
+      camera: { focus: TABLES, phoneFocus: ["app", "users", "education"] },
+      body: [
+        "App code works with objects, but SQL stores tables, rows and columns.",
+        "So a translation layer sits between them: the impedance mismatch.",
+        "ORM frameworks cut the boilerplate, but they cannot make the two models the same.",
+      ],
+      callout: { kind: "key", text: "Object code and relational tables do not line up, so some translation is always needed." },
+      changed: [{ sign: "+", text: "One résumé spread over four tables, joined by user_id" }],
+    }),
+    step({
+      id: "document",
+      lesson: "2.4",
+      name: "One document",
+      title: "The same résumé as one document",
+      tag: "solution",
+      show: [...TABLES, "doc"],
+      links: { ...TABLE_LINKS, "a-doc": "active" },
+      chips: [
+        { id: "qt", label: "Queries, tables (example)", metric: "queries.tables", format: "int", level: "warn" },
+        { id: "qd", label: "Queries, document", metric: "queries.doc", format: "int", level: "ok" },
+      ],
+      camera: { focus: [...TABLES, "doc"] },
+      panes: [
+        {
+          label: "Tables",
+          show: TABLES,
+          links: { ...TABLE_LINKS },
+          flows: (["a-u", "u-p", "u-e", "u-c"] as const).map((link) => ({ link, op: "read" as const, rate: "rps" })),
+          util: {},
+        },
+        {
+          label: "Document",
+          show: ["app", "doc"],
+          links: { "a-doc": "active" },
+          flows: [{ link: "a-doc", op: "read", rate: "rps" }],
+          util: {},
+          tags: { doc: "nested tree" },
+        },
+      ],
+      body: [
+        "A résumé is mostly self-contained, so one JSON document suits it well.",
+        "Everything sits together, so one query fetches the whole profile.",
+        "The nesting makes the one-to-many tree visible.",
+      ],
+      callout: { kind: "key", text: "For self-contained, tree-shaped data, the document model gives better locality: one read instead of many." },
+      changed: [{ sign: "~", text: "Four tables fold into one document" }],
+    }),
+    step({
+      id: "simpler",
+      lesson: "4.1",
+      name: "Simpler code?",
+      title: "Which gives simpler code?",
+      tag: "insight",
+      show: ["app", "doc", "org"],
+      links: { "a-doc": "active", "a-org": "active" },
+      flows: [{ link: "a-doc", op: "read", rate: "rps" }, { link: "a-org", op: "read", rate: "rps" }],
+      linkTags: { "a-org": "join in app code" },
+      tags: { doc: "loaded whole" },
+      highlight: ["org"],
+      camera: { focus: ["app", "doc", "org"] },
+      body: [
+        "If data is a tree loaded all at once, documents keep code simple.",
+        "Once the app needs many-to-many links, you denormalise or join in the app, which is usually slower.",
+        "Neither model wins in general.",
+      ],
+      callout: { kind: "key", text: "The relationships in your data decide which model gives simpler code." },
+      changed: [{ sign: "+", text: "An organisation page the résumé must reference" }],
+    }),
+    step({
+      id: "locality",
+      lesson: "4.5",
+      name: "Locality",
+      title: "Locality cuts both ways",
+      tag: "insight",
+      show: ["app", "doc"],
+      links: { "a-doc": "active" },
+      flows: [{ link: "a-doc", op: "read", rate: "rps" }, { link: "a-doc", op: "write", rate: "rps" }],
+      tags: { doc: "rewritten whole" },
+      rows: { doc: 8 },
+      camera: { focus: ["app", "doc"] },
+      body: [
+        "A document is stored as one continuous string, so rendering a whole profile is one fetch.",
+        "That locality only pays when you need most of the document.",
+        "The database usually reads all of it, even for one field, and rewrites all of it on update.",
+      ],
+      callout: { kind: "watch", text: "Keep documents small and avoid writes that grow them." },
+      changed: [{ sign: "~", text: "A one-field update rewrites the whole document" }],
+    }),
+  ],
+};
+
+export const resumeBlock: SceneBlock = {
+  scene: resume,
+  title: "The résumé example",
+  covers: ["2.3", "2.4", "4.1", "4.5"],
+  featured: true,
+  // Figure 2-1's four tables; the document needs one query.
+  metrics: () => ({ ...CH2_METRICS, "queries.tables": 4, "queries.doc": 1 }),
+  source: "book",
+  sourceNote: CH2_NOTE,
+};

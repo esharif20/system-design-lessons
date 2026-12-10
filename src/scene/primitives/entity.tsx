@@ -4,9 +4,10 @@ import type { ComponentType } from "@/src/contracts/components";
 import { sizeOf, SLAB_H, MAX_SLABS, toneOf } from "../geometry";
 import { pathOf, project, tile, topFaceMatrix } from "../iso";
 import { BAD, FAULT_FACES, INK, TONES } from "../tones";
-import type { Entity } from "../types";
+import type { Entity, Scan } from "../types";
 import { Block, Footprint, STROKE } from "./block";
 import { Cylinder } from "./cylinder";
+import { ModelShape } from "./model";
 import { Author, Crowd, Followers } from "./people";
 
 export const QUEUE_SLOTS = 5;
@@ -71,6 +72,8 @@ export function EntityShape({
   pawns,
   queueFill = 3,
   staticFill,
+  rows,
+  scan,
 }: {
   e: Entity;
   ghost: boolean;
@@ -79,6 +82,8 @@ export function EntityShape({
   pawns: number;
   queueFill?: number;
   staticFill: boolean;
+  rows?: number;
+  scan?: Scan;
 }) {
   const s = sizeOf(e);
   const k = e.scale ?? 1;
@@ -93,6 +98,12 @@ export function EntityShape({
   if (ghost) return <Block x={x} y={y} w={s.w} d={s.d} h={s.h} faces={faces} ghost />;
 
   switch (e.kind) {
+    case "table":
+    case "document":
+    case "vertex":
+    case "code":
+    case "layer":
+      return <ModelShape e={e} faces={faces} rows={rows} scan={scan} still={staticFill} halo={halo} />;
     case "crowd":
       return <g>{halo}<Crowd x={x} y={y} w={s.w} d={s.d} count={pawns} faces={faces} /></g>;
     case "author":

@@ -1,0 +1,244 @@
+// Scene "history" (S4; DDIA 1e, ch. 2, Relational Model Versus Document Model, Are Document
+// Databases Repeating History? and Summary; lesson.md 2.1, 2.2, 3.1-3.4, 4.6, 7.1). The models laid
+// along a timeline that reads left to right: IMS, the network model, relational, then NoSQL forking
+// into documents and graphs.
+import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH2_METRICS, CH2_NOTE, step } from "./step";
+
+const entities: Entity[] = [
+  // The timeline, one screen row: each era 3.6 cells right of the last.
+  { id: "ims", kind: "document", tone: "async", rows: 6, at: [0, -0.2], label: "IMS (hierarchical)", priority: 4 },
+  { id: "net", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Network model", priority: 3 },
+  { id: "rel", kind: "table", rows: 4, at: [7, -7.2], label: "Relational", priority: 4 },
+  // NoSQL forks two ways from the relational era.
+  { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4 },
+  { id: "graphdb", kind: "vertex", at: [7.4, -12.4], label: "Graph stores", priority: 4 },
+  // Step 3.1: an IMS tree, every record under exactly one parent.
+  { id: "c1", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [0.15, 5.18], label: "Child record", priority: 2 },
+  { id: "c2", kind: "document", tone: "async", rows: 3, scale: 0.85, at: [5.35, -0.02], label: "Child record", priority: 2 },
+  // Step 3.2: CODASYL records joined by stored pointers; one record has two parents.
+  { id: "n1", kind: "vertex", tone: "async", at: [3.8, -3.4], label: "Root", priority: 3 },
+  { id: "n2", kind: "vertex", tone: "async", variant: "person", at: [7.8, -3.4], label: "Resident", priority: 2 },
+  { id: "n3", kind: "vertex", tone: "async", variant: "person", at: [3.8, 0.6], label: "Resident", priority: 2 },
+  { id: "n4", kind: "vertex", tone: "async", variant: "place", at: [7.8, 0.6], label: "Seattle area", priority: 3 },
+  // Step 3.3: the optimiser picks the access path; a new index changes only its route.
+  { id: "query", kind: "code", rows: 2, at: [-1.9, -15.8], label: "SQL query", priority: 3 },
+  { id: "opt", kind: "load_balancer", variant: "router", at: [2, -12.2], label: "Query optimiser", priority: 4 },
+  { id: "idx", kind: "table", tone: "async", rows: 2, at: [8, -12.2], label: "New index", priority: 3 },
+  // Step 7.1 retells the arc as a column: the tree, then tables, then the fork.
+  { id: "a-ims", kind: "document", tone: "async", rows: 6, at: [20, 19.8], label: "Hierarchical", priority: 4 },
+  { id: "a-rel", kind: "table", rows: 4, at: [24, 24.2], label: "Relational", priority: 4 },
+  { id: "a-doc", kind: "document", rows: 5, at: [24.8, 31.8], label: "Document", priority: 4 },
+  { id: "a-graph", kind: "vertex", at: [32.2, 25], label: "Graph", priority: 4 },
+];
+
+const links: Link[] = [
+  { id: "c-ims-1", from: "ims", to: "c1", ops: ["read"] },
+  { id: "c-ims-2", from: "ims", to: "c2", ops: ["read"] },
+  { id: "n1-n2", from: "n1", to: "n2", ops: ["read"] },
+  { id: "n1-n3", from: "n1", to: "n3", ops: ["read"] },
+  { id: "n2-n4", from: "n2", to: "n4", ops: ["read"] },
+  { id: "n3-n4", from: "n3", to: "n4", ops: ["read"] },
+  { id: "q-opt", from: "query", to: "opt", ops: ["read"], bend: "direct" },
+  { id: "opt-rel", from: "opt", to: "rel", ops: ["read"], bend: "direct" },
+  { id: "opt-idx", from: "opt", to: "idx", ops: ["read"] },
+  { id: "idx-rel", from: "idx", to: "rel", ops: ["read"] },
+  { id: "ims-rel", from: "a-ims", to: "a-rel", ops: ["write"], bend: "direct" },
+  { id: "a-rel-doc", from: "a-rel", to: "a-doc", ops: ["write"] },
+  { id: "a-rel-graph", from: "a-rel", to: "a-graph", ops: ["write"] },
+  { id: "rel-doc", from: "rel", to: "docdb", ops: ["write"] },
+  { id: "rel-graph", from: "rel", to: "graphdb", ops: ["write"] },
+];
+
+const ERAS = ["ims", "net", "rel"];
+const FORK = ["rel", "docdb", "graphdb"];
+const TREE = ["ims", "c1", "c2"];
+const WEB = ["n1", "n2", "n3", "n4"];
+const PLAN = ["query", "opt", "idx", "rel"];
+const ARC = ["a-ims", "a-rel", "a-doc", "a-graph"];
+
+export const history: SceneSpec = {
+  id: "history",
+  title: "A short history of data models",
+  entities,
+  links,
+  legend: ["read", "write"],
+  steps: [
+    step({
+      id: "codd",
+      lesson: "2.1",
+      name: "Relational",
+      title: "The relational model and its long reign",
+      tag: "setup",
+      show: ERAS,
+      tags: { ims: "1968", net: "1970s", rel: "1970, Codd" },
+      highlight: ["rel"],
+      camera: { focus: ERAS },
+      body: [
+        "Edgar Codd proposed the relational model in 1970: tables holding unordered rows.",
+        "Sceptics doubted it could run fast. By the mid-1980s it ruled structured data.",
+        "When the book was written, it had led for 25 to 30 years.",
+      ],
+      callout: { kind: "key", text: "The relational model hid storage details behind a clean interface, and it generalised far beyond its first use." },
+      changed: [{ sign: "+", text: "A timeline of models, relational in the lead" }],
+    }),
+    step({
+      id: "nosql",
+      lesson: "2.2",
+      name: "NoSQL",
+      title: "The birth of NoSQL",
+      tag: "setup",
+      show: FORK,
+      links: { "rel-doc": "idle", "rel-graph": "idle" },
+      tags: { docdb: "#NoSQL, 2009" },
+      highlight: ["docdb", "graphdb"],
+      camera: { focus: FORK },
+      body: [
+        "NoSQL began in 2009 as a Twitter hashtag for a meetup about open-source, distributed, non-relational databases.",
+        "It names no particular technology; people later reread it as \"Not Only SQL\".",
+        "Different needs suit different stores, so relational and non-relational databases will be used side by side.",
+      ],
+      callout: { kind: "key", text: "NoSQL is a movement with several motives, and polyglot persistence is the likely outcome." },
+      changed: [{ sign: "+", text: "Non-relational stores beside the relational one" }],
+    }),
+    step({
+      id: "ims",
+      lesson: "3.1",
+      name: "IMS",
+      title: "IMS, the tree of 1968",
+      tag: "problem",
+      show: TREE,
+      links: { "c-ims-1": "active", "c-ims-2": "active" },
+      flows: [{ link: "c-ims-1", op: "read", rate: "rps" }, { link: "c-ims-2", op: "read", rate: "rps" }],
+      tags: { ims: "one parent each" },
+      camera: { focus: TREE },
+      body: [
+        "IBM's IMS stored every record inside one parent, as a tree: the hierarchical model.",
+        "Like document databases, it handled one-to-many well, made many-to-many hard and had no joins.",
+        "Developers duplicated data or resolved references by hand.",
+      ],
+      callout: { kind: "watch", text: "Document databases face the same many-to-many problem as the 1960s and 1970s." },
+      changed: [{ sign: "+", text: "An IMS record tree" }],
+    }),
+    step({
+      id: "codasyl",
+      lesson: "3.2",
+      name: "CODASYL",
+      title: "CODASYL and access paths",
+      tag: "problem",
+      show: WEB,
+      links: { "n1-n2": "active", "n1-n3": "idle", "n2-n4": "active", "n3-n4": "idle" },
+      flows: [{ link: "n1-n2", op: "read", rate: "rps" }, { link: "n2-n4", op: "read", rate: "rps" }],
+      tags: { n1: "path starts here", n4: "two parents" },
+      camera: { focus: WEB },
+      body: [
+        "The network model let a record have several parents, so many-to-many could be stored.",
+        "Links were stored pointers. To reach a record, you walked an access path from a root.",
+        "Programmers had to hold every path in their heads.",
+      ],
+      callout: { kind: "watch", text: "Hand-chosen access paths are fast on old hardware, but they make queries and schema changes brittle." },
+      changed: [{ sign: "+", text: "Records with several parents, reached by walking pointers" }],
+    }),
+    step({
+      id: "optimiser",
+      lesson: "3.3",
+      name: "Optimiser",
+      title: "The relational model puts data in the open",
+      tag: "solution",
+      show: PLAN,
+      links: { "q-opt": "active", "opt-rel": "active" },
+      camera: { focus: PLAN },
+      panes: [
+        {
+          label: "Before",
+          show: ["query", "opt", "rel"],
+          links: { "q-opt": "active", "opt-rel": "active" },
+          flows: [{ link: "q-opt", op: "read", rate: "rps" }, { link: "opt-rel", op: "read", rate: "rps" }],
+          util: {},
+          tags: { rel: "full scan" },
+        },
+        {
+          label: "After a new index",
+          show: PLAN,
+          links: { "q-opt": "active", "opt-idx": "active", "idx-rel": "active" },
+          flows: [{ link: "q-opt", op: "read", rate: "rps" }, { link: "opt-idx", op: "read", rate: "rps" }, { link: "idx-rel", op: "read", rate: "rps" }],
+          util: {},
+          tags: { query: "unchanged" },
+          highlight: ["idx"],
+        },
+      ],
+      body: [
+        "A relational table is just a set of rows. Read any rows by any condition, or insert anywhere.",
+        "The query optimiser picks the access path automatically.",
+        "A new index speeds up old queries without changing them.",
+      ],
+      callout: { kind: "key", text: "One optimiser, written once, serves every application on the database." },
+      changed: [{ sign: "+", text: "A new index; only the optimiser's route moves" }],
+    }),
+    step({
+      id: "documents",
+      lesson: "3.4",
+      name: "Documents",
+      title: "Where documents stand",
+      tag: "insight",
+      show: ["ims", "rel", "docdb"],
+      tags: { ims: "nested tree", rel: "foreign key", docdb: "nested + IDs" },
+      highlight: ["docdb"],
+      camera: { focus: ["ims", "rel", "docdb"] },
+      body: [
+        "Document databases went back to the hierarchy for one thing: nested one-to-many data lives inside its parent.",
+        "For many-to-one and many-to-many, they work like relational databases.",
+        "The related item is named by an ID and looked up at read time.",
+      ],
+      callout: { kind: "key", text: "A foreign key and a document reference are the same idea, resolved by a join or a follow-up query." },
+      changed: [{ sign: "~", text: "Documents: nested like IMS, referenced like relational" }],
+    }),
+    step({
+      id: "converging",
+      lesson: "4.6",
+      name: "Converging",
+      title: "The two models are converging",
+      tag: "insight",
+      show: ["rel", "docdb"],
+      links: { "rel-doc": "active" },
+      tags: { rel: "JSON columns", docdb: "joins added" },
+      highlight: ["rel", "docdb"],
+      camera: { focus: ["rel", "docdb"] },
+      body: [
+        "Relational databases gained XML and then JSON support, with indexing and querying inside documents.",
+        "Some document databases gained joins.",
+        "A database that handles both lets each app use the mix it needs.",
+      ],
+      callout: { kind: "good", text: "Mixing relational and document features is a good direction for databases." },
+      changed: [{ sign: "~", text: "Each model borrows the other's strengths" }],
+    }),
+    step({
+      id: "arc",
+      lesson: "7.1",
+      name: "The arc",
+      title: "One tree, then tables, then two new directions",
+      tag: "recap",
+      show: ARC,
+      links: { "ims-rel": "active", "a-rel-doc": "active", "a-rel-graph": "active" },
+      flows: [{ link: "ims-rel", op: "write", rate: "rps" }, { link: "a-rel-doc", op: "write", rate: "rps" }, { link: "a-rel-graph", op: "write", rate: "rps" }],
+      tags: { "a-doc": "self-contained", "a-graph": "all linked" },
+      camera: { focus: ARC },
+      body: [
+        "Data began as one big tree, which handled many-to-many badly, so the relational model arrived.",
+        "NoSQL later went two ways: documents for self-contained records, graphs for data where anything may relate to anything.",
+        "All three are in wide use, each good in its own domain.",
+      ],
+      callout: { kind: "key", text: "No single model fits every job; emulating one in another is usually awkward." },
+      changed: [{ sign: "+", text: "The whole arc, from IMS to documents and graphs" }],
+    }),
+  ],
+};
+
+export const historyBlock: SceneBlock = {
+  scene: history,
+  title: "A short history of data models",
+  covers: ["2.1", "2.2", "3.1", "3.2", "3.3", "3.4", "4.6", "7.1"],
+  metrics: () => CH2_METRICS,
+  source: "book",
+  sourceNote: CH2_NOTE,
+};
