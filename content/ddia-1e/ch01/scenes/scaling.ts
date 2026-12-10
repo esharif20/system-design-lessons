@@ -26,6 +26,7 @@ export const scaling: SceneSpec = {
     { id: "app", kind: "app_server", at: [3.2, 3.2], label: "App", instances: 4, priority: 3 },
     { id: "db", kind: "database", at: [9.8, 3.2], label: "Database", priority: 4 },
     { id: "dbup", kind: "database", at: [9.8, 2.5], label: "One bigger database", tone: "storage", scale: 1.38, priority: 4 },
+    { id: "dbold", kind: "database", at: [9.8, -3], label: "Old machine", tone: "neutral", priority: 3 },
     { id: "router", kind: "load_balancer", variant: "router", at: [8.6, 2.8], label: "Router", scale: 0.85, priority: 3 },
     { id: "shard1", kind: "database", at: [8.62, -3.4], label: "Shard 1", tone: "storage", priority: 4 },
     { id: "shard2", kind: "database", at: [15.0, 2.65], label: "Shard 2", tone: "storage", priority: 4 },
@@ -91,11 +92,11 @@ export const scaling: SceneSpec = {
       panes: [
         {
           label: "Scale up",
-          show: ["users", "app", "dbup"],
+          show: ["users", "app", "dbup", "dbold"],
           links: { in: "active", dbup: "active" },
           flows: [{ link: "in", op: "read", rate: "rps" }, { link: "dbup", op: "read", rate: "rps" }],
           util: { dbup: "up.util" },
-          tags: { dbup: "twice as fast" },
+          tags: { dbup: "twice as fast", dbold: "unplugged" },
         },
         {
           label: "Scale out",
