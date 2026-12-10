@@ -42,7 +42,8 @@ const bucketOf = (n: ResolvedNode) => Math.max(5, n.limitRps * 0.1);
 
 export type SimulateOptions = { seed?: number; maxRequests?: number };
 
-function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
+// The engine without the served-by rule: queueing tests on fixtures that end at an app server use it.
+export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const seed = opts.seed ?? tc.seed;

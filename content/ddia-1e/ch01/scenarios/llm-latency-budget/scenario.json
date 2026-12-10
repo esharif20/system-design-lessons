@@ -42,7 +42,8 @@
           {
             "name": "ask",
             "share": 1,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["llm_call"]
           }
         ]
       },
@@ -73,7 +74,8 @@
           {
             "name": "ask",
             "share": 1,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["llm_call"]
           }
         ],
         "burst": {
@@ -109,7 +111,8 @@
           {
             "name": "ask",
             "share": 1,
-            "kind": "read"
+            "kind": "read",
+            "servedBy": ["llm_call"]
           }
         ]
       },

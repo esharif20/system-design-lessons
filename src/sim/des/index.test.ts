@@ -3,7 +3,7 @@ import { DesignGraph } from "@/src/contracts";
 import { cacheAside, gateCase, load, mmc, readThrough, withQueue } from "../__fixtures__/graphs";
 import { erlangC } from "../queueing";
 import { validateSimResult } from "../validate";
-import { simulate } from "./index";
+import { simulate, simulateRaw } from "./index";
 
 const within = (actual: number, expected: number, tol: number) => expect(Math.abs(actual / expected - 1)).toBeLessThan(tol);
 const node = (r: ReturnType<typeof simulate>, id: string) => r.nodes.find((n) => n.id === id)!;
@@ -93,7 +93,7 @@ describe("simulate", () => {
   });
 
   it("rejects beyond maxQueue", () => {
-    const r = simulate(mmc(1, 10, { maxQueue: 5 }), load(200, 200, 20));
+    const r = simulateRaw(mmc(1, 10, { maxQueue: 5 }), load(200, 200, 20));
     within(r.ops.read.errorRate, 0.5, 0.05); // capacity 100/s of 200/s offered
     within(r.ops.read.throughputRps, 100, 0.05);
     expect(r.warnings).toContain("saturated: app");
@@ -102,9 +102,9 @@ describe("simulate", () => {
 
   it("fails calls to a node that is down and slows a slow one", () => {
     const tc = load(20, 200, 0, { failures: [{ nodeId: "app", atS: 50, durationS: 50, kind: "down" }] });
-    within(simulate(mmc(1, 10), tc).ops.read.errorRate, 0.25, 0.1);
+    within(simulateRaw(mmc(1, 10), tc).ops.read.errorRate, 0.25, 0.1);
     const slow = load(20, 200, 0, { failures: [{ nodeId: "app", atS: 0, durationS: 200, kind: "slow", factor: 2 }] });
-    within(simulate(mmc(1, 10), slow).ops.read.meanMs, 20 / (1 - 0.4), 0.1);
+    within(simulateRaw(mmc(1, 10), slow).ops.read.meanMs, 20 / (1 - 0.4), 0.1);
   });
 
   it("applies bursts", () => {
@@ -114,7 +114,7 @@ describe("simulate", () => {
 
   it("shortens the run to the request budget and scales the timeline", () => {
     const tc = load(1000, 1000, 100, { failures: [{ nodeId: "app", atS: 500, durationS: 100, kind: "down" }] });
-    const r = simulate(mmc(64, 10), tc, { maxRequests: 20_000 });
+    const r = simulateRaw(mmc(64, 10), tc, { maxRequests: 20_000 });
     expect(r.scaledDurationS).toBe(20);
     expect(r.warnings.some((w) => w.startsWith("scaled:"))).toBe(true);
     expect(r.ops.read.count).toBeLessThanOrEqual(20_000);

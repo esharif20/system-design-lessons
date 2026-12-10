@@ -387,3 +387,23 @@ export function getProfile(type: ComponentType, id: string): Profile {
 
 export const allProfiles = (): Profile[] =>
   (Object.keys(PROFILES) as ComponentType[]).flatMap((t) => PROFILES[t].map((id) => getProfile(t, id)));
+
+// What a component does with a request, for the served-by check (src/sim/noroute.ts). A forwarder
+// or compute node passes the request on or works on it, but holds nothing the request asks for, so a
+// request can never end there. A CDN answers hits at the edge, yet a miss still needs an origin.
+export type Role = "client" | "forwarder" | "compute" | "state" | "buffer" | "external";
+export const ROLE: Record<ComponentType, Role> = {
+  client: "client",
+  load_balancer: "forwarder",
+  api_gateway: "forwarder",
+  rate_limiter: "forwarder",
+  cdn: "forwarder",
+  app_server: "compute",
+  worker: "compute",
+  database: "state",
+  cache: "state",
+  object_store: "state",
+  search_index: "state",
+  queue: "buffer",
+  llm_call: "external",
+};

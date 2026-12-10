@@ -15,6 +15,8 @@ export const simEngine = engine;
 export default engine;
 
 export { analyse, simulate, monteCarlo, compareDesigns };
+export { ROLE, type Role } from "./catalogue";
+export { unservedOps, type Unserved } from "./noroute";
 export { CATALOGUE, PROTOCOL_RTT_MS, getProfile, allProfiles, type Profile, type Range } from "./catalogue";
 export { mulberry32, stream, hash32, type Rng } from "./rng";
 export { erlangC, erlangB, mmcResponseQuantile } from "./queueing";

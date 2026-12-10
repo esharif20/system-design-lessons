@@ -1,18 +1,114 @@
-// A request needs somewhere to go. If no client sends an operation anywhere (there is no client, or no
-// arrow from a client that this operation takes), every request of it fails. Without this, requests
-// "finished" at the client in 0 ms and an unconnected design passed every check.
-import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
+// A request has to reach something that can serve it. Without this rule a request "finished"
+// wherever its arrows ran out: at the client in 0 ms, or at a load balancer with a 2 ms p99, and a
+// design with nothing behind its front door passed every check (GH-48). An operation is served when
+// some path its arrows take from a client reaches a component of a type that can answer it
+// (Operation.servedBy, or a default from its kind). Everything else fails every request.
+import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
+import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
 
-export function unroutedOps(graph: DesignGraph, tc: TestCase): string[] {
+export type Unserved = {
+  op: string;
+  reason: string; // plain words: why nothing served it and what to add
+  stoppedAt: string | null; // the node id the request got no further than; null when no client sends it anywhere
+};
+
+// Stores that hold data in their own right. A cache holds copies of what one of these holds.
+const STORES: ComponentType[] = ["database", "object_store", "search_index"];
+const DEFAULT_SERVED: Record<TestCase["load"]["operations"][number]["kind"], ComponentType[]> = {
+  read: ["cache", ...STORES],
+  write: ["database", "object_store"],
+};
+
+const NAME: Record<ComponentType, string> = {
+  client: "client",
+  load_balancer: "load balancer",
+  app_server: "app server",
+  cache: "cache",
+  database: "database",
+  queue: "queue",
+  llm_call: "LLM call",
+  cdn: "CDN",
+  object_store: "object store",
+  search_index: "search index",
+  api_gateway: "API gateway",
+  worker: "worker",
+  rate_limiter: "rate limiter",
+};
+
+const a = (name: string) => `${/^[aeiouAEIOU]/.test(name) || /^(LLM|API)/.test(name) ? "an" : "a"} ${name}`;
+const orList = (types: ComponentType[]) => {
+  const names = types.map((t) => NAME[t]);
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+};
+
+export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const type = new Map(graph.nodes.map((n) => [n.id, n.type]));
-  const fromClient = graph.edges.filter((e) => type.get(e.from) === "client" && e.to !== e.from && type.has(e.to) && type.get(e.to) !== "client");
-  return tc.load.operations.map((o) => o.name).filter((op) => !fromClient.some((e) => !e.ops || e.ops.includes(op)));
+  // The same arrows the model keeps (src/sim/model.ts): known ends, no self-loops, none into a client.
+  const edges = graph.edges.filter((e) => type.has(e.from) && type.has(e.to) && e.from !== e.to && type.get(e.to) !== "client");
+  const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
+  const out: Unserved[] = [];
+  for (const o of tc.load.operations) {
+    const mine = edges.filter((e) => !e.ops || e.ops.includes(o.name));
+    const next = (id: string) => mine.filter((e) => e.from === id);
+    const reachFrom = (starts: string[]) => {
+      const seen = new Set<string>(starts);
+      const order = [...starts];
+      for (let i = 0; i < order.length; i++) for (const e of next(order[i])) if (!seen.has(e.to)) { seen.add(e.to); order.push(e.to); }
+      return order;
+    };
+    const firstHops = clients.flatMap((c) => next(c).map((e) => e.to));
+    if (firstHops.length === 0) {
+      out.push({ op: o.name, stoppedAt: clients[0] ?? null, reason: clients.length ? `nothing carries ${o.name} requests from a client; draw an arrow from the client` : `there is no client to send ${o.name} requests; add a client` });
+      continue;
+    }
+    const servedBy = o.servedBy ?? DEFAULT_SERVED[o.kind];
+    const cacheIsSource = o.servedBy !== undefined && servedBy.includes("cache") && !servedBy.some((t) => STORES.includes(t));
+    const hasStore = (ids: string[]) => ids.some((id) => STORES.includes(type.get(id)!));
+    // A cache is backed when a store sits behind it: on its own arrows, or on a cache-aside arrow
+    // that runs when the call into this cache misses.
+    const backed = (cache: string) =>
+      hasStore(reachFrom([cache])) ||
+      mine.some((into) => into.to === cache && mine.some((e) => e.missOf === into.id && hasStore(reachFrom([e.to]))));
+    const reached = reachFrom(firstHops);
+    const serves = (id: string) => {
+      const t = type.get(id)!;
+      if (!servedBy.includes(t) || ROLE[t] === "forwarder" || ROLE[t] === "compute") return false;
+      return t !== "cache" || cacheIsSource || backed(id);
+    };
+    if (reached.some(serves)) continue;
+    // Where it stopped: the first dead end in breadth-first order, or the last node reached on a cycle.
+    const stoppedAt = reached.find((id) => next(id).every((e) => e.to === id)) ?? reached[reached.length - 1];
+    const t = type.get(stoppedAt)!;
+    const want = orList(servedBy.filter((s) => ROLE[s] !== "forwarder" && ROLE[s] !== "compute"));
+    const reason =
+      ROLE[t] === "forwarder"
+        ? `nothing behind it can serve ${o.name}; ${a(NAME[t])} only passes requests on. Add an app server and a ${want} behind it`
+        : ROLE[t] === "compute"
+          ? `${a(NAME[t])} runs code but keeps no data; add a ${want} behind it`
+          : ROLE[t] === "buffer"
+            ? `a queue only holds messages; add a worker that takes them and calls a ${want}`
+            : t === "cache"
+              ? `a cache only holds copies, and no store sits behind it; add a ${orList(STORES.filter((s) => servedBy.includes(s)).length ? STORES.filter((s) => servedBy.includes(s)) : ["database"])} behind it`
+              : `${a(NAME[t])} cannot serve ${o.name}; it needs a ${want}`;
+    out.push({ op: o.name, stoppedAt, reason });
+  }
+  return out;
 }
 
+// Components with no arrows take no part in a run; say so by name rather than leave them silent.
+export function idleNodes(graph: DesignGraph): string[] {
+  return graph.nodes.filter((n) => !graph.edges.some((e) => e.from === n.id || e.to === n.id)).map((n) => n.id);
+}
+
+export const UNSERVED_PREFIXES = ["no route:", "unserved:"] as const;
+export const isUnservedWarning = (w: string) => UNSERVED_PREFIXES.some((p) => w.startsWith(p));
+
 export function failUnrouted(graph: DesignGraph, tc: TestCase, r: SimResult): SimResult {
-  const bad = unroutedOps(graph, tc);
-  if (bad.length === 0) return r;
+  const idle = idleNodes(graph).map((id) => `unconnected: ${id} has no arrows, so no request reaches it`);
+  const unserved = unservedOps(graph, tc);
+  if (unserved.length === 0) return idle.length ? { ...r, warnings: [...r.warnings, ...idle] } : r;
+  const bad = unserved.map((u) => u.op);
   const ops = { ...r.ops };
   for (const op of bad) if (ops[op]) ops[op] = { ...ops[op], errorRate: 1, throughputRps: 0 };
   const errorShare = tc.load.operations.reduce((s, o) => s + o.share * (bad.includes(o.name) ? 1 : (ops[o.name]?.errorRate ?? 0)), 0);
@@ -22,6 +118,10 @@ export function failUnrouted(graph: DesignGraph, tc: TestCase, r: SimResult): Si
     if (inv.kind === "error_rate_below") return { ...res, actual: Math.round(errorShare * 1e6) / 1e6, pass: errorShare < inv.max };
     return res;
   });
-  const warnings = [...r.warnings, ...bad.map((op) => `no route: nothing carries ${op} requests from a client; draw an arrow from the client`)];
-  return { ...r, ops, invariants, warnings };
+  const said = unserved.map((u) =>
+    u.stoppedAt === null || type(graph, u.stoppedAt) === "client" ? `no route: ${u.reason}` : `unserved: ${u.op} stops at ${u.stoppedAt}: ${u.reason}`,
+  );
+  return { ...r, ops, invariants, warnings: [...r.warnings, ...said, ...idle] };
 }
+
+const type = (g: DesignGraph, id: string) => g.nodes.find((n) => n.id === id)?.type;

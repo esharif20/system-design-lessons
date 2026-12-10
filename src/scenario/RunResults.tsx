@@ -3,6 +3,14 @@ import type { Invariant, InvariantResult, SimResult } from "@/src/contracts";
 import { Histogram } from "./Histogram";
 import { grouped, median, ms, opOf, ratePct, worstP99 } from "./runs";
 
+// Warnings from the served-by rule (src/sim/noroute.ts): some operation never reached anything that
+// can answer it. While one stands, the run has not passed, whatever the checks say.
+const isUnserved = (w: string) => w.startsWith("no route:") || w.startsWith("unserved:");
+// Only the stopping node is swapped for its board label: a blanket id swap would also rewrite short
+// ids inside ordinary words.
+const nameStop = (w: string, labelOf?: (nodeId: string) => string) =>
+  w.replace(/^no route: /, "").replace(/^unserved: (\S+) stops at (\S+): /, (_, op: string, id: string) => `${op} stops at ${labelOf ? labelOf(id) : id}: `);
+
 const bestThroughput = (s: Record<string, number[]> | undefined) => {
   const keys = Object.keys(s ?? {}).filter((k) => k.endsWith(".throughputRps") && !k.startsWith("node."));
   if (!keys.length) return null;
@@ -28,23 +36,34 @@ function describe(r: InvariantResult, inv: Invariant | undefined): { expected: s
 }
 
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
-export function RunResults({ mine, refs, testCaseLabel, checks }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[] }) {
+// `boardWarnings` are the board's own (shapes that are not components, loose arrows); `labelOf` lets
+// the unserved warnings name what the person drew instead of node ids.
+export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string }) {
   const p99 = worstP99(mine.samples);
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
   const refMedian = (pick: (r: SimResult) => number[] | null | undefined) => refs.map((r) => median(pick(r) ?? [])).filter(Number.isFinite);
   const total = mine.invariants.length;
   const passed = mine.invariants.filter((i) => i.pass).length;
+  const unserved = mine.warnings.filter(isUnserved).map((w) => nameStop(w, labelOf));
   const rows = [...mine.invariants].sort((a, b) => Number(a.pass) - Number(b.pass)); // failures first
   return (
     <div>
       <p className="text-sm font-medium">{testCaseLabel}</p>
-      {total === 0 ? (
+      {unserved.length > 0 ? (
+        <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Not passed: {unserved.length === 1 ? "a request" : "requests"} never reached anything that can serve {unserved.length === 1 ? "it" : "them"}</p>
+      ) : total === 0 ? (
         <p className="mt-1 text-lg font-semibold text-neutral-700">No checks on this test case</p>
       ) : passed === total ? (
         <p className="mt-1 text-lg font-semibold text-green-800"><span aria-hidden>✓ </span>Passed: {passed} of {total} checks</p>
       ) : (
         <p className="mt-1 text-lg font-semibold text-orange-800"><span aria-hidden>✗ </span>Failed: {total - passed} of {total} checks</p>
+      )}
+      {(unserved.length > 0 || boardWarnings.length > 0) && (
+        <ul className="mt-2 space-y-1 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900" aria-label="Problems on your board">
+          {unserved.map((w, i) => <li key={`u${i}`}>{w}</li>)}
+          {boardWarnings.map((w, i) => <li key={`b${i}`}>{w}</li>)}
+        </ul>
       )}
       <ul className="mt-2 space-y-2" aria-label="Test case checks">
         {rows.map((i) => {

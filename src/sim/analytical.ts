@@ -17,7 +17,8 @@ const TAIL_FACTOR = 14; // grid reaches this many mean response times per node: 
 type Kind = "read" | "write";
 type Visit = { d: D.Dist; pMiss: number; hitD: D.Dist; missD: D.Dist };
 
-function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
+// The engine without the served-by rule: queueing tests on fixtures that end at an app server use it.
+export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pick = typical): SimResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const model = buildModel(graph, pick);

@@ -1,32 +1,150 @@
 import { describe, expect, it } from "vitest";
-import { DesignGraph, TestCase } from "@/src/contracts";
-import { analyse, simulate } from "./index";
+import { DesignGraph, ScenarioPublic, TestCase } from "@/src/contracts";
+import home from "@/content/ddia-1e/ch01/scenarios/home-timeline/scenario.json";
+import llm from "@/content/ddia-1e/ch01/scenarios/llm-latency-budget/scenario.json";
+import { analyse, analyseRaw } from "./analytical";
+import { ROLE } from "./catalogue";
+import { simulate, simulateRaw } from "./des";
+import { unservedOps } from "./noroute";
 
 const tc = TestCase.parse({
   id: "t", label: "t", seed: 1,
   load: { rps: 100, durationS: 10, operations: [{ name: "read", share: 0.8, kind: "read" }, { name: "write", share: 0.2, kind: "write" }] },
   invariants: [{ id: "p99", kind: "p99_below", ms: 150 }, { id: "err", kind: "error_rate_below", max: 0.01 }],
 });
-const node = (id: string, type: string, profile: string) => ({ id, type, profile });
+const node = (id: string, type: string, profile = "generic", params: Record<string, number> = {}) => ({ id, type, profile: type === "client" ? "browser" : profile, params });
+const graph = (nodes: object[], edges: [string, string, object?][]) =>
+  DesignGraph.parse({ version: 1, nodes, edges: edges.map(([from, to, extra], i) => ({ id: `e${i}`, from, to, ...extra })) });
+const big = { instances: 8, concurrency: 64 }; // sized so nothing saturates: only the served-by rule can fail it
 
 describe("requests with nowhere to go", () => {
   it("fail every check when nothing is connected", () => {
-    const g = DesignGraph.parse({ version: 1, nodes: [node("c", "client", "browser"), node("db", "database", "postgres")], edges: [] });
+    const g = graph([node("c", "client"), node("db", "database", "postgres")], []);
     for (const r of [simulate(g, tc, { maxRequests: 2000 }), analyse(g, tc)]) {
       expect(r.invariants.map((i) => i.pass)).toEqual([false, false]);
       expect(r.ops.read.errorRate).toBe(1);
       expect(r.warnings.some((w) => w.startsWith("no route: nothing carries read"))).toBe(true);
+      expect(r.warnings).toContain("unconnected: db has no arrows, so no request reaches it");
     }
   });
   it("fail only the operations no client arrow carries", () => {
-    const g = DesignGraph.parse({ version: 1, nodes: [node("c", "client", "browser"), node("db", "database", "postgres")], edges: [{ id: "e", from: "c", to: "db", ops: ["read"] }] });
+    const g = graph([node("c", "client"), node("db", "database", "postgres")], [["c", "db", { ops: ["read"] }]]);
     const r = simulate(g, tc, { maxRequests: 2000 });
     expect(r.ops.write.errorRate).toBe(1);
     expect(r.ops.read.errorRate).toBeLessThan(1);
     expect(r.invariants.find((i) => i.id === "err")!.actual).toBeGreaterThanOrEqual(0.2);
   });
   it("leave a connected design alone", () => {
-    const g = DesignGraph.parse({ version: 1, nodes: [node("c", "client", "browser"), node("db", "database", "postgres")], edges: [{ id: "e", from: "c", to: "db" }] });
-    expect(simulate(g, tc, { maxRequests: 2000 }).warnings.some((w) => w.startsWith("no route"))).toBe(false);
+    const g = graph([node("c", "client"), node("db", "database", "postgres")], [["c", "db"]]);
+    expect(simulate(g, tc, { maxRequests: 2000 }).warnings.some((w) => /^(no route|unserved|unconnected)/.test(w))).toBe(false);
+  });
+});
+
+describe("roles", () => {
+  it("give every component type one role", () => {
+    expect(ROLE.load_balancer).toBe("forwarder");
+    expect(ROLE.cdn).toBe("forwarder");
+    expect(ROLE.app_server).toBe("compute");
+    expect(ROLE.worker).toBe("compute");
+    expect(ROLE.cache).toBe("state");
+    expect(ROLE.queue).toBe("buffer");
+    expect(ROLE.llm_call).toBe("external");
+  });
+});
+
+// The designs from the owner's report (GH-48): each ends somewhere that holds nothing the request asks for.
+const timeline = ScenarioPublic.parse(home).testCases[0];
+const shouldFail: [string, DesignGraph, string][] = [
+  ["client -> load balancer, plus an unconnected queue", graph([node("c", "client"), node("lb", "load_balancer"), node("q", "queue")], [["c", "lb"]]), "lb"],
+  ["client -> CDN", graph([node("c", "client"), node("cdn", "cdn")], [["c", "cdn"]]), "cdn"],
+  ["client -> worker", graph([node("c", "client"), node("w", "worker", "generic", big)], [["c", "w"]]), "w"],
+  ["client -> app servers", graph([node("c", "client"), node("app", "app_server", "generic", big)], [["c", "app"]]), "app"],
+  ["client -> app -> queue", graph([node("c", "client"), node("app", "app_server", "generic", big), node("q", "queue")], [["c", "app"], ["app", "q"]]), "q"],
+  ["client -> app -> cache", graph([node("c", "client"), node("app", "app_server", "generic", big), node("k", "cache", "redis", { instances: 8 })], [["c", "app"], ["app", "k"]]), "k"],
+];
+
+describe("requests that stop before anything can serve them", () => {
+  it.each(shouldFail)("%s fails in both engines and says where it stopped", (_, g, stop) => {
+    for (const r of [analyse(g, timeline), simulate(g, timeline, { maxRequests: 3000 })]) {
+      expect(r.invariants.some((i) => !i.pass)).toBe(true);
+      for (const op of timeline.load.operations) expect(r.ops[op.name].errorRate).toBe(1);
+      expect(r.warnings.some((w) => w.startsWith(`unserved: home_timeline stops at ${stop}:`))).toBe(true);
+    }
+    expect(unservedOps(g, timeline).every((u) => u.stoppedAt === stop)).toBe(true);
+  });
+  it("names the fix", () => {
+    const [u] = unservedOps(shouldFail[0][1], timeline);
+    expect(u).toEqual({ op: "home_timeline", stoppedAt: "lb", reason: "nothing behind it can serve home_timeline; a load balancer only passes requests on. Add an app server and a cache or database behind it" });
+    expect(analyse(shouldFail[0][1], timeline).warnings).toContain("unconnected: q has no arrows, so no request reaches it");
+  });
+  it("a cache serves reads with a store behind it, on its own arrows or cache-aside", () => {
+    const readOnly = TestCase.parse({ ...timeline, load: { ...timeline.load, operations: [{ name: "home_timeline", share: 1, kind: "read", servedBy: ["cache", "database"] }] } });
+    const behind = graph([node("c", "client"), node("app", "app_server"), node("k", "cache"), node("db", "database")], [["c", "app"], ["app", "k"], ["k", "db"]]);
+    const aside = DesignGraph.parse({ ...behind, edges: [{ id: "a", from: "c", to: "app" }, { id: "b", from: "app", to: "k" }, { id: "m", from: "app", to: "db", order: 1, missOf: "b" }] });
+    expect(unservedOps(behind, readOnly)).toEqual([]);
+    expect(unservedOps(aside, readOnly)).toEqual([]);
+  });
+  it("a cache alone serves only when the test case makes it the source of truth", () => {
+    const g = shouldFail[5][1];
+    const op = (servedBy?: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "read", share: 1, kind: "read", servedBy }] } });
+    expect(unservedOps(g, op())).toHaveLength(1);
+    expect(unservedOps(g, op(["cache", "database"]))[0].reason).toMatch(/no store sits behind it; add a database behind it/);
+    expect(unservedOps(g, op(["cache"]))).toEqual([]);
+  });
+  it("a write may reach its store through a queue and a worker", () => {
+    const g = graph([node("c", "client"), node("app", "app_server"), node("q", "queue"), node("w", "worker"), node("db", "database")], [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]]);
+    expect(unservedOps(g, tc)).toEqual([]);
+  });
+  it("defaults by kind: a write needs a database or object store, not a cache", () => {
+    const g = graph([node("c", "client"), node("app", "app_server"), node("k", "cache"), node("db", "database")], [["c", "app"], ["app", "k"], ["k", "db", { ops: ["read"] }]]);
+    expect(unservedOps(g, tc)).toEqual([{ op: "write", stoppedAt: "k", reason: "a cache only holds copies, and no store sits behind it; add a database or object store behind it" }]);
+  });
+});
+
+const scenarios = [home, llm].map((s) => ScenarioPublic.parse(s));
+const verdicts = (g: DesignGraph, cases: TestCase[]) => cases.map((t) => analyse(g, t).invariants.map((i) => i.pass));
+
+describe("chapter 1 reference solutions", () => {
+  it("every operation declares what serves it", () => {
+    for (const s of scenarios) for (const t of s.testCases) for (const o of t.load.operations) expect(o.servedBy, `${s.id} ${t.id} ${o.name}`).toBeDefined();
+  });
+  it("keep the verdicts they had before the served-by rule, in both engines", () => {
+    for (const s of scenarios)
+      for (const ref of s.referenceSolutions)
+        for (const t of s.testCases) {
+          expect(unservedOps(ref.graph, t), `${ref.id} ${t.id}`).toEqual([]);
+          expect(analyse(ref.graph, t)).toEqual(analyseRaw(ref.graph, t));
+          expect(simulate(ref.graph, t, { maxRequests: 2000 })).toEqual(simulateRaw(ref.graph, t, { maxRequests: 2000 }));
+        }
+  });
+
+  // Ablation: take away one node (with its arrows) or one arrow. Either some verdict changes, or the
+  // part is listed here as one the marking cannot see. These come from the test cases, not the rule:
+  // at chapter 1 loads the database copes without the hybrid's cache, and any one LLM call is enough
+  // to answer `ask` inside the budget.
+  const BLIND: Record<string, string[]> = {
+    "fanout-on-read": [],
+    "fanout-on-write": ["edge e_fan"],
+    hybrid: ["node cache", "node queue", "edge e_read", "edge e_enqueue", "edge e_fan", "edge e_celeb"],
+    sequential: ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
+    parallel: ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
+    "stream-and-shrink": ["node guard", "node plan", "node draft", "edge e_guard", "edge e_plan", "edge e_draft"],
+  };
+  it("notice every part except the listed ones", () => {
+    for (const s of scenarios)
+      for (const ref of s.referenceSolutions) {
+        const g = ref.graph;
+        const base = JSON.stringify(verdicts(g, s.testCases));
+        const blind: string[] = [];
+        for (const n of g.nodes) {
+          const less = { ...g, nodes: g.nodes.filter((x) => x !== n), edges: g.edges.filter((e) => e.from !== n.id && e.to !== n.id) };
+          if (JSON.stringify(verdicts(less, s.testCases)) === base) blind.push(`node ${n.id}`);
+        }
+        for (const e of g.edges) {
+          const less = { ...g, edges: g.edges.filter((x) => x !== e) };
+          if (JSON.stringify(verdicts(less, s.testCases)) === base) blind.push(`edge ${e.id}`);
+        }
+        expect(blind, ref.id).toEqual(BLIND[ref.id]);
+      }
   });
 });

@@ -2,9 +2,9 @@
 // API gateway, worker pool and rate limiter.
 import { describe, expect, it } from "vitest";
 import { DesignGraph, TestCase } from "@/src/contracts";
-import { analyse } from "./analytical";
+import { analyse, analyseRaw } from "./analytical";
 import { getProfile } from "./catalogue";
-import { simulate } from "./des";
+import { simulate, simulateRaw } from "./des";
 import { SECONDS_PER_MONTH } from "./model";
 import { validateSimResult } from "./validate";
 
@@ -136,19 +136,20 @@ describe("worker", () => {
 });
 
 describe("rate limiter", () => {
+  // These graphs end at an app server: the raw engine shows the queueing, apart from the served-by rule.
   const g = (rps: number) =>
     graph(
       [{ id: "rl", type: "rate_limiter", params: { rps } }, { id: "app", type: "app_server", params: { concurrency: 4, serviceMs: 10 } }],
       [["client", "rl"], ["rl", "app"]],
     );
   it("lets everything through under its limit", () => {
-    const r = analyse(g(300), mix(200));
+    const r = analyseRaw(g(300), mix(200));
     expect(r.ops.read.errorRate).toBe(0);
     expect(node(r, "app").throughputRps).toBeCloseTo(200, 6);
     expect(r.warnings.some((w) => w.startsWith("rate limited"))).toBe(false);
   });
   it("turns the excess away as errors, so the service behind it never saturates", () => {
-    const r = analyse(g(300), mix(600));
+    const r = analyseRaw(g(300), mix(600));
     expect(r.ops.read.errorRate).toBeCloseTo(0.5, 6);
     expect(node(r, "app").throughputRps).toBeCloseTo(300, 6);
     expect(node(r, "app").utilisation).toBeCloseTo(0.75, 6);
@@ -156,7 +157,7 @@ describe("rate limiter", () => {
     expect(r.warnings.some((w) => w.startsWith("saturated"))).toBe(false);
   });
   it("the DES rejects about the same share at once, and the accepted requests stay fast", () => {
-    const d = simulate(g(300), mix(600, 0, 30));
+    const d = simulateRaw(g(300), mix(600, 0, 30));
     expect(Math.abs(d.ops.read.errorRate - 0.5)).toBeLessThan(0.03);
     expect(Math.abs(node(d, "app").throughputRps / 300 - 1)).toBeLessThan(0.05);
     expect(d.ops.read.p99Ms).toBeLessThan(200); // without the limiter this app would be at 150% and unbounded
@@ -164,7 +165,7 @@ describe("rate limiter", () => {
     validateSimResult(d);
   });
   it("limits all operations together", () => {
-    const r = analyse(g(300), mix(600, 0.5));
+    const r = analyseRaw(g(300), mix(600, 0.5));
     expect(r.ops.read.errorRate).toBeCloseTo(0.5, 6);
     expect(r.ops.write.errorRate).toBeCloseTo(0.5, 6);
   });
