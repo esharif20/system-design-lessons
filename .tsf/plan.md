@@ -9,6 +9,8 @@ lane h: GH-24 GH-27 GH-30 GH-35 GH-39 GH-40 GH-42 GH-42b GH-43
 lane i: GH-25 GH-27(parts 3-4)
 lane j: GH-26 GH-29 GH-36 GH-41 GH-47
 lane p: GH-44 GH-45 GH-46
+lane s: GH-48
+lane l: GH-49
 lane k: GH-28
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -209,3 +211,7 @@ Checklist for both: ~/dev/projects/system_design_maxing.hidden/ch02-outline.md (
 
 Lane p (GH-44) owns src/scenario/{ScenarioShell,SplitView,BriefPanel,LoadScene,ClarifyPanel,EstimatePanel}.tsx. Skills p: frontend (impeccable, better-layout, DESIGN.md).
 Lane p (GH-45) also owns src/scenario/{BoardScreen,Whiteboard,Palette,componentMeta}.tsx and src/whiteboard/kit.ts. Lane h (GH-42b) owns src/scenario/board.ts, src/whiteboard/{toGraph,palette,types}.ts and new data-model files.
+
+## M7: marking and linking (issues/M7/)
+review: GH-48
+Lane s (Opus) GH-48 owns src/sim/**, src/contracts/{sim,scenario,components}.ts (additive), ch01 scenario.json servedBy, src/scenario/RunResults.tsx. Lane l (Sonnet) GH-49 owns src/explainer/**, src/scenario/** except RunResults.tsx and board.ts. Lane j keeps src/scene/** incl. ChapterLesson.tsx.
