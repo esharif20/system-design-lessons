@@ -21,8 +21,12 @@ const scheduler = fsrs();
 const store = ({ due, last_review, ...c }: Card): StoredCard => ({ ...c, due: due.toISOString(), ...(last_review && { last_review: last_review.toISOString() }) });
 const revive = ({ due, last_review, ...c }: StoredCard): Card => ({ ...c, due: new Date(due), ...(last_review && { last_review: new Date(last_review) }) }) as Card;
 
-export function applyAttempt(prev: Mastery | undefined, patternId: string, passed: boolean, retried: boolean, at: Date): Mastery {
-  const card = prev ? revive(prev.fsrs) : createEmptyCard(at);
+// An attempt can arrive after a later one is already counted (another device, or an upload of old
+// signed-out work). It still counts, but as of the last review: FSRS refuses to go back in time, and
+// "last practised" must not move backwards.
+export function applyAttempt(prev: Mastery | undefined, patternId: string, passed: boolean, retried: boolean, when: Date): Mastery {
+  const card = prev ? revive(prev.fsrs) : createEmptyCard(when);
+  const at = card.last_review && card.last_review > when ? card.last_review : when;
   const next = scheduler.next(card, at, ratingFor(passed, retried)).card;
   return {
     patternId,
@@ -42,7 +46,7 @@ export function applyAttempts(mastery: MasteryMap, attempts: readonly AttemptInp
   for (const a of byTime(attempts)) {
     const retried = failed.get(a.itemId) ?? false;
     failed.set(a.itemId, !a.passed);
-    for (const p of a.patternIds) out[p] = applyAttempt(out[p], p, a.passed, retried, new Date(a.createdAt));
+    for (const p of new Set(a.patternIds)) out[p] = applyAttempt(out[p], p, a.passed, retried, new Date(a.createdAt));
   }
   return out;
 }

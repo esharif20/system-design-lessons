@@ -31,15 +31,19 @@ export function TodayList({ patterns, problems }: { patterns: TodayPattern[]; pr
   const [state, setState] = useState<{ snap: Snapshot; items: TodayItem[] } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [version, setVersion] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
-    snapshot().then((snap) => live && setState({ snap, items: pickToday(patterns, snap.mastery, problems, new Date()) }));
+    snapshot()
+      .then((snap) => live && setState({ snap, items: pickToday(patterns, snap.mastery, problems, new Date()) }))
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
   }, [patterns, problems, version]);
 
+  if (failed) return <p role="alert" className="t-ui text-bad">Today&rsquo;s list could not be worked out. Pick a problem from Practice instead.</p>;
   if (!state) return <p className="t-ui text-muted">Looking at what you have practised</p>;
   const { snap, items } = state;
   return (

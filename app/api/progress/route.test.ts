@@ -49,3 +49,36 @@ describe("/api/progress", () => {
     expect(await db.select().from(mastery)).toHaveLength(0);
   });
 });
+
+describe("/api/progress: review findings", () => {
+  const read = async (ctx: ProgressCtx) => (await (await readProgressRoute(get(), ctx)).json()).mastery as { patternId: string; pKnown: number; fsrs: { reps: number }; lastSeen: string }[];
+
+  it("accepts an attempt older than the saved review, without moving lastSeen back", async () => {
+    const { db, ctx } = await setup();
+    await saveProgressRoute(post({ attempts: [one(9)] }), ctx);
+    const res = await saveProgressRoute(post({ attempts: [one(1)] }), ctx);
+    expect(res.status).toBe(200);
+    expect(await db.select().from(attempt)).toHaveLength(2);
+    expect((await read(ctx)).map((m) => [m.fsrs.reps, m.lastSeen])).toEqual([[2, "2026-12-09T10:00:00.000Z"], [2, "2026-12-09T10:00:00.000Z"]]);
+  });
+
+  it("takes the patterns from the item, not from the browser", async () => {
+    const { ctx } = await setup();
+    await saveProgressRoute(post({ attempts: [one(1, { patternIds: ["P1", "P1", "P1", "P1"] })] }), ctx);
+    expect((await read(ctx)).map((m) => [m.patternId, m.fsrs.reps]).sort()).toEqual([["P2", 1], ["P3", 1]]);
+  });
+
+  it("ignores items that do not exist, and counts a repeated id once", async () => {
+    const { db, ctx } = await setup();
+    const res = await saveProgressRoute(post({ attempts: [one(1, { itemId: "nope" }), one(2), one(2), one(3, { itemKind: "capstone", itemId: "ddia-1e.1.nope" })] }), ctx);
+    expect(res.status).toBe(200);
+    expect(await db.select().from(attempt)).toHaveLength(1);
+    expect((await read(ctx)).map((m) => m.fsrs.reps)).toEqual([1, 1]);
+  });
+
+  it("knows the chapter scenarios", async () => {
+    const { ctx } = await setup();
+    await saveProgressRoute(post({ attempts: [one(1, { itemKind: "capstone", itemId: "ddia-1e.1.home-timeline", patternIds: [] })] }), ctx);
+    expect((await read(ctx)).map((m) => m.patternId).sort()).toEqual(["P3", "P4"]);
+  });
+});

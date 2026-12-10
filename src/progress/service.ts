@@ -2,6 +2,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/src/db";
 import { attempt, mastery } from "@/src/db/schema";
+import { knownAttempts } from "./items";
 import { applyAttempts, byTime } from "./mastery";
 import type { AttemptInput, Mastery, MasteryMap } from "./types";
 
@@ -12,10 +13,12 @@ export async function readMastery(db: Db, userId: string): Promise<Mastery[]> {
   return (await db.select().from(mastery).where(eq(mastery.userId, userId))).map(fromRow);
 }
 
-// Attempts already stored are skipped, so a resent batch changes nothing.
+// Attempts already stored, and items that do not exist, are skipped without an error, so one stale
+// entry cannot hold back the rest of a browser's queue.
 export async function saveAttempts(db: Db, userId: string, input: AttemptInput[], now = new Date()): Promise<Mastery[]> {
   // A browser clock running ahead must not push reviews into the future.
-  const attempts = byTime(input.map((a) => ({ ...a, createdAt: new Date(Math.min(Date.parse(a.createdAt), now.getTime())).toISOString() })));
+  const attempts = byTime(knownAttempts(input).map((a) => ({ ...a, createdAt: new Date(Math.min(Date.parse(a.createdAt), now.getTime())).toISOString() })));
+  if (!attempts.length) return [];
   return db.transaction(async (tx) => {
     // One batch at a time per person: two tabs must not both update the same row from the same start.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);

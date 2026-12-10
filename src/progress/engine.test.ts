@@ -109,3 +109,12 @@ describe("browser store", () => {
     expect(drop(local, new Set(["anon-0001", "mine-0001"]))).toMatchObject({ anon: [], pending: [] });
   });
 });
+
+describe("an attempt older than the saved review", () => {
+  it("counts without throwing and without moving the dates back", () => {
+    const server = applyAttempts({}, [attempt({ createdAt: at(9).toISOString() })]);
+    const local = { ...EMPTY, pending: [attempt({ createdAt: at(1).toISOString() })] };
+    const m = mastery(server, local, true).P1;
+    expect([m.fsrs.reps, m.lastSeen]).toEqual([2, at(9).toISOString()]);
+  });
+});

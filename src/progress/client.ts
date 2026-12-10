@@ -3,7 +3,7 @@
 // rarely as it can.
 import type { MeResponse } from "@/src/contracts";
 import { add, drop, mastery, read, write, type Local } from "./store";
-import { MAX_PER_CALL, type AttemptInput, type Mastery, type MasteryMap, type ProgressResponse } from "./types";
+import { MAX_MS, MAX_PER_CALL, type AttemptInput, type Mastery, type MasteryMap, type ProgressResponse } from "./types";
 
 export const BATCH = 5;
 
@@ -22,23 +22,38 @@ export function signedIn(): Promise<boolean> {
 
 const byPattern = (rows: Mastery[]): MasteryMap => Object.fromEntries(rows.map((m) => [m.patternId, m]));
 
-async function post(attempts: AttemptInput[]): Promise<boolean> {
+// "refused" is the server saying the batch itself is wrong: sending it again cannot help.
+async function post(attempts: AttemptInput[]): Promise<"sent" | "refused" | "later"> {
   try {
     // keepalive lets the request outlive the page it was sent from.
     const res = await fetch("/api/progress", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attempts }), keepalive: true });
-    if (!res.ok) return false;
+    if (res.status === 400) return "refused";
+    if (!res.ok) return "later";
     const { mastery: rows } = (await res.json()) as ProgressResponse;
-    write(window.localStorage, drop(read(window.localStorage), new Set(attempts.map((a) => a.id))));
+    forget(attempts);
     if (server) server = server.then((m) => ({ ...m, ...byPattern(rows) }));
-    return true;
+    return "sent";
   } catch {
-    return false; // kept, and sent with the next batch
+    return "later"; // kept, and sent with the next batch
   }
 }
 
+const forget = (attempts: AttemptInput[]) => write(window.localStorage, drop(read(window.localStorage), new Set(attempts.map((a) => a.id))));
+
 async function send(list: (l: Local) => AttemptInput[]) {
+  let size = MAX_PER_CALL;
   let rest = list(read(window.localStorage));
-  while (rest.length && (await post(rest.slice(0, MAX_PER_CALL)))) rest = list(read(window.localStorage));
+  while (rest.length) {
+    const batch = rest.slice(0, size);
+    const result = await post(batch);
+    if (result === "later") return;
+    // Find the bad one by sending singly, and drop only it.
+    if (result === "refused") {
+      if (batch.length > 1) size = 1;
+      else forget(batch);
+    }
+    rest = list(read(window.localStorage));
+  }
 }
 
 // One send at a time, so a batch is never posted twice at once.
@@ -59,7 +74,9 @@ function watch() {
 
 // One practice run or capstone submit. The id and time are added here; sending is looked after.
 export async function recordAttempt(a: Omit<AttemptInput, "id" | "createdAt">): Promise<void> {
-  const attempt = { ...a, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+  // A tab left open for days would otherwise report more time than the server accepts.
+  const ms = Math.min(MAX_MS, Math.max(0, Math.round(a.ms)));
+  const attempt = { ...a, ms, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
   const mine = await signedIn();
   write(window.localStorage, add(read(window.localStorage), attempt, mine));
   if (!mine) return;
