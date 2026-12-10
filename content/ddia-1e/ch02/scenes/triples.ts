@@ -4,8 +4,8 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, onScreen, step } from "./step";
 
+const GRAPH = { book: "ddia-1e", chapter: 2, section: "Graph-Like Data Models" };
 const CYPHER = { book: "ddia-1e", chapter: 2, section: "The Cypher Query Language" };
-const PROPS = { book: "ddia-1e", chapter: 2, section: "Property Graphs" };
 const TRIPLE = { book: "ddia-1e", chapter: 2, section: "Triple-Stores and SPARQL" };
 const DATALOG = { book: "ddia-1e", chapter: 2, section: "The Foundation: Datalog" };
 
@@ -14,7 +14,7 @@ const entities: Entity[] = [
   { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4,
     explain: { line: "A person who appears in the stored facts", why: ["Each detail about her becomes its own short statement.", "A statement has a subject, a predicate (the link) and an object."], ref: TRIPLE } },
   { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4,
-    explain: { line: "A second person, married to Lucy", why: ["He and Lucy are married and live in London.", "He comes from Beaune, in France."], ref: PROPS } },
+    explain: { line: "A second person, married to Lucy", why: ["He and Lucy are married and live in London.", "He comes from Beaune, in France."], ref: GRAPH } },
   { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4,
     explain: { line: "A store of facts, each with three parts", why: ["Every property and link is kept as one such statement.", "One uniform shape makes the data easy to extend."], ref: TRIPLE } },
   // Step 6.8: one graph, two file formats.

@@ -5,6 +5,7 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const CYPHER = { book: "ddia-1e", chapter: 2, section: "The Cypher Query Language" };
 const PROPS = { book: "ddia-1e", chapter: 2, section: "Property Graphs" };
 const GRAPH = { book: "ddia-1e", chapter: 2, section: "Graph-Like Data Models" };
 
@@ -12,8 +13,8 @@ const GRAPH = { book: "ddia-1e", chapter: 2, section: "Graph-Like Data Models" }
 const LUCY_EXPLAIN: Record<string, Entity["explain"]> = {
   lucy: { line: "A woman born in the US, living in London", why: ["Her vertex links to where she was born and now lives.", "Following those links upwards answers questions about regions."], ref: GRAPH },
   alain: { line: "A man born in France, living in London", why: ["He is married to Lucy, shown as an edge between them.", "His places form a differently shaped chain from hers."], ref: GRAPH },
-  idaho: { line: "The US state where Lucy was born", why: ["An edge from Lucy points here.", "It links onwards to the country that contains it."], ref: PROPS },
-  usa: { line: "The country that contains the state of Idaho", why: ["Places link to the larger places they sit within.", "Queries follow these links to find everyone born inside it."], ref: PROPS },
+  idaho: { line: "The US state where Lucy was born", why: ["An edge from Lucy points here.", "It links onwards to the country that contains it."], ref: CYPHER },
+  usa: { line: "The country that contains the state of Idaho", why: ["Places link to the larger places they sit within.", "Queries follow these links to find everyone born inside it."], ref: CYPHER },
   namerica: { line: "The continent that contains the United States", why: ["It sits at the top of this chain of places.", "Anything inside the country is also inside it."], ref: GRAPH },
   beaune: { line: "The French town where Alain was born", why: ["An edge from Alain points here.", "It sits inside several layers of larger regions."], ref: GRAPH },
   cotedor: { line: "The French département that contains Beaune", why: ["A département is a local area, somewhat like a county.", "It adds a level that Lucy’s chain does not have."], ours: true },

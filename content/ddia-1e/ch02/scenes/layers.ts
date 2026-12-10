@@ -4,8 +4,8 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const MANY = { book: "ddia-1e", chapter: 2, section: "Many-to-One and Many-to-Many Relationships" };
 const MISMATCH = { book: "ddia-1e", chapter: 2, section: "The Object-Relational Mismatch" };
-const TODAY = { book: "ddia-1e", chapter: 2, section: "Relational Versus Document Databases Today" };
 const MODELS = { book: "ddia-1e", chapter: 2, section: "Data Models and Query Languages" };
 const SUMMARY = { book: "ddia-1e", chapter: 2, section: "Summary" };
 
@@ -24,7 +24,7 @@ const entities: Entity[] = [
   { id: "doc", kind: "document", rows: 6, at: [1.6, 8.8], label: "Document", priority: 3,
     explain: { line: "Data kept as one nested, self-contained record", why: ["It suits data that comes as self-contained records.", "Links from one record to another are expected to be rare."], ref: SUMMARY } },
   { id: "tbl", kind: "table", rows: 4, at: [7.2, 7.2], label: "Tables", priority: 3,
-    explain: { line: "Data kept as rows and columns in tables", why: ["This is the relational model, which links rows in different tables.", "A join combines linked rows when you read them."], ref: TODAY } },
+    explain: { line: "Data kept as rows and columns in tables", why: ["This is the relational model, which links rows in different tables.", "A join combines linked rows when you read them."], ref: MANY } },
   { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: [10.2, 1.2], label: "Graph", priority: 3,
     explain: { line: "Data kept as things joined by links", why: ["A graph stores items and the relationships between them.", "It suits data where anything may be related to everything."], ref: SUMMARY } },
   // Models the chapter leaves out (step 7.3), in plain grey: one screen column beside the floors,
