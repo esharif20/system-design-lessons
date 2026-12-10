@@ -13,12 +13,14 @@ describe("home counts", () => {
     expect(c.liveChapters).toBeGreaterThanOrEqual(1);
   });
 
-  it("counts only directories that hold the files", () => {
+  it("counts only directories that hold the files, in live chapters", () => {
     const d = mkdtempSync(path.join(tmpdir(), "content-"));
     mkdirSync(path.join(d, "b/ch01/scenarios/a"), { recursive: true });
     mkdirSync(path.join(d, "b/ch01/scenarios/empty"), { recursive: true });
-    writeFileSync(path.join(d, "b/book.json"), "{}");
+    mkdirSync(path.join(d, "b/ch02/scenarios/written-early"), { recursive: true });
+    writeFileSync(path.join(d, "b/book.json"), JSON.stringify({ chapters: [{ n: 1, status: "live" }, { n: 2, status: "coming" }] }));
     writeFileSync(path.join(d, "b/ch01/scenarios/a/scenario.json"), "{}");
+    writeFileSync(path.join(d, "b/ch02/scenarios/written-early/scenario.json"), "{}");
     expect(bookIds(d)).toEqual(["b"]);
     expect(countScenarios(d)).toBe(1);
   });

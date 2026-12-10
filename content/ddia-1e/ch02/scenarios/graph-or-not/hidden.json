@@ -1,0 +1,128 @@
+{
+  "id": "ddia-1e.2.graph-or-not",
+  "facts": [
+    {
+      "id": "f_connections",
+      "topic": "how many connections a member has",
+      "answer": "About 20 on average. A few members have thousands.",
+      "matters": true
+    },
+    {
+      "id": "f_depth",
+      "topic": "how many steps people you may know needs",
+      "answer": "Two steps today. Product wants to try three or four.",
+      "matters": true
+    },
+    {
+      "id": "f_places",
+      "topic": "how places nest",
+      "answer": "To any depth: a district in a city in a region in a country, and the layers differ between countries. Some members give only a country, others a district.",
+      "matters": true
+    },
+    {
+      "id": "f_new_links",
+      "topic": "what new kinds of link are planned",
+      "answer": "Events attended, skills and groups, all within the year.",
+      "matters": true
+    },
+    {
+      "id": "f_team",
+      "topic": "the team's experience",
+      "answer": "The team knows SQL well and has not used a graph database before.",
+      "matters": true
+    },
+    {
+      "id": "f_rates",
+      "topic": "traffic",
+      "answer": "People you may know about 300 a second, place climbs about 500 a second, profile cards about 2,000 a second.",
+      "matters": false
+    },
+    {
+      "id": "f_freshness",
+      "topic": "how fresh suggestions must be",
+      "answer": "Suggestions can be a few minutes old.",
+      "matters": false
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "pymk_two",
+      "low": 400,
+      "high": 450
+    },
+    {
+      "id": "pymk_three",
+      "low": 8000,
+      "high": 9000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_interconnected",
+      "check": "The answer says this data is highly interconnected (many-to-many), which documents handle awkwardly.",
+      "guide": "A pass ties the choice to connections or nested places linking to many others."
+    },
+    {
+      "id": "r_variable_depth",
+      "check": "The answer separates fixed-depth queries from variable-depth ones.",
+      "guide": "A pass names the profile card as fixed depth and the place climb or deeper suggestions as variable depth."
+    },
+    {
+      "id": "r_sql_cost",
+      "check": "The answer notes that SQL can follow variable-depth paths with recursive queries, but they are much clumsier than a graph query.",
+      "guide": "A pass mentions WITH RECURSIVE or recursive common table expressions and their cost in clarity."
+    },
+    {
+      "id": "r_evolve",
+      "check": "The answer considers how new kinds of link (events, skills) would be added.",
+      "guide": "A pass says how the model takes a new kind of link: a new edge label, or new tables and joins."
+    },
+    {
+      "id": "r_growth",
+      "check": "The answer notices that the records reached grow fast with depth, whatever the model.",
+      "guide": "A pass says each step multiplies the records by about 20, so three or four steps need limits or ranking."
+    },
+    {
+      "id": "r_one_offs",
+      "check": "The answer separates everyday queries from one-off or experimental ones, and lets that shape the choice.",
+      "guide": "A pass names the hot queries (profile cards, two-step suggestions) and treats deeper suggestions or new kinds of link as experiments, which favour a model that takes new queries easily."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "one-query-pymk",
+      "check": "People you may know is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "people-you-may-know",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "one-query-climb",
+      "check": "Climbing from a place to its country is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "place-to-country",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "one-query-card",
+      "check": "A profile card is one query to the database.",
+      "guide": "Counted by code.",
+      "code": {
+        "op": "profile-card",
+        "metric": "roundTrips",
+        "max": 1
+      }
+    },
+    {
+      "id": "any-depth",
+      "check": "The design climbs the place hierarchy to any depth, not with a fixed number of joins.",
+      "guide": "A pass uses a recursive query or a graph traversal for places, and does not hard-code four levels."
+    }
+  ]
+}

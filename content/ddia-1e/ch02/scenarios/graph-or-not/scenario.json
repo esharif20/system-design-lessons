@@ -1,0 +1,576 @@
+{
+  "id": "ddia-1e.2.graph-or-not",
+  "book": "ddia-1e",
+  "chapter": 2,
+  "kind": "classic",
+  "title": "Connections, places and employers: graph or not?",
+  "timeLimitMin": 30,
+  "briefMd": "A professional network wants three features on top of its member data:\n\n- **People you may know:** members two steps away through connections, ranked by whether they share your region or employer. Each member has about 20 connections, and product may later try three or four steps.\n- **Where is this?** Places nest inside places to any depth (a district in a city in a region in a country), with different layers in different countries. Climb from any place to its country: up to four levels today, more later.\n- **Profile card:** a member with their home place and their employer.\n\nThere are 5 million members, 50,000 places and 100,000 employers. People you may know runs about 300 times a second, place climbs about 500 and profile cards about 2,000.\n\n**Budget:** each of these is one query to the database. New kinds of link (events attended, skills) are planned.\n\nAdd your databases, choose where each entity lives and how each relationship is stored, and say in your notes which queries have a fixed depth, which do not, and which are one-off experiments rather than everyday traffic. Sizes and rates here are example values of ours, not the book's.",
+  "palette": [
+    "client",
+    "app_server",
+    "database",
+    "cache"
+  ],
+  "estimates": [
+    {
+      "id": "pymk_two",
+      "label": "Member records reached by people you may know at two steps, counting the starting member",
+      "unit": "records"
+    },
+    {
+      "id": "pymk_three",
+      "label": "The same at three steps",
+      "unit": "records"
+    }
+  ],
+  "grading": "model",
+  "testCases": [],
+  "domain": {
+    "entities": [
+      {
+        "id": "person",
+        "label": "Member",
+        "count": 5000000
+      },
+      {
+        "id": "place",
+        "label": "Place",
+        "count": 50000
+      },
+      {
+        "id": "employer",
+        "label": "Employer",
+        "count": 100000
+      }
+    ],
+    "relationships": [
+      {
+        "id": "knows",
+        "from": "person",
+        "to": "person",
+        "label": "Connections",
+        "cardinality": "many_to_many",
+        "per": 20
+      },
+      {
+        "id": "within",
+        "from": "place",
+        "to": "place",
+        "label": "Place within a place",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "lives_in",
+        "from": "person",
+        "to": "place",
+        "label": "Member's home",
+        "cardinality": "many_to_one",
+        "per": 1
+      },
+      {
+        "id": "works_at",
+        "from": "person",
+        "to": "employer",
+        "label": "Member's employer",
+        "cardinality": "many_to_one",
+        "per": 1
+      }
+    ]
+  },
+  "workload": [
+    {
+      "id": "people-you-may-know",
+      "label": "People you may know",
+      "kind": "traverse",
+      "perSecond": 300,
+      "entity": "person",
+      "via": "knows",
+      "depth": 2,
+      "maxDepth": 4
+    },
+    {
+      "id": "place-to-country",
+      "label": "Climb from a place to its country",
+      "kind": "traverse",
+      "perSecond": 500,
+      "entity": "place",
+      "via": "within",
+      "depth": 4,
+      "maxDepth": 8
+    },
+    {
+      "id": "profile-card",
+      "label": "Show a profile card",
+      "kind": "read",
+      "perSecond": 2000,
+      "entity": "person",
+      "follow": [
+        "lives_in",
+        "works_at"
+      ]
+    }
+  ],
+  "charts": [
+    {
+      "op": "people-you-may-know",
+      "metric": "roundTrips",
+      "axis": {
+        "kind": "depth"
+      },
+      "xs": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "op": "people-you-may-know",
+      "metric": "lookups",
+      "axis": {
+        "kind": "depth"
+      },
+      "xs": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "document-id-lists",
+      "rank": 1,
+      "title": "Documents holding lists of ids",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "docs",
+            "type": "database",
+            "profile": "generic",
+            "params": {},
+            "label": "Document store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-docs",
+            "from": "app",
+            "to": "docs"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "docs",
+            "kind": "document",
+            "label": "Document store"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "docs"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "docs"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "docs"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "whyMd": "The document model suits data that is mostly one-to-many or self-contained; for highly interconnected data it is awkward. Without joins inside the database, the application has to emulate them with further requests: more code on the application's side, and usually slower than letting the database do the join. In this scenario's model, each connection, place and employer is an id that the application follows with another request. In this scenario's model, “People you may know” takes 3 round trips and 421 records looked up, “Climb from a place to its country” takes 5 round trips and “Show a profile card” takes 3 round trips, all over the budget of one.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 64,
+          "section": "Relational Versus Document Databases Today"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 65,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "recursive-sql",
+      "rank": 2,
+      "title": "Tables with recursive queries",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "main",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Relational database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-main",
+            "from": "app",
+            "to": "main"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "main"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "main"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "whyMd": "A graph fits in a relational database as two tables, one of vertices and one of edges. Since SQL:1999, a recursive common table expression (WITH RECURSIVE) can follow a path whose length is not known in advance, such as a place within a place within a country. It works but is clumsy: the book's query for people who moved from the US to Europe takes 29 lines of SQL against 4 of Cypher. In this scenario's model, “People you may know” is 1 round trip, 421 records looked up and joins 2 deep, and “Climb from a place to its country” is 1 round trip and joins 4 deep.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 83,
+          "section": "Graph Queries in SQL"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 85,
+          "section": "Graph Queries in SQL"
+        }
+      ]
+    },
+    {
+      "id": "property-graph",
+      "rank": 3,
+      "title": "A property graph",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "graph",
+            "type": "database",
+            "profile": "generic",
+            "params": {},
+            "label": "Graph database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-graph",
+            "from": "app",
+            "to": "graph"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "graph",
+            "kind": "graph",
+            "label": "Graph database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "person",
+            "label": "Member",
+            "count": 5000000,
+            "store": "graph"
+          },
+          {
+            "id": "place",
+            "label": "Place",
+            "count": 50000,
+            "store": "graph"
+          },
+          {
+            "id": "employer",
+            "label": "Employer",
+            "count": 100000,
+            "store": "graph"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "knows",
+            "from": "person",
+            "to": "person",
+            "label": "Connections",
+            "cardinality": "many_to_many",
+            "per": 20,
+            "storage": "reference"
+          },
+          {
+            "id": "within",
+            "from": "place",
+            "to": "place",
+            "label": "Place within a place",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "lives_in",
+            "from": "person",
+            "to": "place",
+            "label": "Member's home",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          },
+          {
+            "id": "works_at",
+            "from": "person",
+            "to": "employer",
+            "label": "Member's employer",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "whyMd": "Cypher states a path of any length in one short pattern: WITHIN*0.. means follow WITHIN edges zero or more times, like the star in a regular expression. As with any declarative language, the query optimiser chooses how to run it, for example starting from the places and working backwards rather than scanning every person, and the query stays the same whichever plan it picks. In this scenario's model, “People you may know” is 1 round trip, 421 records looked up and 2 graph hops. In this scenario's model, “Climb from a place to its country” is 1 round trip and 4 graph hops, and “Show a profile card” is 1 round trip and 1 graph hop.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 82,
+          "section": "The Cypher Query Language"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 83,
+          "section": "The Cypher Query Language"
+        }
+      ]
+    }
+  ],
+  "concepts": [
+    {
+      "term": "property graph",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 78,
+        "section": "Property Graphs"
+      }
+    },
+    {
+      "term": "Cypher",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 81,
+        "section": "The Cypher Query Language"
+      }
+    },
+    {
+      "term": "recursive common table expression",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 83,
+        "section": "Graph Queries in SQL"
+      }
+    },
+    {
+      "term": "many-to-many",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 60,
+        "section": "Many-to-One and Many-to-Many Relationships"
+      }
+    },
+    {
+      "term": "vertex",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 77,
+        "section": "Graph-Like Data Models"
+      }
+    },
+    {
+      "term": "edge",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 77,
+        "section": "Graph-Like Data Models"
+      }
+    }
+  ]
+}

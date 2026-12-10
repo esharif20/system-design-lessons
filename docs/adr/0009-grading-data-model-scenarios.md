@@ -39,7 +39,7 @@ Chapter 1's practice runs a design through the queue simulator and checks latenc
   - The results page shows requirement rows in chapter 1's pass/fail layout, a table of your counts beside each reference's, and the scenario's charts. Reference counts are worked out in the page, because reference models are public once revealed.
   - Every count is labelled as resting on our example sizes.
 - **Live counts:** while a learner designs, `LiveCounts` shows their model's counts so far and what is still to choose. References stay hidden until they submit.
-- **The AI reviewer** still discusses the design after submission, as in chapter 1.
+- **The AI reviewer** still discusses the design after submission, as in chapter 1. For a model scenario it has no simulator to run; instead a `count_costs` tool gives it the submitted data model and its counts, so its questions rest on the same figures the learner sees.
 
 ## Consequences
 - The counts are exact for the stated sizes but are not timings. Their value is comparison: the same operation across models, and how it grows with data. The page never presents them as performance.

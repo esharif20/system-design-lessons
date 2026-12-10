@@ -4,7 +4,8 @@ import { createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStre
 import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { componentTypesPrompt } from "@/src/contracts/components";
-import { DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase } from "@/src/contracts";
+import { DataModel, DesignGraph, SIM_LIMITS, type ScenarioHidden, type ScenarioPublic, type SimEngine, type SimResult, type TestCase, type WorkloadOp } from "@/src/contracts";
+import { countCosts } from "@/src/sim/counts";
 import { aiSession } from "@/src/db/schema";
 import { ApiFailure } from "@/src/auth/errors";
 import { reserve, settle, type Outcome } from "@/src/budget/ledger";
@@ -49,7 +50,9 @@ export function summariseRun(r: SimResult) {
 
 // Per-turn limits live in the closure: a fresh set of tools is built for every turn. A call over a
 // limit gets an error result the model can read, rather than failing the turn.
-export function reviewerTools(ctx: { graph: DesignGraph; testCases: TestCase[]; facts: ScenarioHidden["facts"]; sim: SimEngine }) {
+// `model`: a data-model scenario (ADR 0009): the learner's submitted model and the workload it is
+// counted against. The reviewer reads the counts instead of running the simulator.
+export function reviewerTools(ctx: { graph: DesignGraph; testCases: TestCase[]; facts: ScenarioHidden["facts"]; sim: SimEngine; model?: { dataModel: unknown; workload: WorkloadOp[] } }) {
   const caseIds = ctx.testCases.map((t) => t.id);
   const factIds = ctx.facts.map((f) => f.id);
   let simulations = 0;
@@ -69,6 +72,17 @@ export function reviewerTools(ctx: { graph: DesignGraph; testCases: TestCase[]; 
           const base = ctx.testCases.find((t) => t.id === testCaseId)!;
           const variant = rpsMultiplier === 1 ? base : { ...base, id: `${base.id}@x${rpsMultiplier}`, load: { ...base.load, rps: base.load.rps * rpsMultiplier } };
           return summariseRun(ctx.sim.simulate(ctx.graph, variant, { seed: base.seed, maxRequests: SIM_LIMITS.server.maxRequests }));
+        },
+      }),
+    }),
+    ...(ctx.model && {
+      count_costs: tool({
+        description: "The learner's data model and, per workload operation, what it costs: records looked up, round trips, records rewritten, join depth and graph hops. The counts rest on the scenario's example sizes, not the book's.",
+        inputSchema: z.object({}),
+        execute: async () => {
+          const parsed = DataModel.safeParse(ctx.model!.dataModel);
+          if (!parsed.success) return { error: ctx.model!.dataModel == null ? "No data model was submitted." : "The submitted data model is not valid." };
+          return { dataModel: parsed.data, counts: countCosts(parsed.data, ctx.model!.workload) };
         },
       }),
     }),
@@ -121,7 +135,13 @@ export async function reviewTurn(
   const scenario = deps.content.scenario(session.scenarioId);
   const graph = DesignGraph.parse(session.graph);
   // Only the facts reach the tools: the rubric and bands stay out of reach by construction.
-  const tools = reviewerTools({ graph, testCases: scenario.testCases, facts: deps.content.hidden(session.scenarioId).facts, sim: deps.sim });
+  const tools = reviewerTools({
+    graph,
+    testCases: scenario.testCases,
+    facts: deps.content.hidden(session.scenarioId).facts,
+    sim: deps.sim,
+    ...(scenario.grading === "model" ? { model: { dataModel: session.dataModel, workload: scenario.workload ?? [] } } : {}),
+  });
 
   const history: ModelMessage[] = session.transcript.slice(-HISTORY_MESSAGES).map((m) => ({ role: m.role, content: m.text }));
   const messages: ModelMessage[] = [

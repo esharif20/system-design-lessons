@@ -1,0 +1,456 @@
+{
+  "id": "ddia-1e.2.schema-evolution",
+  "book": "ddia-1e",
+  "chapter": 2,
+  "kind": "classic",
+  "title": "Splitting names and taking in partner records",
+  "timeLimitMin": 30,
+  "briefMd": "Your member store keeps each member's full name in one field. Product wants first and last names kept separately, and the change has to reach 50 million existing members without taking the site down.\n\nAt the same time a partner programme starts sending activity records (courses, certificates, events) from about 200 partner organisations. Each partner's records have their own shape, and partners add fields without warning. A member's profile shows their activities, each with its partner's name.\n\n- About 10 activities per member: 500 million in all.\n- About 3,000 profile views a second at peak.\n- A partner is renamed now and then.\n\n**Budget:** a profile view is one query and reads at most 15 records. A partner rename should rewrite as few records as you can.\n\nAdd your databases, choose where each entity lives and how each relationship is stored, and say in your notes how you would split the names. Sizes and rates here are example values of ours, not the book's.",
+  "palette": [
+    "client",
+    "app_server",
+    "database",
+    "cache"
+  ],
+  "estimates": [
+    {
+      "id": "backfill_rows",
+      "label": "Member records rewritten by a one-off backfill of the first-name field",
+      "unit": "records"
+    },
+    {
+      "id": "partner_copies",
+      "label": "Activity records rewritten when one partner is renamed, if every activity copies its partner's name",
+      "unit": "records"
+    }
+  ],
+  "grading": "model",
+  "testCases": [],
+  "domain": {
+    "entities": [
+      {
+        "id": "member",
+        "label": "Member",
+        "count": 50000000
+      },
+      {
+        "id": "activity",
+        "label": "Partner activity",
+        "count": 500000000
+      },
+      {
+        "id": "partner",
+        "label": "Partner",
+        "count": 200
+      }
+    ],
+    "relationships": [
+      {
+        "id": "activities",
+        "from": "member",
+        "to": "activity",
+        "label": "Member's activities",
+        "cardinality": "one_to_many",
+        "per": 10
+      },
+      {
+        "id": "from_partner",
+        "from": "activity",
+        "to": "partner",
+        "label": "Activity's partner",
+        "cardinality": "many_to_one",
+        "per": 1
+      }
+    ]
+  },
+  "workload": [
+    {
+      "id": "view-profile",
+      "label": "Show a profile",
+      "kind": "read",
+      "perSecond": 3000,
+      "entity": "member",
+      "follow": [
+        "activities",
+        "from_partner"
+      ]
+    },
+    {
+      "id": "rename-partner",
+      "label": "Rename a partner",
+      "kind": "update",
+      "perSecond": 0.001,
+      "entity": "partner"
+    }
+  ],
+  "charts": [
+    {
+      "op": "rename-partner",
+      "metric": "copiesUpdated",
+      "axis": {
+        "kind": "count",
+        "entity": "activity"
+      },
+      "xs": [
+        50000000,
+        500000000,
+        5000000000
+      ]
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "strict-tables",
+      "rank": 1,
+      "title": "Strict tables, one big backfill",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "main",
+            "type": "database",
+            "profile": "mysql",
+            "params": {},
+            "label": "Relational database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-main",
+            "from": "app",
+            "to": "main"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 50000000,
+            "store": "main"
+          },
+          {
+            "id": "activity",
+            "label": "Partner activity",
+            "count": 500000000,
+            "store": "main"
+          },
+          {
+            "id": "partner",
+            "label": "Partner",
+            "count": 200,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "activities",
+            "from": "member",
+            "to": "activity",
+            "label": "Member's activities",
+            "cardinality": "one_to_many",
+            "per": 10,
+            "storage": "reference"
+          },
+          {
+            "id": "from_partner",
+            "from": "activity",
+            "to": "partner",
+            "label": "Activity's partner",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "whyMd": "Schema-on-write keeps every row to one declared shape. Adding the first-name column is quick in most relational databases, but filling it with one UPDATE rewrites every row, which is slow on any database; MySQL, in the book's 2017 text, even copied the whole table on ALTER TABLE. Partner records that keep changing shape fit a fixed schema badly: when items differ in structure, or another system decides their structure, a schema can hurt more than it helps. In this scenario's model, “Show a profile” is 1 round trip but 21 records looked up and joins 2 deep, over the budget of 15. In this scenario's model, “Rename a partner” means 1 record rewritten.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 66,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "documents-on-read",
+      "rank": 2,
+      "title": "Documents, names split when read",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "profiles",
+            "type": "database",
+            "profile": "generic",
+            "params": {},
+            "label": "Document store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-profiles",
+            "from": "app",
+            "to": "profiles"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "profiles",
+            "kind": "document",
+            "label": "Document store"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 50000000,
+            "store": "profiles"
+          },
+          {
+            "id": "activity",
+            "label": "Partner activity",
+            "count": 500000000,
+            "store": "profiles"
+          },
+          {
+            "id": "partner",
+            "label": "Partner",
+            "count": 200,
+            "store": "profiles"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "activities",
+            "from": "member",
+            "to": "activity",
+            "label": "Member's activities",
+            "cardinality": "one_to_many",
+            "per": 10,
+            "storage": "embedded"
+          },
+          {
+            "id": "from_partner",
+            "from": "activity",
+            "to": "partner",
+            "label": "Activity's partner",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "copied"
+          }
+        ]
+      },
+      "whyMd": "With schema-on-read, new documents are written with first and last names, and application code splits the old full name whenever it reads a document without them. Schema-on-read helps most when there are many kinds of object, or when someone else decides the structure and may change it. In this scenario's model, partner records of any shape go into the member's document as they arrive, and every activity carries a copy of its partner's name. In this scenario's model, “Show a profile” costs 1 round trip and 1 record looked up. In this scenario's model, “Rename a partner” means 2,500,001 records rewritten.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 65,
+          "section": "Relational Versus Document Databases Today"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 66,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    },
+    {
+      "id": "json-column",
+      "rank": 3,
+      "title": "Tables with a JSON column, filled in the background",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Browsers and apps"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {},
+            "label": "App servers"
+          },
+          {
+            "id": "main",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Relational database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "client-app",
+            "from": "client",
+            "to": "app"
+          },
+          {
+            "id": "app-main",
+            "from": "app",
+            "to": "main"
+          }
+        ]
+      },
+      "model": {
+        "stores": [
+          {
+            "id": "main",
+            "kind": "relational",
+            "label": "Relational database"
+          }
+        ],
+        "entities": [
+          {
+            "id": "member",
+            "label": "Member",
+            "count": 50000000,
+            "store": "main"
+          },
+          {
+            "id": "activity",
+            "label": "Partner activity",
+            "count": 500000000,
+            "store": "main"
+          },
+          {
+            "id": "partner",
+            "label": "Partner",
+            "count": 200,
+            "store": "main"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "activities",
+            "from": "member",
+            "to": "activity",
+            "label": "Member's activities",
+            "cardinality": "one_to_many",
+            "per": 10,
+            "storage": "embedded"
+          },
+          {
+            "id": "from_partner",
+            "from": "activity",
+            "to": "partner",
+            "label": "Activity's partner",
+            "cardinality": "many_to_one",
+            "per": 1,
+            "storage": "reference"
+          }
+        ]
+      },
+      "whyMd": "A relational database handles the name split well too. Most of them run ALTER TABLE in a few milliseconds, and the new column can stay NULL and be filled in when a row is read, just as a document database would do; rewriting every row at once is the slow part, and it can be skipped. Relational databases can also store JSON documents now. In this scenario's model, partner activities go in a JSON column on the member's row, while partners keep a table of their own. In this scenario's model, “Show a profile” takes 1 round trip, 11 records looked up and joins 1 deep. In this scenario's model, “Rename a partner” means 1 record rewritten.",
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 66,
+          "section": "Relational Versus Document Databases Today"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 2,
+          "page": 68,
+          "section": "Relational Versus Document Databases Today"
+        }
+      ]
+    }
+  ],
+  "concepts": [
+    {
+      "term": "schema-on-read",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 65,
+        "section": "Relational Versus Document Databases Today"
+      }
+    },
+    {
+      "term": "document model",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 56,
+        "section": "The Object-Relational Mismatch"
+      }
+    },
+    {
+      "term": "relational model",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 51,
+        "section": "Relational Model Versus Document Model"
+      }
+    },
+    {
+      "term": "normalisation",
+      "ref": {
+        "book": "ddia-1e",
+        "chapter": 2,
+        "page": 58,
+        "section": "Many-to-One and Many-to-Many Relationships"
+      }
+    }
+  ]
+}

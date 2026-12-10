@@ -33,6 +33,8 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
       try {
         const { references } = await api.reveal(scenario.id, sessionId ?? undefined);
         set({ refs: references });
+        // A data-model scenario has no test case to run (ADR 0009): its results are counts, worked
+        // out on the page from the references and the grade, so it skips straight to grading.
         const tc = scenario.testCases[0];
         if (tc) {
           const so = { runs: 20, maxRequests: 4000 };
