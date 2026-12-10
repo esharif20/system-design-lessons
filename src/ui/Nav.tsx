@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { MeResponse } from "@/src/contracts";
 import { NAV_LINKS } from "./links";
+import { signIn, signOut } from "./auth";
 
 export type AuthLabel = { href: string; text: string };
 
@@ -67,6 +68,10 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
   }, [accountOpen]);
 
   const auth = authButton(me);
+  const onAuth = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    void (me?.signedIn ? signOut() : signIn());
+  };
   const signedIn = Boolean(me?.signedIn);
 
   return (
@@ -132,6 +137,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
                   <a
                     role="menuitem"
                     href={auth.href}
+                    onClick={onAuth}
                     className="mt-1 flex w-full items-center rounded-[8px] px-3 py-2 text-sm font-medium text-bad transition-colors hover:bg-[#f3f5f9]"
                   >
                     Sign out
@@ -142,6 +148,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
           ) : (
             <a
               href={auth.href}
+                    onClick={onAuth}
               className="inline-flex h-9 items-center whitespace-nowrap rounded-[10px] bg-ink px-3 text-sm font-medium text-paper transition-colors hover:bg-accent sm:px-3.5"
             >
               {auth.text}
@@ -227,6 +234,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
                   </div>
                   <a
                     href={auth.href}
+                    onClick={onAuth}
                     className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-grid-major px-3 text-sm font-medium text-bad transition-colors hover:border-bad"
                   >
                     Sign out
@@ -235,6 +243,7 @@ export function Nav({ initialMe }: { initialMe?: MeResponse | null } = {}) {
               ) : (
                 <a
                   href={auth.href}
+                    onClick={onAuth}
                   className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-ink px-4 text-sm font-medium text-paper transition-colors hover:bg-accent"
                 >
                   {auth.text}

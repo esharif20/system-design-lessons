@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Footer } from "./Footer";
 import { NAV_LINKS } from "./links";
 import { Nav, authButton } from "./Nav";
@@ -13,6 +13,18 @@ describe("nav", () => {
     expect(authButton(null).text).toBe("Sign in with GitHub");
     expect(authButton({ signedIn: false, owner: false }).text).toBe("Sign in with GitHub");
     expect(authButton({ signedIn: true, owner: false, login: "ada" }).text).toBe("@ada");
+  });
+
+  it("signs in with a POST, never a GET link the server would 404", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ url: "https://github.com/login/oauth/authorize" })));
+    vi.stubGlobal("fetch", fetchMock);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname: "/books", assign });
+    render(<Nav initialMe={null} />);
+    fireEvent.click(screen.getAllByText("Sign in with GitHub")[0]);
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/login/oauth/authorize"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/sign-in/social", expect.objectContaining({ method: "POST" }));
+    vi.unstubAllGlobals();
   });
 
   it("renders every link on the server, so it works with JS off", () => {
