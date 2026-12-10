@@ -14,12 +14,16 @@ import {
   LABEL_GAP,
   measureEntityCard,
   placeLabels,
+  polylineHitsBox,
   STAGE_EDGE,
   type PlacedScene,
 } from "./labels";
-import { boxesOverlap } from "./overlay";
+import { panesFitStacked } from "./fit";
+import { boxesOverlap, projectAnchor } from "./overlay";
+import { packetPosition } from "./packets";
 import { layoutChart } from "./primitives/chart";
-import type { Box } from "./iso";
+import { arrowHead } from "./primitives/link";
+import type { Box, Pt, Track } from "./iso";
 import type { Chart, Entity, Link, StepState, View } from "./types";
 
 // Actual stage dimensions from scene.css and home.css at 1440x900 and 390x844 viewports.
@@ -29,6 +33,66 @@ const HOME_DESKTOP = { w: 806, h: 554 };
 const HOME_PHONE = { w: 358, h: 448 };
 
 const EPS = 0.1;
+
+function boxGap(a: Box, b: Box): number {
+  const dx = Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w));
+  const dy = Math.max(0, b.y - (a.y + a.h), a.y - (b.y + b.h));
+  return Math.hypot(dx, dy);
+}
+
+function distToPolyline(p: Pt, pts: Pt[]): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const vx = b[0] - a[0], vy = b[1] - a[1];
+    const len2 = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / len2));
+    const d = Math.hypot(p[0] - (a[0] + vx * t), p[1] - (a[1] + vy * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+// True if two 2D segments are collinear and overlap over more than 4 scene units.
+function segmentsShareStretch(a1: Pt, a2: Pt, b1: Pt, b2: Pt): boolean {
+  const ax = a2[0] - a1[0], ay = a2[1] - a1[1];
+  const bx = b2[0] - b1[0], by = b2[1] - b1[1];
+  const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+  if (la < 1 || lb < 1) return false;
+  // Parallel check: sin(angle) < 0.05
+  if (Math.abs(ax * by - ay * bx) / (la * lb) > 0.05) return false;
+  // Perpendicular distance between lines < 3 scene units
+  const ux = ax / la, uy = ay / la;
+  const perp = Math.abs((b1[0] - a1[0]) * -uy + (b1[1] - a1[1]) * ux);
+  if (perp > 3) return false;
+  // Projection overlap along u
+  const p1 = (b1[0] - a1[0]) * ux + (b1[1] - a1[1]) * uy;
+  const p2 = (b2[0] - a1[0]) * ux + (b2[1] - a1[1]) * uy;
+  const ov = Math.min(la, Math.max(p1, p2)) - Math.max(0, Math.min(p1, p2));
+  return ov > 4;
+}
+
+function tracksShareSegment(a: Track, b: Track): boolean {
+  for (let i = 1; i < a.pts.length; i++) {
+    for (let j = 1; j < b.pts.length; j++) {
+      if (segmentsShareStretch(a.pts[i - 1], a.pts[i], b.pts[j - 1], b.pts[j])) return true;
+    }
+  }
+  return false;
+}
+
+// No visible entity label sits on a drawn link line ("off" links render faint, so they count; the
+// "warn" links of a deliberately tangled mesh are exempt).
+function assertLabelsOffLinks(c: { entities: Entity[]; links: Link[]; view: View }, placed: PlacedScene, vb: Box, stage: { w: number; h: number }, context: string) {
+  const tracks = buildTracks(new Map(c.entities.map((e) => [e.id, e])), c.links, c.view.show, c.view.ghost);
+  const lines = c.links
+    .filter((l) => c.view.links[l.id] && c.view.links[l.id] !== "warn" && c.view.show.includes(l.from) && c.view.show.includes(l.to))
+    .map((l) => ({ id: l.id, pts: tracks.get(l.id)!.pts.map((p) => projectAnchor(vb, stage.w, stage.h, p)) }));
+  for (const label of placed.labels.values()) {
+    if (label.hidden || label.kind !== "entity") continue;
+    for (const line of lines) expect(polylineHitsBox(line.pts, label.box), `${context}: label "${label.id}" on link "${line.id}"`).toBe(false);
+  }
+}
 
 function assertNoCollisions(
   placed: PlacedScene,
@@ -41,6 +105,14 @@ function assertNoCollisions(
   for (const id of focus) {
     const label = placed.labels.get(id);
     expect(label && !label.hidden, `${context}: focus entity "${id}" has a visible label`).toBe(true);
+    // Every in-play focus block's silhouette must sit inside the stage frame.
+    const blk = placed.blockBoxes.get(id);
+    if (blk) {
+      expect(blk.x, `${context}: focus block "${id}" left inside stage`).toBeGreaterThanOrEqual(-1);
+      expect(blk.y, `${context}: focus block "${id}" top inside stage`).toBeGreaterThanOrEqual(-1);
+      expect(blk.x + blk.w, `${context}: focus block "${id}" right inside stage`).toBeLessThanOrEqual(stage.w + 1);
+      expect(blk.y + blk.h, `${context}: focus block "${id}" bottom inside stage`).toBeLessThanOrEqual(stage.h + 1);
+    }
   }
 
   const visibleLabels = [...placed.labels.values()].filter((l) => !l.hidden);
@@ -63,6 +135,14 @@ function assertNoCollisions(
     expect(label.box.y, `${context} ${label.id} top edge`).toBeGreaterThanOrEqual(STAGE_EDGE - EPS);
     expect(label.box.x + label.box.w, `${context} ${label.id} right edge`).toBeLessThanOrEqual(stage.w - STAGE_EDGE + EPS);
     expect(label.box.y + label.box.h, `${context} ${label.id} bottom edge`).toBeLessThanOrEqual(stage.h - STAGE_EDGE + EPS);
+
+    // 1b. Entity labels stay attached to their own block (never floating far away in empty grid).
+    if (label.kind === "entity") {
+      const ownBlock = placed.blockBoxes.get(label.id);
+      if (ownBlock) {
+        expect(boxGap(label.box, ownBlock), `${context}: label "${label.id}" stays attached to its block`).toBeLessThanOrEqual(22);
+      }
+    }
 
     // 2. Never covers any visible block (footprint or top face), with a 6px gap.
     for (const [blockId, blockBox] of visibleBlocks) {
@@ -130,7 +210,9 @@ function collectChapterCases(): Case[] {
     const emitStep = (step: StepState, suffix = "") => {
       if (step.chart) return; // chart steps render ChartView, not Scene
       if (step.panes && step.panes.length > 0) {
-        const paneH = Math.floor((DESKTOP_STAGE.h - (step.panes.length - 1) * 2) / step.panes.length);
+        // Panes stack only when every pane keeps readable blocks (fit.ts); otherwise tabs, one at a time.
+        const stacked = panesFitStacked(step, block.scene.entities, block.scene.links);
+        const paneH = stacked ? Math.floor((DESKTOP_STAGE.h - (step.panes.length - 1) * 2) / step.panes.length) : DESKTOP_STAGE.h - 54;
         for (const pane of step.panes) {
           // Desktop splits panes vertically with a top-left caption; phone shows one pane under tabs.
           const captionW = Math.ceil(pane.label.length * 8 + 16);
@@ -143,7 +225,7 @@ function collectChapterCases(): Case[] {
             focusPhone: pane.show,
             desktopStage: { w: DESKTOP_STAGE.w, h: paneH },
             phoneStage: { w: PHONE_STAGE.w, h: PHONE_STAGE.h - 54 },
-            desktopObstacles: [{ x: 14, y: 12, w: captionW, h: 18 }],
+            desktopObstacles: stacked ? [{ x: 14, y: 12, w: captionW, h: 18 }] : [],
             phoneObstacles: [],
           });
         }
@@ -186,7 +268,7 @@ describe("label placement primitives", () => {
       util: {},
       flags: [],
       held: {},
-      tags: { api: "operable, simple, evolvable" },
+      tags: { api: "patched, back soon" },
     };
     const parts = describeEntityLabel(e, view);
     expect(parts.stacked).toBe(true);
@@ -265,14 +347,64 @@ describe("label placement primitives", () => {
         expect(endDist, `${label}:${linkId} arrowhead meets target face cleanly`).toBeLessThanOrEqual(9);
       }
     };
-    checkScene(fanout.entities, fanout.links, ["read", "store-read", "store-write", "deliver"], "fanout");
+    checkScene(fanout.entities, fanout.links, ["read", "post", "celeb", "store-read", "store-write", "cache-read", "cache-write"], "fanout");
     checkScene(HERO_ENTITIES, HERO_LINKS, ["e1", "e2", "e3"], "hero");
+  });
+
+  it("keeps rendered packets on their drawn track polyline and stops before the arrowhead", () => {
+    const byId = new Map(fanout.entities.map((e) => [e.id, e]));
+    const tracks = buildTracks(byId, fanout.links);
+    for (const linkId of ["read", "post", "celeb", "store-read", "cache-write"]) {
+      const t = tracks.get(linkId)!;
+      // Single-stream packets stay within 2 scene units of the track and retire before the arrowhead.
+      for (let d = 3; d < t.length - 13; d += 8) {
+        const p = packetPosition(t, d, 0, 1);
+        expect(p).not.toBeNull();
+        expect(distToPolyline([p!.x, p!.y], t.pts), `${linkId} single packet on track`).toBeLessThanOrEqual(2);
+      }
+      expect(packetPosition(t, t.length - 12, 0, 1), `${linkId} retires before arrowhead`).toBeNull();
+      // Fan-out burst packets stay tightly fanned perpendicular to their drawn track (<= 10 scene units).
+      for (let copy = 0; copy < 4; copy++) {
+        for (let d = 3; d < t.length - 13; d += 12) {
+          const p = packetPosition(t, d, copy, 4);
+          expect(p).not.toBeNull();
+          expect(distToPolyline([p!.x, p!.y], t.pts), `${linkId} fanout copy ${copy} tight to track`).toBeLessThanOrEqual(10);
+        }
+      }
+      // Arrowhead tip stays at track end, never overlapping packets.
+      const head = arrowHead(t.pts);
+      expect(head[0][0]).toBeCloseTo(t.pts[t.pts.length - 1][0], 1);
+    }
+  });
+
+  it("prevents active links from sharing a segment or taking hook detours in fan-out and hero", () => {
+    const checkTopology = (entities: Entity[], links: Link[], visible: string[], activeIds: string[], label: string) => {
+      const byId = new Map(entities.map((e) => [e.id, e]));
+      const tracks = buildTracks(byId, links, visible);
+      const active = activeIds.map((id) => ({ id, t: tracks.get(id)! })).filter((x) => !!x.t);
+      for (const { id, t } of active) {
+        const a = t.pts[0], b = t.pts[t.pts.length - 1];
+        const straight = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        expect(t.length, `${label}:${id} has no hook detour`).toBeLessThanOrEqual(straight * 1.45 + 1);
+      }
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          expect(
+            tracksShareSegment(active[i].t, active[j].t),
+            `${label}: links "${active[i].id}" and "${active[j].id}" share a segment`,
+          ).toBe(false);
+        }
+      }
+    };
+    checkTopology(fanout.entities, fanout.links, ["readers", "author", "celebrity", "api", "store", "cache"], ["read", "post", "celeb", "store-write", "merge", "cache-read", "cache-write"], "fanout/hybrid");
+    checkTopology(fanout.entities, fanout.links, ["readers", "author", "celebrity", "api", "cache"], ["read", "post", "celeb", "cache-read", "cache-write"], "fanout/celebrity");
+    checkTopology(HERO_ENTITIES, HERO_LINKS, HERO_ENTITIES.map((e) => e.id), ["e1", "e2", "e3"], "hero");
   });
 });
 
 describe("every chapter scene step has zero label collisions", () => {
   it.each(chapterCases)("$name at 1440 (desktop)", (c) => {
-    const { placed } = frameAndPlace({
+    const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
       view: c.view,
@@ -281,6 +413,7 @@ describe("every chapter scene step has zero label collisions", () => {
       obstacles: c.desktopObstacles,
     });
     assertNoCollisions(placed, c.desktopStage, c.focusDesktop, `${c.name} @1440`, c.desktopObstacles);
+    assertLabelsOffLinks(c, placed, viewBox, c.desktopStage, `${c.name} @1440`);
 
     // Check vertical framing: no multi-block scene leaves large empty bands at desktop.
     if (c.checkVerticalFill) {
@@ -300,7 +433,7 @@ describe("every chapter scene step has zero label collisions", () => {
   });
 
   it.each(chapterCases)("$name at 390 (phone)", (c) => {
-    const { placed } = frameAndPlace({
+    const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
       view: c.view,
@@ -309,6 +442,7 @@ describe("every chapter scene step has zero label collisions", () => {
       obstacles: c.phoneObstacles,
     });
     assertNoCollisions(placed, c.phoneStage, c.focusPhone, `${c.name} @390`, c.phoneObstacles);
+    assertLabelsOffLinks(c, placed, viewBox, c.phoneStage, `${c.name} @390`);
   });
 });
 

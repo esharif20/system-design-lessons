@@ -53,6 +53,23 @@ export const TONES: Record<Tone, Faces> = Object.fromEntries(
 
 export const INK = "#14181f";
 export const BAD = "#c2410c";
+export const WARN = "#b45309";
+
+// Desaturated warm-coral faces for down, crashed, corrupted, or failing components.
+const FAULT_TOP: Lch = [0.91, 0.045, 32];
+export const FAULT_FACES: Faces = {
+  top: oklchToHex(FAULT_TOP),
+  left: oklchToHex(scaled(FAULT_TOP, LEFT)),
+  right: oklchToHex(scaled(FAULT_TOP, RIGHT)),
+  bevelLeft: oklchToHex(scaled(FAULT_TOP, (1 + LEFT) / 2)),
+  bevelRight: oklchToHex(scaled(FAULT_TOP, (LEFT + RIGHT) / 2)),
+  floor: oklchToHex(scaled(FAULT_TOP, FLOOR)),
+};
+
+export const SHARD_COLOUR = {
+  shardA: oklchToHex([0.5, 0.11, 215]),
+  shardB: oklchToHex([0.48, 0.14, 285]),
+} as const;
 
 // Packet fills per operation. Shape carries the meaning too (packets.ts), so colour is never alone.
 export const OP_COLOUR: Record<Op, string> = {

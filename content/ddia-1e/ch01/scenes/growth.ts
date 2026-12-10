@@ -22,12 +22,12 @@ export const growth: SceneSpec = {
   entities: [
     { id: "users", kind: "crowd", at: [-1, 7], label: "Users", priority: 2 },
     { id: "app", kind: "app_server", at: [4, 3], label: "App", priority: 3 },
-    { id: "db", kind: "database", at: [10, 3], label: "Database", priority: 4 },
+    { id: "db", kind: "database", at: [12.8, 3], label: "Database", priority: 4 },
   ],
   links: [
     { id: "in", from: "users", to: "app", ops: ["read", "post"] },
-    { id: "db-read", from: "app", to: "db", ops: ["read"], offset: -0.4 },
-    { id: "db-write", from: "app", to: "db", ops: ["post"], offset: 0.4 },
+    { id: "db-read", from: "app", to: "db", ops: ["read"], offset: -0.7 },
+    { id: "db-write", from: "app", to: "db", ops: ["post"], offset: 0.7 },
   ],
   legend: ["read", "write"],
   steps: [
@@ -69,6 +69,7 @@ export const growth: SceneSpec = {
       flows: [{ link: "in", op: "read", rate: "reads" }, { link: "db-read", op: "read", rate: "reads" }, { link: "db-write", op: "write", rate: "posts" }],
       util: { app: "app.util", db: "db.util" },
       tags: { users: "{rps} requests/s" },
+      linkTags: { "db-read": "97% reads", "db-write": "3% writes" },
       chips: [
         { id: "reads", label: "Reads/s", metric: "reads", format: "int" },
         { id: "posts", label: "Writes/s", metric: "posts", format: "int" },

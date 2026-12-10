@@ -10,11 +10,11 @@ import { COMPONENT_TYPES, type ComponentType } from "@/src/contracts/components"
 import { ComponentIcon } from "@/src/scenario/componentMeta";
 import { format, levelOf } from "./bind";
 import { CAMERA_EASE, CAMERA_S, lerpBox, viewBoxOf } from "./camera";
-import { buildTracks, centre, screenBox, sizeOf, trim } from "./geometry";
-import { pathOf, pointAt, project, route, tile, track, type Box, type Pt, type Track } from "./iso";
+import { buildTracks, centre, screenBox, sizeOf } from "./geometry";
+import { pathOf, pointAt, project, tile, type Box, type Pt, type Track } from "./iso";
 import {
+  collectLinkTags,
   describeEntityLabel,
-  formatFlowTag,
   frameAndPlace,
   LABEL_GAP,
   linkTagBox,
@@ -26,11 +26,11 @@ import {
 } from "./labels";
 import { projectBox } from "./overlay";
 import { burstSize, PacketField, visualRate, type Lane } from "./packets";
-import { EntityShape } from "./primitives/entity";
+import { EntityShape, QUEUE_SLOTS } from "./primitives/entity";
 import { LinkPath } from "./primitives/link";
-import { pawnCount, STACK_MAX, tileCentre } from "./primitives/people";
-import { OP_COLOUR } from "./tones";
-import type { Entity, Link, Op, View } from "./types";
+import { pawnCount, STACK_MAX } from "./primitives/people";
+import { OP_COLOUR, SHARD_COLOUR } from "./tones";
+import type { Entity, Link, Op, PacketTint, View } from "./types";
 
 export type SceneProps = {
   entities: Entity[];
@@ -54,8 +54,15 @@ const FLOW_POS_STYLE = { top: 0, left: 0, translate: "none", width: "max-content
 // Packet tokens: directional capsules/blocks/shards with a highlight and soft wake, toned by op.
 function PacketDefs({ prefix }: { prefix: string }) {
   const s = { stroke: "#14181f", strokeWidth: 1.1, vectorEffect: "non-scaling-stroke" as const };
-  const trailOps: Op[] = ["read", "write", "fanout", "reply"];
-  const shape: Record<Op, React.ReactNode> = {
+  const trailColours: Record<string, string> = {
+    read: OP_COLOUR.read,
+    write: OP_COLOUR.write,
+    fanout: OP_COLOUR.fanout,
+    reply: OP_COLOUR.reply,
+    shardA: SHARD_COLOUR.shardA,
+    shardB: SHARD_COLOUR.shardB,
+  };
+  const shape: Record<Op | PacketTint, React.ReactNode> = {
     read: (
       <>
         <path d="M-15 0L-3 -2.2L-3 2.2Z" fill={`url(#${prefix}-trail-read)`} />
@@ -91,16 +98,30 @@ function PacketDefs({ prefix }: { prefix: string }) {
         <path d="M-3.3 -3.3L3.3 3.3M3.3 -3.3L-3.3 3.3" stroke={OP_COLOUR.fail} strokeWidth={2.2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </>
     ),
+    shardA: (
+      <>
+        <path d="M-15 0L-3 -2.2L-3 2.2Z" fill={`url(#${prefix}-trail-shardA)`} />
+        <rect x={-5} y={-2.7} width={10} height={5.4} rx={2.7} fill={SHARD_COLOUR.shardA} {...s} />
+        <rect x={-2.2} y={-1.5} width={4.8} height={1.2} rx={0.6} fill="#cffafe" opacity={0.88} />
+      </>
+    ),
+    shardB: (
+      <>
+        <path d="M-15 0L-3 -2.2L-3 2.2Z" fill={`url(#${prefix}-trail-shardB)`} />
+        <rect x={-5} y={-2.7} width={10} height={5.4} rx={2.7} fill={SHARD_COLOUR.shardB} {...s} />
+        <rect x={-2.2} y={-1.5} width={4.8} height={1.2} rx={0.6} fill="#ede9fe" opacity={0.88} />
+      </>
+    ),
   };
   return (
     <defs>
-      {trailOps.map((op) => (
-        <linearGradient key={op} id={`${prefix}-trail-${op}`} gradientUnits="userSpaceOnUse" x1={-15} y1={0} x2={-3} y2={0}>
-          <stop offset="0%" stopColor={OP_COLOUR[op]} stopOpacity={0} />
-          <stop offset="100%" stopColor={OP_COLOUR[op]} stopOpacity={op === "reply" ? 0.25 : 0.45} />
+      {Object.entries(trailColours).map(([key, col]) => (
+        <linearGradient key={key} id={`${prefix}-trail-${key}`} gradientUnits="userSpaceOnUse" x1={-15} y1={0} x2={-3} y2={0}>
+          <stop offset="0%" stopColor={col} stopOpacity={0} />
+          <stop offset="100%" stopColor={col} stopOpacity={key === "reply" ? 0.25 : 0.45} />
         </linearGradient>
       ))}
-      {(Object.keys(shape) as Op[]).map((op) => <g key={op} id={`${prefix}-pkt-${op}`}>{shape[op]}</g>)}
+      {(Object.keys(shape) as (Op | PacketTint)[]).map((key) => <g key={key} id={`${prefix}-pkt-${key}`}>{shape[key]}</g>)}
     </defs>
   );
 }
@@ -279,6 +300,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
 
   // ---- packets --------------------------------------------------------------------------------
   const tileCounts = useRef<number[]>([]);
+  const queueCounts = useRef<Map<string, number>>(new Map());
   useEffect(() => {
     if (reduced || !packetLayer.current) return;
     const f = new PacketField(packetLayer.current, maxPackets, prefix);
@@ -290,30 +312,48 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     const f = field.current;
     if (!f) return;
     tileCounts.current = Array(12).fill(0);
+    queueCounts.current = new Map(Object.entries(view.queueFill ?? {}));
+    const paintQueue = (qid: string, fill: number) => {
+      const qEl = svg.current?.querySelector(`[data-entity="${qid}"]`);
+      qEl?.querySelectorAll("[data-qslot]").forEach((s, k) => {
+        s.setAttribute("visibility", k >= QUEUE_SLOTS - fill ? "visible" : "hidden");
+      });
+    };
     const lanes: Lane[] = view.flows.flatMap((flow) => {
       const link = links.find((l) => l.id === flow.link);
       const t = tracks.get(flow.link);
       if (!link || !t || !view.show.includes(link.from) || !view.show.includes(link.to)) return [];
       const burst = flow.fanout ? burstSize(flow.fanout) : 1;
       const to = byId.get(link.to)!;
-      let laneTracks = [t];
+      // Every packet rides strictly along its drawn track polyline (no invisible off-link detours).
+      const laneTracks = [liftTrack(t)];
       let onArrive: Lane["onArrive"];
-      if (to.kind === "followers") {
-        const src = byId.get(link.from)!;
-        laneTracks = Array.from({ length: 12 }, (_, i) => {
-          const c = tileCentre(to.at[0], to.at[1], i);
-          return track(route(centre(src), c, trim(src, true), 0.2), PACKET_Z);
-        });
-        onArrive = (copy) => {
-          const i = copy % 12;
+      if ((to.kind === "followers" || (to.kind === "cache" && to.variant === "timelines")) && (flow.fanout ?? 1) > 1) {
+        let rr = 0;
+        onArrive = () => {
+          const i = rr++ % 12;
           tileCounts.current[i] = tileCounts.current[i] >= STACK_MAX ? 1 : tileCounts.current[i] + 1;
-          const tileEl = svg.current?.querySelector(`[data-tile="${i}"]`);
+          const tileEl = svg.current?.querySelector(`[data-entity="${to.id}"] [data-tile="${i}"]`);
           tileEl?.querySelectorAll("[data-slab]").forEach((s, k) => s.setAttribute("visibility", k < tileCounts.current[i] ? "visible" : "hidden"));
         };
-      } else {
-        laneTracks = [liftTrack(t)];
+      } else if (to.kind === "queue") {
+        const baseFill = view.queueFill?.[to.id] ?? 3;
+        onArrive = () => {
+          const cur = queueCounts.current.get(to.id) ?? baseFill;
+          const next = cur >= QUEUE_SLOTS ? Math.max(1, baseFill - 1) : cur + 1;
+          queueCounts.current.set(to.id, next);
+          paintQueue(to.id, next);
+        };
       }
-      return [{ op: flow.op, eventsPerSecond: visualRate(flow.perSecond), burst, tracks: laneTracks, onArrive }];
+      return [{
+        op: flow.op,
+        ...(flow.tint ? { tint: flow.tint } : {}),
+        ...(flow.speed !== undefined ? { speed: flow.speed } : {}),
+        eventsPerSecond: visualRate(flow.perSecond),
+        burst,
+        tracks: laneTracks,
+        onArrive,
+      }];
     });
     f.set(lanes);
   }, [view, links, tracks, byId, replay, reduced, maxPackets]);
@@ -406,7 +446,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
 
   const pawnsFor = (id: string) => pawnCount(view.flows.filter((f) => links.find((l) => l.id === f.link)?.from === id).reduce((s, f) => s + f.perSecond, 0));
   const added = previousShow ? view.show.filter((id) => !previousShow.includes(id)) : [];
-  const linkTags = view.flows.filter((f) => (f.fanout ?? 1) > 1 || reduced);
+  const linkTags = useMemo(() => collectLinkTags(view, links, reduced), [view, links, reduced]);
   const collapsed = useMemo(() => new Set(placed.unplaced), [placed.unplaced]);
 
   const order = [...shown].sort((a, b) => centre(a)[0] + centre(a)[1] - (centre(b)[0] + centre(b)[1]));
@@ -441,12 +481,21 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
             {order.map((e) => (
               <motion.g
                 key={e.id}
+                data-entity={e.id}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, transition: { duration: 0.15, ease: "easeOut" } }}
                 transition={{ type: "spring", duration: 0.4, bounce: 0 }}
               >
-                <EntityShape e={e} ghost={view.ghost.includes(e.id)} pawns={pawnsFor(e.id)} staticFill={reduced} />
+                <EntityShape
+                  e={e}
+                  ghost={view.ghost.includes(e.id)}
+                  down={view.down?.includes(e.id)}
+                  highlight={view.highlight?.includes(e.id)}
+                  pawns={pawnsFor(e.id)}
+                  queueFill={view.queueFill?.[e.id]}
+                  staticFill={reduced}
+                />
               </motion.g>
             ))}
           </AnimatePresence>
@@ -530,12 +579,11 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
             </div>
           );
         })}
-        {linkTags.map((f) => {
-          const k = `flow:${f.link}`;
+        {linkTags.map((tag) => {
           return (
-            <div key={k} ref={(el) => { if (el) labelEls.current.set(k, el); else labelEls.current.delete(k); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(k) || undefined}>
-              <span className="num" data-op={f.op} style={FLOW_POS_STYLE}>
-                {formatFlowTag(f, links, reduced)}
+            <div key={tag.id} ref={(el) => { if (el) labelEls.current.set(tag.id, el); else labelEls.current.delete(tag.id); }} className="scn-label scn-flowtag" data-slot="link" data-collapsed={collapsed.has(tag.id) || undefined}>
+              <span className="num" data-op={tag.op} style={FLOW_POS_STYLE}>
+                {tag.text}
               </span>
             </div>
           );

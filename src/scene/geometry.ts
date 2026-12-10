@@ -13,7 +13,7 @@ const SIZE: Record<EntityKind, Size> = {
   app_server: { w: 2, d: 2, h: 1.6 },
   cache: { w: 2, d: 2, h: 1.2 },
   database: { w: 2, d: 2, h: 1.4 },
-  queue: { w: 4, d: 1.2, h: 0.1 },
+  queue: { w: 4, d: 1.2, h: 0.2 },
   llm_call: { w: 2, d: 2, h: 1.45 }, // includes the raised speech notch
   followers: { w: 4.1, d: 3, h: 0.9 },
 };
@@ -22,10 +22,14 @@ export const SLAB_H = 0.36; // one app-server instance
 export const MAX_SLABS = 4;
 
 export function sizeOf(e: Entity): Size {
-  if (e.kind === "database" && (e.shards ?? 1) > 1) return { w: 3.6, d: 2, h: 1.0 };
-  if (e.kind === "app_server") return { w: 2, d: 2, h: Math.min(MAX_SLABS, Math.max(1, e.instances ?? 1)) * SLAB_H + 0.05 };
-  if (e.kind === "author" && e.variant === "celebrity") return { w: 1.2, d: 1.2, h: 1.45 };
-  return SIZE[e.kind];
+  const k = e.scale ?? 1;
+  let base: Size;
+  if (e.kind === "database" && (e.shards ?? 1) > 1) base = { w: 3.6, d: 2, h: 1.0 };
+  else if (e.kind === "cache" && e.variant === "timelines") base = { w: 4.1, d: 3.0, h: 0.95 };
+  else if (e.kind === "app_server") base = { w: 2, d: 2, h: Math.min(MAX_SLABS, Math.max(1, e.instances ?? 1)) * SLAB_H + 0.05 };
+  else if (e.kind === "author" && e.variant === "celebrity") base = { w: 1.2, d: 1.2, h: 1.45 };
+  else base = SIZE[e.kind];
+  return k === 1 ? base : { w: base.w * k, d: base.d * k, h: base.h * k };
 }
 
 export const DEFAULT_TONE: Record<EntityKind, Tone> = {
@@ -47,7 +51,7 @@ export const topAnchor = (e: Entity): P3 => {
 
 // Floor pad drawn around an entity's footprint (matches primitives/block.tsx Footprint and people.tsx).
 export function footprintPad(e: Entity): number {
-  if (e.kind === "queue" || e.kind === "crowd") return 0;
+  if (e.kind === "crowd" || e.kind === "queue") return 0;
   if (e.kind === "author") return e.variant === "celebrity" ? 0.25 : 0;
   return 0.18;
 }
@@ -76,7 +80,7 @@ type Rect2 = { x0: number; y0: number; x1: number; y1: number };
 type HullEdge = { p: Pt; n: Pt };
 
 const SRC_FACE_GAP = 4; // scene units outside source visible silhouette
-const DST_FACE_GAP = 5; // scene units outside destination visible silhouette (arrowhead tip)
+const DST_GAP = 5; // scene units outside destination visible silhouette (arrowhead tip)
 
 function paddedFootprint(e: Entity, extra = 0.14): Rect2 {
   const s = sizeOf(e);
@@ -129,7 +133,7 @@ export function bodySilhouette(e: Entity, ghost = false): Pt[] {
 
   switch (e.kind) {
     case "queue":
-      return convexHull(tile(x, y, s.w, s.d, 0, 0));
+      return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, s.h)]);
     case "crowd":
     case "author":
       return convexHull([...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, 0.12)]);
@@ -144,7 +148,8 @@ export function bodySilhouette(e: Entity, ghost = false): Pt[] {
     case "database": {
       const shards = Math.min(8, e.shards ?? 1);
       if (shards <= 1) {
-        return convexHull([...ellipsePoints(cx, cy, 0.95, 0), ...ellipsePoints(cx, cy, 0.95, s.h)]);
+        const r = 0.95 * (e.scale ?? 1);
+        return convexHull([...ellipsePoints(cx, cy, r, 0), ...ellipsePoints(cx, cy, r, s.h)]);
       }
       const cols = Math.min(4, shards), rows = Math.ceil(shards / cols);
       const pts: Pt[] = [...tile(x, y, s.w, s.d, 0, 0), ...tile(x, y, s.w, s.d, 0, 0.14)];
@@ -231,6 +236,8 @@ function clipToSilhouettes(world: Pt[], src: Entity, dst: Entity, ghostSet: Set<
   let pts = world.map(([wx, wy]) => project(wx, wy, 0));
   const srcEdges = hullEdges(bodySilhouette(src, ghostSet.has(src.id)));
   const dstEdges = hullEdges(bodySilhouette(dst, ghostSet.has(dst.id)));
+  // A dashed ghost has no faces to stand off from: the tip lands on its outline.
+  const DST_FACE_GAP = ghostSet.has(dst.id) ? 0 : DST_GAP;
 
   while (pts.length >= 2 && inInflatedHull(pts[0], srcEdges, SRC_FACE_GAP) && inInflatedHull(pts[1], srcEdges, SRC_FACE_GAP)) {
     pts.shift();
@@ -310,14 +317,49 @@ function countBlockCrossings(pts: Pt[], blockers: Rect2[]): number {
   return hits;
 }
 
+// Screen length of a track's last leg; the arrowhead (link.tsx) is about 11 units long.
+export const MIN_FINAL_LEG = 24;
+export const finalLeg = (t: Track): number => {
+  const n = t.pts.length - 1;
+  return n < 1 ? 0 : Math.hypot(t.pts[n][0] - t.pts[n - 1][0], t.pts[n][1] - t.pts[n - 1][1]);
+};
+
 // Orthogonal floor tracks for every link whose endpoints exist. Picks the L-bend that crosses
-// fewest intermediate visible blocks when two bends are possible.
+// fewest intermediate visible blocks when two bends are possible, and fans distinct links entering
+// the same face of a target block so two links never merge or share a final segment.
 export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds?: string[], ghostIds?: string[]): Map<string, Track> {
   const out = new Map<string, Track>();
   const ghostSet = new Set(ghostIds ?? []);
   const visible = visibleIds
     ? visibleIds.map((id) => byId.get(id)).filter((e): e is Entity => !!e)
     : [...byId.values()];
+  const visibleSet = visibleIds ? new Set(visibleIds) : null;
+
+  // Compute automatic per-face entry offsets for links without an explicit offset that arrive at the
+  // same target block from the same side, so links fan cleanly along the face instead of merging.
+  const activeLinks = links.filter((l) => byId.has(l.from) && byId.has(l.to) && (!visibleSet || (visibleSet.has(l.from) && visibleSet.has(l.to))));
+  const autoOffset = new Map<string, number>();
+  const faceGroups = new Map<string, { link: Link; sortKey: number }[]>();
+  for (const l of activeLinks) {
+    if (l.offset !== undefined) continue;
+    const a = byId.get(l.from)!, b = byId.get(l.to)!;
+    const [ca, cb] = [centre(a), centre(b)];
+    const dx = cb[0] - ca[0], dy = cb[1] - ca[1];
+    const side = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? "x-" : "x+") : (dy >= 0 ? "y-" : "y+");
+    const sortKey = side.startsWith("x") ? ca[1] : ca[0];
+    const key = `${l.to}:${side}`;
+    const grp = faceGroups.get(key) ?? [];
+    grp.push({ link: l, sortKey });
+    faceGroups.set(key, grp);
+  }
+  for (const grp of faceGroups.values()) {
+    if (grp.length <= 1) continue;
+    grp.sort((a, b) => a.sortKey - b.sortKey);
+    const step = Math.min(0.65, 1.3 / (grp.length - 1));
+    grp.forEach((item, idx) => {
+      autoOffset.set(item.link.id, (idx - (grp.length - 1) / 2) * step);
+    });
+  }
 
   for (const l of links) {
     const a = byId.get(l.from), b = byId.get(l.to);
@@ -325,7 +367,7 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
     const [ca, cb] = [centre(a), centre(b)];
     const dx = Math.abs(cb[0] - ca[0]);
     const dy = Math.abs(cb[1] - ca[1]);
-    const o = l.offset ?? 0;
+    const o = l.offset ?? autoOffset.get(l.id) ?? 0;
 
     // When two entities overlap along the minor axis (e.g. Timeline API and Post store), run a
     // direct straight leg between them instead of an unnecessary dogleg inside the target block.
@@ -347,7 +389,20 @@ export function buildTracks(byId: Map<string, Entity>, links: Link[], visibleIds
       const altFirst = dx >= dy ? yFirst : xFirst;
       const cDefault = clipWorldForCrossings(defaultFirst, a, b);
       const cAlt = clipWorldForCrossings(altFirst, a, b);
-      world = countBlockCrossings(cAlt, blockers) < countBlockCrossings(cDefault, blockers) ? altFirst : defaultFirst;
+      if (l.bend) world = l.bend === "x" ? xFirst : yFirst;
+      else {
+        const [nDefault, nAlt] = [countBlockCrossings(cDefault, blockers), countBlockCrossings(cAlt, blockers)];
+        world = nAlt < nDefault ? altFirst : defaultFirst;
+        // An elbow next to the target leaves a final leg shorter than the arrowhead, which then sits on
+        // the bend; take the other elbow when it crosses no more blocks and arrives on a full leg.
+        const other = world === altFirst ? defaultFirst : altFirst;
+        const otherCrossings = world === altFirst ? nDefault : nAlt;
+        const t = clipToSilhouettes(world, a, b, ghostSet);
+        if (finalLeg(t) < MIN_FINAL_LEG && otherCrossings <= Math.min(nDefault, nAlt)) {
+          const t2 = clipToSilhouettes(other, a, b, ghostSet);
+          if (finalLeg(t2) >= MIN_FINAL_LEG) world = other;
+        }
+      }
     }
 
     out.set(l.id, clipToSilhouettes(world, a, b, ghostSet));

@@ -47,12 +47,23 @@ export function bindView(v: ViewSpec, m: Metrics): View {
   return {
     show: v.show,
     ghost: v.ghost ?? [],
+    ...(v.down?.length ? { down: v.down } : {}),
+    ...(v.highlight?.length ? { highlight: v.highlight } : {}),
     links: v.links,
-    flows: v.flows.map((f): Flow => ({ link: f.link, op: f.op, perSecond: need(m, f.rate), ...(f.fanout ? { fanout: need(m, f.fanout) } : {}) })),
+    flows: v.flows.map((f): Flow => ({
+      link: f.link,
+      op: f.op,
+      perSecond: need(m, f.rate),
+      ...(f.fanout ? { fanout: need(m, f.fanout) } : {}),
+      ...(f.tint ? { tint: f.tint } : {}),
+      ...(f.speed !== undefined ? { speed: f.speed } : {}),
+    })),
     util,
     flags: (v.flags ?? []).flatMap((f) => bindFlag(f, m)),
     held: Object.fromEntries(Object.entries(v.stacks ?? {}).map(([id, key]) => [id, heldSquares(need(m, key))])),
+    ...(v.queueFill ? { queueFill: v.queueFill } : {}),
     tags: Object.fromEntries(Object.entries(v.tags ?? {}).map(([id, t]) => [id, fill(t, m)])),
+    ...(v.linkTags ? { linkTags: Object.fromEntries(Object.entries(v.linkTags).map(([id, t]) => [id, fill(t, m)])) } : {}),
   };
 }
 
@@ -66,6 +77,7 @@ export function bindChart(c: ChartSpec, m: Metrics, series: Series): Chart {
     sorted: !!c.sorted,
     markers: (c.markers ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),
     limits: (c.limits ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),
+    ...(c.highlightAbove ? { highlightAbove: need(m, c.highlightAbove) } : {}),
     axis: c.axis,
   };
 }
