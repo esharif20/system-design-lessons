@@ -20,7 +20,7 @@ lane v: GH-52 (done)
 lane k: GH-28
 lane z: GH-56 (done)
 lane b2: GH-57 GH-58 (done) GH-64
-lane m9: GH-59 GH-62 GH-65 GH-66
+lane m9: GH-59 GH-62 GH-65 GH-66 GH-67
 lane q: GH-61 GH-60 GH-63
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -265,3 +265,4 @@ GH-61 then GH-60 (lane q): owns README.md, docs/media/**, app/engineering/**, ap
 GH-63 (lane q): owns src/db/schema.ts (+ migration 0007), src/progress/**, app/today/**, app/api/progress/**, docs/costs.md (one line). Wires attempts into app/practice/** (its own) and the capstone submit call in BoardScreen.tsx (one call).
 GH-64 (lane b2, builder-b2): app/practice/** and src/practice/** move from lane q to b2 once #91 lands; q2 exposes recordAttempt() in src/progress for b2 to call. GH-65 (lane m9): its own files.
 GH-66 (lane m9): src/sim/** (des, analytical, components), content probes/claims that the fix moves.
+GH-67 (lane m9): src/tutor/**, app/api/tutor/**, content/problems/** (explainChecks), evals/TUTOR.md, docs/costs.md (tutor lines).
