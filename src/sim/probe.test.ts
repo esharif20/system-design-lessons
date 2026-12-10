@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph, Probe, TestCase } from "@/src/contracts";
-import { applyProbe, missingTargets, probeTargets } from "./probe";
+import { applyProbe, caseConflict, downNodes, missingTargets, probeTargets } from "./probe";
 
 const graph = DesignGraph.parse({
   version: 1,
@@ -52,5 +52,24 @@ describe("applyProbe", () => {
     expect(probeTargets(p).sort()).toEqual(["cache", "queue"]);
     expect(missingTargets(graph, p)).toEqual(["queue"]);
     expect(missingTargets(graph, probe({ burst: { atS: 0, durationS: 1, multiplier: 3 } }))).toEqual([]);
+  });
+
+  it("lists the nodes a probe takes down, not the ones it only slows", () => {
+    expect(downNodes(graph, probe({ failures: [{ nodeId: "*", nodeType: "cache", atS: 1, durationS: 1, kind: "down" }, { nodeId: "*", nodeType: "database", atS: 1, durationS: 1, kind: "slow", factor: 2 }] }))).toEqual(["k"]);
+  });
+});
+
+describe("caseConflict", () => {
+  const p = (x: object) => Probe.parse({ id: "p", label: "P", lessonMd: "Shows it.", ...x });
+  it("turns a burst probe off on a case with its own spike", () => {
+    const spiky = { ...tc, load: { ...tc.load, burst: { atS: 1, durationS: 1, multiplier: 2 } } };
+    expect(caseConflict(graph, spiky, p({ burst: { atS: 2, durationS: 2, multiplier: 3 } }))).toBe("This test case already has a load spike");
+    expect(caseConflict(graph, tc, p({ burst: { atS: 2, durationS: 2, multiplier: 3 } }))).toBeNull();
+  });
+  it("turns a failure probe off where the case already fails that type, by id or by type", () => {
+    // tc slows node "d", a database, by id only.
+    expect(caseConflict(graph, tc, p({ failures: [{ nodeId: "*", nodeType: "database", atS: 1, durationS: 1, kind: "down" }] }))).toBe("This test case already has the database failing");
+    expect(caseConflict(graph, tc, p({ failures: [{ nodeId: "*", nodeType: "cache", atS: 1, durationS: 1, kind: "down" }] }))).toBeNull();
+    expect(caseConflict(graph, tc, p({ patch: [{ nodeType: "database", params: { concurrency: 1 } }] }))).toBeNull();
   });
 });

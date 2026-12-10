@@ -85,10 +85,12 @@ export type Approach = z.infer<typeof Approach>;
 //   fails:      exactly these invariants fail (every other one passes)
 //   bottleneck: the busiest node is of this type
 //   p99_above:  an operation's p99 (default the worst) is above ms
+// `probe` (spot questions only) names one of the question's probes, applied to the test case first.
+const on = { testCase: z.string().optional(), probe: z.string().optional() };
 export const Claim = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("fails"), testCase: z.string().optional(), invariants: z.array(z.string()).min(1) }),
-  z.object({ kind: z.literal("bottleneck"), testCase: z.string().optional(), nodeType: ComponentType }),
-  z.object({ kind: z.literal("p99_above"), testCase: z.string().optional(), op: z.string().optional(), ms: z.number().positive() }),
+  z.object({ kind: z.literal("fails"), ...on, invariants: z.array(z.string()) }),
+  z.object({ kind: z.literal("bottleneck"), ...on, nodeType: ComponentType }),
+  z.object({ kind: z.literal("p99_above"), ...on, op: z.string().optional(), ms: z.number().positive() }),
 ]);
 export type Claim = z.infer<typeof Claim>;
 
@@ -102,6 +104,25 @@ export const WrongDesign = z.object({
   refs: z.array(PageRef).default([]),
 });
 export type WrongDesign = z.infer<typeof WrongDesign>;
+
+// "Predict the p99" (format predict): the start design's p99 on each test case lies in its band, which
+// CI checks at three seeds. `op` defaults to the worst operation.
+export const Predict = z.object({
+  op: z.string().optional(),
+  bands: z.array(z.object({ testCase: z.string(), low: z.number().nonnegative(), high: z.number().positive() })).min(1),
+});
+export type Predict = z.infer<typeof Predict>;
+
+// "Spot the failure" (format failure): options about what the start design does, each a claim CI
+// checks; exactly the answer holds. Probes here run on the start design (a cold cache, say) and an
+// option's claim can name one. `whyMd` explains the option after the learner picks, with numbers.
+export const Spot = z.object({
+  promptMd: z.string().min(1),
+  options: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]+$/), label: z.string().min(1), claim: Claim, whyMd: z.string().min(1) })).min(3),
+  answer: z.string(),
+  probes: z.array(Probe).default([]),
+});
+export type Spot = z.infer<typeof Spot>;
 
 // A variant knob. `target` says what the value sets: the main load's rps, every test case's burst
 // multiplier, or a param on every start-graph node of a type. `default` is the authored value.
@@ -134,13 +155,39 @@ export const Problem = z
     start: DesignGraph.optional(), // fix, add and failure formats begin from this design
     palette: z.array(ComponentType).min(1),
     testCases: z.array(TestCase).min(1), // the main one first; invariants are the pass bar
-    approaches: z.array(Approach).min(2),
-    wrong: z.array(WrongDesign).min(2), // the common mistakes: the only content CI can falsify
+    // Two or more of each, except a spot question with no fix step (its options are the mistakes).
+    approaches: z.array(Approach).default([]),
+    wrong: z.array(WrongDesign).default([]), // the common mistakes: the only content CI can falsify
+    predict: Predict.optional(),
+    spot: Spot.optional(),
+    // What the simulator cannot show in this problem, said plainly to the learner.
+    limitsMd: z.array(z.string().min(1)).default([]),
   })
   .superRefine((p, ctx) => {
     if (["fix", "add", "failure"].includes(p.format) && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: `a ${p.format} problem needs a start design` });
+    if (!p.spot && p.approaches.length < 2) ctx.addIssue({ code: "custom", path: ["approaches"], message: "a problem needs two approaches" });
+    if (!p.spot && p.wrong.length < 2) ctx.addIssue({ code: "custom", path: ["wrong"], message: "a problem needs two wrong designs" });
+    if (p.format === "predict" && !p.predict) ctx.addIssue({ code: "custom", path: ["predict"], message: "a predict problem needs bands" });
+    if (p.format === "predict" && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: "a predict problem needs a start design" });
     const cases = new Map(p.testCases.map((t) => [t.id, t]));
     const invariantIds = (tc: string) => new Set(cases.get(tc)?.invariants.map((i) => i.id) ?? []);
+    p.predict?.bands.forEach((b, i) => {
+      if (!cases.has(b.testCase)) ctx.addIssue({ code: "custom", path: ["predict", "bands", i], message: `unknown test case ${b.testCase}` });
+      if (b.low >= b.high) ctx.addIssue({ code: "custom", path: ["predict", "bands", i], message: "low must be below high" });
+    });
+    if (p.spot) {
+      const s = p.spot;
+      if (!p.start) ctx.addIssue({ code: "custom", path: ["start"], message: "a spot question needs a start design" });
+      if (!s.options.some((o) => o.id === s.answer)) ctx.addIssue({ code: "custom", path: ["spot", "answer"], message: `no option ${s.answer}` });
+      if (new Set(s.options.map((o) => o.id)).size !== s.options.length) ctx.addIssue({ code: "custom", path: ["spot", "options"], message: "option ids repeat" });
+      const probes = new Set(s.probes.map((x) => x.id));
+      s.options.forEach((o, i) => {
+        if (o.claim.probe && !probes.has(o.claim.probe)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `unknown probe ${o.claim.probe}` });
+        const tc = o.claim.testCase ?? p.testCases[0].id;
+        if (!cases.has(tc)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `unknown test case ${tc}` });
+        else if (o.claim.kind === "fails") for (const id of o.claim.invariants) if (!invariantIds(tc).has(id)) ctx.addIssue({ code: "custom", path: ["spot", "options", i], message: `${tc} has no invariant ${id}` });
+      });
+    }
     const ids = [...p.approaches.map((a) => a.id), ...p.wrong.map((w) => w.id)];
     if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", message: "approach and wrong-design ids must be unique" });
     p.approaches.forEach((a, i) => {
@@ -153,6 +200,7 @@ export const Problem = z
     });
     p.wrong.forEach((w, i) => {
       w.claims.forEach((c, j) => {
+        if (c.probe) ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: "probes in claims are for spot questions" });
         const tc = c.testCase ?? p.testCases[0].id;
         if (!cases.has(tc)) return ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `unknown test case ${tc}` });
         if (c.kind === "fails") for (const id of c.invariants) if (!invariantIds(tc).has(id)) ctx.addIssue({ code: "custom", path: ["wrong", i, "claims", j], message: `${tc} has no invariant ${id}` });

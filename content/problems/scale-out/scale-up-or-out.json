@@ -1,0 +1,573 @@
+{
+  "id": "scale-up-or-out",
+  "title": "Scale up or out",
+  "pattern": "P2",
+  "secondary": [],
+  "tier": "warmup",
+  "minutes": 8,
+  "format": "pick",
+  "briefMd": "A shop's page servers spend about 20 ms of work on each page. On a normal day 800 pages a second arrive, so about 16 pages are being worked on at any moment. On launch day the load is two and a half times that for a few seconds.\n\nThe biggest machine on offer runs 32 workers. Small machines run 4.\n\nChoose how many machines of which size. Keep the p99 under 150 ms and errors under 1% on both days, and say what your choice costs.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 1,
+      "page": 37,
+      "section": "Approaches for Coping with Load"
+    }
+  ],
+  "params": {},
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "database"
+  ],
+  "testCases": [
+    {
+      "id": "normal",
+      "label": "A normal day: 800 pages a second",
+      "load": {
+        "rps": 800,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "render_page",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "render_page",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "launch",
+      "label": "Product launch: two and a half times the load for 10 seconds",
+      "load": {
+        "rps": 800,
+        "durationS": 30,
+        "warmupS": 5,
+        "operations": [
+          {
+            "name": "render_page",
+            "share": 1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ],
+        "burst": {
+          "atS": 12,
+          "durationS": 10,
+          "multiplier": 2.5
+        }
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "render_page",
+          "ms": 150
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "approaches": [
+    {
+      "id": "few-big",
+      "rank": 2,
+      "title": "A few big machines",
+      "matches": [
+        "tier:scale-up"
+      ],
+      "unless": [
+        "tier:single",
+        "fails:launch.page_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 32,
+              "serviceMs": 20
+            },
+            "label": "Page servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 64,
+              "serviceMs": 1
+            },
+            "label": "Catalogue database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on simplicity: four machines are fewer to patch, watch and deploy to, and each has room for a heavy request.\n\nLoses on price and on the size of a failure. A big machine costs more per worker, and losing one takes a quarter of the capacity with it.",
+      "expect": [
+        {
+          "testCase": "normal",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "launch",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "bigger-launch",
+          "label": "Four times the load for 10 seconds",
+          "lessonMd": "Spare capacity covers the launch you planned for. A bigger one queues again.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 4
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 37,
+            "section": "Approaches for Coping with Load"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "On launch day your p99 is %{launch.p99} ms and the page servers are %{launch.bottleneckPct}% busy on average."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:bigger-launch"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "At four times the load your design still holds, at %{bigger-launch.p99} ms."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:bigger-launch"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At four times the load the p99 reaches %{bigger-launch.p99} ms."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    },
+    {
+      "id": "many-small",
+      "rank": 3,
+      "title": "Many small machines",
+      "matches": [
+        "tier:scale-out"
+      ],
+      "unless": [
+        "tier:scale-up",
+        "fails:launch.page_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 20,
+              "concurrency": 4,
+              "serviceMs": 20
+            },
+            "label": "Page servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 64,
+              "serviceMs": 1
+            },
+            "label": "Catalogue database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "tradeoffsMd": "Wins on price and on failure: small machines are cheap per worker, and losing one costs a twentieth of the capacity. Adding a few more for a launch is routine.\n\nLoses on operations: twenty machines to deploy to and watch. It also only works because each page is independent; state kept on one machine would tie a shopper to it.",
+      "expect": [
+        {
+          "testCase": "normal",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
+        },
+        {
+          "testCase": "launch",
+          "pass": [
+            "page_p99",
+            "errors"
+          ]
+        }
+      ],
+      "probes": [
+        {
+          "id": "bigger-launch",
+          "label": "Four times the load for 10 seconds",
+          "lessonMd": "Spare capacity covers the launch you planned for. A bigger one queues again.",
+          "burst": {
+            "atS": 10,
+            "durationS": 10,
+            "multiplier": 4
+          },
+          "ref": {
+            "book": "ddia-1e",
+            "chapter": 1,
+            "page": 37,
+            "section": "Approaches for Coping with Load"
+          }
+        }
+      ],
+      "feedback": [
+        {
+          "when": {
+            "all": [],
+            "none": []
+          },
+          "type": "note",
+          "md": "On launch day your p99 is %{launch.p99} ms and the page servers are %{launch.bottleneckPct}% busy on average."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-passes:bigger-launch"
+            ],
+            "none": []
+          },
+          "type": "note",
+          "md": "At four times the load your design still holds, at %{bigger-launch.p99} ms."
+        },
+        {
+          "when": {
+            "all": [
+              "probe-fails:bigger-launch"
+            ],
+            "none": []
+          },
+          "type": "actionable",
+          "md": "At four times the load the p99 reaches %{bigger-launch.p99} ms."
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "one-biggest",
+      "title": "One biggest machine",
+      "matches": [
+        "tier:single",
+        "fails:launch.page_p99"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 1,
+              "concurrency": 32,
+              "serviceMs": 20
+            },
+            "label": "Page servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 64,
+              "serviceMs": 1
+            },
+            "label": "Catalogue database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "One machine has 32 workers, and the launch needs about 40 at once. Pages queue for the rest of the burst: the launch p99 is %{launch.p99} ms. There is no bigger machine to buy, which is where scaling up stops.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "launch",
+          "invariants": [
+            "page_p99"
+          ]
+        },
+        {
+          "kind": "fails",
+          "testCase": "normal",
+          "invariants": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    },
+    {
+      "id": "too-few-small",
+      "title": "A handful of small machines",
+      "matches": [
+        "tier:scale-out",
+        "fails:launch.page_p99"
+      ],
+      "unless": [
+        "tier:scale-up"
+      ],
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Shoppers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "generic",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "generic",
+            "params": {
+              "instances": 6,
+              "concurrency": 4,
+              "serviceMs": 20
+            },
+            "label": "Page servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "generic",
+            "params": {
+              "concurrency": 64,
+              "serviceMs": 1
+            },
+            "label": "Catalogue database"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb"
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app"
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db"
+          }
+        ]
+      },
+      "whyMd": "Six small machines give 24 workers: enough for a normal day, not for a launch that needs about 40. The launch p99 is %{launch.p99} ms. Size for the peak, not the average.",
+      "claims": [
+        {
+          "kind": "fails",
+          "testCase": "launch",
+          "invariants": [
+            "page_p99"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 1,
+          "page": 37,
+          "section": "Approaches for Coping with Load"
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This simulator fails a whole component at once, not one machine in it, so it cannot show the main reason one big machine is risky: when it dies, everything stops. Here the single machine loses on capacity instead."
+  ]
+}

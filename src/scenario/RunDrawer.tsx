@@ -63,9 +63,9 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const probeAsked = useRef<Record<string, Guess | null>>({});
   const ask = (probe?: ViewProbe) => new Promise<Guess | null>((resolve) => setAsking({ probe, resolve: (g) => { setAsking(null); resolve(g); } }));
   const remember = (p: LocalPrediction) => savePrediction(predictionStore(), scenario.id, p);
-  const record = (hash: string, tc: TestCase, g: Guess | null, after: SimResult, probeId?: string): LocalPrediction => {
+  const record = (hash: string, tc: TestCase, g: Guess | null, after: SimResult, probeId?: string, down: string[] = []): LocalPrediction => {
     const op = predictionOp(tc);
-    const p: LocalPrediction = { graphHash: hash, testCaseId: tc.id, ...(probeId ? { probeId } : {}), at: new Date().toISOString(), skipped: g === null, op, ...(g ? { guess: g, actual: actualOf(after, op) } : {}) };
+    const p: LocalPrediction = { graphHash: hash, testCaseId: tc.id, ...(probeId ? { probeId } : {}), at: new Date().toISOString(), skipped: g === null, op, ...(g ? { guess: g, actual: actualOf(after, op, down) } : {}) };
     remember(p);
     return p;
   };
@@ -146,10 +146,10 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
           locked={asking !== null}
           prompt={asking?.probe ? panel(asking.probe) : null}
           beforeRun={async (probe) => { probeAsked.current[probe.id] = await ask(probe); return true; }}
-          onResult={({ probe }, after) => {
+          onResult={({ probe, report }, after) => {
             const g = probeAsked.current[probe.id];
             if (g === undefined) return;
-            const p = record(hashOf(state.graph), tcNow, g, after, probe.id);
+            const p = record(hashOf(state.graph), tcNow, g, after, probe.id, report.down);
             setProbeGuesses((m) => ({ ...m, [probe.id]: p }));
           }}
         >{(r) => row(probeGuesses[r.probe.id])}</BreakIt>}
