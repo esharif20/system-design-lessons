@@ -1,0 +1,432 @@
+[
+  {
+    "term": "log",
+    "definitionMd": "An append-only sequence of records. It may be binary and meant only for programs to read, not a human-readable application log.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 105,
+      "section": "Data Structures That Power Your Database"
+    }
+  },
+  {
+    "term": "index",
+    "definitionMd": "Extra data kept beside the primary data as a signpost to where things are. It speeds up reads, slows down writes, and never changes what a query returns.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 105,
+      "section": "Data Structures That Power Your Database"
+    }
+  },
+  {
+    "term": "hash index",
+    "definitionMd": "An in-memory hash map from each key to the byte offset of its latest value in an append-only data file. Every key must fit in RAM.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 106,
+      "section": "Hash Indexes"
+    }
+  },
+  {
+    "term": "segment",
+    "definitionMd": "One file of an append-only log. A segment is closed once it reaches a set size and is never modified afterwards.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 107,
+      "section": "Hash Indexes"
+    }
+  },
+  {
+    "term": "compaction",
+    "definitionMd": "Rewriting log segments to throw away duplicate keys and keep only each key's most recent value, usually merging several segments as it goes.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 108,
+      "section": "Hash Indexes"
+    }
+  },
+  {
+    "term": "tombstone",
+    "definitionMd": "A special record appended to delete a key. It tells merging to discard any earlier values for that key.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 109,
+      "section": "Hash Indexes"
+    }
+  },
+  {
+    "term": "SSTable",
+    "definitionMd": "Sorted String Table: a segment file whose records are sorted by key, with each key at most once per merged segment.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 111,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "sparse index",
+    "definitionMd": "An in-memory index that holds only some keys, about one for every few kilobytes of a sorted file. Any other key is found by jumping to the nearest indexed key and scanning.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 112,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "memtable",
+    "definitionMd": "The in-memory balanced tree that receives writes in an LSM engine. When it passes a size threshold it is flushed to disk as a new SSTable.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 114,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "LSM-tree",
+    "definitionMd": "Log-Structured Merge-Tree: a cascade of sorted files built from flushed memtables and merged in the background. Engines built this way are LSM storage engines.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 114,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "Bloom filter",
+    "definitionMd": "A memory-efficient structure that approximates the contents of a set. It can say a key is definitely not present, saving disk reads for missing keys.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 115,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "size-tiered compaction",
+    "definitionMd": "An LSM compaction strategy where newer, smaller SSTables are merged in turn into older, larger ones.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 115,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "levelled compaction",
+    "definitionMd": "An LSM compaction strategy where the key range is split into smaller SSTables and older data moves into separate levels. It is more incremental and uses less disk space.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 116,
+      "section": "SSTables and LSM-Trees"
+    }
+  },
+  {
+    "term": "B-tree",
+    "definitionMd": "The most widely used index structure. It keeps keys sorted in a tree of fixed-size pages and updates them in place.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 116,
+      "section": "B-Trees"
+    }
+  },
+  {
+    "term": "page",
+    "definitionMd": "A fixed-size block, traditionally 4 KB, that a B-tree reads or writes one at a time. Pages refer to each other by address.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 116,
+      "section": "B-Trees"
+    }
+  },
+  {
+    "term": "branching factor",
+    "definitionMd": "How many child-page references fit in a single B-tree page. It is typically several hundred.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 117,
+      "section": "B-Trees"
+    }
+  },
+  {
+    "term": "write-ahead log",
+    "definitionMd": "An append-only file that records each B-tree change before it is applied to the pages. It restores a consistent tree after a crash. Also called a redo log.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 119,
+      "section": "B-Trees"
+    }
+  },
+  {
+    "term": "latch",
+    "definitionMd": "A lightweight lock that protects a B-tree's structures from being seen in an inconsistent state by concurrent threads.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 119,
+      "section": "B-Trees"
+    }
+  },
+  {
+    "term": "write amplification",
+    "definitionMd": "One write to the database turning into several writes to disk over the data's lifetime, through logs, page rewrites or repeated compaction.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 121,
+      "section": "Comparing B-Trees and LSM-Trees"
+    }
+  },
+  {
+    "term": "primary key",
+    "definitionMd": "A key that uniquely identifies one row, document or vertex. Other records can refer to it by that key.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 123,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "secondary index",
+    "definitionMd": "An extra index on another column. Its keys are not unique, so each key maps to several rows.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 123,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "heap file",
+    "definitionMd": "A file holding rows in no particular order. Indexes store references into it, so the data itself lives in one place.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 124,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "clustered index",
+    "definitionMd": "An index that stores the row itself inside the index, saving the hop to a heap file on reads.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 124,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "covering index",
+    "definitionMd": "An index that stores some of the table's columns, so certain queries can be answered from the index alone. Also called an index with included columns.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 125,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "concatenated index",
+    "definitionMd": "An index whose key joins several fields in a declared order, like a phone book sorted by surname then first name.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 125,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "multi-dimensional index",
+    "definitionMd": "An index that can query ranges on several columns at once, such as latitude and longitude. R-trees are a common kind.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 125,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "edit distance",
+    "definitionMd": "How many letters must be added, removed or replaced to turn one word into another. Lucene can find words that lie within a chosen edit distance.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 126,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "in-memory database",
+    "definitionMd": "A database that keeps its whole dataset in RAM and serves every read from memory, using disk, if at all, only for durability.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 127,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "anti-caching",
+    "definitionMd": "A research idea for in-memory databases: evict the least recently used records to disk and load them back when accessed, while the indexes stay in memory.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 129,
+      "section": "Other Indexing Structures"
+    }
+  },
+  {
+    "term": "online transaction processing",
+    "definitionMd": "OLTP: the access pattern of interactive applications, looking up a few records by key and writing records from user input with low latency.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 130,
+      "section": "Transaction Processing or Analytics?"
+    }
+  },
+  {
+    "term": "online analytic processing",
+    "definitionMd": "OLAP: the access pattern of analytics, scanning very many records, reading a few columns from each and returning aggregates.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 130,
+      "section": "Transaction Processing or Analytics?"
+    }
+  },
+  {
+    "term": "data warehouse",
+    "definitionMd": "A separate, read-only copy of the data from a company's OLTP systems, which analysts can query without slowing transactions.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 131,
+      "section": "Data Warehousing"
+    }
+  },
+  {
+    "term": "Extract-Transform-Load",
+    "definitionMd": "ETL: pulling data out of OLTP systems, reshaping it into an analysis-friendly schema, cleaning it and loading it into a data warehouse.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 132,
+      "section": "Data Warehousing"
+    }
+  },
+  {
+    "term": "star schema",
+    "definitionMd": "A warehouse schema with a fact table at the centre and dimension tables around it. Also called dimensional modelling.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 134,
+      "section": "Stars and Snowflakes: Schemas for Analytics"
+    }
+  },
+  {
+    "term": "fact table",
+    "definitionMd": "The central table of a star schema, with one row per event, such as one customer buying one product.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 134,
+      "section": "Stars and Snowflakes: Schemas for Analytics"
+    }
+  },
+  {
+    "term": "dimension table",
+    "definitionMd": "A table referred to by foreign keys in a fact table. It describes who, what, where, when, how and why for each event.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 135,
+      "section": "Stars and Snowflakes: Schemas for Analytics"
+    }
+  },
+  {
+    "term": "snowflake schema",
+    "definitionMd": "A variant of the star schema where dimensions are split further into sub-dimensions. It is more normalised than a star.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 136,
+      "section": "Stars and Snowflakes: Schemas for Analytics"
+    }
+  },
+  {
+    "term": "column-oriented storage",
+    "definitionMd": "Storing all the values of each column together, rather than each row's values together, so a query reads only the columns it uses.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 137,
+      "section": "Column-Oriented Storage"
+    }
+  },
+  {
+    "term": "bitmap encoding",
+    "definitionMd": "Compressing a column by turning each distinct value into a bitmap with one bit per row, set where the row has that value.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 139,
+      "section": "Column Compression"
+    }
+  },
+  {
+    "term": "run-length encoding",
+    "definitionMd": "Storing a sparse bitmap as alternating counts of zeros and ones instead of one bit per row.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 140,
+      "section": "Column Compression"
+    }
+  },
+  {
+    "term": "vectorised processing",
+    "definitionMd": "Working through chunks of compressed column data in tight loops that fit in the CPU cache, instead of one record at a time.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 141,
+      "section": "Column Compression"
+    }
+  },
+  {
+    "term": "materialised view",
+    "definitionMd": "An actual copy of a query's results written to disk, which must be updated when the underlying data changes.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 144,
+      "section": "Aggregation: Data Cubes and Materialized Views"
+    }
+  },
+  {
+    "term": "data cube",
+    "definitionMd": "A grid of aggregates grouped by several dimensions, also called an OLAP cube. A special case of a materialised view.",
+    "ref": {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 144,
+      "section": "Aggregation: Data Cubes and Materialized Views"
+    }
+  }
+]
