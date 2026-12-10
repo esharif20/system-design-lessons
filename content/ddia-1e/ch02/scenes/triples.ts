@@ -4,6 +4,8 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, onScreen, step } from "./step";
 
+const CYPHER = { book: "ddia-1e", chapter: 2, section: "The Cypher Query Language" };
+const PROPS = { book: "ddia-1e", chapter: 2, section: "Property Graphs" };
 const TRIPLE = { book: "ddia-1e", chapter: 2, section: "Triple-Stores and SPARQL" };
 const DATALOG = { book: "ddia-1e", chapter: 2, section: "The Foundation: Datalog" };
 
@@ -12,7 +14,7 @@ const entities: Entity[] = [
   { id: "lucy", kind: "vertex", tone: "compute", variant: "person", at: onScreen(-140, 0, V, V), label: "lucy", priority: 4,
     explain: { line: "A person who appears in the stored facts", why: ["Each detail about her becomes its own short statement.", "A statement has a subject, a predicate (the link) and an object."], ref: TRIPLE } },
   { id: "alain", kind: "vertex", tone: "compute", variant: "person", at: onScreen(140, 0, V, V), label: "alain", priority: 4,
-    explain: { line: "A second person, married to Lucy", why: ["Facts linking him to others use the same three-part form.", "Here a person can be a statement’s object too."], ref: TRIPLE } },
+    explain: { line: "A second person, married to Lucy", why: ["He and Lucy are married and live in London.", "He comes from Beaune, in France."], ref: PROPS } },
   { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4,
     explain: { line: "A store of facts, each with three parts", why: ["Every property and link is kept as one such statement.", "One uniform shape makes the data easy to extend."], ref: TRIPLE } },
   // Step 6.8: one graph, two file formats.
@@ -34,7 +36,7 @@ const entities: Entity[] = [
   { id: "target", kind: "vertex", tone: "async", variant: "place", at: onScreen(0, 260, V, V), label: "Wanted record", priority: 3,
     explain: { line: "The record the program is trying to reach", why: ["In the old model, only a set path led to it.", "The schema decided which records could link to it."], ref: TRIPLE } },
   { id: "index", kind: "table", rows: 3, at: onScreen(0, 0, 2.4, 2), label: "Index on name", priority: 3,
-    explain: { line: "A lookup shortcut for finding vertices by name", why: ["It lets a query go straight to matching items.", "No walk from a starting record is needed."], ref: TRIPLE } },
+    explain: { line: "A lookup shortcut for finding vertices by name", why: ["With an index on names, a query can find a vertex quickly.", "It can then follow edges onwards from there."], ref: CYPHER } },
   { id: "any", kind: "vertex", variant: "place", at: onScreen(0, 190, V, V), label: "Any vertex", priority: 3,
     explain: { line: "A vertex you can reach directly", why: ["A vertex is one thing in a graph.", "Any vertex may link to any other, in no set order."], ref: TRIPLE } },
   // Step 6.11: Datalog facts, rules, and the facts the rules derive.

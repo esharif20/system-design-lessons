@@ -20,7 +20,7 @@ export const fanout: SceneSpec = {
     { id: "api", kind: "app_server", at: [6.0, 3.0], label: "Timeline API", instances: 128, priority: 4,
       explain: { line: "The servers that accept posts and serve timelines", why: ["It takes in new posts and answers timeline requests.", "It decides whether the work happens at posting time or reading time."], ref: LOAD } },
     { id: "store", kind: "database", at: [5.4, -5.4], label: "Post store", shards: 32, priority: 4,
-      explain: { line: "The database where every new post is saved", why: ["It is split into shards, meaning slices held on separate machines.", "When timelines are built at read time, it must answer many lookups."], ref: LOAD } },
+      explain: { line: "The database where every new post is saved", why: ["Each new post is added to one collection holding everyone’s posts.", "When timelines are built at read time, posts are looked up here."], ref: LOAD } },
     // Merged Timeline caches block: one cache chassis whose top holds the grid of follower inboxes.
     { id: "cache", kind: "cache", variant: "timelines", at: [13.6, 3.4], label: "Timeline caches", priority: 4,
       explain: { line: "Ready-made timelines held in memory, one per reader", why: ["Like a letterbox, each timeline receives new posts as they arrive.", "Reading one is then a single quick lookup."], ref: LOAD } },

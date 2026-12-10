@@ -20,9 +20,9 @@ const entities: Entity[] = [
     explain: { line: "Data stored as tables of rows and columns", why: ["You ask for rows by what they contain, not where they sit.", "It became the common choice that newer models are compared against."], ref: REL } },
   // NoSQL forks two ways from the relational era.
   { id: "docdb", kind: "document", rows: 5, at: [12.6, -7.4], label: "Document stores", priority: 4,
-    explain: { line: "Newer databases that store whole documents", why: ["A document is a nested record, often written as JSON text.", "They offer flexible shapes and keep related data together."], ref: NOSQL } },
+    explain: { line: "Newer databases that store whole documents", why: ["A document is a nested record, often written as JSON text.", "They offer flexible shapes and keep related data together."], ref: SUMMARY } },
   { id: "graphdb", kind: "vertex", variant: "graph", scale: 1.25, at: [7.4, -12.4], label: "Graph stores", priority: 4,
-    explain: { line: "Newer databases built around things and links", why: ["They store items and the relationships between them directly.", "They suit data where connections matter as much as the items."], ref: NOSQL } },
+    explain: { line: "Newer databases built around things and links", why: ["They store items and the relationships between them directly.", "They suit data where connections matter as much as the items."], ref: SUMMARY } },
   // Step 2.2: one app using each store for the work it suits (polyglot persistence).
   { id: "papp", kind: "app_server", at: [3.4, -10.2], label: "Your app", priority: 4,
     explain: { line: "An application that uses several kinds of database", why: ["It picks a different store for each kind of work.", "Using several together is called polyglot persistence."], ref: NOSQL } },

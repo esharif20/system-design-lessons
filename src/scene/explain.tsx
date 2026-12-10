@@ -169,7 +169,7 @@ function Popover({ id, explainKey, explain, facts, open, fade, anchor, stage }: 
           <>
             {explain.why.map((s) => <p key={s}>{s}</p>)}
             {facts.length > 0 && <p className="scn-explain-fact num">{facts.join(" · ")}</p>}
-            <p className="scn-explain-ref">{citation(explain.ref)}</p>
+            <p className="scn-explain-ref">{explain.ref ? citation(explain.ref) : "Our explanation, not the book’s"}</p>
           </>
         )}
       </motion.div>

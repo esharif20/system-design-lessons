@@ -38,7 +38,7 @@ const entities: Entity[] = [
     explain: { line: "The saved totals of sharks for each month", why: ["It receives what the reduce step produces.", "You can then read the answer without recounting."], ref: MR } },
   // The aggregation pipeline's two stages, beside the SQL that does the same.
   { id: "obs", kind: "table", rows: 4, at: [-0.2, 0], label: "observations", priority: 3,
-    explain: { line: "The same shark sightings, stored as table rows", why: ["Each row records one sighting and how many animals appeared.", "SQL can filter and total them in a single query."], ref: QUERY } },
+    explain: { line: "The same shark sightings, stored as table rows", why: ["Each row records one sighting and how many animals appeared.", "SQL can filter and total them in a single query."], ref: MR } },
   // MongoDB keeps the same sightings as documents, where the SQL pane keeps a table.
   { id: "obsdocs", kind: "document", rows: 4, at: [-0.2, 0], label: "observations", priority: 3,
     explain: { line: "Shark sightings stored as separate documents", why: ["Each document records one sighting and its count.", "The pipeline reads them as its starting input."], ref: MR } },
@@ -47,7 +47,7 @@ const entities: Entity[] = [
   { id: "group", kind: "code", rows: 2, at: [7.9, 8.4], label: "$group", priority: 3,
     explain: { line: "The stage that totals sharks for each month", why: ["It gathers documents from the same month and adds them.", "You declare the total wanted, not how to loop."], ref: MR } },
   { id: "groupby", kind: "code", rows: 2, at: [5.8, 6.3], label: "WHERE … GROUP BY", priority: 3,
-    explain: { line: "One SQL clause pair that filters and totals", why: ["WHERE keeps the rows you want.", "GROUP BY gathers them by month so they can be added."], ref: QUERY } },
+    explain: { line: "One SQL clause pair that filters and totals", why: ["WHERE keeps the rows you want.", "GROUP BY gathers them by month so they can be added."], ref: MR } },
   { id: "monthly", kind: "table", tone: "async", rows: 2, at: [12.4, 12.6], label: "Sharks per month", priority: 4,
     explain: { line: "The result, with one total per month", why: ["Both the pipeline and SQL arrive at this table.", "It shows two ways of asking for the same answer."], ref: MR } },
 ];

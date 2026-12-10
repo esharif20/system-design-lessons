@@ -5,22 +5,23 @@
 import type { Entity, Link, SceneBlock, SceneSpec } from "@/src/scene/types";
 import { CH2_METRICS, CH2_NOTE, step } from "./step";
 
+const PROPS = { book: "ddia-1e", chapter: 2, section: "Property Graphs" };
 const GRAPH = { book: "ddia-1e", chapter: 2, section: "Graph-Like Data Models" };
 
 // What each block of the example graph says on hover.
 const LUCY_EXPLAIN: Record<string, Entity["explain"]> = {
   lucy: { line: "A woman born in the US, living in London", why: ["Her vertex links to where she was born and now lives.", "Following those links upwards answers questions about regions."], ref: GRAPH },
   alain: { line: "A man born in France, living in London", why: ["He is married to Lucy, shown as an edge between them.", "His places form a differently shaped chain from hers."], ref: GRAPH },
-  idaho: { line: "The US state where Lucy was born", why: ["An edge from Lucy points here.", "It links onwards to the country that contains it."], ref: GRAPH },
-  usa: { line: "The country that contains the state of Idaho", why: ["Places link to the larger places they sit within.", "Queries follow these links to find everyone born inside it."], ref: GRAPH },
+  idaho: { line: "The US state where Lucy was born", why: ["An edge from Lucy points here.", "It links onwards to the country that contains it."], ref: PROPS },
+  usa: { line: "The country that contains the state of Idaho", why: ["Places link to the larger places they sit within.", "Queries follow these links to find everyone born inside it."], ref: PROPS },
   namerica: { line: "The continent that contains the United States", why: ["It sits at the top of this chain of places.", "Anything inside the country is also inside it."], ref: GRAPH },
   beaune: { line: "The French town where Alain was born", why: ["An edge from Alain points here.", "It sits inside several layers of larger regions."], ref: GRAPH },
-  cotedor: { line: "The French département that contains Beaune", why: ["A département is a local area, somewhat like a county.", "It adds a level that Lucy’s chain does not have."], ref: GRAPH },
-  bourgogne: { line: "The French region that contains Côte-d’Or", why: ["It is a larger area made of départements.", "Graphs cope easily when countries divide land differently."], ref: GRAPH },
-  france: { line: "The country that contains Alain’s birthplace", why: ["Smaller French places link up to it.", "It links onwards to its continent."], ref: GRAPH },
-  europe: { line: "The continent holding France and the United Kingdom", why: ["Chains of places from several countries meet here.", "This lets one query ask who was born or lives there."], ref: GRAPH },
+  cotedor: { line: "The French département that contains Beaune", why: ["A département is a local area, somewhat like a county.", "It adds a level that Lucy’s chain does not have."], ours: true },
+  bourgogne: { line: "The French region that contains Côte-d’Or", why: ["It is a larger area made of départements.", "Graphs cope easily when countries divide land differently."], ref: PROPS },
+  france: { line: "The country that contains Alain’s birthplace", why: ["Smaller French places link up to it.", "It links onwards to its continent."], ours: true },
+  europe: { line: "The continent holding France and the United Kingdom", why: ["Chains of places from several countries meet here.", "This lets one query ask who was born or lives there."], ours: true },
   london: { line: "The city where Lucy and Alain live", why: ["Both of them have an edge pointing here.", "One vertex is shared rather than copied for each person."], ref: GRAPH },
-  england: { line: "The part of the UK containing London", why: ["England is a country inside a larger country.", "The graph can hold that without any special rules."], ref: GRAPH },
+  england: { line: "The part of the UK containing London", why: ["England is a country inside a larger country.", "The graph can hold that without any special rules."], ref: PROPS },
   uk: { line: "The country that contains England", why: ["It links the London chain up to Europe.", "Queries reach Europe by passing through it."], ref: GRAPH },
 };
 

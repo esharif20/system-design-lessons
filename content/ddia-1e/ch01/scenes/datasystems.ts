@@ -19,9 +19,9 @@ export const compositeEntities: Entity[] = [
   { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.7, 9.3], label: "Search index", priority: 3,
     explain: { line: "A store arranged for finding things by keyword", why: ["It answers searches that a plain database would handle slowly.", "It holds a copy of the data, updated when the data changes."], ref: THINKING } },
   { id: "queue", kind: "queue", at: [1.8, 13.7], label: "Message queue", priority: 3,
-    explain: { line: "A waiting line for jobs to do later", why: ["The API drops slow jobs here instead of doing them at once.", "That way the user is not kept waiting for them."], ref: THINKING } },
+    explain: { line: "A waiting line for jobs to do later", why: ["The API drops slow jobs here instead of doing them at once.", "That way the user is not kept waiting for them."], ours: true } },
   { id: "worker", kind: "app_server", variant: "worker", scale: 0.78, at: [8.72, 13.52], label: "Worker", priority: 2,
-    explain: { line: "A background program that carries out queued jobs", why: ["It takes jobs from the queue and runs them one by one.", "Users do not wait on it directly."], ref: THINKING } },
+    explain: { line: "A background program that carries out queued jobs", why: ["It takes jobs from the queue and runs them one by one.", "Users do not wait on it directly."], ours: true } },
 ];
 
 export const compositeLinks: Link[] = [

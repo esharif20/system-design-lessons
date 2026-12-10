@@ -119,6 +119,20 @@ describe("loadChapters on the real content", () => {
     // Flagged as our own in content (sample data; AI-native reasoning beyond the book).
     expect(claims.filter((c) => c.ours).map((c) => c.id).sort()).toEqual([
       "diagram:percentiles",
+      "explain:datasystems:queue",
+      "explain:datasystems:worker",
+      "explain:growth:app",
+      "explain:growth:db",
+      "explain:maintainability:db",
+      "explain:maintainability:o-cache",
+      "explain:maintainability:o-queue",
+      "explain:scaling:api3",
+      "explain:scaling:blobq",
+      "explain:scaling:blobs",
+      "explain:scaling:blobw",
+      "explain:scaling:db",
+      "explain:scaling:router",
+      "explain:scaling:shard1",
       "scenario:ddia-1e.1.home-timeline:solution:fanout-on-read:model",
       "scenario:ddia-1e.1.home-timeline:solution:hybrid:model",
       "scenario:ddia-1e.1.llm-latency-budget:solution:sequential",
@@ -134,13 +148,14 @@ describe("hover explanations", () => {
     book: "ddia-1e",
     chapter: 1,
     dir: "content/ddia-1e/ch01",
-    scenes: [{ file: "f.ts", scene: { id: "s", steps: [], entities: [{ id: "db", explain: { line: "Where data is kept", why: ["Reads end here.", "In this model it is the bottleneck."], ref } }, { id: "bare" }] } }],
+    scenes: [{ file: "f.ts", scene: { id: "s", steps: [], entities: [{ id: "db", explain: { line: "Where data is kept", why: ["Reads end here.", "In this model it is the bottleneck."], ref } }, { id: "queue", explain: { line: "A waiting line", why: ["Jobs wait here."], ours: true } }, { id: "bare" }] } }],
   });
 
   it("claims each block's line and why under its own ref, with model sentences as ours", () => {
     expect(claims.map((c) => [c.id, c.text, c.ref?.section, c.ours ?? false])).toEqual([
       ["explain:s:db", "Where data is kept. Reads end here.", "Describing Load", false],
       ["explain:s:db:model", "In this model it is the bottleneck.", "Describing Load", true],
+      ["explain:s:queue", "A waiting line. Jobs wait here.", undefined, true],
     ]);
   });
 });

@@ -5,6 +5,7 @@
 import type { ChapterMapSpec } from "@/src/scene/types";
 import { CH2_METRICS, onScreen, step } from "./step";
 
+const TODAY = { book: "ddia-1e", chapter: 2, section: "Relational Versus Document Databases Today" };
 const REL = { book: "ddia-1e", chapter: 2, section: "Relational Model Versus Document Model" };
 const NOSQL = { book: "ddia-1e", chapter: 2, section: "The Birth of NoSQL" };
 const PAST = { book: "ddia-1e", chapter: 2, section: "Are Document Databases Repeating History?" };
@@ -42,7 +43,7 @@ export const ch02Map: ChapterMapSpec & { phoneAt: typeof PHONE_AT; phoneNote: st
       { id: "codasyl", kind: "vertex", tone: "async", variant: "graph", scale: 1.25, at: onScreen(300, -130, 2, 2), label: "CODASYL, 1970s", priority: 3,
         explain: { line: "An older model that linked records with pointers", why: ["Records could have several parents, forming a network.", "Graph databases revisit linked data, with far more freedom."], ref: PAST } },
       { id: "doc", kind: "document", rows: 6, at: onScreen(-300, 60, 2.4, 2), label: "Document, 2009", priority: 5,
-        explain: { line: "A database storing self-contained nested records", why: ["It keeps related details together in one place.", "It suits data that is mostly read as a whole."], ref: NOSQL } },
+        explain: { line: "A database storing self-contained nested records", why: ["It keeps related details together in one place.", "It suits data that is mostly read as a whole."], ref: TODAY } },
       { id: "rel", kind: "table", rows: 4, at: onScreen(0, 60, 2.4, 2), label: "Relational, 1970", priority: 5,
         explain: { line: "A database storing data in linked tables", why: ["It combines rows using joins, which match them by ID.", "It remains a solid choice for many kinds of data."], ref: REL } },
       { id: "graph", kind: "vertex", variant: "graph", scale: 1.25, at: onScreen(300, 60, 2, 2), label: "Graph, 2009", priority: 5,

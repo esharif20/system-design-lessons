@@ -3,6 +3,7 @@
 // `maintainabilityMetrics`: counts of the book's own lists, or sums over the drawn links.
 import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
+const THINKING = { book: "ddia-1e", chapter: 1, section: "Thinking About Data Systems" };
 const MAINT = { book: "ddia-1e", chapter: 1, section: "Maintainability" };
 const OPS = { book: "ddia-1e", chapter: 1, section: "Operability: Making Life Easy for Operations" };
 
@@ -28,15 +29,15 @@ const maintEntities: Entity[] = [
   { id: "client", kind: "client", at: [-2.6, 5.0], label: "A user", priority: 2,
     explain: { line: "Someone relying on the system day after day", why: ["Their needs keep changing long after the first release.", "The team must keep serving them while changing what lies behind."], ref: MAINT } },
   { id: "api", kind: "app_server", at: [3.4, 5.4], label: "API", priority: 4,
-    explain: { line: "The single front door in front of the tools", why: ["An API is the set of requests a program agrees to accept.", "It can hide messy details, so other parts need not know them."], ref: MAINT } },
+    explain: { line: "The single front door in front of the tools", why: ["An API is the set of requests a program agrees to accept.", "It can hide messy details, so other parts need not know them."], ref: THINKING } },
   { id: "db", kind: "database", at: [2.92, -3.24], label: "Database", priority: 3,
-    explain: { line: "The main, lasting store of the system’s data", why: ["It keeps the records everything else is built from.", "Someone must look after it for as long as the system lives."], ref: MAINT } },
+    explain: { line: "The main, lasting store of the system’s data", why: ["It keeps the records everything else is built from.", "Someone must look after it for as long as the system lives."], ours: true } },
   { id: "cache", kind: "cache", at: [10.68, 5.4], label: "Cache", priority: 3,
-    explain: { line: "A fast store of recently used answers", why: ["It saves the database from repeating the same work.", "It is one more moving part to understand and maintain."], ref: MAINT } },
+    explain: { line: "A fast store of recently used answers", why: ["It saves the database from repeating the same work.", "The application’s own code keeps it in step with the database."], ref: THINKING } },
   { id: "index", kind: "database", tone: "async", variant: "search", at: [-1.1, 9.9], label: "Search index", priority: 3,
-    explain: { line: "The tool that answers keyword searches", why: ["It keeps its own copy of data, arranged for searching.", "A new demand on search tests how easily the system can change."], ref: MAINT } },
+    explain: { line: "The tool that answers keyword searches", why: ["It keeps its own copy of data, arranged for searching.", "The application’s code must keep that copy up to date."], ref: THINKING } },
   { id: "queue", kind: "queue", at: [2.4, 13.8], label: "Message queue", priority: 3,
-    explain: { line: "A waiting line for jobs to do later", why: ["It lets slow work happen after the user has had a reply.", "It is another part the team has to watch and run."], ref: MAINT } },
+    explain: { line: "A waiting line for jobs to do later", why: ["It passes messages from one part of the system to another.", "This lets slow work happen later."], ref: THINKING } },
 ];
 
 // Operability is about watching and servicing the boxes, so it has its own layout: the five boxes in
@@ -49,9 +50,9 @@ const opsEntities: Entity[] = [
   { id: "o-api", kind: "app_server", at: [8, 8], label: "API", priority: 4,
     explain: { line: "The front door servers, watched for trouble", why: ["They report how requests are going.", "Problems that users would feel often show up here."], ref: OPS } },
   { id: "o-queue", kind: "queue", scale: 0.7, at: [10.4, 6], label: "Message queue", priority: 3,
-    explain: { line: "The job queue, watched for growing backlogs", why: ["It reports its state to monitoring.", "A line that keeps growing means jobs arrive faster than they finish."], ref: OPS } },
+    explain: { line: "The job queue, watched for growing backlogs", why: ["It reports its state to monitoring.", "A line that keeps growing means jobs arrive faster than they finish."], ours: true } },
   { id: "o-cache", kind: "cache", at: [14.2, 2], label: "Cache", priority: 3,
-    explain: { line: "The fast store that needs routine upkeep", why: ["It reports its health like the other parts.", "The team can drain it, meaning stop its traffic, then update it safely."], ref: OPS } },
+    explain: { line: "The fast store that needs routine upkeep", why: ["It reports its health like the other parts.", "The team can drain it, meaning stop its traffic, then update it safely."], ours: true } },
   { id: "monitor", kind: "app_server", variant: "monitor", tone: "neutral", at: [3.5, 3.5], label: "Monitoring", priority: 4,
     explain: { line: "The system that collects health signals and raises alerts", why: ["It gathers readings from every part into one view.", "It tells people about trouble before users have to."], ref: OPS } },
   { id: "ops", kind: "author", at: [10.2, -1.6], label: "Operations", priority: 3,

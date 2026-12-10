@@ -4,7 +4,6 @@
 import { LOAD_RANGE, loadNumbers } from "@/src/explainer/model";
 import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
-const LOAD = { book: "ddia-1e", chapter: 1, section: "Describing Load" };
 const SCALE = { book: "ddia-1e", chapter: 1, section: "Scalability" };
 
 const READ_SHARE = 0.97;
@@ -26,9 +25,9 @@ export const growth: SceneSpec = {
     { id: "users", kind: "crowd", at: [-1, 7], label: "Users", priority: 2,
       explain: { line: "Everyone sending requests to the service", why: ["Their requests are the load, meaning the work the system must handle.", "More users or busier users push every part behind them harder."], ref: SCALE } },
     { id: "app", kind: "app_server", at: [4, 3], label: "App", priority: 3,
-      explain: { line: "The server running your program’s logic", why: ["It receives each request and asks the database to read or write.", "It sits between users and data so they never touch it directly."], ref: LOAD } },
+      explain: { line: "The server running your program’s logic", why: ["It receives each request and asks the database to read or write.", "It sits between users and data so they never touch it directly."], ours: true } },
     { id: "db", kind: "database", at: [12.8, 3], label: "Database", priority: 4,
-      explain: { line: "The store that holds all the service’s data", why: ["Every read and write ends up here.", "It runs short of room first, so it is the bottleneck, or tightest point."], ref: LOAD } },
+      explain: { line: "The store that holds all the service’s data", why: ["Every read and write ends up here.", "It runs short of room first, so it is the bottleneck, or tightest point."], ours: true } },
   ],
   links: [
     { id: "in", from: "users", to: "app", ops: ["read", "post"] },

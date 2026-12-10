@@ -13,7 +13,8 @@ export type ModelKind = "table" | "document" | "vertex" | "code" | "layer";
 export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author" | ModelKind;
 
 // What a block says about itself on hover (GH-56): one plain line, then at most three sentences.
-export type Explain = { line: string; why: string[]; ref: PublicRef };
+// It cites the section that says so, or is marked ours: our example system or general knowledge.
+export type Explain = { line: string; why: string[] } & ({ ref: PublicRef; ours?: never } | { ours: true; ref?: never });
 
 export type Entity = {
   id: string;
