@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import type { PublicReference } from "@/src/content/public";
 import { formatGbp } from "@/src/contracts/money";
 import type { CompareResult, DesignGraph, SimResult } from "@/src/contracts";
-import { extraLine, missingLines, settingLines, structuralDiff } from "./compare";
+import { extraLines, missingLines, settingLines, structuralDiff } from "./compare";
 import { median, ms, opOf, pct, ratePct, worstP99 } from "./runs";
 import { ReadOnlyLoader } from "./ReadOnlyLoader";
 
@@ -24,7 +24,7 @@ const worstKey = (r: SimResult) =>
   worstP99(r.samples)?.key ?? (Object.entries(r.ops).sort((a, b) => b[1].p99Ms - a[1].p99Ms)[0]?.[0] ?? "") + ".p99Ms";
 const p99At = (r: SimResult, key: string) => (r.samples?.[key] ? median(r.samples[key]) : (r.ops[key.replace(/\.p99Ms$/, "")]?.p99Ms ?? NaN));
 const costOf = (r: SimResult) => median(r.samples?.monthlyCostUsd ?? [r.monthlyCostUsd]);
-const errorsOf = (r: SimResult) => Math.max(0, ...Object.values(r.ops).map((o) => o.errorRate));
+const errorsAt = (r: SimResult, key: string) => r.ops[key.replace(/\.p99Ms$/, "")]?.errorRate ?? 0;
 
 const caption = "pointer-events-none absolute left-3 top-2 z-10 text-[13px] font-medium text-muted";
 const cell = "py-0.5 pe-4";
@@ -40,8 +40,7 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
 }) {
   const ref = reference.graph as DesignGraph;
   const d = useMemo(() => structuralDiff(mineGraph, ref), [mineGraph, ref]);
-  const lines = [...missingLines(mineGraph, ref), ...settingLines(mineGraph, ref)];
-  const extra = extraLine(mineGraph, ref);
+  const lines = [...missingLines(mineGraph, ref), ...settingLines(mineGraph, ref), ...extraLines(mineGraph, ref)];
   // Kept stable: the boards read them once, when they mount.
   const mine = useMemo(() => ({ kind: "elements" as const, elements: mineElements }), [mineElements]);
   const theirs = useMemo(() => ({ kind: "graph" as const, graph: ref, model: reference.model }), [ref, reference.model]);
@@ -51,10 +50,10 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
   const key = mineResult ? worstKey(mineResult) : refResult ? worstKey(refResult) : "";
   const share = compare && mineResult ? beatShare(compare, reference.id, "mine", key) : null;
   const sameLoad = mineResult && refResult && mineResult.testCaseId === refResult.testCaseId && mineResult.seed === refResult.seed;
-  const errors = Math.max(mineResult ? errorsOf(mineResult) : 0, refResult ? errorsOf(refResult) : 0) > 0;
+  const errors = [mineResult, refResult].some((r) => r && errorsAt(r, key) > 0);
   const rows: [string, (r: SimResult) => string][] = [
     [`p99 (${opOf(key)})`, (r) => ms(p99At(r, key))],
-    ...(errors ? [["Errors", (r: SimResult) => ratePct(errorsOf(r))] as [string, (r: SimResult) => string]] : []),
+    ...(errors ? [[`Errors (${opOf(key)})`, (r: SimResult) => ratePct(errorsAt(r, key))] as [string, (r: SimResult) => string]] : []),
     ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => formatGbp(costOf(r))] as [string, (r: SimResult) => string]] : []),
   ];
 
@@ -75,9 +74,8 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
         <section aria-label="What differs" className="max-w-[34rem]">
           <ul className="grid gap-1.5">
             {lines.map((l) => <li key={l}>{l}</li>)}
-            {extra && <li>{extra}</li>}
           </ul>
-          {lines.length === 0 && !extra && <p>Your design has the same parts and connections as the reference.</p>}
+          {lines.length === 0 && <p>Your design has the same parts and connections as the reference.</p>}
           {why ?? (reference.whyMd && <p className="mt-3">{reference.whyMd}</p>)}
         </section>
         <section aria-label="Numbers">

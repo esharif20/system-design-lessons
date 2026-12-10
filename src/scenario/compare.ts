@@ -9,17 +9,37 @@ type Parts = { nodes: GraphNode[]; edges: GraphEdge[] };
 // `same` and `missing` hold the reference's nodes and edges, `extra` the learner's.
 export type Diff = { same: Parts; missing: Parts; extra: Parts };
 
+const COUNTS = ["instances", "replicas", "shards", "consumers"] as const;
+const countOf = (n: GraphNode, k: string) => n.params[k] ?? 1;
+
+// What a node is joined to, by type and direction.
+const joins = (g: DesignGraph, id: string) =>
+  new Set(g.edges.flatMap((e) => (e.from === id ? [`to ${typeIn(g, e.to)}`] : e.to === id ? [`from ${typeIn(g, e.from)}`] : [])));
+
 // Components match by type as multisets: with two in the reference and one in yours, one is missing.
+// Among copies of one type the closest match goes first: joined to the same types, then set to the
+// same counts. So a stray copy is the extra one, and equal copies in another order differ in nothing.
 function pairNodes(mine: DesignGraph, ref: DesignGraph) {
-  const free = [...mine.nodes];
-  const pairs: { mine: GraphNode; ref: GraphNode }[] = [];
-  const missing: GraphNode[] = [];
-  for (const r of ref.nodes) {
-    const i = free.findIndex((m) => m.type === r.type);
-    if (i < 0) missing.push(r);
-    else pairs.push({ mine: free.splice(i, 1)[0], ref: r });
+  const candidates = ref.nodes.flatMap((r) => {
+    const wanted = joins(ref, r.id);
+    return mine.nodes.filter((m) => m.type === r.type).map((m) => {
+      const shared = [...joins(mine, m.id)].filter((j) => wanted.has(j)).length;
+      const equal = COUNTS.filter((k) => countOf(m, k) === countOf(r, k)).length;
+      return { mine: m, ref: r, score: shared * (COUNTS.length + 1) + equal };
+    });
+  });
+  const taken = new Set<GraphNode>();
+  const matched = new Map<GraphNode, GraphNode>(); // reference node -> yours
+  for (const c of candidates.sort((a, b) => b.score - a.score)) {
+    if (taken.has(c.mine) || matched.has(c.ref)) continue;
+    taken.add(c.mine);
+    matched.set(c.ref, c.mine);
   }
-  return { pairs, missing, extra: free };
+  return {
+    pairs: ref.nodes.flatMap((r) => (matched.has(r) ? [{ mine: matched.get(r)!, ref: r }] : [])),
+    missing: ref.nodes.filter((r) => !matched.has(r)),
+    extra: mine.nodes.filter((m) => !taken.has(m)),
+  };
 }
 
 const typeIn = (g: DesignGraph, id: string) => g.nodes.find((n) => n.id === id)?.type;
@@ -50,17 +70,19 @@ export function structuralDiff(mine: DesignGraph, ref: DesignGraph): Diff {
 const word = (t: ComponentType) => (/^[A-Z]{2}/.test(TYPE_LABEL[t]) ? TYPE_LABEL[t] : TYPE_LABEL[t].toLowerCase());
 const aWord = (t: ComponentType) => `${/^([aeio]|LLM)/i.test(word(t)) ? "an" : "a"} ${word(t)}`;
 const plural = (t: ComponentType) => `${word(t)}${/(ch|s|x)$/.test(word(t)) ? "es" : "s"}`;
+const several = (n: number, t: ComponentType) => (n === 1 ? aWord(t) : `${n} ${plural(t)}`);
+const howMany = (g: DesignGraph, t: ComponentType) => g.nodes.filter((n) => n.type === t).length;
 
-// One plain line per missing part, placed by the reference's own connections.
+// Plain lines for what the reference has and yours lacks, placed by the reference's own connections.
 export function missingLines(mine: DesignGraph, ref: DesignGraph): string[] {
   const { missing } = structuralDiff(mine, ref);
   const lines: string[] = [];
-  const absent = new Set(missing.nodes.map((n) => n.type).filter((t) => !mine.nodes.some((n) => n.type === t)));
-  for (const type of new Set(missing.nodes.map((n) => n.type))) {
+  const types = [...new Set(missing.nodes.map((n) => n.type))];
+  const absent = new Set(types.filter((t) => howMany(mine, t) === 0));
+  const said = new Set<string>(); // "from>to" connections already in a line
+  for (const type of types) {
     if (!absent.has(type)) {
-      const have = mine.nodes.filter((n) => n.type === type).length;
-      const want = ref.nodes.filter((n) => n.type === type).length;
-      lines.push(`The reference has ${want} ${plural(type)}; yours has ${have}.`);
+      lines.push(`The reference has ${howMany(ref, type)} ${plural(type)}; yours has ${howMany(mine, type)}.`);
       continue;
     }
     const ids = new Set(ref.nodes.filter((n) => n.type === type).map((n) => n.id));
@@ -69,39 +91,55 @@ export function missingLines(mine: DesignGraph, ref: DesignGraph): string[] {
     const onMiss = ref.edges.filter((e) => into.some((i) => i.id === e.missOf));
     const before = into.map((e) => typeIn(ref, e.from)!)[0];
     const after = [...ref.edges.filter((e) => ids.has(e.from)), ...onMiss].map((e) => typeIn(ref, e.to)!)[0];
-    if (before && after) lines.push(`The reference puts ${aWord(type)} between the ${word(before)} and the ${word(after)}.`);
-    else if (before) lines.push(`The reference adds ${aWord(type)} after the ${word(before)}.`);
-    else if (after) lines.push(`The reference adds ${aWord(type)} in front of the ${word(after)}.`);
-    else lines.push(`The reference has ${aWord(type)}; yours does not.`);
+    const part = several(ids.size, type);
+    if (before) said.add(`${before}>${type}`);
+    if (after) said.add(`${type}>${after}`);
+    if (before && after) lines.push(`The reference puts ${part} between the ${word(before)} and the ${word(after)}.`);
+    else if (before) lines.push(`The reference adds ${part} after the ${word(before)}.`);
+    else if (after) lines.push(`The reference adds ${part} in front of the ${word(after)}.`);
+    else lines.push(`The reference has ${part}; yours does not.`);
   }
   for (const e of missing.edges) {
     const [from, to] = [typeIn(ref, e.from)!, typeIn(ref, e.to)!];
-    // An absent part's own line already says where it goes.
     if (!absent.has(from) && !absent.has(to)) lines.push(`The reference connects the ${word(from)} to the ${word(to)}; yours does not.`);
+    else if (!said.has(`${from}>${to}`)) lines.push(`The reference also connects the ${word(from)} to the ${word(to)}.`);
   }
   return lines;
 }
 
-const COUNTS = ["instances", "replicas", "shards", "consumers"] as const;
-
 // Replicas and shards change a design without adding a part, so matched parts compare their counts.
 export function settingLines(mine: DesignGraph, ref: DesignGraph): string[] {
-  return pairNodes(mine, ref).pairs.flatMap((p) =>
-    COUNTS.flatMap((k) => {
-      const [have, want] = [p.mine.params[k] ?? 1, p.ref.params[k] ?? 1];
-      return have === want ? [] : [`The reference's ${word(p.ref.type)} has ${want} ${want === 1 ? k.slice(0, -1) : k}; yours has ${have}.`];
-    }),
-  );
+  const found = new Map<string, { type: ComponentType; k: string; want: number; have: number; times: number }>();
+  for (const p of pairNodes(mine, ref).pairs) {
+    for (const k of COUNTS) {
+      const [have, want] = [countOf(p.mine, k), countOf(p.ref, k)];
+      if (have === want) continue;
+      const key = `${p.ref.type} ${k} ${want} ${have}`;
+      found.set(key, { type: p.ref.type, k, want, have, times: (found.get(key)?.times ?? 0) + 1 });
+    }
+  }
+  return [...found.values()].map(({ type, k, want, have, times }) => {
+    const setting = `${want} ${want === 1 ? k.slice(0, -1) : k}`;
+    return times === 1
+      ? `The reference's ${word(type)} has ${setting}; yours has ${have}.`
+      : `${times} of the reference's ${plural(type)} have ${setting}; yours have ${have}.`;
+  });
 }
 
-export function extraLine(mine: DesignGraph, ref: DesignGraph): string | null {
-  const { extra } = structuralDiff(mine, ref);
-  return extra.nodes.length ? `Not in the reference: ${extra.nodes.map((n) => aWord(n.type)).join(", ")}.` : null;
+export function extraLines(mine: DesignGraph, ref: DesignGraph): string[] {
+  const types = [...new Set(structuralDiff(mine, ref).extra.nodes.map((n) => n.type))];
+  const unknown = types.filter((t) => howMany(ref, t) === 0);
+  return [
+    // A surplus copy is a matter of number: the reference does have one.
+    ...types.filter((t) => howMany(ref, t) > 0).map((t) => `Yours has ${howMany(mine, t)} ${plural(t)}; the reference has ${howMany(ref, t)}.`),
+    ...(unknown.length ? [`Not in the reference: ${unknown.map((t) => several(howMany(mine, t), t)).join(", ")}.`] : []),
+  ];
 }
 
 const PAD = 10;
 
-// A dashed accent box around each marked component, as skeletons for the read-only board.
+// A dashed accent box around each marked component, as skeletons for the read-only board. The canvas
+// cannot read a CSS variable, so --accent is written out.
 export function markSkeletons(elements: readonly El[], ids: ReadonlySet<string>) {
   const live = elements.filter((e) => !e.isDeleted && e.type !== "arrow");
   return live.flatMap((e) => {

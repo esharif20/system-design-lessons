@@ -125,8 +125,8 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     const w = (compareWorker.current = new Worker(new URL("./feedback.worker.ts", import.meta.url), { type: "module" }));
     const failed = () => setCompared({ ...snapshot, error: "The two designs could not be run. Close this and try again." });
     w.onmessage = (e: MessageEvent<FeedbackResponse>) => {
-      if ("error" in e.data || !e.data.feedback || !e.data.against) return failed();
-      setCompared({ ...snapshot, runs: { mine: e.data.feedback.results[0], theirs: e.data.against.results[0] } });
+      if ("error" in e.data || !e.data.compared) return failed();
+      setCompared({ ...snapshot, runs: e.data.compared });
     };
     w.onerror = failed;
     setCompared(snapshot);
