@@ -135,7 +135,9 @@ export const ReferenceSolution = z.object({
 // "Break it" (GH-57): one change run against the learner's own design after a normal run, so they see
 // what fails and why. Failures target a component type (`nodeType`), not a node id, because the
 // learner's board has its own ids; write `nodeId: "*"` with them. `patch` sets params on every node
-// of a type, e.g. a cache's hitRate at 0.2 for "steady state at a low hit rate". The same shape is
+// of a type, e.g. a cache's hitRate at 0.2 for "steady state at a low hit rate". Failures add to the
+// test case's own; a burst replaces the case's. A probe is off on a case that already has a spike or a
+// failure on its type (caseConflict in src/sim/probe.ts). The same shape is
 // meant to drive approach feedback later (M9), so it stays plain data. See src/sim/probe.ts.
 export const Probe = z.object({
   id: z.string().min(1),

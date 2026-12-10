@@ -32,7 +32,9 @@ it("reruns the design with the probe and shows before, after, what happened and 
   expect(run.mock.calls[0][1].failures.some((f) => f.nodeType === "cache" && f.kind === "down")).toBe(true);
   const result = table.closest("details")!;
   expect(result.open).toBe(true);
-  expect(within(result).getByText(/^The error rate rose from 0% to/)).toBeTruthy();
+  expect(within(result).getByText(/^With \[cache\] down, the error rate rose from 0% to/)).toBeTruthy();
+  const busiestAfter = within(result).getByRole("rowheader", { name: "Busiest part" }).parentElement!.lastElementChild!;
+  expect(busiestAfter.textContent).not.toContain("[cache]");
   expect(within(result).getByRole("list", { name: "Checks that changed" }).textContent).toContain("passed before, fails now");
   expect(result.textContent).toContain("single point of failure");
   expect(result.textContent).toContain("DDIA 1e, ch. 1, Reliability");
@@ -46,4 +48,14 @@ it("lets a predict step cancel a probe run", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Three times the load/ }));
   await Promise.resolve();
   expect(run).not.toHaveBeenCalled();
+});
+
+it("turns a probe off on a test case that already breaks the same thing, and says so", () => {
+  const g = graphOf("hybrid");
+  const spike = scenario.testCases.find((t) => t.id === "news-spike")!;
+  render(<BreakIt probes={scenario.probes} graph={g} testCase={spike} before={monteCarlo(g, spike, OPTS)} run={async () => { throw new Error("not run"); }} />);
+  const burst = screen.getByRole("button", { name: /Three times the load/ }) as HTMLButtonElement;
+  expect(burst.disabled).toBe(true);
+  expect(burst.textContent).toContain("This test case already has a load spike");
+  expect((screen.getByRole("button", { name: /Kill the cache/ }) as HTMLButtonElement).disabled).toBe(false);
 });
