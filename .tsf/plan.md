@@ -19,8 +19,8 @@ lane u: GH-51 GH-50(ch1 WEAK) (done)
 lane v: GH-52 (done)
 lane k: GH-28
 lane z: GH-56 (done)
-lane b2: GH-57 GH-58
-lane m9: GH-59 GH-62
+lane b2: GH-57 GH-58 (done) GH-64
+lane m9: GH-59 GH-62 GH-65
 lane q: GH-61 GH-60 GH-63
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
@@ -263,3 +263,4 @@ review: GH-57 GH-63
 GH-59 (lane m9): owns src/contracts/problem.ts, src/problems/**, content/patterns.json, content/problems/**. Imports Probe (src/contracts/scenario.ts) and applyProbe (src/sim/probe.ts) from lane b2.
 GH-61 then GH-60 (lane q): owns README.md, docs/media/**, app/engineering/**, app/practice/**, src/practice/**, src/ui/Nav.tsx (link only). Composes Run*.tsx, never edits them.
 GH-63 (lane q): owns src/db/schema.ts (+ migration 0007), src/progress/**, app/today/**, app/api/progress/**, docs/costs.md (one line). Wires attempts into app/practice/** (its own) and the capstone submit call in BoardScreen.tsx (one call).
+GH-64 (lane b2, builder-b2): app/practice/** and src/practice/** move from lane q to b2 once #91 lands; q2 exposes recordAttempt() in src/progress for b2 to call. GH-65 (lane m9): its own files.
