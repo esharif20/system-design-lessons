@@ -16,7 +16,7 @@ export const compositeEntities: Entity[] = [
 ];
 
 export const compositeLinks: Link[] = [
-  { id: "c-api", from: "client", to: "api", ops: ["read"] },
+  { id: "c-api", from: "client", to: "api", ops: ["read", "write"] },
   { id: "api-db", from: "api", to: "db", ops: ["read"] },
   // Reads and searches, and (Figure 1-1) the application code's updates after a write: one link to
   // each tool, its packets showing both.
@@ -94,7 +94,37 @@ export const datasystems: SceneSpec = {
       ],
       util: {},
       queueFill: { queue: 3 },
-      chips: [{ id: "tools", label: "Tools behind one API (Figure 1-1)", metric: "tools", format: "int" }],
+      panes: [
+        {
+          label: "1 · A read",
+          show: ["client", "api", "db", "cache", "index", "queue", "worker"],
+          links: { "c-api": "active", "api-cache": "active", "api-db": "active", "api-index": "idle", "api-queue": "idle", "q-worker": "idle" },
+          flows: [{ link: "c-api", op: "read", rate: "rps" }, { link: "api-cache", op: "read", rate: "rps" }, { link: "api-db", op: "read", rate: "rps", speed: 0.7 }],
+          util: {},
+          tags: { cache: "tried first", db: "on a miss" },
+          phoneFocus: ["api", "cache", "db"],
+        },
+        {
+          label: "2 · A write",
+          show: ["client", "api", "db", "cache", "index", "queue", "worker"],
+          links: { "c-api": "active", "api-cache": "active", "api-db": "active", "api-index": "active", "api-queue": "idle", "q-worker": "idle" },
+          flows: [{ link: "c-api", op: "write", rate: "rps" }, { link: "api-db", op: "write", rate: "rps" }, { link: "api-cache", op: "write", rate: "rps", speed: 0.7 }, { link: "api-index", op: "write", rate: "rps", speed: 0.7 }],
+          util: {},
+          tags: { db: "saved here", cache: "then updated", index: "then updated" },
+          phoneFocus: ["api", "cache", "db"],
+        },
+        {
+          label: "3 · A slow job",
+          show: ["client", "api", "db", "cache", "index", "queue", "worker"],
+          links: { "c-api": "active", "api-cache": "idle", "api-db": "idle", "api-index": "idle", "api-queue": "active", "q-worker": "active" },
+          flows: [{ link: "c-api", op: "write", rate: "rps" }, { link: "api-queue", op: "write", rate: "rps" }, { link: "q-worker", op: "write", rate: "rps", speed: 0.7 }],
+          util: {},
+          queueFill: { queue: 3 },
+          tags: { worker: "runs it later" },
+          phoneFocus: ["api", "queue", "worker"],
+        },
+      ],
+      chips: [{ id: "tools", label: "Tools behind one API: database, cache, index, queue", metric: "tools", format: "int" }],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue", "worker"], phoneFocus: ["api", "db", "cache"] },
       body: [
         "Databases, caches, search servers and queues were separate kinds of tool. The lines between them blur now.",
