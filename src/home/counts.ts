@@ -25,14 +25,14 @@ function liveChapterDirs(r: string, book: string): Set<string> {
 }
 
 // Scenarios in live chapters: content/<book>/chNN/scenarios/<slug>/scenario.json
-export function countScenarios(dir?: string, only?: string): number {
+export function countScenarios(dir?: string, only?: string, chapter?: number): number {
   const r = root(dir);
   let n = 0;
   for (const b of only ? [only] : bookIds(r)) {
     const live = liveChapterDirs(r, b);
     for (const ch of readdirSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ r, b), { withFileTypes: true })) {
       const sc = path.join(/*turbopackIgnore: true*/ r, b, ch.name, "scenarios");
-      if (ch.isDirectory() && live.has(ch.name) && existsSync(/*turbopackIgnore: true*/ sc)) {
+      if (ch.isDirectory() && live.has(ch.name) && (chapter === undefined || ch.name === chapterDir(chapter)) && existsSync(/*turbopackIgnore: true*/ sc)) {
         n += readdirSync(/*turbopackIgnore: true*/ sc, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ sc, d.name, "scenario.json"))).length;
       }
     }

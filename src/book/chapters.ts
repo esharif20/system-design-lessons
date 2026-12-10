@@ -8,6 +8,7 @@ export type ChapterCard = {
   summary: string;
   live: boolean;
   href?: string;
+  scenarios: number; // live scenarios in this chapter alone
 };
 
 const BOOK_AUTHORS: Record<string, string> = {
@@ -37,7 +38,7 @@ export function bookAuthor(bookId: string): string {
 }
 
 // One entry per chapter in book.json. Only live chapters get a link: coming ones are not clickable.
-export function chapterCards(book: Book): ChapterCard[] {
+export function chapterCards(book: Book, scenariosIn: (chapter: number) => number = () => 0): ChapterCard[] {
   const summaries = CHAPTER_SUMMARIES[book.id] ?? {};
   return book.chapters.map((c) => {
     const live = c.status === "live";
@@ -46,6 +47,7 @@ export function chapterCards(book: Book): ChapterCard[] {
       title: c.title,
       summary: summaries[c.n] ?? "Interactive explainer and scenarios to follow.",
       live,
+      scenarios: live ? scenariosIn(c.n) : 0,
       href: live ? `/books/${book.id}/${chapterSlug(c.n)}` : undefined,
     };
   });

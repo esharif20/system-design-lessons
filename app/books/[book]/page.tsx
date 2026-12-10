@@ -15,7 +15,7 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
   if (!bookIds().includes(id)) notFound();
   const book = loadBook(id);
   const scenarios = countScenarios(undefined, id);
-  const cards = chapterCards(book);
+  const cards = chapterCards(book, (n) => countScenarios(undefined, id, n));
   const live = cards.filter((c) => c.live);
   const continueHref = live[0]?.href;
 
@@ -38,7 +38,7 @@ async function BookContent({ params }: { params: Promise<{ book: string }> }) {
           </div>
 
           <div className="min-w-0 lg:col-span-8">
-            <ChapterList chapters={cards} scenarioCount={scenarios} />
+            <ChapterList chapters={cards} />
           </div>
         </div>
       </div>

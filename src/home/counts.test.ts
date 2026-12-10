@@ -23,6 +23,8 @@ describe("home counts", () => {
     writeFileSync(path.join(d, "b/ch02/scenarios/written-early/scenario.json"), "{}");
     expect(bookIds(d)).toEqual(["b"]);
     expect(countScenarios(d)).toBe(1);
+    expect(countScenarios(d, "b", 1)).toBe(1);
+    expect(countScenarios(d, "b", 2)).toBe(0); // not live yet
   });
 
   it("shelf lists the live book with a link and AI Engineering as coming", () => {

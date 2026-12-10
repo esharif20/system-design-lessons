@@ -5,7 +5,22 @@ import { ChapterList } from "./ChapterList";
 import { chapterCards } from "./chapters";
 
 describe("book page chapters", () => {
-  const cards = chapterCards(loadBook("ddia-1e"));
+  const book = loadBook("ddia-1e");
+  // Chapter statuses are content's to change, so the cards are built with their own.
+  const withLive = (live: number[]) => ({ ...book, chapters: book.chapters.map((c) => ({ ...c, status: live.includes(c.n) ? ("live" as const) : ("coming" as const) })) });
+  const cards = chapterCards(withLive([1]));
+
+  it("gives each live chapter its own preview and its own scenario count", () => {
+    const two = chapterCards(withLive([1, 2]), (n) => (n === 1 ? 2 : 3));
+    expect(two.slice(0, 3).map((c) => c.scenarios)).toEqual([2, 3, 0]); // coming chapters offer none
+    const [one, second] = renderToStaticMarkup(<ChapterList chapters={two} />).split('href="/books/ddia-1e/ch02"');
+    expect(one).toContain("Fan-out on write vs read");
+    expect(one).not.toContain('data-preview="ch2"');
+    expect(second).toContain('data-preview="ch2"');
+    expect(second).not.toContain("Fan-out on write vs read");
+    expect(one).toContain('>2</span> practice scenarios');
+    expect(second).toContain('>3</span> practice scenarios');
+  });
 
   it("has all 12 chapters from book.json, chapter 1 live with one-line summaries", () => {
     expect(cards).toHaveLength(12);

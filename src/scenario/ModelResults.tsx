@@ -124,9 +124,22 @@ function Chart({ title, xLabel, series }: { title: string; xLabel: string; serie
           return <polyline key={s.name} points={pts} fill="none" stroke={s.me ? "#004add" : "#737373"} strokeWidth={s.me ? 2.5 : 1.5} strokeDasharray={s.me ? undefined : "4 3"} />;
         })}
       </svg>
-      <p className="text-xs text-neutral-600">Blue: your design. Grey dashed: {series.filter((s) => !s.me).map((s) => s.name).join(", ") || "no references"}.</p>
+      {series.some((s) => !s.me) && <p className="text-xs text-neutral-600">Blue: your design. Grey dashed: {series.filter((s) => !s.me).map((s) => s.name).join(", ")}.</p>}
     </figure>
   );
+}
+
+// One chart per entry in the scenario's `charts`: an operation's count across a range of depths or sizes.
+export function CountCharts({ scenario, mine, refs }: { scenario: Pick<ModelScenario, "workload" | "charts" | "domain">; mine?: Parameters<typeof countCosts>[0] | null; refs: { title: string; model: Parameters<typeof countCosts>[0] }[] }) {
+  return (scenario.charts ?? []).map((ch) => {
+    const op = scenario.workload?.find((o) => o.id === ch.op);
+    if (!op) return null;
+    const line = (name: string, me: boolean, m: Parameters<typeof countSeries>[0]) => ({ name, me, points: countSeries(m, op, ch.axis, ch.xs).map((p) => ({ x: p.x, y: p.counts ? p.counts[ch.metric] : null })) });
+    const series = [...(mine ? [line("Yours", true, mine)] : []), ...refs.map((r) => line(r.title, false, r.model))];
+    const axis = ch.axis;
+    const xLabel = axis.kind === "depth" ? "Depth" : `${scenario.domain?.entities.find((e) => e.id === axis.entity)?.label ?? axis.entity} records`;
+    return <Chart key={`${ch.op}-${ch.metric}`} title={`${op.label}: ${METRIC_LABEL[ch.metric].toLowerCase()}`} xLabel={xLabel} series={series} />;
+  });
 }
 
 // `scenario` adds the references and charts; without it only your counts and requirements show.
@@ -134,7 +147,6 @@ function Chart({ title, xLabel, series }: { title: string; xLabel: string; serie
 export function ModelResults({ model, scenario, mine }: { model: ModelGrade; scenario?: ModelScenario; mine?: Parameters<typeof countCosts>[0] | null }) {
   const workload = scenario?.workload ?? [];
   const refs = [...(scenario?.referenceSolutions ?? [])].sort((a, b) => b.rank - a.rank).flatMap((r) => (r.model ? [{ title: r.title, model: r.model, counts: countCosts(r.model, workload) }] : []));
-  const entityLabel = (id: string) => scenario?.domain?.entities.find((e) => e.id === id)?.label ?? id;
   return (
     <div className="space-y-5">
       <Requirements rows={model.requirements} />
@@ -147,14 +159,7 @@ export function ModelResults({ model, scenario, mine }: { model: ModelGrade; sce
           </ul>
         )}
         <div className="mt-2"><CountsTable mine={model.counts} refs={refs} /></div>
-        {scenario?.charts.map((ch) => {
-          const op = workload.find((o) => o.id === ch.op);
-          if (!op) return null;
-          const line = (name: string, me: boolean, m: Parameters<typeof countSeries>[0]) => ({ name, me, points: countSeries(m, op, ch.axis, ch.xs).map((p) => ({ x: p.x, y: p.counts ? p.counts[ch.metric] : null })) });
-          const series = [...(mine ? [line("Yours", true, mine)] : []), ...refs.map((r) => line(r.title, false, r.model))];
-          const xLabel = ch.axis.kind === "depth" ? "Depth" : `${entityLabel(ch.axis.entity)} records`;
-          return <Chart key={`${ch.op}-${ch.metric}`} title={`${op.label}: ${METRIC_LABEL[ch.metric].toLowerCase()}`} xLabel={xLabel} series={series} />;
-        })}
+        {scenario && <CountCharts scenario={scenario} mine={mine} refs={refs} />}
       </section>
     </div>
   );
