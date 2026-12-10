@@ -1,6 +1,7 @@
 "use client";
 // Excalidraw, client only. Loaded through WhiteboardLoader (next/dynamic, ssr: false) so it never
 // reaches the server or the other pages.
+import "./noUnload"; // before Excalidraw mounts
 import "@excalidraw/excalidraw/index.css";
 import { convertToExcalidrawElements, Excalidraw, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -8,9 +9,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
 import type { Domain } from "@/src/contracts/scenario";
-import { createComponentGroup, domainCards } from "@/src/whiteboard/palette";
+import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
 import { boardToGraph, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Selected } from "./board";
+import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
 
 export type BoardHandle = {
@@ -117,7 +119,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   }, [handle, onHandle]);
 
   const initialData = useMemo(() => {
-    const elements = initial.length || !domain ? initial : convertToExcalidrawElements(domainCards(domain, 40, 140, { labels: true }) as never);
+    const elements = initial.length || !domain ? initial : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
     return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, viewBackgroundColor: "transparent" } };
   }, [initial, domain]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {

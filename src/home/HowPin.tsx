@@ -13,7 +13,7 @@ const PIN_MEDIA = "(min-width: 1024px) and (prefers-reduced-motion: no-preferenc
 // Desktop with motion: the stage sticks while the track scrolls past, and one smoothed GSAP scrub turns
 // the scroll into a step and that step's progress. Writes go straight to CSS variables and data
 // attributes, so scrolling re-renders nothing and only opacity, transforms and a stroke offset change.
-// Step 1 starts playing while the section scrolls in, so the stage is never an empty frame.
+// Step 1 is always shown complete, so the stage is never an empty frame before the scroll reaches it.
 // Tablet, phone and reduced motion: one card per step, each fragment shown complete, no pin.
 export function HowPin({ steps }: { steps: PinStep[] }) {
   const track = useRef<HTMLDivElement>(null);
@@ -44,7 +44,7 @@ export function HowPin({ steps }: { steps: PinStep[] }) {
         const i = Math.min(n - 1, Math.max(0, Math.floor(y / geo.row)));
         el.style.setProperty("--prog", String(clamp01((y + geo.row * 0.5) / (geo.row * n))));
         shots.forEach((s, j) => {
-          const p = j === 0 ? proxy.y / (geo.pre + geo.row * 0.6) : (y - j * geo.row) / (geo.row * 0.85);
+          const p = j === 0 ? 1 : (y - j * geo.row) / (geo.row * 0.85);
           s.style.setProperty("--p", clamp01(p).toFixed(3));
         });
         if (i === active) return;

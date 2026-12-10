@@ -125,7 +125,8 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             }
           />
           {/* The one primary action stays in view, whatever the height of the screen. */}
-          <div className={`sticky bottom-0 flex justify-end border-t border-grid-major bg-paper py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${EDGE}`}>
+          {/* The fade above it says there is more to scroll, rather than a line of text cut in half. */}
+          <div className={`sticky bottom-0 flex justify-end border-t border-grid-major bg-paper py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-gradient-to-t before:from-[#f3f5f9] before:to-transparent ${EDGE}`}>
             <button type="button" onClick={next} className="min-h-11 w-full rounded-[10px] bg-accent px-6 text-base font-semibold text-paper shadow-[2px_2px_0_#14181f] transition-[background-color,transform] duration-150 ease-out hover:bg-accent-hover active:scale-[0.97] sm:w-auto">
               {step === "brief" ? "Start the clock" : `Continue to ${STEP_LABEL[nextStep(step)]}`}
             </button>

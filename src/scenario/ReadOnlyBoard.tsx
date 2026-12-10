@@ -1,5 +1,6 @@
 "use client";
 import "@excalidraw/excalidraw/index.css";
+import "./noUnload"; // before Excalidraw mounts
 import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
 import { useMemo } from "react";
 import type { DesignGraph } from "@/src/contracts";
