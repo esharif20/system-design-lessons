@@ -6,7 +6,7 @@ import { fanout } from "@/content/ddia-1e/ch01/scenes/fanout";
 import { HERO_ENTITIES, HERO_LINKS, heroView } from "@/src/home/heroModel";
 import { RPS_RANGE } from "@/src/home/miniSim";
 import { bindStep } from "./bind";
-import { fitFramed, phoneFocusOf } from "./camera";
+import { fitFramed, phoneFocusOf, phoneView } from "./camera";
 import { bodySilhouette, buildTracks, distToSilhouette } from "./geometry";
 import {
   describeEntityLabel,
@@ -181,6 +181,7 @@ type Case = {
   entities: Entity[];
   links: Link[];
   view: View;
+  phoneView: View;
   focusDesktop: string[];
   focusPhone: string[];
   desktopStage: { w: number; h: number };
@@ -223,6 +224,7 @@ function collectChapterCases(): Case[] {
             entities: block.scene.entities,
             links: block.scene.links,
             view: pane,
+            phoneView: { ...pane, countsOff: true },
             focusDesktop: pane.show,
             focusPhone: pane.show,
             desktopStage: { w: DESKTOP_STAGE.w, h: paneH },
@@ -238,6 +240,7 @@ function collectChapterCases(): Case[] {
           entities: block.scene.entities,
           links: block.scene.links,
           view: step,
+          phoneView: phoneView(step, block.scene.entities),
           focusDesktop: step.camera.focus,
           focusPhone: phoneFocusOf(step, block.scene.entities),
           desktopStage: DESKTOP_STAGE,
@@ -438,13 +441,13 @@ describe("every chapter scene step has zero label collisions", () => {
     const { placed, viewBox } = frameAndPlace({
       entities: c.entities,
       links: c.links,
-      view: { ...c.view, countsOff: true },
+      view: c.phoneView,
       focus: c.focusPhone,
       stage: c.phoneStage,
       obstacles: c.phoneObstacles,
     });
     assertNoCollisions(placed, c.phoneStage, c.focusPhone, `${c.name} @390`, c.phoneObstacles);
-    assertLabelsOffLinks(c, placed, viewBox, c.phoneStage, `${c.name} @390`);
+    assertLabelsOffLinks({ ...c, view: c.phoneView }, placed, viewBox, c.phoneStage, `${c.name} @390`);
   });
 });
 

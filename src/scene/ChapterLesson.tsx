@@ -12,7 +12,7 @@ import CountUp from "@/src/ui/bits/CountUp";
 import Counter from "@/src/ui/bits/Counter";
 import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { bindStep, format, sliderPosition, sliderValue } from "./bind";
-import { phoneFocusOf } from "./camera";
+import { phoneFocusOf, phoneView } from "./camera";
 import { CHAPTERS } from "./chapters";
 import { chapterItems } from "./chapter";
 import { sentences, type LessonSection } from "./lesson";
@@ -230,7 +230,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
       </div>
     ) : (
       <>
-        <Scene {...common} view={isPhone ? { ...step, countsOff: true } : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
+        <Scene {...common} view={isPhone ? (whole ? { ...step, countsOff: true } : phoneView(step, block.scene.entities)) : step} focus={focus} previousShow={prevStep?.show} label={`${block.title}, ${step.title}`} />
         {isPhone && step.camera.phoneFocus && (
           <button type="button" className="scn-whole" aria-pressed={whole} onClick={() => setWhole((w) => !w)}>{whole ? "Focus" : "Whole system"}</button>
         )}

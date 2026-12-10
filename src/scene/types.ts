@@ -103,7 +103,9 @@ export type StepSpec = ViewSpec & {
   title: string;
   tag: Tag;
   chips: ChipSpec[];
-  camera: { focus: string[]; phoneFocus?: string[] };
+  // phoneShow: on phones, draw only these blocks (plus the phone focus), for figures too dense
+  // to label on a phone; the "Whole system" button still shows everything.
+  camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] };
   body: string[];
   callout: { kind: CalloutKind; text: string };
   changed: { sign: "+" | "−" | "~"; text: string }[];
@@ -156,7 +158,9 @@ export type StepState = View & {
   title: string;
   tag: Tag;
   chips: Chip[];
-  camera: { focus: string[]; phoneFocus?: string[] };
+  // phoneShow: on phones, draw only these blocks (plus the phone focus), for figures too dense
+  // to label on a phone; the "Whole system" button still shows everything.
+  camera: { focus: string[]; phoneFocus?: string[]; phoneShow?: string[] };
   body: string[];
   callout: { kind: CalloutKind; text: string };
   changed: { sign: "+" | "−" | "~"; text: string }[];
