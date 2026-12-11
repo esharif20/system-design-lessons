@@ -17,7 +17,7 @@ const entities: Entity[] = [
   { id: "wal", kind: "cells", variant: "log", cells: 5, at: onScreen(-250, 20, 5.2, 1.2), label: "write-ahead log", priority: 5,
     explain: { line: "An append-only file of every change, written first", why: ["Each change to the tree is logged before any page is touched.", "After a crash it brings the tree back to a consistent state."], ref: SEC.RELIABLE } },
   page("parent", 20, -30, 4, "parent page", "The page that must point at both halves", "It needs the new boundary 337 to find the second half."),
-  page("left", -100, 140, 3, "left half", "The first half of the split leaf", "It holds 333, 334 and 335."),
+  page("left", -100, 140, 3, "left half", "The first half of the split leaf", "A split leaves two half-full pages where one full page was."),
   page("right", 150, 140, 3, "right half", "The second half of the split leaf", "Until the parent is rewritten, nothing points at it."),
   { id: "reader", kind: "app_server", variant: "worker", tone: "neutral", at: onScreen(210, -190, 2, 2), label: "reader thread", priority: 4,
     explain: { line: "Another thread looking up keys at the same time", why: ["It could read the tree while a split is half done."], ref: SEC.RELIABLE } },

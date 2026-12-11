@@ -29,7 +29,7 @@ const entities: Entity[] = [
   { id: "bpage", kind: "cells", variant: "page", cells: 5, at: onScreen(70, 90, 5.2, 1.2), label: "B-tree: 4 KB page", priority: 5,
     explain: { line: "The whole page is written back for a small change", why: ["Even a few changed bytes cost a full page write.", "Some engines write the page twice, to survive a power failure mid-write."], ref: SEC.LSM_GOOD } },
   { id: "lwal", kind: "cells", variant: "log", cells: 4, at: onScreen(70, -130, 4.2, 1.2), label: "LSM: log", priority: 5,
-    explain: { line: "The LSM engine's log of recent writes", why: ["It is appended to sequentially, never overwritten."], ref: SEC.LSM_GOOD } },
+    explain: { line: "The LSM engine's log of recent writes", why: ["It is appended to sequentially, never overwritten."], ref: SEC.SSTABLES } },
   { id: "sst", kind: "cells", variant: "log", cells: 5, at: onScreen(70, 30, 5.2, 1.2), label: "LSM: SSTables", priority: 5,
     explain: { line: "Compact sorted files, written sequentially", why: ["They are rewritten by compaction, again and again over time."], ref: SEC.LSM_GOOD } },
   { id: "compactor", kind: "app_server", variant: "worker", at: onScreen(70, 170, 2, 2), label: "compaction", priority: 4,

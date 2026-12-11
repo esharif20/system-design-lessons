@@ -22,7 +22,7 @@ export function inMemoryMetrics(_slider: number): Metrics {
 
 const entities: Entity[] = [
   { id: "app", kind: "client", at: onScreen(-300, 20, 2, 2), label: "App", priority: 3,
-    explain: { line: "The program reading and writing records", why: ["It sends reads and writes to the store.", "It never needs to know where the data lives."], ref: SEC.MEMORY } },
+    explain: { line: "The program reading and writing records", why: ["It sends reads and writes to the store.", "It never needs to know where the data lives."], ours: true } },
   { id: "ram", kind: "database", tone: "memory", at: onScreen(-60, 20, 2.4, 2), label: "RAM store", priority: 5,
     explain: { line: "The whole dataset held in memory", why: ["Every read is answered from memory.", "Its contents are lost on a restart unless a disk or another machine keeps a copy."], ref: SEC.MEMORY } },
   { id: "log", kind: "cells", variant: "log", cells: 6, at: onScreen(150, -60, 6.2, 1.2), label: "disk log", priority: 4,
@@ -80,9 +80,9 @@ export const inMemory: SceneSpec = {
       tags: { log: "durability only" },
       chips: [{ id: "reads", label: "Reads served from disk (example)", metric: "disk.reads", format: "int" }],
       body: [
-        "As RAM gets cheaper, many datasets fit entirely in memory, possibly spread across several machines.",
-        "Reads come wholly from memory.",
-        "Writes may also be appended to a log on disk, but only so they survive a restart.",
+        "Memory keeps getting cheaper, and many datasets are small enough to hold entirely in RAM, possibly spread over several machines.",
+        "Reads are then served entirely from memory.",
+        "The disk may still hold an append-only log, used only for durability.",
       ],
       callout: { kind: "key", text: "A database with a disk log is still in-memory: the disk is for durability, and reads never use it." },
       changed: [{ sign: "+", text: "A RAM store with a disk log beside it" }],

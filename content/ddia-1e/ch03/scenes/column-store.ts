@@ -52,9 +52,9 @@ const entities: Entity[] = [
   { id: "bmR", kind: "cells", variant: "bits", cells: 8, rows: 2, at: onScreen(0, 70, 4.2, 2.2), label: "AND result", priority: 4,
     explain: { line: "Rows where both conditions hold", why: ["A bitwise AND of the two bitmaps finds them.", "No row is parsed to decide."], ref: SEC.COMPRESSION } },
   { id: "chunk", kind: "cells", variant: "bits", cells: 8, rows: 2, tone: "memory", at: onScreen(200, 10, 4.2, 2.2), label: "chunk in L1 cache", priority: 4,
-    explain: { line: "A compressed chunk small enough for the CPU cache", why: ["Compression fits more rows into it.", "Operators like AND and OR work on it directly."], ref: SEC.COLUMNS } },
+    explain: { line: "A compressed chunk small enough for the CPU cache", why: ["Compression fits more rows into it.", "Operators like AND and OR work on it directly."], ref: SEC.COMPRESSION } },
   { id: "cpu", kind: "app_server", variant: "worker", at: onScreen(390, 10, 2, 2), label: "tight loop", priority: 4,
-    explain: { line: "A loop with no function calls inside", why: ["It runs over a whole chunk at once.", "It can use SIMD instructions."], ref: SEC.COLUMNS } },
+    explain: { line: "A loop with no function calls inside", why: ["It runs over a whole chunk at once.", "It can use SIMD instructions."], ref: SEC.COMPRESSION } },
   { id: "mem", kind: "cells", variant: "log", cells: 4, tone: "memory", at: onScreen(-200, -110, 4.2, 1.2), label: "in-memory writes", priority: 4,
     explain: { line: "A sorted store holding recent writes", why: ["Row-oriented or column-oriented, either works.", "It absorbs inserts, updates and deletes at once."], ref: SEC.WRITING } },
 ];
@@ -161,7 +161,7 @@ export const columnStore: SceneSpec = {
       body: [
         "A column with few distinct values compresses well: make one bitmap per value, with a 1 for each row holding it.",
         "A retailer may have billions of sales but only 100,000 distinct products, so most bitmaps are mostly zeros.",
-        "Run-length encoding stores alternating counts of zeros and ones: product 31's bitmap becomes 5, 4, 3, 3, with zeros after that.",
+        "Run-length encoding then stores each sparse bitmap as alternating counts of zeros and ones, which is far smaller.",
       ],
       callout: { kind: "key", text: "Fewer bytes read from disk is the payoff; the book mentions many other compression schemes too." },
       changed: [{ sign: "+", text: "A bitmap for each product value" }],
