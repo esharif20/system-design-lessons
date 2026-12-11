@@ -848,5 +848,12 @@
     "The database was sized only for the misses, so it now gets many times its usual load.",
     "Reads slow down a lot rather than fail, because they queue at the database.",
     "The fix is to give the database room for every read, not to add caches or app servers."
-  ]
+  ],
+  "lab": {
+    "cache": {
+      "keyspace": 50000,
+      "skew": 1.1,
+      "shiftEvery": 50000
+    }
+  }
 }

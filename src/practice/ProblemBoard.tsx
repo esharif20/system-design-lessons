@@ -21,6 +21,7 @@ import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
 import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
+import { CacheLabButton } from "./lab/BoardLab";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
@@ -344,7 +345,10 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
           </LeanBoard>
         }
         inspector={node ? (
-          <NodePanel node={node} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
+          <>
+            <NodePanel node={node} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
+            <CacheLabButton problem={problem} node={node} board={key} seed={seed || 1} onParams={(params) => edit(node.id, (e) => patchSdm(e, { params }))} />
+          </>
         ) : edge && open ? (
           <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(open.elementId, (e) => patchSdm(e, p))} />
         ) : null}
