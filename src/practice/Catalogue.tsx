@@ -9,6 +9,8 @@ import type { Pattern } from "@/src/contracts";
 import { snapshot, upload, type Snapshot } from "@/src/progress/client";
 import { read } from "@/src/progress/store";
 import { pickToday } from "@/src/progress/today";
+import { ProblemCards } from "./cards/ProblemCards";
+import { readView, saveView, subscribeView, type View } from "./cards/view";
 import { CatalogueFilters } from "./CatalogueFilters";
 import { CataloguePath, type LearnIt } from "./CataloguePath";
 import { CatalogueUpNext, problemHref, type Next } from "./CatalogueUpNext";
@@ -46,6 +48,7 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
   const [uploading, setUploading] = useState(false);
   const [view, setView] = useState<"problems" | "map">("problems"); // phones show one at a time
   const [sheet, setSheet] = useState(false);
+  const layout = useSyncExternalStore<View>(subscribeView, readView, () => "cards");
 
   useEffect(() => {
     let live = true;
@@ -62,6 +65,7 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
   const dueIds = new Set(due.keys());
   const rows: Row[] = problems.map((p) => ({ ...p, status: statusOf(p.id, dueIds, progress, seen?.last ?? {}), solved: isSolved(p.id, progress, seen?.last ?? {}) }));
   const shown = rows.filter((p) => matches(p, filter));
+  const numberOf = new Map(problems.map((p, i) => [p.id, i + 1]));
   const found = (p: Summary) => p.approaches.filter((a) => progress.seen[p.id]?.includes(a)).length;
 
   const meta = (p: Summary) => `${title.get(p.pattern)} · ${TIER_LABEL[p.tier]} · ${p.minutes} minutes`;
@@ -129,6 +133,13 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="problems-title" className="t-h3">{filter.pattern ? title.get(filter.pattern) : "Problems"}</h2>
             <div className="flex items-center gap-2">
+              <div role="group" aria-label="Layout" className="flex gap-1 rounded-lg bg-[#e4e8f0] p-1">
+                {(["cards", "list"] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={layout === v} onClick={() => saveView(v)} className="t-label min-h-9 rounded-md px-3 aria-pressed:bg-paper lg:min-h-7">
+                    {v === "cards" ? "Cards" : "List"}
+                  </button>
+                ))}
+              </div>
               {chosen > 0 && <button type="button" onClick={clear} className="t-label min-h-11 px-2 text-accent underline lg:min-h-8">Clear filters</button>}
               <button type="button" aria-haspopup="dialog" onClick={() => setSheet(true)} className="t-label min-h-11 rounded-lg border border-grid-major bg-paper px-4 lg:hidden">
                 Filters{chosen > 0 && <span className="num"> ({chosen})</span>}
@@ -155,48 +166,55 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
             </dialog>
           )}
 
-          <div className="mt-3 overflow-hidden rounded-[10px] border border-grid-major bg-paper">
-            <table className="w-full border-collapse text-left">
-              <thead className="t-caption">
-                <tr className="border-b border-grid-major [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal">
-                  <th scope="col" className="w-20 md:w-24">Status</th>
-                  <th scope="col">Problem</th>
-                  <th scope="col" className="hidden xl:table-cell">Pattern</th>
-                  <th scope="col" className="hidden md:table-cell">Format</th>
-                  <th scope="col" className="hidden md:table-cell">Tier</th>
-                  <th scope="col" className="hidden text-right md:table-cell">Minutes</th>
-                  <th scope="col" className="hidden text-right md:table-cell">Approaches seen</th>
-                </tr>
-              </thead>
-              <tbody className="t-ui">
-                {shown.map((p) => (
-                  <tr key={p.id} className="border-b border-grid-fine last:border-0 hover:bg-[#f6f8fc] [&>td]:px-3 [&>td]:py-1.5">
-                    <td className={`whitespace-nowrap ${STATUS_STYLE[p.status].text}`}>
-                      <span aria-hidden="true" className={`me-2 inline-block size-2 rounded-full ${STATUS_STYLE[p.status].dot}`} />
-                      {STATUS_LABEL[p.status]}
-                    </td>
-                    <td>
-                      <Link href={problemHref(p.id, due.get(p.id) ?? 0)} className="flex min-h-11 flex-col justify-center font-semibold hover:text-accent">
-                        {p.title}
-                        <span className="t-caption font-normal xl:hidden">
-                          {title.get(p.pattern)}
-                          <span className="md:hidden"> · {FORMAT_LABEL[p.format]} · {TIER_LABEL[p.tier]} · {p.minutes} min</span>
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="t-caption hidden xl:table-cell">{title.get(p.pattern)}</td>
-                    <td className="hidden md:table-cell">{FORMAT_LABEL[p.format]}</td>
-                    <td className="hidden whitespace-nowrap md:table-cell">{TIER_LABEL[p.tier]}</td>
-                    <td className="num hidden text-right md:table-cell">{p.minutes}</td>
-                    <td className="hidden whitespace-nowrap text-right md:table-cell">
-                      {p.approaches.length ? <><span className="num">{found(p)}</span> of <span className="num">{p.approaches.length}</span></> : <span className="text-muted">–</span>}
-                    </td>
+          {layout === "cards" ? (
+            <div className="mt-3">
+              <ProblemCards rows={shown} numberOf={numberOf} category={(p) => title.get(p)} href={(id) => problemHref(id, due.get(id) ?? 0)} upNext={next?.problemId} />
+              {shown.length === 0 && <p className="t-ui rounded-[10px] border border-grid-major bg-paper p-4 text-muted">No problems match. Try fewer filters.</p>}
+            </div>
+          ) : (
+            <div className="mt-3 overflow-hidden rounded-[10px] border border-grid-major bg-paper">
+              <table className="w-full border-collapse text-left">
+                <thead className="t-caption">
+                  <tr className="border-b border-grid-major [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal">
+                    <th scope="col" className="w-20 md:w-24">Status</th>
+                    <th scope="col">Problem</th>
+                    <th scope="col" className="hidden xl:table-cell">Pattern</th>
+                    <th scope="col" className="hidden md:table-cell">Format</th>
+                    <th scope="col" className="hidden md:table-cell">Tier</th>
+                    <th scope="col" className="hidden text-right md:table-cell">Minutes</th>
+                    <th scope="col" className="hidden text-right md:table-cell">Approaches seen</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {shown.length === 0 && <p className="t-ui p-4 text-muted">No problems match. Try fewer filters.</p>}
-          </div>
+                </thead>
+                <tbody className="t-ui">
+                  {shown.map((p) => (
+                    <tr key={p.id} className="border-b border-grid-fine last:border-0 hover:bg-[#f6f8fc] [&>td]:px-3 [&>td]:py-1.5">
+                      <td className={`whitespace-nowrap ${STATUS_STYLE[p.status].text}`}>
+                        <span aria-hidden="true" className={`me-2 inline-block size-2 rounded-full ${STATUS_STYLE[p.status].dot}`} />
+                        {STATUS_LABEL[p.status]}
+                      </td>
+                      <td>
+                        <Link href={problemHref(p.id, due.get(p.id) ?? 0)} className="flex min-h-11 flex-col justify-center font-semibold hover:text-accent">
+                          {p.title}
+                          <span className="t-caption font-normal xl:hidden">
+                            {title.get(p.pattern)}
+                            <span className="md:hidden"> · {FORMAT_LABEL[p.format]} · {TIER_LABEL[p.tier]} · {p.minutes} min</span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="t-caption hidden xl:table-cell">{title.get(p.pattern)}</td>
+                      <td className="hidden md:table-cell">{FORMAT_LABEL[p.format]}</td>
+                      <td className="hidden whitespace-nowrap md:table-cell">{TIER_LABEL[p.tier]}</td>
+                      <td className="num hidden text-right md:table-cell">{p.minutes}</td>
+                      <td className="hidden whitespace-nowrap text-right md:table-cell">
+                        {p.approaches.length ? <><span className="num">{found(p)}</span> of <span className="num">{p.approaches.length}</span></> : <span className="text-muted">–</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {shown.length === 0 && <p className="t-ui p-4 text-muted">No problems match. Try fewer filters.</p>}
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -1,8 +1,9 @@
 // The Practice index's filters: what each problem's status is, which problems show, and how the
 // choice is kept in the URL. Pure.
+import type { Sketch } from "./cards/sketch";
 import type { Progress } from "./progress";
 
-export type Summary = { id: string; title: string; pattern: string; tier: "warmup" | "core" | "stretch"; minutes: number; format: "predict" | "fix" | "add" | "pick" | "failure" | "key"; approaches: string[] };
+export type Summary = { id: string; title: string; pattern: string; tier: "warmup" | "core" | "stretch"; minutes: number; format: "predict" | "fix" | "add" | "pick" | "failure" | "key"; approaches: string[]; sketch?: Sketch };
 
 export const TIER_LABEL = { warmup: "Warm-up", core: "Core", stretch: "Stretch" } as const;
 export const FORMAT_LABEL = { predict: "Predict", fix: "Fix", add: "Add", pick: "Pick", failure: "Failure", key: "Key" } as const;

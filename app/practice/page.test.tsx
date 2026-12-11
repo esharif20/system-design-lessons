@@ -7,6 +7,7 @@ import { loadProblems } from "@/src/problems/load";
 import { catalogue, problemPage } from "@/src/practice/data";
 import { STORE_KEY } from "@/src/progress/store";
 import type { AttemptInput } from "@/src/progress/types";
+import { VIEW_KEY } from "@/src/practice/cards/view";
 
 // Next's hook follows history.replaceState; outside the router this stands in for that.
 vi.mock("next/navigation", () => {
@@ -25,7 +26,8 @@ const old: AttemptInput = { id: "attempt-0001", itemKind: "problem", itemId: "on
 const json = (body: unknown) => new Response(JSON.stringify(body));
 
 // The client caches the sign-in answer for a visit, so each test loads the page afresh.
-async function open(signedIn = false, query = "") {
+async function open(signedIn = false, query = "", view = "list") {
+  window.localStorage.setItem(VIEW_KEY, view);
   vi.resetModules();
   window.history.replaceState(null, "", `/practice${query}`);
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => json(url === "/api/me" ? { signedIn, owner: false } : { mastery: [], sent: init?.body }));
@@ -73,6 +75,23 @@ describe("/practice", () => {
     // Due, and still counted as solved in the totals and on the path.
     expect(upNext().textContent).toContain(`2 of ${problems.length}`);
     expect(screen.getByRole("button", { name: /^Caching/ }).textContent).toContain("1 of 1 solved");
+  });
+
+  it("shows a card for each problem, with its diagram, status and the up next outline", async () => {
+    window.localStorage.setItem("sdm:practice", JSON.stringify({ solved: ["p99-is-not-the-mean"], seen: {} }));
+    await open(false, "", "cards");
+    const cards = () => within(screen.getByRole("list", { name: "Problem cards" })).getAllByRole("link");
+    const card = (id: string) => cards().find((a) => a.getAttribute("href") === `/practice/${id}`)!;
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(cards()).toHaveLength(problems.length);
+    for (const c of cards()) expect(c.querySelectorAll("svg path").length).toBeGreaterThan(1);
+    expect(card("p99-is-not-the-mean").textContent).toContain("Solved");
+    expect(card("celebrity-timeline").textContent).toContain("New");
+    const next = within(upNext()).getByRole("link").getAttribute("href");
+    expect(cards().filter((a) => a.getAttribute("aria-current") === "step").map((a) => a.getAttribute("href"))).toEqual([next]);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(listed()).toHaveLength(problems.length);
+    expect(window.localStorage.getItem(VIEW_KEY)).toBe("list");
   });
 
   it("filters by chip and keeps the choice in the URL", async () => {
