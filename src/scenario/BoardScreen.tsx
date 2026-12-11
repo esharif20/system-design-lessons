@@ -1,6 +1,7 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RevisitList } from "@/src/explainer/Revisit";
+import { RevisitPills } from "./RevisitPills";
 import { ScenarioApiError, type ScenarioApi } from "./api";
 import { ErrorNotice } from "./Notice";
 import { RunDrawer } from "./RunDrawer";
@@ -248,20 +249,21 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
           </>
         )}
         {step === "reason" && (
-          <div className="mt-4">
-            <button type="button" onClick={submit} disabled={submitting || graph.nodes.length === 0} className="w-full bg-[#004add] px-4 py-2 text-white disabled:opacity-50">{submitting ? "Submitting" : "Submit my design"}</button>
+          // Submit closes the panel, which scrolls on its own, so nothing is cut at the screen's edge.
+          <div className="mt-5 border-t border-grid-major pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-4">
+            <button type="button" onClick={submit} disabled={submitting || graph.nodes.length === 0} className={primary("md", "w-full")}>{submitting ? "Submitting" : "Submit my design"}</button>
             <p className="mt-1 text-xs text-neutral-500">Once submitted the design is fixed and the reference designs are shown. The AI review and grade need a GitHub sign-in, and are open to the site owner only for now.</p>
             {submitError !== null && <div className="mt-2"><ErrorNotice error={submitError} /></div>}
           </div>
         )}
         {step === "reveal" && ownerOnly && <div className="mb-3"><ErrorNotice error={new ScenarioApiError("owner_only", "", 403)} /></div>}
         {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
-        {(step === "reveal" || step === "review") && <div className="mb-4"><RevisitList links={scenario.revisit} /></div>}
+        {(step === "reveal" || step === "review") && <div className="mb-4"><RevisitPills links={scenario.revisit} /></div>}
         {step === "review" && !port.sessionId && <ErrorNotice error={ownerOnly ? new ScenarioApiError("owner_only", "", 403) : new ScenarioApiError("auth_required", "", 401)} />}
         {step === "review" && port.sessionId && (
           <div className="flex h-full flex-col">
-            <div role="tablist" className="mb-3 flex gap-1 text-sm">
-              {(["chat", "grade"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`border px-3 py-1 ${tab === t ? "border-[#004add] bg-[#004add] text-white" : "border-neutral-300"}`}>{t === "chat" ? "Reviewer" : "Grade"}</button>)}
+            <div role="tablist" className="mb-3 inline-flex gap-0.5 rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5 text-sm">
+              {(["chat", "grade"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-9 rounded-md px-3 font-medium transition-colors duration-150 ${tab === t ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>{t === "chat" ? "Reviewer" : "Grade"}</button>)}
             </div>
             <div className="min-h-0 flex-1">
               {tab === "chat" ? <ReviewChat sessionId={port.sessionId} /> : after.grade ? <EndScreen grade={after.grade} bestReferenceId={bestRef} nodeLabel={(id) => label(id)} scenario={{ ...scenario, referenceSolutions: after.refs ?? [] } as unknown as ScenarioPublic} dataModel={submittedModel} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Marking your design</p>}

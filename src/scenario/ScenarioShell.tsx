@@ -1,6 +1,7 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 import { useMemo, useState } from "react";
-import { RevisitList } from "@/src/explainer/Revisit";
+import { RevisitPills } from "./RevisitPills";
 import { createScenarioApi } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { BriefPanel, Markdown } from "./BriefPanel";
@@ -101,7 +102,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
         <a href={`/books/${scenario.book}/${scenario.chapter}`} className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
         <div className="flex min-w-0 justify-center"><StepRail current={step} submitted={submitted} onGo={go} /></div>
         <div className="flex items-center gap-3 justify-self-end">
-          {remaining !== null && <span className="t-caption hidden md:inline"><span className="num">{remaining}</span> AI sessions left today</span>}
+          {remaining !== null && <span className="t-caption hidden md:inline"><span className="num">{remaining}</span> AI {remaining === 1 ? "session" : "sessions"} left today</span>}
           <Countdown startedAt={startedAt} limitMin={scenario.timeLimitMin} />
         </div>
       </header>
@@ -118,21 +119,30 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
               onSubmitted: (sid) => { if (sid) setSessionId(sid); setSubmitted(true); setStep("reveal"); },
             }}
           /></div>
-      ) : (
+      ) : null}
+      {/* Draw, Run and Reveal: the step's way forward, in the same bar as the earlier steps. Reason's is
+          Submit, in its panel; Review is the end. */}
+      {showsBoard(step) && (step === "draw" || step === "run" || (step === "reveal" && submitted)) ? (
+        <div className={`flex shrink-0 items-center justify-end gap-3 border-t border-grid-major bg-paper py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] ${EDGE}`}>
+          <p className="t-caption me-auto hidden sm:block">{step === "draw" ? "Run it against the test cases when the design is ready." : step === "run" ? "Then say why it holds up, and submit." : "See the grade and talk it through."}</p>
+          <button type="button" onClick={next} className={primary("md", "w-full sm:w-auto")}>Continue to {STEP_LABEL[nextStep(step)]}</button>
+        </div>
+      ) : null}
+      {showsBoard(step) ? null : (
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <FlowPanes
             scenario={scenario}
             step={step}
             task={
-              step === "clarify" ? <><ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} /><RevisitList links={scenario.revisit} /></>
-              : step === "estimate" ? <><MissedFacts api={api} ensureSession={ensureSession} /><EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} /></>
+              step === "clarify" ? <><ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} /><RevisitPills links={scenario.revisit} /></>
+              : step === "estimate" ? <><EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} /><MissedFacts api={api} ensureSession={ensureSession} /></>
               : null
             }
           />
           {/* The one primary action stays in view, whatever the height of the screen. */}
           {/* The fade above it says there is more to scroll, rather than a line of text cut in half. */}
           <div className={`sticky bottom-0 flex justify-end border-t border-grid-major bg-paper py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-gradient-to-t before:from-[#f3f5f9] before:to-transparent ${EDGE}`}>
-            <button type="button" onClick={next} className="min-h-11 w-full rounded-[10px] bg-accent px-6 text-base font-semibold text-paper shadow-[2px_2px_0_#14181f] transition-[background-color,transform] duration-150 ease-out hover:bg-accent-hover active:scale-[0.97] sm:w-auto">
+            <button type="button" onClick={next} className={primary("lg", "w-full sm:w-auto")}>
               {step === "brief" ? "Start the clock" : `Continue to ${STEP_LABEL[nextStep(step)]}`}
             </button>
           </div>

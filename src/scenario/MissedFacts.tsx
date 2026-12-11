@@ -44,13 +44,14 @@ export function MissedFacts({ api, ensureSession }: { api: ScenarioApi; ensureSe
       live = false;
     };
   }, [api]);
-  // Signed out or over the limit: the estimates still work, so this list simply stays away.
-  if (failed) return null;
+  // Nothing until it arrives, so the estimate inputs never jump; signed out or over the limit, the
+  // estimates still work and this list simply stays away.
+  if (failed || !missed) return null;
   return (
-    <section aria-labelledby="missed-h" className="mb-6 rounded-lg border border-grid-major bg-[#f3f5f9] p-4">
+    <section aria-labelledby="missed-h" className="mt-6 rounded-lg border border-grid-major bg-[#f3f5f9] p-4">
       <h3 id="missed-h" className="t-title">What Clarify left open</h3>
       <p className="t-caption mt-1">An interviewer expects these asked. Carry each assumption into your estimates and say it in your notes.</p>
-      <div className="mt-3">{missed ? <MissedList missed={missed} /> : <p className="t-ui text-muted">Checking your questions</p>}</div>
+      <div className="mt-3"><MissedList missed={missed} /></div>
     </section>
   );
 }

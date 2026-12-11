@@ -40,3 +40,7 @@ export function ComponentIcon({ type, size = 20 }: { type: ComponentType; size?:
     </svg>
   );
 }
+
+// A profile id as people write it: "mysql" is MySQL, "claude_haiku" is Haiku.
+const NAMES: Record<string, string> = { aws_alb: "AWS ALB", aws_api_gateway: "API Gateway", claude_haiku: "Haiku", claude_sonnet: "Sonnet", gemini_flash_lite: "Flash Lite", redis_token_bucket: "Redis", s3: "S3", gcs: "GCS", mysql: "MySQL", postgres: "Postgres", postgresql: "PostgreSQL", dynamodb: "DynamoDB", mongodb: "MongoDB" };
+export const profileName = (p: string) => NAMES[p] ?? p.charAt(0).toUpperCase() + p.slice(1).replaceAll("_", " ");

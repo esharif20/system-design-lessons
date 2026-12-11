@@ -1,5 +1,6 @@
 "use client";
 // The one thing to do now and why it was picked, with the running totals beside it. What /today held.
+import { primary } from "@/src/ui/Button";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -19,7 +20,7 @@ export function CatalogueUpNext({ next, totals, children }: { next: Next | null;
             <>
               <p className="t-h2 mt-1">{next.title}</p>
               <p className="t-ui mt-1 text-muted">{next.why.charAt(0).toUpperCase() + next.why.slice(1)}. {next.meta}</p>
-              <Link href={problemHref(next.problemId, next.seed)} className="t-ui mt-3 inline-flex min-h-11 items-center rounded-lg bg-accent px-6 font-semibold text-paper transition-colors hover:bg-accent-hover">
+              <Link href={problemHref(next.problemId, next.seed)} className={primary("md", "mt-3")}>
                 Start<span className="sr-only"> {next.title}</span>
               </Link>
             </>

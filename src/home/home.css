@@ -18,20 +18,12 @@
 .home-hero > .home-frame { position: relative; z-index: 1; }
 /* the dots sit over the paper and under the copy; they never take the pointer from the page */
 .home-dots { position: absolute; inset: 0; pointer-events: none; opacity: 0.9; -webkit-mask-image: linear-gradient(to right, #000 0 45%, transparent 75%); mask-image: linear-gradient(to right, #000 0 45%, transparent 75%); }
-.home-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 40px 48px; align-items: center; }
+.home-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 28px 40px; align-items: center; }
 .home-hero-copy { max-inline-size: 34rem; }
 .home-h1 { font-family: var(--font-display); font-size: var(--t-display); line-height: 1.02; letter-spacing: -0.025em; font-weight: 400; text-wrap: balance; }
 .home-h1 em { font-style: italic; }
 .home-lede { margin-top: 22px; font-size: var(--t-lede); line-height: 1.55; color: var(--muted); text-wrap: pretty; max-inline-size: 30rem; }
 .home-cta { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
-.home-primary {
-  display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px;
-  background: var(--accent); color: var(--paper); font-weight: 600; border-radius: 10px;
-  box-shadow: 2px 2px 0 var(--ink); /* the owner-approved "pop": primary action only */
-  transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), background-color 150ms;
-}
-.home-primary:hover { background: var(--accent-hover); transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
-.home-primary:active { transform: translate(1px, 1px) scale(0.97); box-shadow: 1px 1px 0 var(--ink); }
 .home-proof { margin-top: 24px; font-size: var(--t-label); color: var(--muted); }
 .home-proof span { font-variant-numeric: tabular-nums; }
 
@@ -49,7 +41,7 @@
 .hs-chip[data-level="bad"] b { color: var(--bad); }
 .hs-stage {
   position: relative; overflow: hidden; background: var(--paper); border-radius: 10px;
-  aspect-ratio: 4 / 5; max-height: 64dvh; width: 100%;
+  aspect-ratio: 1 / 1; max-height: 46svh; width: 100%; /* phones: the diagram and its Load slider fit one screen (Neon §5) */
 }
 .hs-stage .scn-stage { position: absolute; inset: 0; }
 .hs-control { display: flex; align-items: center; gap: 14px; background: var(--paper); border-radius: 10px; padding: 8px 16px; }
@@ -155,7 +147,7 @@
   .hiw-cards { display: none; }
   /* The pin's height plus one row of scroll per step: the section releases one row after the last
      step, with no band of pinned scrolling after it. */
-  .hiw-track { --pin: calc(100svh - var(--nav-h)); display: block; position: relative; height: calc(var(--pin) + var(--steps) * 38svh); }
+  .hiw-track { --pin: calc(100svh - var(--nav-h)); display: block; position: relative; height: calc(var(--pin) + var(--steps) * 22svh); } /* Neon §5: a shorter runway, ~1.8 screens for eight steps */
   .hiw-pin {
     position: sticky; top: var(--nav-h); height: var(--pin); padding-block: clamp(12px, 3svh, 48px);
     display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); grid-template-rows: minmax(0, 1fr); gap: 40px; align-items: stretch;

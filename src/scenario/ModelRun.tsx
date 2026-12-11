@@ -1,6 +1,7 @@
 "use client";
 // The Run step of a scenario graded by model (ADR 0009): there is no traffic to simulate, so running
 // counts what each operation costs on the learner's data model and marks what code can mark.
+import { primary } from "@/src/ui/Button";
 import { conceptIn, type Revisit } from "@/src/explainer/links";
 import { RevisitLink } from "@/src/explainer/Revisit";
 import { useState } from "react";
@@ -45,7 +46,7 @@ export function ModelRun({ scenario, model, warnings, check = checkModel }: Prop
   return (
     <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t border-accent bg-paper p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button type="button" onClick={run} disabled={busy || !model} className="min-h-11 shrink-0 rounded-[10px] bg-accent px-4 text-base font-semibold text-paper disabled:opacity-50 sm:text-sm">
+        <button type="button" onClick={run} disabled={busy || !model} className={primary("md", "shrink-0")}>
           {busy ? "Counting" : "Run my design"}
         </button>
         <p role="status" className="t-ui">

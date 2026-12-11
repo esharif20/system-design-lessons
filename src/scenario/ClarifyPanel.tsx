@@ -1,4 +1,5 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 import { useState } from "react";
 import type { ScenarioApi } from "./api";
 import { ErrorNotice } from "./Notice";
@@ -48,7 +49,7 @@ export function ClarifyPanel({ api, scenarioId, sessionId, onSession }: { api: S
       </ul>
       <form onSubmit={ask} className="mt-4 flex flex-col gap-2 sm:flex-row">
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} placeholder="Ask about the load, the data…" aria-label="Your question" className="min-h-11 min-w-0 flex-1 rounded-lg border border-grid-major bg-paper px-3 py-2 text-base" />
-        <button disabled={busy || !q.trim()} className="min-h-11 rounded-[10px] bg-accent px-5 py-2 font-semibold text-paper disabled:opacity-50">{busy ? "Asking" : "Ask"}</button>
+        <button disabled={busy || !q.trim()} className={primary()}>{busy ? "Asking" : "Ask"}</button>
       </form>
       {error !== null && <div className="mt-3"><ErrorNotice error={error} /></div>}
     </div>

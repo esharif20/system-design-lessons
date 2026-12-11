@@ -160,9 +160,10 @@ export default function EngineeringPage() {
 
           <Section id="next" title="What's next">
             <ul className="list-disc ps-5">
-              <li>A catalogue of design patterns, each with practice problems run in the simulator.</li>
-              <li>Feedback on the approach you took, with the numbers that show its trade-offs.</li>
-              <li>A tutor that follows what you have and have not mastered.</li>
+              {/* The pattern catalogue, approach feedback and tutor shipped with /practice; these are still ahead. */}
+              <li>Capstone scenarios for chapter 3, then the chapters after it.</li>
+              <li>AI Engineering as the second book on the shelf.</li>
+              <li>Calibrating the AI grade against human marks; until then every grade says it is unvalidated.</li>
             </ul>
           </Section>
         </div>

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Ask the book", robots: { index: fals
 
 async function OwnerOnly() {
   const user = await getSessionUser(await headers());
-  if (!isOwner(user)) return <p className="text-[15px] text-neutral-600">Ask the book is for the site owner only.</p>;
+  if (!isOwner(user)) return <p className="t-ui text-muted">Ask the book is for the site owner only.</p>;
   return <AskForm />;
 }
 
@@ -21,12 +21,14 @@ export default function AskPage() {
   return (
     <main className="flex-1 bg-[#f3f5f9]">
       <div className="mx-auto w-full max-w-3xl px-[clamp(16px,2.5vw,40px)] pb-16 pt-8 lg:pt-12">
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">Ask the book</h1>
-        <p className="mt-2 text-[15px] text-neutral-600">
+        <h1 className="t-h1">Ask the book</h1>
+        <p className="t-lede mt-3 max-w-[60ch] text-muted">
           Answers come only from retrieved passages. Each sentence cites its passages; click a citation to read it.
         </p>
-        <div className="mt-6">
-          <Suspense fallback={<p className="text-[15px] text-neutral-500">Checking who you are…</p>}>
+        {/* The form is the rag lane's (src/rag/AskForm); its field and button take the site's styles from
+            here, so /ask matches every other page without touching that file. */}
+        <div className="mt-6 rounded-[10px] bg-paper p-5 sm:p-6 [&_textarea]:resize-none! [&_textarea]:border-grid-major! [&_textarea]:bg-paper! [&_textarea]:focus:border-accent! [&_form>button]:inline-flex! [&_form>button]:min-h-11! [&_form>button]:items-center! [&_form>button]:bg-accent! [&_form>button]:px-5! [&_form>button]:font-semibold! [&_form>button]:shadow-[0_1px_2px_rgb(20_24_31/0.16),0_4px_12px_-6px_rgb(0_74_221/0.45)]! [&_form>button]:transition-[background-color,transform]! [&_form>button]:hover:bg-accent-hover! [&_form>button]:active:scale-[0.97]!">
+          <Suspense fallback={<p className="t-ui text-muted">Checking who you are…</p>}>
             <OwnerOnly />
           </Suspense>
         </div>

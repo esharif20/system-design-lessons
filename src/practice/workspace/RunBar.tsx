@@ -1,6 +1,7 @@
 "use client";
 // The run bar docked under the board: every requirement as a chip before a run, each turned pass or
 // fail with the number the run got after it, and the Run button.
+import { primary } from "@/src/ui/Button";
 import type { ReactNode } from "react";
 import type { TestCase } from "@/src/contracts";
 import { chipSummary, type ChipState } from "./requirements";
@@ -41,7 +42,7 @@ export function RunButton({ onRun, busy, ran, disabled, label }: { onRun: () => 
       type="button"
       onClick={onRun}
       disabled={busy || disabled}
-      className="min-h-11 shrink-0 rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-[background-color,transform,box-shadow] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-50 motion-reduce:transition-none"
+      className={primary("md", "shrink-0")}
     >
       {busy ? "Running" : label ?? (ran ? "Run again" : "Run")}
     </button>

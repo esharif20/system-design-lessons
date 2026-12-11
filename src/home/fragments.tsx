@@ -64,12 +64,13 @@ export function Fragment({ n, brief }: { n: number; brief: Brief }) {
         <Window title="Brief" meta={<span className="frag-chip num">{brief.timeLimitMin} min</span>}>
           <p className="frag-h">{brief.title}</p>
           <ul className="frag-facts">
-            <li className="fx" style={at(0.05)}><b className="num">50M</b><span>registered users</span></li>
-            <li className="fx" style={at(0.15)}><b className="num">10M</b><span>use it each day</span></li>
-            <li className="fx" style={at(0.25)}><b className="num">20×</b><span>timeline opens a day each</span></li>
-            <li className="fx" style={at(0.35)}><b className="num">75</b><span>followers on average; a few have millions</span></li>
+            {/* What the brief itself gives (GH-87): the rest is asked for in Clarify. */}
+            <li className="fx" style={at(0.05)}><b className="num">50M</b><span>registered accounts</span></li>
+            <li className="fx" style={at(0.15)}><b className="num">800</b><span>entries in a cached timeline</span></li>
+            <li className="fx" style={at(0.25)}><b className="num">8 B</b><span>per cached entry</span></li>
+            <li className="fx" style={at(0.35)}><b className="num">?</b><span>everything else: ask the interviewer</span></li>
           </ul>
-          <p className="frag-ops fx" style={at(0.5)}>Two operations: <b>post a message</b> and <b>read the home timeline</b>.</p>
+          <p className="frag-ops fx" style={at(0.5)}>The operations: <b>post a message</b> and <b>read the home timeline</b>.</p>
         </Window>
       );
     case 2:

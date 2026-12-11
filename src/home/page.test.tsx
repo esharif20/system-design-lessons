@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Home from "@/app/page";
+import { loadProblems } from "@/src/problems/load";
 import { homeCounts } from "./counts";
 import { fmtMs } from "./heroModel";
 import { RPS_RANGE, liveStats } from "./miniSim";
@@ -12,7 +13,7 @@ describe("homepage markup", () => {
   it("has the headline, both buttons and the proof line from live counts", () => {
     expect(html).toContain("Design the system. Then run it");
     expect(html).toContain("Start chapter 1");
-    expect(html).toContain(`aria-label="1 book · ${homeCounts().scenarios} live scenarios · free"`);
+    expect(html).toContain(`aria-label="1 book · ${homeCounts().scenarios} live scenarios · ${loadProblems().length} practice problems · free"`);
   });
   it("renders the h1 visible on the server", () => {
     expect(html).toMatch(/<h1 class="home-h1">Design the system\. Then run it\.<\/h1>/);

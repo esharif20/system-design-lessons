@@ -15,7 +15,8 @@ describe("EntityInspector", () => {
   it("chooses the database that keeps an entity", () => {
     const onPatch = vi.fn();
     render(<EntityInspector entityId="user" domain={domain} card={{ id: "user" }} stores={stores} onPatch={onPatch} />);
-    fireEvent.change(screen.getByLabelText("Kept in"), { target: { value: "db" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Kept in/ }));
+    fireEvent.click(screen.getByRole("option", { name: "Profiles DB" }));
     expect(onPatch).toHaveBeenCalledWith({ store: "db" });
     expect(screen.getByText(/About 1,000 records \(example size, ours\)/)).toBeTruthy();
   });
@@ -40,7 +41,8 @@ describe("StoreKind", () => {
   it("sets a database's data model", () => {
     const onKind = vi.fn();
     render(<StoreKind kind="relational" onKind={onKind} />);
-    fireEvent.change(screen.getByLabelText("Data model"), { target: { value: "graph" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Data model/ }));
+    fireEvent.click(screen.getByRole("option", { name: /graph/i }));
     expect(onKind).toHaveBeenCalledWith("graph");
   });
 });

@@ -8,8 +8,8 @@ import { PARAM_FIELDS, profilesFor, type ParamField } from "@/src/scenario/board
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { Segmented } from "./Segmented";
 
-const NAMES: Record<string, string> = { aws_alb: "AWS ALB", aws_api_gateway: "API Gateway", claude_haiku: "Haiku", claude_sonnet: "Sonnet", gemini_flash_lite: "Flash Lite", redis_token_bucket: "Redis", s3: "S3", gcs: "GCS", mysql: "MySQL", postgres: "Postgres", postgresql: "PostgreSQL", dynamodb: "DynamoDB", mongodb: "MongoDB" };
-export const profileName = (p: string) => NAMES[p] ?? p.charAt(0).toUpperCase() + p.slice(1).replaceAll("_", " ");
+export { profileName } from "@/src/scenario/componentMeta";
+import { profileName } from "@/src/scenario/componentMeta";
 
 // A share moves in fives; everything else by its field's step.
 const stepOf = (f: ParamField) => (f.key === "hitRate" ? 0.05 : f.step);
