@@ -41,7 +41,8 @@ it("asks first, keeps the actions off until the run, then answers in words", asy
   // reduced motion: no playback, the end of the run at once
   await waitFor(() => expect(answer()).toContain("Not quite: keeps up."), wait);
   expect(answer()).toContain("The group kept up");
-  expect(onRun).toHaveBeenCalledTimes(1);
+  // onRun fires from an effect after the answer paints; under load the two can land a tick apart.
+  await waitFor(() => expect(onRun).toHaveBeenCalledTimes(1), wait);
   expect(document.querySelectorAll("[data-partition]")).toHaveLength(6);
   expect(screen.getByRole("img", { name: /Messages waiting, by partition/ })).toBeTruthy();
 });
