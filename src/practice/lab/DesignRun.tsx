@@ -194,7 +194,7 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
   }, [playing]);
 
   const queued = run.nodes.find((n) => n.queue);
-  const phase = run.fault ? (t < FAULT_AT ? "Before the fault" : `After: ${faultLabel(run.fault, labelOf)}`) : `${Math.round(t * QUEUE_SECONDS)} s of ${QUEUE_SECONDS} s`;
+  const phase = run.fault ? (t < FAULT_AT ? "Before the fault" : `After: ${faultLabel(run.fault, labelOf)}`) : queued ? `${Math.round(t * QUEUE_SECONDS)} s of ${QUEUE_SECONDS} s` : "Steady load";
   return (
     <figure className="m-0 grid gap-2" data-design-replay>
       <div className="relative h-[260px] overflow-hidden border border-grid-major bg-white sm:h-[340px]">

@@ -52,7 +52,7 @@ export function designFrame(graph: DesignGraph, run: DesignRun, t: number): View
       util[n.id] = u;
       if (!n.cache) tags[n.id] = `${per(a)}/s of ${per(n.capacity)}`;
       if (u >= 1) {
-        flags.push({ at: n.id, text: `over capacity, ${pct(u)}`, level: "bad" });
+        flags.push({ at: n.id, text: "over capacity", level: "bad" });
         held[n.id] = Math.min(8, Math.ceil((u - 1) * 10) + 1);
       }
     }
