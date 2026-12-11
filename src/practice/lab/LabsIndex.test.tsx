@@ -54,7 +54,7 @@ it("starts the LFU challenge on LFU, so it is not solved before the learner acts
 it("opens one lab at a time from its card, and keeps it in the hash", () => {
   render(<LabsIndex />);
   const cards = within(screen.getByRole("navigation", { name: "Labs" }));
-  for (const t of ["Caches", "Indexes", "Storage engines"]) expect(cards.getByRole("button", { name: new RegExp(`^${t}`) })).toBeTruthy();
+  for (const t of ["Caches", "Indexes", "Storage engines", "Queues"]) expect(cards.getByRole("button", { name: new RegExp(`^${t}`) })).toBeTruthy();
   expect(screen.getByRole("region", { name: "Cache lab" })).toBeTruthy();
   expect(screen.queryByRole("region", { name: "Postgres lab" })).toBeNull();
   fireEvent.click(cards.getByRole("button", { name: /^Indexes/ }));
@@ -62,4 +62,11 @@ it("opens one lab at a time from its card, and keeps it in the hash", () => {
   expect(screen.queryByRole("region", { name: "Cache lab" })).toBeNull();
   expect(location.hash).toBe("#indexes");
   expect(cards.getByRole("button", { name: /^Indexes/ }).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("opens the queue lab from its card", () => {
+  render(<LabsIndex />);
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Labs" })).getByRole("button", { name: /^Queues/ }));
+  expect(screen.getByRole("heading", { name: "Queues and consumers" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Cache lab" })).toBeNull();
 });
