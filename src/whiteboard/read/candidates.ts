@@ -7,7 +7,7 @@ import type { Suggestion } from "./suggest";
 // The same suggestion on the same element always has the same key, so a rejection outlives a redraw.
 export function keyOf(s: Suggestion): string {
   const on = "elementId" in s && s.kind !== "bind" ? s.elementId : (s as { arrowId: string }).arrowId;
-  const what = s.kind === "node" ? `${s.type}/${s.profile}` : s.kind === "bind" ? `${s.end}>${s.elementId}` : s.kind === "edge" ? JSON.stringify(s.patch) : s.kind === "params" ? JSON.stringify(s.params) : "";
+  const what = s.kind === "node" ? `${s.type}/${s.profile}` : s.kind === "bind" ? `${s.end}>${s.elementId}` : s.kind === "edge" ? JSON.stringify(s.patch) : s.kind === "params" ? JSON.stringify(s.params) : s.kind === "line" ? `${s.from}>${s.to}` : "";
   return `${s.kind}:${on}:${cyrb53(what)}`;
 }
 

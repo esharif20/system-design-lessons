@@ -115,3 +115,72 @@ it("an accepted attach also lists the arrow on the box, so the canvas moves them
   const db = accept(els, suggest(els)).find((e) => e.id === "db") as unknown as { boundElements: { id: string }[] };
   expect(db.boundElements.map((b) => b.id)).toEqual(["other", "a"]);
 });
+
+// GH-98: what real drawings showed the reader missing.
+describe("reading real drawings (GH-98)", () => {
+  const at = (x: number, y: number) => ({ x, y, width: 100, height: 60 });
+  const ops = [{ name: "view_page", kind: "read" as const }, { name: "seat_map", kind: "read" as const }, { name: "hold_seat", kind: "write" as const }];
+
+  it("names operations in the learner's words", async () => {
+    const { opsNamed } = await import("./suggest");
+    const names = (label: string) => opsNamed(label.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), ops).map((o) => o.name);
+    expect(names("page")).toEqual(["view_page"]);
+    expect(names("seat map")).toEqual(["seat_map"]);
+    expect(names("hold")).toEqual(["hold_seat"]);
+    expect(names("page, seat map")).toEqual(["view_page", "seat_map"]);
+    expect(names("seat")).toEqual([]); // two operations share the word
+    expect(names("origin")).toEqual([]);
+  });
+
+  it("reads a box nothing calls as the client, and an unknown name on the path as a service", () => {
+    const els = [...box("app", "app", at(0, 0)), ...box("rides", "rides", at(200, 0)), comp("db", "database", at(400, 0)), arrow("a1", "app", "rides"), arrow("a2", "rides", "db")] as CanvasElement[];
+    const s = suggest(els).filter((x) => x.kind === "node");
+    expect(s).toEqual([expect.objectContaining({ elementId: "app", type: "client" }), expect.objectContaining({ elementId: "rides", type: "app_server" })]);
+  });
+
+  it("keeps 'app' a service when the board already has a client", () => {
+    const els = [...box("u", "Users", at(0, 0)), ...box("app", "app", at(200, 0)), arrow("a1", "app", "u")] as CanvasElement[];
+    expect(suggest(els).find((x) => x.kind === "node" && x.elementId === "app")).toMatchObject({ type: "app_server" });
+  });
+
+  it("reads copies of a box as instances of one component, and moves their arrows to it", () => {
+    const els = [comp("q", "queue", at(0, 0)), ...box("m1", "matcher", at(200, 0)), ...box("m2", "matcher", at(210, 10)), ...box("m3", "matcher", at(220, 20)), arrow("a", "q", "m1"), arrow("b", "m3", "q")] as CanvasElement[];
+    const s = suggest(els);
+    const p = s.find((x) => x.kind === "params")!;
+    expect(p).toMatchObject({ elementId: "m1", params: { instances: 3 } });
+    expect([...(p as { copies: string[] }).copies].sort()).toEqual(["m2", "m3"]);
+    expect(s.filter((x) => x.kind === "node").map((x) => (x as { elementId: string }).elementId)).toEqual(["m1"]);
+    const g = canvasToGraph(accept(els, s)).graph;
+    expect(g.nodes.find((n) => n.id === "m1")?.params).toEqual({ instances: 3 });
+    expect(g.edges.map((e) => [e.from, e.to])).toEqual([["q", "m1"], ["m1", "q"]]);
+  });
+
+  it("binds an end up to 64 px away only when one box is clearly nearest", () => {
+    const near = [comp("app", "app_server", at(0, 0)), comp("db", "database", at(300, 0)), arrow("a", "app", null, { x: 106, y: 30, width: 150, height: 0 })] as CanvasElement[];
+    expect(suggest(near)).toEqual([expect.objectContaining({ kind: "bind", elementId: "db" })]); // 44 px short
+    const unclear = [comp("app", "app_server", at(0, 0)), comp("db", "database", at(300, 0)), comp("c", "cache", at(300, 110)), arrow("a", "app", null, { x: 106, y: 30, width: 150, height: 45 })] as CanvasElement[];
+    expect(suggest(unclear)).toEqual([]);
+  });
+
+  it("offers to leave out a reply drawn between two services, by its label", () => {
+    const els = [comp("lb", "load_balancer"), comp("api", "app_server"), arrow("c", "lb", "api"), { ...arrow("r", "api", "lb"), id: "r" }, { id: "r_t", type: "text", containerId: "r", text: "200" }] as CanvasElement[];
+    expect(suggest(els)).toEqual([expect.objectContaining({ kind: "drop", arrowId: "r" })]);
+    expect(canvasToGraph(accept(els, suggest(els))).graph.edges.map((e) => e.id)).toEqual(["c"]);
+  });
+
+  it("reads a line between two components as a call, into the store", () => {
+    const els = [comp("w", "worker", at(0, 0)), comp("db", "database", at(300, 0)), { id: "l", type: "line", x: 350, y: 30, points: [[0, 0], [-245, 0]] }] as CanvasElement[];
+    const s = suggest(els);
+    expect(s).toEqual([expect.objectContaining({ kind: "line", arrowId: "l", from: "w", to: "db" })]);
+    const out = accept(els, s);
+    const l = out.find((e) => e.id === "l") as CanvasElement & { x: number; points: number[][] };
+    expect(l.type).toBe("arrow");
+    expect([l.x + l.points[0][0], l.x + l.points[1][0]]).toEqual([105, 350]); // drawn the other way, now runs from the worker
+    expect(canvasToGraph(out).graph.edges.map((e) => [e.from, e.to])).toEqual([["w", "db"]]);
+  });
+
+  it("a miss path runs after the cache call and carries what the cache call carries", () => {
+    const els = [comp("app", "app_server"), comp("c", "cache"), comp("db", "database"), { ...arrow("ac", "app", "c"), customData: { sdm: { id: "ac", ops: ["view_page"] } } }, arrow("ad", "app", "db"), { id: "ad_t", type: "text", containerId: "ad", text: "on a miss" }] as CanvasElement[];
+    expect(suggest(els, { ops })).toEqual([expect.objectContaining({ kind: "edge", arrowId: "ad", patch: { missOf: "ac", order: 1, ops: ["view_page"] } })]);
+  });
+});
