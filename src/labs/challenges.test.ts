@@ -1,7 +1,10 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POLICIES, traceCache, type CacheInput } from "./cache";
-import { CACHE_CHALLENGES, PG_CHALLENGES, type CacheOutcome } from "./challenges";
+import type { LsmSettings } from "@/src/contracts";
+import { CACHE_CHALLENGES, LSM_CHALLENGES, PG_CHALLENGES, type CacheOutcome } from "./challenges";
+import { runLsm } from "./lsm";
+import { toConfig } from "./lsmGrade";
 import { labInput } from "./measured";
 import { explain, setIndexes, setupTable } from "./pg";
 
@@ -56,5 +59,28 @@ describe("Postgres challenges", () => {
     const good = await run([c.lab.indexes.at(-1)!]);
     expect(c.passed(good)).toBe(true);
     expect(c.done(good).length).toBeGreaterThan(20);
+  }, 30_000);
+});
+
+describe("LSM challenges", () => {
+  const counters = (id: string, over: LsmSettings = {}) => {
+    const c = LSM_CHALLENGES.find((x) => x.id === id)!;
+    return { c, k: runLsm(toConfig({ ...c.start, ...over }), c.workload).counters };
+  };
+  it.each([
+    ["free-names", { bitsPerKey: 10 }],
+    ["write-heavy", { engine: "lsm", compaction: "tiered" }],
+    ["keep-up", { compactionRate: 12 }],
+  ] as const)("%s fails at the start and passes with the right change", (id, fix) => {
+    const start = counters(id);
+    expect(start.c.passed(start.k)).toBe(false);
+    const fixed = counters(id, fix as LsmSettings);
+    expect(fixed.c.passed(fixed.k)).toBe(true);
+    expect(fixed.c.done(fixed.k).length).toBeGreaterThan(20);
+  }, 30_000);
+
+  it("write-heavy is not passed by levelled compaction", () => {
+    const { c, k } = counters("write-heavy", { engine: "lsm", compaction: "levelled" });
+    expect(c.passed(k)).toBe(false);
   }, 30_000);
 });

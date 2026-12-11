@@ -1,5 +1,7 @@
 // Guided challenges for the /labs page. Each is checked on seeded counts or on the plan Postgres
 // chose, never on a time, so a pass on one machine is a pass on every machine.
+import type { LsmSettings } from "@/src/contracts";
+import type { LsmCounters, LsmWorkload } from "./lsm";
 import type { CacheInput, CacheResult } from "./cache";
 import type { CacheTraffic } from "./measured";
 import type { Explained, PlanStep } from "./pg";
@@ -88,5 +90,51 @@ export const PG_CHALLENGES: PgChallenge[] = [
     },
     passed: (e) => e.rowsRead <= 1_000 && e.indexesUsed.length > 0,
     done: () => "The B-tree keeps keys in order, so the range is one walk down the tree and along the leaves. A hash index scatters neighbouring keys, so Postgres falls back to reading every row.",
+  },
+];
+
+// LSM lab challenges (GH-88), checked on the engine's seeded counters. Each starts from a design that
+// does not pass, so nothing is solved before the learner changes something.
+
+export type LsmControlName = "engine" | "compaction" | "memtableKeys" | "bitsPerKey" | "compactionRate" | "pageBytes";
+export type LsmChallenge = { id: string; title: string; brief: string; workload: LsmWorkload; start: LsmSettings; controls: LsmControlName[]; passed: (k: LsmCounters) => boolean; done: (k: LsmCounters) => string };
+
+const kb = (b: number) => `${Math.round(b / 1024)} KB`;
+export const LSM_FREE: Pick<LsmChallenge, "workload" | "start" | "controls"> = {
+  workload: { ops: 100_000, writeShare: 0.6, deleteShare: 0.05, absentShare: 0.3, keyspace: 100_000, skew: 0.8, seed: 1 },
+  start: { engine: "lsm", compaction: "tiered", memtableKeys: 1000, bitsPerKey: 10, compactionRate: null },
+  controls: ["engine", "compaction", "memtableKeys", "bitsPerKey", "compactionRate"],
+};
+
+export const LSM_CHALLENGES: LsmChallenge[] = [
+  {
+    id: "free-names",
+    title: "Free names, cheaply",
+    brief: "Nine reads in ten ask for a key that was never written. Get the average below 0.15 disk reads for those, with the filters in under 32 KB.",
+    workload: { ops: 100_000, writeShare: 0.2, deleteShare: 0, absentShare: 0.9, keyspace: 50_000, skew: 0, seed: 1 },
+    start: { engine: "lsm", compaction: "tiered", fanout: 10, memtableKeys: 500, bitsPerKey: 0, compactionRate: null },
+    controls: ["bitsPerKey", "memtableKeys"],
+    passed: (k) => k.absentReadAmp <= 0.15 && k.bloomBytes <= 32_768,
+    done: (k) => `${k.absentReadAmp.toFixed(2)} disk reads per missing key with ${kb(k.bloomBytes)} of filters. A filter answers "definitely not here" for most SSTables, so they are never read.`,
+  },
+  {
+    id: "write-heavy",
+    title: "Write-heavy: pick the compaction",
+    brief: "Almost every operation is a write of a new key. Find the setting that writes at most 5 bytes to disk for every byte the application writes.",
+    workload: { ops: 100_000, writeShare: 0.95, deleteShare: 0, absentShare: 0, keyspace: 1_000_000, skew: 0, seed: 1 },
+    start: { engine: "btree", compaction: "levelled", memtableKeys: 2000, bitsPerKey: 10, compactionRate: null },
+    controls: ["engine", "compaction"],
+    passed: (k) => k.writeAmp <= 5,
+    done: (k) => `${k.writeAmp.toFixed(1)} bytes written per byte: size-tiered compaction rewrites data fewer times than levelled, and far fewer than a B-tree rewriting a whole page per update.`,
+  },
+  {
+    id: "keep-up",
+    title: "Keep compaction caught up",
+    brief: "Compaction gets 3 bytes of disk bandwidth for each byte written, and it is falling behind. End the run with at most 1 MB still waiting and at most 10 SSTables.",
+    workload: { ops: 150_000, writeShare: 0.8, deleteShare: 0, absentShare: 0.2, keyspace: 200_000, skew: 0.5, seed: 1 },
+    start: { engine: "lsm", compaction: "levelled", memtableKeys: 1000, bitsPerKey: 10, compactionRate: 3 },
+    controls: ["compaction", "compactionRate", "memtableKeys"],
+    passed: (k) => k.debtBytes <= 1_048_576 && k.runs <= 10,
+    done: (k) => `${kb(k.debtBytes)} waiting and ${k.runs} SSTables at the end. Compaction shares the disk with incoming writes; give it too little and the backlog only grows.`,
   },
 ];

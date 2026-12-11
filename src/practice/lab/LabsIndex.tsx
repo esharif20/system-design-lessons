@@ -2,7 +2,9 @@
 // The /labs page body: both labs in free play, each with three guided challenges. A challenge is
 // solved on seeded counts or on the plan Postgres chose, and remembered on this device.
 import { useCallback, useEffect, useState } from "react";
-import { CACHE_CHALLENGES, PG_CHALLENGES, type CacheOutcome } from "@/src/labs/challenges";
+import { CACHE_CHALLENGES, LSM_CHALLENGES, LSM_FREE, PG_CHALLENGES, type CacheOutcome } from "@/src/labs/challenges";
+import type { LsmCounters } from "@/src/labs/lsm";
+import { LsmLab } from "./LsmLab";
 import type { Explained } from "@/src/labs/pg";
 import { CacheLab } from "./CacheLab";
 import { PgLab, type PgQuery } from "./PgLab";
@@ -46,6 +48,7 @@ export function LabsIndex() {
     <div className="grid gap-12">
       <CacheSection solved={solved} mark={mark} />
       <PgSection solved={solved} mark={mark} />
+      <LsmSection solved={solved} mark={mark} />
     </div>
   );
 }
@@ -148,6 +151,34 @@ function PgSection({ solved, mark }: { solved: string[]; mark: (id: string) => v
         onRun={onRun}
         title={challenge ? challenge.title : "Free play"}
       />
+    </section>
+  );
+}
+
+function LsmSection({ solved, mark }: { solved: string[]; mark: (id: string) => void }) {
+  const [tab, setTab] = useState(FREE);
+  const [done, setDone] = useState<string | null>(null);
+  const challenge = LSM_CHALLENGES.find((c) => c.id === tab);
+  const lab = challenge ?? LSM_FREE;
+  const onRun = useCallback(
+    (_: unknown, k: LsmCounters) => {
+      if (!challenge) return;
+      if (challenge.passed(k)) {
+        setDone(challenge.done(k));
+        mark(challenge.id);
+      } else setDone(null);
+    },
+    [challenge, mark],
+  );
+  return (
+    <section aria-labelledby="lsm-lab" className="grid gap-4">
+      <div>
+        <h2 id="lsm-lab" className="t-h3">Log-structured storage</h2>
+        <p className="t-ui mt-1 max-w-[70ch] text-muted">An LSM-tree writes to memory, flushes sorted files to disk and merges them in the background. Run a seeded workload through a small, real engine and watch the files flush and merge, then count what it cost: bytes written, disk reads per get, and compaction still waiting.</p>
+      </div>
+      <Tabs label="LSM lab" tabs={[{ id: FREE, title: "Free play" }, ...LSM_CHALLENGES]} current={tab} solved={solved} onPick={(id) => { setTab(id); setDone(null); }} />
+      {challenge && <Brief brief={challenge.brief} done={done} />}
+      <LsmLab key={tab} workload={lab.workload} start={lab.start} controls={lab.controls} onRun={onRun} title={challenge ? challenge.title : "Free play"} />
     </section>
   );
 }

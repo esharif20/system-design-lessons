@@ -13,12 +13,13 @@ export function settingsOf(p: LabProblem, chosen: LsmSettings = {}): LsmSettings
   return { ...spec(p).start, ...chosen };
 }
 
-export function configOf(p: LabProblem, chosen: LsmSettings = {}): LsmConfig {
-  const s = settingsOf(p, chosen);
+export function toConfig(s: LsmSettings): LsmConfig {
   const { compactionRate, ...rest } = s;
   const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) as Partial<LsmConfig>;
   return { ...DEFAULT_CONFIG, ...defined, compactionRate: compactionRate === undefined || compactionRate === null ? Infinity : compactionRate };
 }
+
+export const configOf = (p: LabProblem, chosen: LsmSettings = {}): LsmConfig => toConfig(settingsOf(p, chosen));
 
 export function workloadOf(p: LabProblem): LsmWorkload {
   const w = spec(p).workload;

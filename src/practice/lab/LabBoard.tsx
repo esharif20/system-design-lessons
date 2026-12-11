@@ -18,6 +18,10 @@ import { PhoneRunBar, RunBar } from "../workspace/RunBar";
 import { RunsList } from "../workspace/RunsList";
 import { addRun, sessionStore, useSessionRuns } from "../workspace/sessionRuns";
 import { LockedApproaches, useWorkspace, Workspace, type Frame } from "../workspace/Workspace";
+import type { LsmSettings } from "@/src/contracts";
+import type { LsmCounters } from "@/src/labs/lsm";
+import { checkLsm, classifyLsm, settingsOf, workloadOf } from "@/src/labs/lsmGrade";
+import { LsmLab } from "./LsmLab";
 import { nameOf, PgLab } from "./PgLab";
 import type { PgRun } from "./usePgRun";
 
@@ -34,19 +38,23 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
   const ws = useWorkspace();
   const { record } = useAttempt(problem);
   const log = useSessionRuns(problem.id);
-  const [latest, setLatest] = useState<PgRun | null>(null);
-  const [checked, setChecked] = useState<{ run: PgRun; verdicts: LabVerdict[]; match: ReturnType<typeof classifyLab>["match"] } | null>(null);
+  // The latest run from either lab, already checked and recognised; "Check" records it.
+  const [latest, setLatest] = useState<Graded | null>(null);
+  const [checked, setChecked] = useState<Graded | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const spec = useMemo(() => ({ ...problem.lab!.pg!, indexes: candidatesOf(problem) }), [problem]);
+  const pg = problem.lab?.pg;
+  const lsm = problem.lab?.lsm;
+  const spec = useMemo(() => (pg ? { ...pg, indexes: candidatesOf(problem) } : null), [pg, problem]);
   const queryOf = useCallback((chosen: string[]) => queryFor(problem, chosen), [problem]);
-  const live = latest ? checkLab(problem.labChecks, latest.explained) : null;
+  const onPg = useCallback((run: PgRun) => setLatest({ verdicts: checkLab(problem.labChecks, run.explained), match: classifyLab(problem, run.indexes).match, own: `Your own choice: ${run.indexes.map(nameOf).join(", ") || "no index"}` }), [problem]);
+  const onLsm = useCallback((settings: LsmSettings, counters: LsmCounters) => setLatest({ verdicts: checkLsm(problem.labChecks, counters), match: classifyLsm(problem, settings).match, own: "Settings of your own" }), [problem]);
+  const live = latest?.verdicts ?? null;
 
   function check() {
     if (!latest) return;
-    const verdicts = checkLab(problem.labChecks, latest.explained);
+    const { verdicts, match } = latest;
     const passed = verdicts.every((v) => v.passed);
-    const { match } = classifyLab(problem, latest.indexes);
-    setChecked({ run: latest, verdicts, match });
+    setChecked(latest);
     saveResult(problem.id, match.kind === "approach" ? match.id : null, passed);
     record(passed);
     const title = titleOf(problem, match.id);
@@ -59,7 +67,7 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
   }
 
   const passed = !!checked && checked.verdicts.every((v) => v.passed);
-  const stale = !!checked && checked.run !== latest;
+  const stale = !!checked && checked !== latest;
   const locked = !showApproaches(passed && !stale, revealed);
   const chips = labChips(problem, live);
   const busy = false;
@@ -80,21 +88,25 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
       runs={<RunsList runs={log} />}
       board={
         <div className="absolute inset-0 overflow-y-auto p-3 md:p-5">
-          <PgLab lab={spec} queryOf={queryOf} onRun={setLatest} title="Postgres, on your machine" />
+          {spec ? (
+            <PgLab lab={spec} queryOf={queryOf} onRun={onPg} title="Postgres, on your machine" />
+          ) : lsm ? (
+            <LsmLab workload={workloadOf(problem)} start={settingsOf(problem)} controls={lsm.controls} onRun={onLsm} title="A storage engine, on your machine" />
+          ) : null}
         </div>
       }
       bar={
         <RunBar
           chips={chips} testCases={CASES} onRun={check} busy={busy} ran={!!checked} stale={stale} disabled={disabled} label={label}
-          note={!latest ? <p className="t-caption">Load Postgres, then choose indexes. Each choice runs EXPLAIN; Check records it.</p> : null}
+          note={!latest ? <p className="t-caption">{pg ? "Load Postgres, then choose indexes. Each choice runs EXPLAIN; Check records it." : "Change the engine's settings. Each change reruns the workload; Check records it."}</p> : null}
         />
       }
       phoneBar={<PhoneRunBar chips={chips} onRun={check} busy={busy} ran={!!checked} disabled={disabled} label={label} />}
-      resultEmpty="Load Postgres, pick indexes and check to see which design yours is."
+      resultEmpty={pg ? "Load Postgres, pick indexes and check to see which design yours is." : "Change the settings and check to see which design yours is."}
       drawer={checked ? (
         <ResultsDrawer
           passed={passed}
-          title={titleOf(problem, checked.match.id) ?? `Your own choice: ${checked.run.indexes.map(nameOf).join(", ") || "no index"}`}
+          title={titleOf(problem, checked.match.id) ?? checked.own}
           next={passed ? { md: "It meets every check. Open Approaches to see how it compares with the others.", tone: "done" } : { md: nextLine(checked.verdicts), tone: "fix" }}
           terms={terms}
         >
@@ -111,6 +123,8 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
     />
   );
 }
+
+type Graded = { verdicts: LabVerdict[]; match: ReturnType<typeof classifyLab>["match"]; own: string };
 
 const titleOf = (p: Problem, id: string) => [...p.approaches, ...p.wrong].find((d) => d.id === id)?.title;
 function whyOf(p: Problem, id: string) {
