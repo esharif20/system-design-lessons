@@ -6,7 +6,7 @@ import Link from "next/link";
 export const DESIGN_PROBLEMS = [
   { id: "one-database-melts", title: "One database melts", shows: "Add a cache and see how many reads it really takes off the database at your size." },
   { id: "cache-goes-down", title: "The cache goes down", shows: "Kill the cache mid-run and watch every read fall through to the database." },
-  { id: "burst-you-cannot-absorb", title: "A burst you cannot absorb", shows: "Put a queue in front and watch its real backlog grow, then drain, through a 10× spike." },
+  { id: "burst-you-cannot-absorb", title: "A burst you cannot absorb", shows: "Put a queue in front, send ten times the traffic, and watch how far its real backlog grows." },
 ] as const;
 
 export function DesignRunSection() {
