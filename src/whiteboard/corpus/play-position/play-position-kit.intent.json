@@ -1,0 +1,138 @@
+{
+  "scenario": "slice.video-streaming.play-position",
+  "style": "kit",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "_ne9HaO_up1OyM-iVMYXo",
+      "type": "client",
+      "label": "Phones and TVs",
+      "params": {}
+    },
+    {
+      "elementId": "pJM9GcR5tjYsyp6gNRlYK",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "yw8WoSFEGFOywMXgQd5LS",
+      "type": "app_server",
+      "label": "Position service",
+      "params": {
+        "instances": 10
+      }
+    },
+    {
+      "elementId": "k8wXeQJsAOoNOfSGHhVYN",
+      "type": "cache",
+      "label": "Latest position",
+      "params": {
+        "instances": 4,
+        "hitRate": 0.97
+      }
+    },
+    {
+      "elementId": "fhOiEPcZuQkXouZ7MZ281",
+      "type": "queue",
+      "label": "Save log",
+      "params": {
+        "partitions": 24,
+        "consumers": 32
+      }
+    },
+    {
+      "elementId": "HwQXnB6H2wqzzv6H8HG23",
+      "type": "worker",
+      "label": "Writers",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "vjNsxzBXTmnWyhKCAKTI-",
+      "type": "database",
+      "label": "Position history",
+      "params": {
+        "shards": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "_ne9HaO_up1OyM-iVMYXo",
+      "to": "pJM9GcR5tjYsyp6gNRlYK",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "MU8RMRmAoAw94iSMX68yK"
+      ]
+    },
+    {
+      "from": "pJM9GcR5tjYsyp6gNRlYK",
+      "to": "yw8WoSFEGFOywMXgQd5LS",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "RzwyYHavGFgoV_HMd9ZP9"
+      ]
+    },
+    {
+      "from": "yw8WoSFEGFOywMXgQd5LS",
+      "to": "k8wXeQJsAOoNOfSGHhVYN",
+      "ops": [
+        "save_position",
+        "resume"
+      ],
+      "async": false,
+      "elementIds": [
+        "D-TBOjQIEjPTnIMsEzw2q"
+      ]
+    },
+    {
+      "from": "yw8WoSFEGFOywMXgQd5LS",
+      "to": "fhOiEPcZuQkXouZ7MZ281",
+      "ops": [
+        "save_position"
+      ],
+      "async": false,
+      "elementIds": [
+        "LRRUKMANAOMt71igkd7Cx"
+      ]
+    },
+    {
+      "from": "yw8WoSFEGFOywMXgQd5LS",
+      "to": "vjNsxzBXTmnWyhKCAKTI-",
+      "ops": [
+        "resume"
+      ],
+      "async": false,
+      "missOf": "k8wXeQJsAOoNOfSGHhVYN",
+      "elementIds": [
+        "sh2FB8KmBhRfPFh9fBh92"
+      ]
+    },
+    {
+      "from": "fhOiEPcZuQkXouZ7MZ281",
+      "to": "HwQXnB6H2wqzzv6H8HG23",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "WwscxMMUqLcfEH4MtC-so"
+      ]
+    },
+    {
+      "from": "HwQXnB6H2wqzzv6H8HG23",
+      "to": "vjNsxzBXTmnWyhKCAKTI-",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "jX5h7f9T6WEgjcreN6esu"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Latest position in a cache for resume, every save appended to a log that writers drain into the history store."
+}

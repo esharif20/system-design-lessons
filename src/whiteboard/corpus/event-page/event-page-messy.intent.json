@@ -1,0 +1,161 @@
+{
+  "scenario": "slice.ticketing.event-page",
+  "style": "messy",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "Fj2SXUHd3dwg_gmvL436Z",
+      "type": "client",
+      "label": "users",
+      "params": {}
+    },
+    {
+      "elementId": "Ehw-6Q80V27qbc0VSFuN2",
+      "type": "cdn",
+      "label": "cdn",
+      "params": {}
+    },
+    {
+      "elementId": "TgACyRwLZvvjhGD-8MoAJ",
+      "type": "rate_limiter",
+      "label": "queue-it",
+      "params": {
+        "rps": 1000
+      }
+    },
+    {
+      "elementId": "NQEDzQDqtGnWHZVmfKLbT",
+      "type": "load_balancer",
+      "label": "lb",
+      "params": {}
+    },
+    {
+      "elementId": "tMlKlXy8q0d9wqPFJ1Lqy",
+      "type": "app_server",
+      "label": "svc",
+      "params": {
+        "instances": 2
+      },
+      "copies": [
+        "MDXOZnV5aw99nCBXN566p"
+      ]
+    },
+    {
+      "elementId": "8PBZp93x0TRjNiWyjM5rb",
+      "type": "cache",
+      "label": "redis",
+      "params": {}
+    },
+    {
+      "elementId": "91ogB-TNAGoVhgFqmjEE7",
+      "type": "database",
+      "label": "pg",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "Fj2SXUHd3dwg_gmvL436Z",
+      "to": "Ehw-6Q80V27qbc0VSFuN2",
+      "ops": [
+        "view_page"
+      ],
+      "async": false,
+      "elementIds": [
+        "H_sH7skQYDnh8JyxJVSqe"
+      ]
+    },
+    {
+      "from": "Ehw-6Q80V27qbc0VSFuN2",
+      "to": "NQEDzQDqtGnWHZVmfKLbT",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "5WfGN47Ap89oZJKM7bj7G"
+      ]
+    },
+    {
+      "from": "Fj2SXUHd3dwg_gmvL436Z",
+      "to": "NQEDzQDqtGnWHZVmfKLbT",
+      "ops": [
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "W_iFHaVes3nHFBXk7T9G8"
+      ]
+    },
+    {
+      "from": "Fj2SXUHd3dwg_gmvL436Z",
+      "to": "TgACyRwLZvvjhGD-8MoAJ",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "D3JguUviJlospIzafqoy1"
+      ]
+    },
+    {
+      "from": "TgACyRwLZvvjhGD-8MoAJ",
+      "to": "NQEDzQDqtGnWHZVmfKLbT",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "0u-NND9BUqi9l4w_Xg8sN"
+      ]
+    },
+    {
+      "from": "NQEDzQDqtGnWHZVmfKLbT",
+      "to": "tMlKlXy8q0d9wqPFJ1Lqy",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "wwdh9hHslPLF0jSguGzLB"
+      ]
+    },
+    {
+      "from": "tMlKlXy8q0d9wqPFJ1Lqy",
+      "to": "8PBZp93x0TRjNiWyjM5rb",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "7UdxP7_iFPUggv7EuRSVM"
+      ]
+    },
+    {
+      "from": "tMlKlXy8q0d9wqPFJ1Lqy",
+      "to": "91ogB-TNAGoVhgFqmjEE7",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "missOf": "8PBZp93x0TRjNiWyjM5rb",
+      "elementIds": [
+        "WndxVaAYEmIMtXKUgfuJc"
+      ]
+    },
+    {
+      "from": "tMlKlXy8q0d9wqPFJ1Lqy",
+      "to": "91ogB-TNAGoVhgFqmjEE7",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "b4tkxeAxgHup8rKzLHoUS"
+      ]
+    }
+  ],
+  "ignore": [
+    "b_i29MjmDYDw--1Etlbty",
+    "nury-T45PRoQr_RTuuJI-",
+    "EMF5iR2-nHAjx2Rh7nHPF",
+    "dV9jMIEd87z6P4qcquHGI"
+  ],
+  "why": "Waiting-room design in shorthand: \"queue-it\" is the waiting room (a limiter, not a queue), a copied service box means two instances, a line from the CDN, an arrow short of the LB."
+}
