@@ -13,11 +13,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1). Four floors stacked top to bottom: the app's objects, a general-purpose model (JSON, tables or a graph), bytes, and signals in hardware. Above them sits the real world being modelled. A person token drops through, changing shape at each floor.
 
-**Text.** An app models the world as objects. To store them, it maps those objects onto a general-purpose **data model**. The database maps that model onto bytes, and hardware maps bytes onto physics. Each floor only has to understand the floor directly beneath it.
+**Text.** Your app needs somewhere to keep its users' profiles. Your code models them as objects and maps those onto a general-purpose **data model**. The database maps that model onto bytes, and hardware maps bytes onto physics. Each layer only has to understand the one beneath it.
 
-**Key idea.** Each layer hides the one below behind a cleaner model, so different teams can work at different layers.
+**Key idea.** Each layer hides the one below, so different teams can work at different layers.
 
-**Book example.** The book counts four layers: the developer's objects and APIs; a general model such as JSON or XML documents, relational tables or a graph; the database engineers' encoding of that model as bytes in memory, on disk or on the wire; and hardware turning bytes into currents, light pulses or magnetic fields. How the engine lays out the bytes decides which kinds of query and processing it can support. Big systems add more layers, such as APIs on top of APIs, but the idea is unchanged. This chapter is about the second layer. How engines store it is chapter 3.
+**Book example.** How the engine lays out the bytes decides which kinds of query and processing it can support. Big systems add more layers, such as APIs built on APIs, but the idea is the same. This chapter is about the second layer; how engines store it is chapter 3.
 
 **Ref.** DDIA 1e, ch. 2, Data Models and Query Languages.
 
@@ -25,11 +25,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), second pass. The same person token lands three times on the model floor: as a document, as rows in tables and as a small graph. Each shape gets a tick for some questions and a cross for others.
 
-**Text.** No model is neutral. Each one makes some tasks easy and fast and others clumsy or slow. Because the model shapes what the software above it can do, choosing it is one of the biggest design decisions.
+**Text.** No model is neutral. Each makes some tasks easy and fast and others clumsy or slow, so the model you pick shapes what your app can do.
 
-**Key idea.** Pick the data model to suit the application, because it decides which operations come easily.
+**Key idea.** Pick the data model to suit the application: it decides which operations come easily.
 
-**Book example.** The chapter opens with Wittgenstein: the limits of your language are the limits of your world. The quote comes from Wittgenstein's Tractatus Logico-Philosophicus (1922). Applied here, the model you store in limits what you can comfortably express. Learning even one model well takes real effort: there are whole shelves of books on relational modelling alone. The chapter compares the relational, document and graph models, and the query languages that go with them.
+**Book example.** The chapter opens with Wittgenstein's Tractatus Logico-Philosophicus (1922): the limits of your language are the limits of your world. Learning even one model well takes real effort; there are whole shelves of books on relational modelling alone.
 
 **Ref.** DDIA 1e, ch. 2, Data Models and Query Languages.
 
