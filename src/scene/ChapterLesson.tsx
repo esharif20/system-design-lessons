@@ -144,6 +144,8 @@ const Arrow = ({ dir }: { dir: "left" | "right" }) => (
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 0 }); // "30M", not en-GB's "30m"
 
+export const URL_SETTLE_MS = 300;
+
 export function ChapterLesson({ chapter, sections, terms, title, scenarios = [], tries = {}, startAt }: {
   chapter: string; // "ddia-1e/1"
   sections: LessonSection[];
@@ -219,12 +221,17 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
     setChoice(null);
   }, [items.length]);
 
-  // Keep the step in the URL, so a step can be shared and a reload returns to it.
+  // Keep the step in the URL, so a step can be shared and a reload returns to it. Written once the
+  // step settles: holding an arrow key changes step many times a second, and Safari throws after
+  // 100 replaceState calls in 10 s, which took the whole page down (owner report, 11 Dec 2026).
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("step", item.key);
-    url.searchParams.delete("scene");
-    window.history.replaceState(null, "", url);
+    const t = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("step", item.key);
+      url.searchParams.delete("scene");
+      try { window.history.replaceState(null, "", url); } catch { /* the browser refused: the URL just lags */ }
+    }, URL_SETTLE_MS);
+    return () => window.clearTimeout(t);
   }, [item.key]);
 
   useEffect(() => {

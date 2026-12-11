@@ -118,3 +118,21 @@ describe("inline code in lesson text", () => {
     expect(container.querySelector("code")).not.toBeNull();
   });
 });
+
+describe("holding an arrow key (owner report, 11 Dec 2026)", () => {
+  it("writes the URL once the step settles, and survives a browser that refuses replaceState", () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(window.history, "replaceState").mockImplementation(() => { throw new Error("Attempt to use history.replaceState() more than 100 times per 10 seconds"); });
+    try {
+      mount();
+      for (let k = 0; k < 150; k++) fireEvent.keyDown(window, { key: k < 75 ? "ArrowRight" : "ArrowLeft" });
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(1);
+      vi.advanceTimersByTime(1000);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(document.querySelector(".scn-step-title")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
