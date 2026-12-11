@@ -1,6 +1,7 @@
 // GH-89: which capstones vary, and the one place a variant id becomes a variant scenario.
 import { LEVELS, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
+import { eventPage } from "./eventPage";
 import { homeTimeline } from "./homeTimeline";
 import { llmLatency } from "./llmLatency";
 import { graphOrNot, profileStore, schemaEvolution } from "./modelScenarios";
@@ -18,6 +19,7 @@ export const VARIANTS: Record<string, VariantSpec> = {
   "ddia-1e.2.profile-store": profileStore,
   "ddia-1e.2.schema-evolution": schemaEvolution,
   ...atEveryLevel("slice.video-streaming.play-position", playPosition),
+  ...atEveryLevel("slice.ticketing.event-page", eventPage),
 };
 
 // What the page shows about the variant in play; absent for a scenario without knobs.

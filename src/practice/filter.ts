@@ -20,6 +20,15 @@ export function statusOf(id: string, due: ReadonlySet<string>, progress: Progres
   return id in last || progress.seen[id]?.length ? "tried" : "new";
 }
 
+// An interview slice as a card (GH-93): its id has no level or seed, which the attempts' ids add.
+export type System = { id: string; title: string; product: string; href: string; sketch?: Sketch };
+
+export function systemStatus(id: string, last: Readonly<Record<string, boolean>>): Status {
+  const mine = Object.keys(last).filter((k) => k.startsWith(`${id}.`));
+  if (mine.some((k) => last[k] === false)) return "solved";
+  return mine.length ? "tried" : "new";
+}
+
 // "" means any.
 export type Filter = { pattern: string; status: string; format: string; tier: string; time: string };
 export const NO_FILTER: Filter = { pattern: "", status: "", format: "", tier: "", time: "" };

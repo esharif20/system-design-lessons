@@ -1,8 +1,9 @@
 // The Practice index as cards: what each system looks like, what it is called and where you are
 // with it. Up next carries the blue outline.
 import Link from "next/link";
-import { STATUS_LABEL, type Row, type Status } from "../filter";
+import { STATUS_LABEL, type Status } from "../filter";
 import { Diagram } from "./Diagram";
+import type { Sketch } from "./sketch";
 
 const MARK: Record<Status, string> = { due: "text-accent", tried: "text-gold", solved: "text-good", new: "text-muted" };
 
@@ -20,17 +21,20 @@ function StatusMark({ status }: { status: Status }) {
   );
 }
 
-type Props = {
-  rows: Row[];
+export type Card = { id: string; title: string; status: Status; sketch?: Sketch };
+
+type Props<T extends Card> = {
+  label?: string; // the list's accessible name
+  rows: T[];
   numberOf: ReadonlyMap<string, number>; // the place in the whole list, so filtering keeps the numbers
-  category: (pattern: string) => string | undefined;
+  category: (row: T) => string | undefined;
   href: (id: string) => string;
   upNext: string | undefined;
 };
 
-export function ProblemCards({ rows, numberOf, category, href, upNext }: Props) {
+export function ProblemCards<T extends Card>({ label = "Problem cards", rows, numberOf, category, href, upNext }: Props<T>) {
   return (
-    <ol aria-label="Problem cards" className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-3">
+    <ol aria-label={label} className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-3">
       {rows.map((p) => (
         <li key={p.id} className="min-w-0">
           <Link
@@ -46,7 +50,7 @@ export function ProblemCards({ rows, numberOf, category, href, upNext }: Props) 
             <span className="mt-auto grid gap-0.5">
               <span className="t-ui font-semibold leading-snug">{p.title}</span>
               <span className="t-caption leading-snug">
-                {category(p.pattern)}
+                {category(p)}
                 {p.id === upNext && <span className="sr-only">, up next</span>}
               </span>
             </span>

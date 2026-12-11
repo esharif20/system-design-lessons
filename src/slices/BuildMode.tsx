@@ -25,11 +25,12 @@ const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 const MAX_REQUESTS = 5000;
 type PhoneTab = "doc" | "board" | "runs";
 
-function fmt(kind: string, v: number): string {
+export function fmt(kind: string, v: number): string {
   if (!Number.isFinite(v)) return "–";
   if (kind === "p99_below") return ms(v);
   if (kind === "error_rate_below") return `${+(v * 100).toFixed(2)}%`;
   if (kind === "monthly_cost_below") return formatGbp(v);
+  if (kind === "throughput_at_least") return `${Math.round(v).toLocaleString("en-GB")}/s`;
   return String(v);
 }
 
