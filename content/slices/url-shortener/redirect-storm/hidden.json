@@ -1,0 +1,204 @@
+{
+  "id": "slice.url-shortener.redirect-storm",
+  "_arithmetic": [
+    "400,000 redirects a second at the peak / 100 redirects per new link = 4,000 new links a second.",
+    "Cell: a tenth of the peak = 40,000 requests a second, 99 in 100 of them redirects.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many clicks arrive at the peak",
+      "answer": "About 400,000 clicks a second at the peak, across the whole service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 400,000 redirects a second at the peak."
+    },
+    {
+      "id": "f_ratio",
+      "topic": "how many links are made compared with clicks",
+      "answer": "About 100 redirects for every new link.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 100 redirects for each new link."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast a redirect must be",
+      "answer": "A redirect should answer within 20 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 20 ms at p99 for a redirect."
+    },
+    {
+      "id": "f_same",
+      "topic": "whether a short link can change",
+      "answer": "Once made, a short link always points to the same address, though we may switch it off.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a link's target never changes."
+    },
+    {
+      "id": "f_hot",
+      "topic": "whether some links are more popular than others",
+      "answer": "A few links take most of the clicks at any moment.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume a small set of links takes most clicks."
+    },
+    {
+      "id": "f_count",
+      "topic": "whether clicks must be counted",
+      "answer": "Yes. Link owners see their click counts, so every click has to reach us.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume every click must be counted."
+    },
+    {
+      "id": "f_alias",
+      "topic": "whether users may choose their own code",
+      "answer": "Paying users may choose an alias; everyone else gets a generated code.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,300 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,300 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "redirects_per_s",
+      "low": 300000,
+      "high": 500000
+    },
+    {
+      "id": "creates_per_s",
+      "low": 3000,
+      "high": 5000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_cache",
+      "check": "Redirects are answered from a cache, with the database behind it.",
+      "guide": "A cache the service reads first, filled on a miss.",
+      "component": "cache",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_code",
+      "check": "Says how a short code is generated without two links getting the same one.",
+      "guide": "A counter or range handed out to each server, or a random code with a uniqueness check on write.",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_b",
+      "check": "Names read replicas as the other way to take the reads and says why it was not chosen.",
+      "guide": "Says the number of replicas needed costs more than a cache that holds the hot links.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_miss",
+      "check": "Says what happens when the cache is lost.",
+      "guide": "Misses fall to the database; names warming, request coalescing or shedding.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the redirect rate worked out from the facts.",
+      "guide": "About 400,000 redirects a second at the peak, or the cell's 40,000, against what one database can read.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_request",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Follow one click. What does the browser send, and what exactly comes back?",
+      "good": "A request for the short code; a redirect status with the long address, or not found.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_code",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Two people create a link at the same instant. How do you stop them getting the same code?",
+      "good": "A counter or per-server ranges, or random codes checked by a unique constraint.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_cache",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cache"
+      },
+      "question": "Every click reaches your database. What do they have in common that you could use?",
+      "good": "The same few links, which never change: keep them in memory.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 20,
+        "op": "redirect"
+      },
+      "question": "A redirect took {p99} ms at p99 in {case}, against a 20 ms target. What is it waiting for?",
+      "good": "Names the saturated box and its queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the link gets twice as popular?",
+      "good": "That box saturates; says how to add capacity or take load off it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if you added read replicas and no cache? When would you choose that?",
+      "good": "When reads are spread over many links so a cache misses often; here they cost more than the budget.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_cold",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The cache restarts empty during the spike. What happens next?",
+      "good": "A stampede onto the database; coalesce identical misses, warm hot keys, shed creates.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_ten",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A link is switched off for abuse. How soon does every copy stop redirecting, and what did that cost you?",
+      "good": "Deletes or short expiry in the cache and any edge; names the trade against hit rate.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

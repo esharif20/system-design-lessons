@@ -1,0 +1,441 @@
+{
+  "id": "slice.rate-limiter.runaway-client",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "rate-limiter",
+    "title": "Rate limiter"
+  },
+  "slice": {
+    "id": "runaway-client",
+    "title": "A client stuck in a retry loop"
+  },
+  "title": "One client will not stop retrying",
+  "timeLimitMin": 35,
+  "briefMd": "One of our API's customers has shipped a bug: their program retries in a tight loop and is sending far more than it ever has. Everyone else is timing out. Design how the API stays usable for the others.",
+  "contextMd": "- The operations: **normal** requests from well-behaved clients, and **noisy** requests from the looping one.\n- Every request reads the database.\n- We can already tell clients apart by their API key.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "noisy_per_s",
+      "label": "Requests a second from the looping client",
+      "unit": "requests/s"
+    },
+    {
+      "id": "factor",
+      "label": "How many times its normal traffic that is",
+      "unit": "times"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "runaway-client",
+      "label": "One client in a retry loop: 55,000 requests a second in this cell",
+      "load": {
+        "rps": 55000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "normal",
+            "share": 0.0909090909,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "noisy",
+            "share": 0.9090909091,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "normal_p99",
+          "kind": "p99_below",
+          "op": "normal",
+          "ms": 30
+        },
+        {
+          "id": "answered",
+          "kind": "throughput_at_least",
+          "rps": 5500
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "no-limit",
+      "rank": 1,
+      "title": "Serve everything that arrives",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 3,
+              "serviceMs": 1
+            },
+            "label": "API servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Data"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Nothing says no, so the looping client takes the app servers and the database, and everyone else waits behind it."
+    },
+    {
+      "id": "scale-out",
+      "rank": 2,
+      "title": "Add app servers",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 8,
+              "serviceMs": 1
+            },
+            "label": "API servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Data"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "More app servers only move the queue to the database, and pay to serve a bug. The looping client grows to fill whatever you add."
+    },
+    {
+      "id": "per-client",
+      "rank": 3,
+      "title": "A token bucket for each client",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "rl",
+            "type": "rate_limiter",
+            "profile": "redis_token_bucket",
+            "params": {
+              "rps": 1000
+            },
+            "label": "Per-client limit"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 3,
+              "serviceMs": 1
+            },
+            "label": "API servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Data"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "normal"
+            ]
+          },
+          {
+            "id": "e_client_rl",
+            "from": "client",
+            "to": "rl",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "noisy"
+            ]
+          },
+          {
+            "id": "e_rl_lb",
+            "from": "rl",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A limit for each API key refuses the looping client's excess at the door, where refusing is cheap. Everyone within their own limit is untouched."
+    }
+  ],
+  "probes": [
+    {
+      "id": "db-slow",
+      "label": "The database slows to half its speed",
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "slow",
+          "factor": 2
+        }
+      ],
+      "lessonMd": "A limit set from what the database can take on a good day lets too much through on a bad one. Say how you would lower it, and who gets refused first."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: serve a normal request, and refuse a client that is over its limit.",
+      "useCases": [
+        "Refuse a client over its limit",
+        "Serve everyone else"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say which requests are refused and what the client is told.",
+      "costCapUsd": 1200
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from the per-client limit, the reply to a refused request, limits by plan and a burst allowance, and say which one you will go deep on.",
+      "useCases": [
+        "Refuse a client over its limit",
+        "Tell it when to retry",
+        "Different limits by plan",
+        "Allow a short burst"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the other way to limit, what it costs, and why you chose yours.",
+      "costCapUsd": 1200
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Refuse a client over its limit",
+        "Tell it when to retry",
+        "Different limits by plan",
+        "Allow a short burst"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: where the counters live, what happens when they are lost, and what you chose not to build.",
+      "costCapUsd": 1200
+    }
+  },
+  "pairs": [
+    {
+      "id": "per-client-or-global",
+      "a": {
+        "title": "A limit for each client",
+        "md": "Each API key has its own bucket. Only the client that is over its limit is refused."
+      },
+      "b": {
+        "title": "One limit for the whole API",
+        "md": "One bucket in front of everything, set to what the servers can take. Nothing to key by, and one counter to run."
+      },
+      "flipFact": "f_fair",
+      "flipMd": "The run cannot tell these apart: it checks the normal clients' latency and the total answered, and it does not know who was refused. One shared bucket fills with the looping client's requests, so normal clients are turned away along with it. B is only enough when it does not matter whose request is refused.",
+      "patch": []
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: problem breakdowns",
+      "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

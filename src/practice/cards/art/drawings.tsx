@@ -243,4 +243,37 @@ export const DRAWINGS: Record<string, ReactNode> = {
       </Key>
     </>
   ),
+  // A long ribbon goes through a ring and comes out as a short tag.
+  "slice.url-shortener.redirect-storm": (
+    <>
+      <path d="M8 24c10-14 20 14 28 2s-18 12-6 24 14 2 20-8" />
+      <path d="M50 42a8 16 0 1 0 16 0 8 16 0 1 0-16 0" />
+      <path d="M66 42h14" />
+      <Key>
+        <path d="M80 32h22l10 10-10 10H80zM100 40a2 2 0 1 0 0 4a2 2 0 1 0 0-4z" />
+      </Key>
+    </>
+  ),
+  // A turnstile takes one at a time while the crowd waits.
+  "slice.rate-limiter.runaway-client": (
+    <>
+      <path d="M12 23a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 39a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 55a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM26 31a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM26 47a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM40 39a3 3 0 1 0 0 6a3 3 0 1 0 0-6z" />
+      <path d="M70 18v50M62 68h16" />
+      <path d="M100 39a3 3 0 1 0 0 6a3 3 0 1 0 0-6z" />
+      <Key>
+        <path d="M70 42H52M70 42l12-14M70 42l12 14" />
+      </Key>
+    </>
+  ),
+  // Letters arrive all at once; the funnel lets them out one by one.
+  "slice.notifications.sale-email": (
+    <>
+      <path d="M18 10h18v12h-18zM18 10l9 6 9-6M51 8h18v12h-18zM51 8l9 6 9-6M84 10h18v12h-18zM84 10l9 6 9-6" />
+      <path d="M51 60h18v12h-18zM51 60l9 6 9-6" />
+      <path d="M60 52v3" />
+      <Key>
+        <path d="M30 28h60L66 42v8H54v-8z" />
+      </Key>
+    </>
+  ),
 };
