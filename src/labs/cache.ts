@@ -141,7 +141,9 @@ function lfuCache(capacity: number, keyspace: number): Cache {
   };
 }
 
-const make = (p: Policy, capacity: number, keyspace: number): Cache =>
+// Exported for the design runner (src/labs/design), which needs each request's hit or miss to route it.
+export type { Cache };
+export const make = (p: Policy, capacity: number, keyspace: number): Cache =>
   p === "lfu" ? lfuCache(capacity, keyspace) : queueCache(capacity, keyspace, p === "lru");
 
 // Replays a key stream; the first `warmup` requests fill the cache and are not scored.
