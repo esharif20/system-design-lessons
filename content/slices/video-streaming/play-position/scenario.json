@@ -88,6 +88,83 @@
       "seed": 1
     },
     {
+      "id": "nine-pm",
+      "label": "21:00 in one minute: saves climb to the peak, and starts jump tenfold when a new episode drops",
+      "load": {
+        "rps": 10000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save_position",
+            "share": 0.996,
+            "kind": "write",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "resume",
+            "share": 0.004,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 0,
+          "durationS": 10,
+          "rps": 4000,
+          "op": "save_position"
+        },
+        {
+          "atS": 10,
+          "durationS": 30,
+          "rps": 4000,
+          "toRps": 10000,
+          "op": "save_position"
+        },
+        {
+          "atS": 40,
+          "durationS": 20,
+          "rps": 10000,
+          "op": "save_position"
+        },
+        {
+          "atS": 30,
+          "durationS": 10,
+          "rps": 400,
+          "op": "resume"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "resume_p99",
+          "kind": "p99_below",
+          "op": "resume",
+          "ms": 200
+        },
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save_position",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 3
+    },
+    {
       "id": "slow-store",
       "label": "The position store slows to a third of its speed for 20 seconds",
       "load": {

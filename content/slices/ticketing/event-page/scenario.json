@@ -104,6 +104,93 @@
       "seed": 1
     },
     {
+      "id": "ten-oclock",
+      "label": "10:00 in one minute: the page fills, then hold attempts jump when the sale opens",
+      "load": {
+        "rps": 19500,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "view_page",
+            "share": 0.1026,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "seat_map",
+            "share": 0.2564,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "hold_seat",
+            "share": 0.641,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 800,
+          "toRps": 2000,
+          "op": "view_page"
+        },
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 2000,
+          "toRps": 5000,
+          "op": "seat_map"
+        },
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 200,
+          "op": "hold_seat"
+        },
+        {
+          "atS": 20,
+          "durationS": 10,
+          "rps": 25000,
+          "op": "hold_seat"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "view_page",
+          "ms": 200
+        },
+        {
+          "id": "seats_p99",
+          "kind": "p99_below",
+          "op": "seat_map",
+          "ms": 200
+        },
+        {
+          "id": "hold_p99",
+          "kind": "p99_below",
+          "op": "hold_seat",
+          "ms": 200
+        }
+      ],
+      "seed": 3
+    },
+    {
       "id": "second-wave",
       "label": "A second date is announced: the rush doubles for 10 seconds",
       "load": {

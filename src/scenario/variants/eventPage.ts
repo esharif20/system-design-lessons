@@ -19,7 +19,7 @@ export function cellLoad(buyers: number, retry: number) {
   const holds = Math.round(buyers / CELL / retry / 100) * 100;
   const rps = pages + maps + holds;
   const share = (n: number) => Number((n / rps).toFixed(4));
-  return { rps, holds, answered: pages + maps + 500, shares: { view_page: share(pages), seat_map: share(maps), hold_seat: Number((1 - share(pages) - share(maps)).toFixed(4)) } as Record<string, number> };
+  return { rps, holds, rates: { view_page: pages, seat_map: maps, hold_seat: holds } as Record<string, number>, answered: pages + maps + 500, shares: { view_page: share(pages), seat_map: share(maps), hold_seat: Number((1 - share(pages) - share(maps)).toFixed(4)) } as Record<string, number> };
 }
 
 export const eventPage: VariantSpec = {
@@ -35,6 +35,11 @@ export const eventPage: VariantSpec = {
       ...tc,
       label: tc.label.includes(`${words(was.rps)} requests`) ? swap(tc.label, `${words(was.rps)} requests`, `${words(now.rps)} requests`) : tc.label,
       load: { ...tc.load, rps: now.rps, operations: tc.load.operations.map((o) => ({ ...o, share: now.shares[o.name] })) },
+      // The 10:00 ramp scales with the crowd, each operation by its own rate.
+      ...(tc.schedule && { schedule: tc.schedule.map((g) => {
+        const f = now.rates[g.op!] / was.rates[g.op!];
+        return { ...g, rps: Math.round(g.rps * f), ...(g.toRps !== undefined && { toRps: Math.round(g.toRps * f) }) };
+      }) }),
       invariants: tc.invariants.map((i) => (i.kind === "throughput_at_least" ? { ...i, rps: now.answered } : i)),
     }));
     if (s.simScale) s.simScale = { ...s.simScale, noteMd: swap(swap(s.simScale.noteMd, `${words(d.buyers / CELL)} buyers`, `${words(k.buyers / CELL)} buyers`), `${words(was.rps)} requests`, `${words(now.rps)} requests`) };

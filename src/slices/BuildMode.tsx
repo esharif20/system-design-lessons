@@ -3,7 +3,7 @@
 // checks are listed before the first run, every run is a version with the one before it drawn as a
 // ghost, and "Run for real" puts the board through the real engines. No session, no AI, no clock.
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatGbp, graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
 import { DesignRunButton } from "@/src/practice/lab/DesignRun";
 import { createScenarioApi } from "@/src/scenario/api";
@@ -18,6 +18,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./versions";
 
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
+const noop = () => () => {};
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // The same request budget as interview mode's pass mark (src/progress/recordCapstone.ts).
 const MAX_REQUESTS = 5000;
@@ -95,6 +96,7 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PhoneTab>("doc");
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
   const sim = useRef<SimClient | null>(null);
   useEffect(() => {
     sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
@@ -180,7 +182,8 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           <DesignDoc doc={doc} />
         </aside>
         <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
-          <BoardScreen scenario={scenario} step="draw" port={port} />
+          {/* The board reads the browser's storage as it starts, so it is drawn only in the browser. */}
+          {mounted ? <BoardScreen scenario={scenario} step="draw" port={port} compact /> : <div className="flex-1 bg-white/60" aria-busy="true" />}
           {latest && (
             <details className="hidden max-h-[45vh] shrink-0 overflow-y-auto border-t border-grid-major bg-paper lg:block" open>
               <summary className={`t-label flex min-h-10 cursor-pointer items-center ${EDGE}`}>Results and versions</summary>
