@@ -23,6 +23,7 @@ import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
 import { CacheLabButton } from "./lab/BoardLab";
+import { DesignRunButton } from "./lab/DesignRun";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
@@ -360,10 +361,13 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
           <RunBar
             chips={states} testCases={v.testCases} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} stale={stale}
             note={refusal ? <p role="status" className="t-caption text-bad">{refusal}</p> : boardWarnings.length ? <p className="t-caption">{boardWarnings[0]}</p> : null}
-            extra={<button type="button" onClick={() => void reset()} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>}
+            extra={<>
+              <button type="button" onClick={() => void reset()} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>
+              <DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} />
+            </>}
           />
         }
-        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} />}
+        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} extra={<DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} />} />}
         drawer={drawer}
       />
       {compared && shown && (
