@@ -13,6 +13,8 @@ export type CacheInput = {
   skew: number; // Zipf s; 0 is uniform
   requests: number;
   seed: number;
+  // Every this many requests the popular keys move to new ones, so counts from the old ones mislead.
+  shiftEvery?: number;
 };
 export type CacheResult = {
   hitRate: number; // over the requests after warm-up
@@ -23,12 +25,17 @@ export type CacheResult = {
 
 export const CACHE_LIMITS = { keyspace: 1_000_000, requests: 5_000_000, skew: 4 } as const;
 
-export function zipfKeys(keyspace: number, skew: number, requests: number, seed: number): Int32Array {
+// A shift moves rank r to key (r + epoch x stride) mod keyspace. The stride is near the golden ratio
+// of the keyspace, so each epoch's hot keys land far from every earlier epoch's.
+export const shiftStride = (keyspace: number) => Math.max(1, Math.floor(keyspace * 0.381966));
+
+export function zipfKeys(keyspace: number, skew: number, requests: number, seed: number, shiftEvery?: number): Int32Array {
   const cdf = new Float64Array(keyspace);
   let total = 0;
   for (let i = 0; i < keyspace; i++) cdf[i] = total += 1 / (i + 1) ** skew;
   const rng = mulberry32(seed);
   const keys = new Int32Array(requests);
+  const stride = shiftStride(keyspace);
   for (let r = 0; r < requests; r++) {
     const u = rng() * total;
     let lo = 0;
@@ -38,7 +45,7 @@ export function zipfKeys(keyspace: number, skew: number, requests: number, seed:
       if (cdf[mid] > u) hi = mid;
       else lo = mid + 1;
     }
-    keys[r] = lo;
+    keys[r] = shiftEvery ? (lo + Math.floor(r / shiftEvery) * stride) % keyspace : lo;
   }
   return keys;
 }
@@ -139,18 +146,48 @@ const make = (p: Policy, capacity: number, keyspace: number): Cache =>
 
 // Replays a key stream; the first `warmup` requests fill the cache and are not scored.
 export function replay(policy: Policy, capacity: number, keyspace: number, keys: ArrayLike<number>, warmup: number): CacheResult {
-  const cache = make(policy, capacity, keyspace);
-  let hits = 0;
-  for (let i = 0; i < keys.length; i++) {
-    if (cache.access(keys[i]) && i >= warmup) hits++;
-  }
-  const measured = Math.max(0, keys.length - warmup);
-  return { hitRate: measured ? hits / measured : 0, hits, measured, evictions: cache.evictions };
+  return trace(policy, capacity, keyspace, keys, warmup, 0).result;
 }
 
-// The first half of the requests is the warm-up.
-export function runCache(input: CacheInput): CacheResult {
-  const { policy, capacity, keyspace, skew, requests, seed } = input;
+// What the live view plays back: the run cut into `points` equal windows. For each window, its own
+// hit rate, the evictions so far, and the hit (1) or miss (0) of its last STRIP requests.
+export const STRIP = 48;
+export type CacheTrace = { result: CacheResult; windowHitRate: number[]; evictionsSoFar: number[]; strips: Uint8Array };
+
+export function trace(policy: Policy, capacity: number, keyspace: number, keys: ArrayLike<number>, warmup: number, points: number): CacheTrace {
+  const cache = make(policy, Math.min(capacity, keyspace), keyspace);
+  const n = keys.length;
+  const windows = Math.min(points, n);
+  const windowHitRate: number[] = [];
+  const evictionsSoFar: number[] = [];
+  const strips = new Uint8Array(windows * STRIP);
+  let hits = 0;
+  let inWindow = 0;
+  let start = 0;
+  for (let i = 0, w = 0; i < n; i++) {
+    const hit = cache.access(keys[i]);
+    if (hit) {
+      inWindow++;
+      if (i >= warmup) hits++;
+    }
+    if (!windows) continue;
+    const end = Math.floor(((w + 1) * n) / windows);
+    const slot = i - (end - STRIP);
+    if (slot >= 0) strips[w * STRIP + slot] = hit ? 1 : 0;
+    if (i === end - 1) {
+      windowHitRate.push(inWindow / (end - start));
+      evictionsSoFar.push(cache.evictions);
+      inWindow = 0;
+      start = end;
+      w++;
+    }
+  }
+  const measured = Math.max(0, n - warmup);
+  return { result: { hitRate: measured ? hits / measured : 0, hits, measured, evictions: cache.evictions }, windowHitRate, evictionsSoFar, strips };
+}
+
+function check(input: CacheInput) {
+  const { capacity, keyspace, skew, requests, shiftEvery } = input;
   const int = (name: string, v: number, max: number) => {
     if (!Number.isInteger(v) || v < 1 || v > max) throw new RangeError(`${name} must be a whole number from 1 to ${max}`);
   };
@@ -158,5 +195,16 @@ export function runCache(input: CacheInput): CacheResult {
   int("capacity", capacity, CACHE_LIMITS.keyspace);
   int("requests", requests, CACHE_LIMITS.requests);
   if (!(skew >= 0 && skew <= CACHE_LIMITS.skew)) throw new RangeError(`skew must be from 0 to ${CACHE_LIMITS.skew}`);
-  return replay(policy, capacity, keyspace, zipfKeys(keyspace, skew, requests, seed), Math.floor(requests / 2));
+  if (shiftEvery !== undefined) int("shiftEvery", shiftEvery, CACHE_LIMITS.requests);
+}
+
+// The first half of the requests is the warm-up.
+export function runCache(input: CacheInput): CacheResult {
+  return traceCache(input, 0).result;
+}
+
+export function traceCache(input: CacheInput, points: number): CacheTrace {
+  check(input);
+  const { policy, capacity, keyspace, skew, requests, seed, shiftEvery } = input;
+  return trace(policy, capacity, keyspace, zipfKeys(keyspace, skew, requests, seed, shiftEvery), Math.floor(requests / 2), points);
 }
