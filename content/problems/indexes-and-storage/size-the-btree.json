@@ -1,0 +1,201 @@
+{
+  "id": "size-the-btree",
+  "title": "How deep is the tree?",
+  "pattern": "P6",
+  "secondary": [],
+  "tier": "core",
+  "minutes": 8,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "Accounts are looked up by a handle 200 characters long. There are 200,000 of them. Each lookup should touch at most 4 pages: the steps down an index tree plus the row itself.\n\nLong keys mean few fit on a page, so the tree has a small branching factor and more levels. Pick an index that finds the account in 4 pages or fewer.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 117,
+      "section": "B-Trees"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "finds-the-row",
+      "label": "Reads one row, not the table",
+      "rowsReadMax": 1
+    },
+    {
+      "id": "four-pages",
+      "label": "Touches at most 4 pages",
+      "pagesMax": 4
+    }
+  ],
+  "approaches": [
+    {
+      "id": "btree-long",
+      "rank": 1,
+      "title": "A B-tree on the full handle",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX accounts_handle ON accounts (handle)"
+        ]
+      },
+      "matches": [
+        "index:accounts_handle"
+      ],
+      "tradeoffsMd": "A B-tree keeps keys in sorted order, so it serves ranges as well as single lookups. Its branching factor depends on how much space the keys and references take in a page, and a lookup reads one page per level. In this model, only about 30 handles fit on an 8 kB page, so the tree needs an extra level and a lookup touches 5 pages.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "finds-the-row"
+          ],
+          "fail": [
+            "four-pages"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 117,
+          "section": "B-Trees"
+        }
+      ]
+    },
+    {
+      "id": "btree-short",
+      "rank": 2,
+      "title": "A B-tree on a short digest of the handle",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX accounts_handle_md5 ON accounts (md5(handle))"
+        ],
+        "query": "SELECT id, joined FROM accounts WHERE md5(handle) = md5('user-' || lpad('4242', 195, '0')) AND handle = 'user-' || lpad('4242', 195, '0')"
+      },
+      "matches": [
+        "index:accounts_handle_md5"
+      ],
+      "tradeoffsMd": "Shorter keys pack more keys into a page, which raises the branching factor and can remove a level; B-trees do this by abbreviating keys in their interior pages. In this model, a 32-character digest of the handle is the short key, and a lookup touches 4 pages. In this model, digests sort at random, so this index cannot serve a range of handles, and the query must ask by digest.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "finds-the-row",
+            "four-pages"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 120,
+          "section": "B-Trees"
+        }
+      ]
+    },
+    {
+      "id": "hash",
+      "rank": 3,
+      "title": "A hash index on the handle",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX accounts_handle_hash ON accounts USING hash (handle)"
+        ]
+      },
+      "matches": [
+        "index:accounts_handle_hash"
+      ],
+      "tradeoffsMd": "Wins for exact lookups: a hash index jumps to a bucket, with no tree to climb. Loses everything else a tree gives: no ranges, no prefixes, no order.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "finds-the-row",
+            "four-pages"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 110,
+          "section": "Hash Indexes"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "none",
+      "title": "No index",
+      "lab": {
+        "indexes": []
+      },
+      "matches": [
+        "index:none"
+      ],
+      "whyMd": "In this model, without an index on the handle Postgres reads every account to find one: thousands of pages for a single row.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "finds-the-row",
+            "four-pages"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wrong-column",
+      "title": "An index on the join date",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX accounts_joined ON accounts (joined)"
+        ]
+      },
+      "matches": [
+        "index:accounts_joined"
+      ],
+      "unless": [
+        "index:accounts_handle",
+        "index:accounts_handle_md5",
+        "index:accounts_handle_hash"
+      ],
+      "whyMd": "In this model, the index is ordered by join date, so a lookup by handle cannot use it and Postgres reads every row.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "finds-the-row",
+            "four-pages"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is real Postgres (PGlite) in your browser: one connection, everything in memory. Rows read and pages touched are what matter here; the times are not a server's.",
+    "Postgres keeps pages of 8 kB; the book's examples use 4 KB. The table sizes and key lengths are our example values, not the book's.",
+    "Postgres already shortens keys inside its B-tree pages where it can; these handles share a long prefix, so it cannot shorten them much."
+  ],
+  "explainChecks": [
+    "A lookup reads one page per level of the tree, plus the row.",
+    "The branching factor is how many keys fit on a page, so shorter keys mean more per page and fewer levels.",
+    "A digest or hash shortens the key but gives up the order that ranges need."
+  ],
+  "lab": {
+    "pg": {
+      "table": "accounts",
+      "rows": 200000,
+      "query": "SELECT id, joined FROM accounts WHERE handle = 'user-' || lpad('4242', 195, '0')",
+      "indexes": []
+    }
+  }
+}

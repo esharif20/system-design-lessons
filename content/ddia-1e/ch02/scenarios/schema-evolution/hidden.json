@@ -5,49 +5,63 @@
       "id": "f_deadline",
       "topic": "how many members and how soon the change must land",
       "answer": "50 million members. The new name fields should be usable within a week, with no downtime.",
-      "matters": true
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume 50 million members, with the new name fields usable within a week and no downtime."
     },
     {
       "id": "f_db",
       "topic": "which database is used today",
       "answer": "A relational database (MySQL) today. Nothing stops you adding another store or moving to PostgreSQL.",
-      "matters": true
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a relational database (MySQL) today, with room to add a store or move to PostgreSQL."
     },
     {
       "id": "f_shapes",
       "topic": "what partner records look like",
       "answer": "Each partner sends JSON with its own fields. Partners add fields without warning, and about 5 new partners join each month.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume each partner sends JSON with its own fields, adds fields without warning, and about 5 new partners join each month."
     },
     {
       "id": "f_activity_count",
       "topic": "how many activities a member has",
       "answer": "About 10 on average, up to a few hundred.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 10 activities per member, up to a few hundred."
     },
     {
       "id": "f_partner_renames",
       "topic": "how often partners are renamed",
       "answer": "A few times a year, but every profile must show the new name within a day.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume partners are renamed a few times a year, and every profile must show the new name within a day."
     },
     {
       "id": "f_names",
       "topic": "how names split into first and last",
       "answer": "Most split at the first space, but not all: some members have several given names, or write the family name first, so members can correct the split.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume most names split at the first space but not all, so members can correct the split."
     },
     {
       "id": "f_views",
       "topic": "profile traffic",
       "answer": "About 3,000 profile views a second at peak.",
-      "matters": false
+      "matters": false,
+      "tag": "scale"
     },
     {
       "id": "f_reporting",
       "topic": "reporting and analytics",
       "answer": "Analytics reads a nightly copy and is out of scope.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
     }
   ],
   "estimateBands": [
@@ -134,6 +148,71 @@
       "id": "shapes-without-migrations",
       "check": "Partner activities of differing and changing shape are stored without a schema change for each new shape.",
       "guide": "A pass keeps activities as documents or in a JSON column, and does not add a table or columns per partner."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "view-reads",
+      "trigger": {
+        "kind": "count_over",
+        "op": "view-profile",
+        "metric": "lookups",
+        "max": 15
+      },
+      "question": "A profile view reads {count} records in your model against a budget of {max}. Where do the activities live, and how would you bring that down?",
+      "good": "Keeps a member's activities together with the member (embedded or in one JSON column) so the view reads few records, and says what happens for members with hundreds.",
+      "level": "mid"
+    },
+    {
+      "id": "view-trips",
+      "trigger": {
+        "kind": "count_over",
+        "op": "view-profile",
+        "metric": "roundTrips",
+        "max": 1
+      },
+      "question": "A profile view takes {count} round trips in your model against a budget of {max}. How do you make it one query?",
+      "good": "Joins or embeds the activities and partner names so the view is one round trip.",
+      "level": "mid"
+    },
+    {
+      "id": "partner-rename",
+      "trigger": {
+        "kind": "count_over",
+        "op": "rename-partner",
+        "metric": "copiesUpdated",
+        "max": 1
+      },
+      "question": "Renaming a partner rewrites {count} records in your model. How long would that take, and is it within what the business needs?",
+      "good": "Estimates the rewrite from activities per partner, compares it with how quickly the new name must show, and keeps the partner's name in one place if it is too slow.",
+      "level": "senior"
+    },
+    {
+      "id": "split",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Walk through splitting the name field for every existing member without downtime. What runs first, and what do readers see halfway through?",
+      "good": "Adds the new fields, writes both, fills old rows in the background and reads with a fallback until done (schema-on-read for the gap), noting that a full table rewrite in MySQL can be slow (DDIA 1e, ch. 2, schema flexibility).",
+      "level": "senior"
+    },
+    {
+      "id": "new-field",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A partner adds a field tomorrow without telling you. What breaks in your model, and what do you do?",
+      "good": "Says a strict schema rejects or drops the field while a document or JSON column keeps it, and that the code reading it must handle both shapes.",
+      "level": "senior"
+    },
+    {
+      "id": "bad-split",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Many names split wrongly at the first space. How do members correct them, and does your design need another migration for that?",
+      "good": "Keeps the full name as written alongside the split, lets members edit the split, and needs no further schema change.",
+      "level": "staff"
     }
   ]
 }

@@ -1,0 +1,230 @@
+{
+  "id": "daily-store-dashboard",
+  "title": "The morning dashboard",
+  "pattern": "P6",
+  "secondary": [
+    "P3"
+  ],
+  "tier": "core",
+  "minutes": 8,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "A warehouse holds every sale from 50 shops: 10,000 a day. Each morning, managers open a dashboard of yesterday's total for each shop.\n\nPick how to answer it. A good answer reads only yesterday's sales; the best reads a stored total per shop, not the sales at all. Then say what that stored copy cannot answer.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 132,
+      "section": "Data Warehousing"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 144,
+      "section": "Aggregation: Data Cubes and Materialized Views"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "one-day",
+      "label": "At most 10,000 rows read: one day of sales",
+      "rowsReadMax": 10000
+    },
+    {
+      "id": "reads-totals",
+      "label": "At most 1,000 rows read: totals, not sales",
+      "rowsReadMax": 1000
+    }
+  ],
+  "approaches": [
+    {
+      "id": "by-date",
+      "rank": 1,
+      "title": "An index on the sale date",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX sales_date ON sales (sale_date)"
+        ]
+      },
+      "matches": [
+        "index:sales_date"
+      ],
+      "unless": [
+        "index:daily_store_totals"
+      ],
+      "tradeoffsMd": "Keeps the raw sales, so questions that stored totals cannot answer can still be asked. In this model, the index on date lets Postgres read only yesterday's 10,000 sales and add them up per shop.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "one-day"
+          ],
+          "fail": [
+            "reads-totals"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 146,
+          "section": "Aggregation: Data Cubes and Materialized Views"
+        }
+      ]
+    },
+    {
+      "id": "covering",
+      "rank": 2,
+      "title": "A covering index: date, shop and amount",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX sales_date_cover ON sales (sale_date, store_id) INCLUDE (amount_pence)"
+        ]
+      },
+      "matches": [
+        "index:sales_date_cover"
+      ],
+      "unless": [
+        "index:daily_store_totals"
+      ],
+      "tradeoffsMd": "A covering index stores some of the table's columns, so a query that needs only those is answered from the index alone. It costs more storage and more work on every write. In this model, Postgres still adds up 10,000 sales, but touches fewer pages.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "one-day"
+          ],
+          "fail": [
+            "reads-totals"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 125,
+          "section": "Other Indexing Structures"
+        }
+      ]
+    },
+    {
+      "id": "materialised",
+      "rank": 3,
+      "title": "A materialised view of totals per day and shop",
+      "lab": {
+        "indexes": [
+          "CREATE MATERIALIZED VIEW daily_store_totals AS SELECT sale_date, store_id, sum(amount_pence) AS total FROM sales GROUP BY sale_date, store_id"
+        ],
+        "query": "SELECT store_id, total FROM daily_store_totals WHERE sale_date = date '2025-03-19'"
+      },
+      "matches": [
+        "index:daily_store_totals"
+      ],
+      "tradeoffsMd": "The totals are worked out once and stored, so the dashboard reads a small table of totals, not sales. Like a data cube, it can only answer what it was grouped by: the share of sales over £100 is not in it, so keep the raw sales too. And it must be refreshed when sales arrive.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "one-day",
+            "reads-totals"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 144,
+          "section": "Aggregation: Data Cubes and Materialized Views"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 146,
+          "section": "Aggregation: Data Cubes and Materialized Views"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "raw-scan",
+      "title": "Scan every sale",
+      "lab": {
+        "indexes": []
+      },
+      "matches": [
+        "index:none"
+      ],
+      "whyMd": "With no index, every morning's dashboard reads all 200,000 sales to keep one day's. On the shop's own database that scan is exactly what its administrators guard against.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "one-day",
+            "reads-totals"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 132,
+          "section": "Data Warehousing"
+        }
+      ]
+    },
+    {
+      "id": "by-store",
+      "title": "An index on the shop",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX sales_store ON sales (store_id)"
+        ]
+      },
+      "matches": [
+        "index:sales_store"
+      ],
+      "unless": [
+        "index:sales_date",
+        "index:sales_date_cover",
+        "index:daily_store_totals"
+      ],
+      "whyMd": "In this model, grouping by shop is not filtering by shop: the query asks for one day, this index is not ordered by day, and Postgres reads every sale.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "one-day",
+            "reads-totals"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is real Postgres (PGlite) in your browser: one connection, everything in memory. Rows read and pages touched are what matter here; the times are not a server's.",
+    "Postgres keeps pages of 8 kB; the book's examples use 4 KB. The table sizes and key lengths are our example values, not the book's.",
+    "The view here is refreshed only when it is built; Postgres does not refresh a materialised view by itself as sales arrive."
+  ],
+  "explainChecks": [
+    "Reading only one day needs an index or sort order on the date.",
+    "Storing totals ahead of time means the dashboard reads a total per shop instead of every sale.",
+    "Stored totals answer only what they were grouped by, so the raw sales are kept for other questions, and the totals must be refreshed."
+  ],
+  "lab": {
+    "pg": {
+      "table": "sales",
+      "rows": 200000,
+      "query": "SELECT store_id, sum(amount_pence) AS total FROM sales WHERE sale_date = date '2025-03-19' GROUP BY store_id",
+      "indexes": []
+    }
+  }
+}

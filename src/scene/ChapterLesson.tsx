@@ -405,7 +405,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         <aside className="scn-panel" aria-live="polite" aria-label="Step">
           <div className="scn-panel-body">
             <p className="scn-step-meta">
-              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> <span className="scn-step-of">· step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span></span>
+              <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> <span className="scn-step-of">· step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular intro={false} motionBlur={false} duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span></span>
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>

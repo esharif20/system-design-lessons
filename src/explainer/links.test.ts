@@ -96,6 +96,8 @@ describe("small problems", () => {
     expect(lessons.map((l) => l.title)).toContain("Queues create the tail");
     const keys = chapterItems(sections, blocks).map((x) => x.key);
     for (const l of lessons) expect(keys).toContain(decodeURIComponent(l.href.split("?step=")[1]));
-    expect(lessonsFor("P6")).toEqual([]);
+    // P6 problems (GH-86) cite chapter 3, so the pattern is taught there.
+    expect(lessonsFor("P6").map((l) => l.chapter)).toContain(3);
+    expect(lessonsFor("P15")).toEqual([]);
   });
 });

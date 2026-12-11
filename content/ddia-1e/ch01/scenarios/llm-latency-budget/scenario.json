@@ -5,7 +5,8 @@
   "kind": "ai_native",
   "title": "A p99 latency budget for a three-call assistant",
   "timeLimitMin": 25,
-  "briefMd": "A support assistant answers each question with a chain of three model calls:\n\n1. **Input safety check** (small model), mean about 0.4 s.\n2. **Plan and retrieval query** (small model), mean about 0.6 s.\n3. **Draft the answer** (large model), mean about 3.5 s.\n\nProduct wants the **99th percentile under 8 seconds** from question to the first words of the answer on screen. The service handles about 20 questions a second at its busiest and about 5 a second on average. Provider limits allow 150 calls in flight per model. Redesign the chain until it meets the target and say what each change costs.",
+  "briefMd": "Our support assistant answers each customer question with a chain of three model calls, and people say it feels slow. Redesign the chain so answers feel fast enough at the busiest time, and say what each change costs.",
+  "contextMd": "The chain today runs its calls one after another:\n\n1. **Input safety check**, mean about 0.4 s.\n2. **Plan and retrieval query**, mean about 0.6 s.\n3. **Draft the answer**, mean about 3.5 s.\n\nAbout 20 questions a second arrive at the busiest time, and about 5 a second on average.",
   "palette": [
     "client",
     "app_server",
@@ -43,7 +44,9 @@
             "name": "ask",
             "share": 1,
             "kind": "read",
-            "servedBy": ["llm_call"]
+            "servedBy": [
+              "llm_call"
+            ]
           }
         ]
       },
@@ -75,7 +78,9 @@
             "name": "ask",
             "share": 1,
             "kind": "read",
-            "servedBy": ["llm_call"]
+            "servedBy": [
+              "llm_call"
+            ]
           }
         ],
         "burst": {
@@ -112,7 +117,9 @@
             "name": "ask",
             "share": 1,
             "kind": "read",
-            "servedBy": ["llm_call"]
+            "servedBy": [
+              "llm_call"
+            ]
           }
         ]
       },
