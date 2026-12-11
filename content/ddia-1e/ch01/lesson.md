@@ -128,9 +128,9 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A load meter reading "10,000 users". It animates to "100,000", then "10 million". The system box wobbles and then splits into more boxes. A stamp saying "SCALABLE" appears and is crossed out. Beneath it a question appears: "If load grows like this, what are our options?"
 
-**Text.** A system that works today may not next year, because load grows. Saying "X scales" tells you nothing. Ask what happens if a particular thing grows, and how you would add capacity.
+**Text.** Your app survives its faults, and users keep arriving. A system that copes today may not next year, so saying it "scales" tells you nothing. Ask what happens if one particular thing grows, and what you would add to cope.
 
-**Key idea.** **Scalability** is how a system copes with a specific kind of growth.
+**Key idea.** **Scalability** is how a system copes with one particular kind of growth.
 
 **Book example.** Growth could mean 10,000 simultaneous users becoming 100,000, a million becoming ten million, or simply much more data to process.
 
@@ -140,11 +140,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A dashboard with four candidate tiles: "requests per second", "read:write ratio", "active users in a chat room", "cache hit rate". The learner drags the ones that matter to a "my system" slot. For a cache scene, "hit rate" glows. For a web server, "requests per second" glows.
 
-**Text.** Before talking about growth, describe today's load in a few numbers. Which numbers depends on your bottleneck. Those are the **load parameters**.
+**Text.** Before asking how your app grows, describe today's load in a few numbers. Which numbers depends on your bottleneck. Those are your **load parameters**.
 
-**Key idea.** Choose the few numbers that actually drive your bottleneck.
+**Key idea.** Which numbers matter depends on where your system strains.
 
-**Book example.** The book offers requests per second on a web server, read to write ratio in a database, simultaneous users in a chat room and cache hit rate as examples. Sometimes the average matters; sometimes a handful of extreme cases dominate.
+**Book example.** Other examples the book gives: how reads compare with writes in a database, how many users are active at once in a chat room, and a cache's hit rate. Sometimes the average case matters most; sometimes a few extreme cases are the bottleneck.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -152,11 +152,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Two operation lanes. Top lane "post tweet": a small stream of dots, tile "4.6k per second average, over 12k at peak". Bottom lane "read home timeline": a thick stream, tile "300k per second". The thick lane is about 65 times thicker, shown by a ratio tile "reads ≈ 65 × posts".
 
-**Text.** Twitter in 2012 had two main operations. Reading a timeline was far more common than posting. Yet 12,000 posts per second is not the hard part.
+**Text.** Suppose your app lets people follow each other, as Twitter does. Reading a home timeline is far more common than posting. The hard part is getting each post to every follower.
 
-**Key idea.** The hard part is not raw volume. It is how one post fans out.
+**Key idea.** The hard part isn't raw volume. It is **fan-out**: one post reaching many followers.
 
-**Book example.** Twitter's figures from November 2012: posting averaged 4.6k requests per second, peaking above 12k. Home timeline reads ran at 300k per second. The scaling pain came from **fan-out**: each user follows many accounts and is followed by many.
+**Book example.** These are Twitter's figures from November 2012: posting averaged 4.6k requests a second and peaked above 12k. Handling that many writes would be fairly easy on its own.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -164,11 +164,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Split screen. Left, "merge at read": a tweet goes into one global table (one write). When a user opens their timeline, arrows fan in from every followed account to a merge box, then to the user. Right, "write into mailboxes": a tweet fans out to many per-follower timeline caches (many writes), and a read is a single arrow from the user's own cache. A tile under each counts "work at write" and "work at read".
 
-**Text.** Option one is cheap to post and costly to read. Option two is costly to post and cheap to read. Reads outnumber posts by nearly two orders of magnitude, so shifting work to write time wins.
+**Text.** Merging posts when someone reads makes posting cheap and reading costly. Copying each post into every follower's timeline makes posting costly and reading cheap. Reads far outnumber posts, so the second design wins.
 
-**Key idea.** Move work to the less frequent operation.
+**Key idea.** Move work to the operation that happens less often.
 
-**Book example.** Twitter's first version merged at read time, which in SQL is a join of tweets, users and follows filtered to the people you follow, and it struggled to keep up with timeline queries. It switched to per-user timeline caches, one inbox per reader, filled in advance.
+**Book example.** Twitter's first version worked the first way; in SQL it is a join of tweets, users and follows, filtered to the people you follow. That version struggled as timeline queries piled up.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -176,11 +176,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A post arrives and fans out to 75 follower mailboxes. A multiplier tile ticks: "4.6k posts per second × 75 followers = 345k cache writes per second". Then one celebrity account posts and 30 million mailboxes light up, with a clock showing a five-second delivery target.
 
-**Text.** On average a tweet reaches about 75 followers. So 4.6k posts a second become 345k mailbox writes a second. Averages hide the giant accounts.
+**Text.** Some accounts have over 30 million followers, and copying each of their posts to every follower is enormous work. The average post hides them. How followers are spread across accounts matters as much as the average.
 
-**Key idea.** The followers-per-user distribution is itself a load parameter.
+**Key idea.** How followers are spread across accounts is a load parameter in its own right.
 
-**Book example.** Some accounts have over 30 million followers, so a single tweet means over 30 million writes. Twitter aimed to deliver within five seconds. Hence the shape of the distribution, perhaps weighted by how often each user posts, drives the fan-out load.
+**Book example.** Averaged over all posts, each reaches about 75 followers, so 4.6k posts a second become about 345k writes a second to home timeline caches. Twitter aimed to deliver each post to followers within five seconds.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -188,11 +188,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** The mailbox diagram again, with one celebrity account highlighted. Ordinary accounts still fan out into mailboxes. The celebrity's tweets skip fan-out and wait in a separate box. At read time, an arrow pulls the celebrity box into the reader's timeline merge. A latency tile stays flat.
 
-**Text.** Do the cheap thing for most people and the clever thing for the few outliers. Ordinary posts are pushed into mailboxes. A celebrity's posts are pulled in when someone reads.
+**Text.** Ordinary posts are copied into timelines when written. A celebrity's posts are fetched and merged in when someone reads. The cost stays flat however large an audience grows.
 
-**Key idea.** Mixing both approaches can beat either one alone.
+**Key idea.** Mixing both designs beats either one alone.
 
-**Book example.** Once fan-out on write was robust, Twitter moved to a hybrid: most users' tweets are fanned out as posted, while a small number of very-high-follower users are exempt and merged at read time. This held performance steady.
+**Book example.** Twitter moved to this hybrid once fan-out on write was robust: a small number of users with very many followers are exempt from fan-out. The result is consistently good performance.
 
 **Ref.** DDIA 1e, ch. 1, Describing Load.
 
@@ -200,11 +200,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Two meters. A batch job pushes records through a conveyor, with a tile "records per second" (**throughput**). Below it, a client sends a single request and a stopwatch runs until the reply: a tile "time until reply" (**response time**).
 
-**Text.** Batch jobs care about **throughput**: records finished per second. Online services care about **response time**: how long the client waits between asking and hearing back.
+**Text.** With load described, ask what growth does to performance. A batch job is judged by **throughput**: records finished per second. Your app is judged by **response time**: how long a client waits for its reply.
 
-**Key idea.** Match the metric to the kind of system.
+**Key idea.** Pick the measure that matches the job.
 
-**Book example.** The book contrasts a Hadoop-style job, measured by records per second or total job time on a given dataset, with an online service, measured by time from request to response. A footnote adds that a batch job's run time is roughly the data size divided by throughput, stretched in practice by skew (work spread unevenly across workers) and by waiting for the slowest task. Both measures answer the two growth questions: keep the machines fixed and see what happens to performance, or keep performance fixed and ask how many more machines you need.
+**Book example.** The book's batch example is a Hadoop-style job, measured in records per second or the total time to run on a dataset of a given size. In theory its run time is the data size divided by throughput; in practice skew and waiting for the slowest task stretch it.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -212,11 +212,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** One request drawn as a timeline bar split into three coloured segments: "network", "queue wait", "processing". Brackets show: the whole bar is **response time**; the middle segment alone is **latency**; the last is **service time**. The learner can stretch the queue segment and watch only response time and latency grow.
 
-**Text.** What the client sees is response time. It includes processing, network delay and waiting in line. Latency, strictly, is the waiting part, so the two words are not synonyms.
+**Text.** Your wait includes the work itself, the network, and time spent in line. The work is the **service time**. Time spent waiting to be handled is, strictly, **latency**, so it is not another word for response time.
 
-**Key idea.** Response time = service time + waiting + network.
+**Key idea.** Response time is service time plus queueing plus the network.
 
-**Book example.** The book separates the **service time** (actual processing), the **queueing delays** (waiting behind others) and the **latency** (the time a request is waiting to be handled), and notes that people often use latency and response time interchangeably when they should not.
+**Book example.** The book also names the waiting in line: **queueing delays**. It notes that people often use latency and response time as synonyms when they are not.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -224,11 +224,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A strip of 100 grey bars, one per request, mostly short with a few tall outliers. The learner replays the same request: the bars change height each time. Cause chips pop up over the tall bars: "garbage collection pause", "packet loss and retransmit", "page fault", "context switch".
 
-**Text.** Even the same request takes different times on each try. So think in terms of a spread, not a single value. Most are quick; a few are very slow.
+**Text.** The same request takes a different time on each try. Most are quick and a few are very slow, so response time is a spread, not a single value.
 
-**Key idea.** Treat response time as a distribution you measure.
+**Key idea.** Response time is a distribution, so measure it as one.
 
-**Book example.** The book plots 100 requests as bars. Some slow requests simply do more work; even identical ones vary. Reasons for that variation include a switch to a background process, a lost network packet and TCP resend, a garbage collection pause, a page fault that forces a disk read, and even vibration in the rack.
+**Book example.** The book's random causes include a context switch to a background process, a dropped packet that TCP must resend, a pause for garbage collection, a page fault that needs a disk read, and mechanical vibration in the server rack.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -236,11 +236,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** The 100 bars sort themselves from fastest to slowest. A line drops at the middle: **median** (p50). Further lines drop at 95, 99 and 99.9. Dragging a slow bar (not the slowest) past the tallest moves p99 a lot and the mean by only a hundredth of the change; the takeaway is the book's point that the mean hides how many users waited that long.
 
-**Text.** The mean says nothing about how many users waited how long. Sort the times instead. The median shows a typical wait. The high **percentiles** show how bad the slow ones are.
+**Text.** Sort the times. The **median** shows a typical wait, and the high **percentiles** show how slow the slow ones are. The mean cannot tell you how many users waited that long.
 
-**Key idea.** Use percentiles (p50, p95, p99, p999), not the mean.
+**Key idea.** Report the median and high **percentiles**, not the mean.
 
-**Book example.** If the median is 200 ms, half of requests finish faster and half slower. If p95 is 1.5 s, then 95 of 100 requests take under 1.5 s and 5 take 1.5 s or more. The median speaks about one request: a user who makes several requests is far more likely than 50% to hit a slower one at least once.
+**Book example.** If p95 is 1.5 seconds, 95 of every 100 requests take under 1.5 seconds. The median describes a single request: a user who makes several requests is far more likely than 50% to meet a slower one at least once.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -248,11 +248,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A slider chooses the percentile to optimise: p50, p99, p999, p9999. At p999 a shopping basket icon appears with a heavy cart ("most valuable customers"). At p9999 a cost tile spikes and a benefit tile flattens. Beside it, a tile reads "+100 ms response time = −1% sales".
 
-**Text.** **Tail latencies** hit your heaviest users. Those are often your best customers. Squeezing the extreme tail eventually costs more than it returns.
+**Text.** Your slowest requests often belong to your most valuable users, whose accounts hold the most data. Shrinking the tail pays up to a point. Past it, each further gain costs more than it returns.
 
-**Key idea.** Optimise the tail up to the point where the benefit runs out.
+**Key idea.** **Tail latencies** shape the experience of the users who matter most.
 
-**Book example.** Amazon sets internal response-time targets at the 99.9th percentile, though that affects only 1 request in 1,000, because the slowest requests often come from customers with the most purchases. It has seen a 100 ms slowdown cut sales by 1%. Others report a 1 second slowdown cutting a satisfaction measure by 16%. Amazon judged the 99.99th percentile too costly to chase.
+**Book example.** Amazon describes internal targets at the 99.9th percentile, though that affects 1 request in 1,000, because the slowest requests often come from customers with the most purchases. It has seen a 100 ms slowdown cut sales by 1%, and others report a 1-second slowdown cutting a satisfaction measure by 16%. Amazon judged the 99.99th percentile too costly to optimise.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -260,11 +260,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A contract card with two lines: "median under 200 ms" and "p99 under 1 s", plus "up 99.9% of the time". A live response-time chart runs beneath. When p99 crosses 1 s, the status badge flips from "up" to "down" and a refund stamp appears.
 
-**Text.** Percentiles turn performance into a promise. An **SLO** is the target. An **SLA** is the contract with consequences. A reply that is too slow counts as down.
+**Text.** Percentile targets turn performance into a promise. The target is a **service level objective**. Written into a contract with refunds, it is a **service level agreement**.
 
-**Key idea.** Percentile targets define when a service counts as working.
+**Key idea.** A percentile target defines when a service counts as working.
 
-**Book example.** An example agreement in the book: median under 200 ms, 99th percentile under 1 second, and available for 99.9% of the time. If it is missed, customers can ask for a refund. These are **service level objectives** and **service level agreements**.
+**Book example.** The book's example agreement asks for a median under 200 ms, a 99th percentile under 1 second, and the service up 99.9% of the time.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -272,11 +272,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A single-lane checkout. One slow request (a big red block) sits at the front of the queue. Behind it, five tiny fast requests wait. Their own processing bars are short, but their client-side stopwatches run long. A toggle switches the view from "server side" (all short) to "client side" (all long).
 
-**Text.** A server only handles a few things at once. A couple of slow requests can hold up everything behind them. That is **head-of-line blocking**, and it is why you measure on the client.
+**Text.** A brief slow spell makes quick requests wait behind slow ones, so p99 rises while the median barely moves. The server's own timer calls those requests quick. Only the client sees the wait.
 
-**Key idea.** Queueing delay dominates high percentiles, so measure response time at the client.
+**Key idea.** **Head-of-line blocking**: a few slow requests hold up everything queued behind them.
 
-**Book example.** The book says queueing often accounts for a large part of response time at high percentiles: a server handles only a few requests at once (limited by its CPU cores), so a few slow ones hold up the rest. Even fast requests behind a slow one look slow to the caller.
+**Book example.** A server works on only a handful of requests at once, bounded for instance by how many CPU cores it has. The book notes that at high percentiles, much of the response time is often time spent queueing.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -284,11 +284,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Two load generators. A "wait for reply" client sends one request, waits, sends the next: the queue on the server stays empty and a rosy p99 tile shows. An "independent" client fires on a clock regardless of replies: the queue builds and p99 climbs. The learner flips between them.
 
-**Text.** If a test client waits for each reply, it slows down when the server slows down. That hides the queue. Send requests on a schedule instead.
+**Text.** A test client that waits for each reply slows down when the server does, so the queue never builds. Send on a schedule, whatever the replies are doing.
 
-**Key idea.** Load tests must send independently of responses.
+**Key idea.** Real users don't wait for each other, so neither should your test.
 
-**Book example.** The book warns that a client which waits for the previous request before sending the next keeps the queues artificially short and so skews the measurements.
+**Book example.** The book's point is about generating load artificially for a test: the client must keep sending regardless of response time, or the measurements are skewed.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -296,11 +296,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** One user request fans out to seven parallel backend calls, as in the book's Figure 1-5: six finish between 76 and 143 ms, one takes 487 ms, and the user's reply waits for it. A probability tile reads "1 in 100 calls slow → about 1 in 10 user requests slow". The learner raises the call count to 100 and the tile climbs to about 63%.
 
-**Text.** The user waits for the slowest call, even when calls run in parallel. So a rare slow call becomes a common slow request as the number of calls grows. This is **tail latency amplification**.
+**Text.** A request that calls several backends in parallel waits for the slowest call. So a rare slow call becomes a common slow request as the number of calls grows. This is **tail latency amplification**.
 
-**Key idea.** The more backend calls per request, the more the tail shows up.
+**Key idea.** The more backend calls a request makes, the more of your users meet the tail.
 
-**Book example.** Even if only a small share of backend calls are slow, a request needing many of them is more likely to include a slow one. Percentile dashboards need care: keep a rolling window (say ten minutes, recomputed every minute), compute approximations such as t-digest or HdrHistogram if sorting is too costly, and never average percentiles across machines. Add the histograms instead.
+**Book example.** To watch percentiles on a dashboard, keep a rolling window, say the last ten minutes recomputed every minute, and use approximations such as forward decay, t-digest or HdrHistogram if sorting is too costly. Never average percentiles across machines; add their histograms instead.
 
 **Ref.** DDIA 1e, ch. 1, Describing Performance.
 
@@ -308,11 +308,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Left, one machine grows taller (**scaling up**). Right, load spreads across several small machines (**scaling out**), with a label "shared-nothing". A third panel shows machine count rising and falling by itself as a traffic wave passes (**elastic**), versus a person adding boxes by hand (manual).
 
-**Text.** You can buy a bigger machine or add more of them. Real systems usually mix both. Elastic systems add capacity automatically; manual ones are simpler and hold fewer surprises.
+**Text.** When your database outgrows its machine, you can move to a more powerful one or spread the work across several. Scaling up is simpler; scaling out goes further. Most real systems mix the two.
 
 **Key idea.** Scaling up is simpler, scaling out goes further, and most designs blend them.
 
-**Book example.** Spreading load over machines is called a **shared-nothing architecture**. Stateless services spread easily; stateful databases are much harder, so the usual advice was to keep the database on one node until cost or availability forced otherwise. A few powerful machines can be simpler and cheaper than lots of small virtual ones. An architecture that suits one load rarely copes with ten times that load, so expect to rethink it at each tenfold rise. Elastic systems add machines by themselves when load rises, which helps when load is hard to predict; manually scaled ones are simpler and spring fewer surprises. The book also expects distributed data systems may become the default as their tools improve.
+**Book example.** Spreading load across machines is also called a **shared-nothing architecture**, and the usual advice was to keep a stateful database on one node until cost or availability forced otherwise. **Elastic** systems add machines by themselves as load rises, which helps when load is unpredictable; manually scaled ones are simpler and spring fewer surprises. An architecture built for one level of load rarely copes with ten times that.
 
 **Ref.** DDIA 1e, ch. 1, Approaches for Coping with Load.
 
@@ -320,11 +320,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Two systems side by side with identical "100 MB per second" throughput tiles. System A: a swarm of tiny 1 kB requests, 100,000 per second. System B: a single huge 2 GB request, 3 per minute. Their architecture diagrams look completely different.
 
-**Text.** The same data rate can need totally different designs. Scalable architecture comes from your assumptions about what is common and what is rare. If those are wrong, the effort is wasted.
+**Text.** The same data rate can need completely different designs. No architecture scales in general. Yours should rest on what is common and what is rare in your own load.
 
-**Key idea.** Design around your load parameters, and do not scale for a load you may never have.
+**Key idea.** Scale for the load you have, described by your own load parameters.
 
-**Book example.** 100,000 requests per second at 1 kB each versus 3 requests per minute at 2 GB each: same throughput, nothing alike. What dominates differs from system to system: reads, writes, the volume or complexity of the data, response-time targets, access patterns, and usually several at once. The book adds that an early startup is usually better off iterating on features than preparing for a hypothetical future load. Scalable designs still use common building blocks in familiar patterns.
+**Book example.** What dominates differs from system to system: reads, writes, the volume or complexity of the data, response-time targets, access patterns, and usually several at once. An early startup is usually better off iterating quickly on features than scaling for a hypothetical future load. Even so, scalable designs reuse common building blocks in well-known patterns.
 
 **Ref.** DDIA 1e, ch. 1, Approaches for Coping with Load.
 
