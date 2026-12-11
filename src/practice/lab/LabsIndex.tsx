@@ -1,5 +1,5 @@
 "use client";
-// The /labs page body: three labs, one open at a time, each in free play or one of its challenges. A
+// The /labs page body: four labs, one open at a time, each in free play or one of its challenges. A
 // challenge is solved on seeded counts or on the plan Postgres chose, and remembered on this device.
 import { useCallback, useEffect, useState } from "react";
 import { CACHE_CHALLENGES, LSM_CHALLENGES, LSM_FREE, PG_CHALLENGES, type CacheOutcome } from "@/src/labs/challenges";
@@ -9,6 +9,7 @@ import type { Explained } from "@/src/labs/pg";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
 import { CacheLab } from "./CacheLab";
 import { PgLab, type PgQuery } from "./PgLab";
+import { QueueLab } from "./QueueLab";
 import type { CacheRun } from "./useCacheRun";
 
 const SOLVED = "labs:solved";
@@ -43,12 +44,13 @@ function useSolved() {
   return { solved, mark };
 }
 
-// Three labs, one open at a time: a card says in one sentence what you will learn. The open lab is
+// Four labs, one open at a time: a card says in one sentence what you will learn. The open lab is
 // kept in the URL's hash, so a link or the back button lands on it.
 export const LABS = [
   { id: "caches", title: "Caches", learn: "How big a cache must be for most reads to skip the database, and which keys it should throw out." },
   { id: "indexes", title: "Indexes", learn: "Why one index turns a read of the whole table into a read of a few pages, and when Postgres ignores it." },
   { id: "storage", title: "Storage engines", learn: "What an LSM-tree costs for its fast writes: bytes rewritten by merges, and disk reads for every get." },
+  { id: "queues", title: "Queues", learn: "How far consumers fall behind when one dies or a key runs hot, and what a poison message does to a partition." },
 ] as const;
 type LabId = (typeof LABS)[number]["id"];
 const isLab = (h: string): h is LabId => LABS.some((l) => l.id === h);
@@ -92,6 +94,15 @@ export function LabsIndex() {
       {open === "caches" && <CacheSection solved={solved} mark={mark} />}
       {open === "indexes" && <PgSection solved={solved} mark={mark} />}
       {open === "storage" && <LsmSection solved={solved} mark={mark} />}
+      {open === "queues" && (
+        <section aria-labelledby="queue-lab" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          <div>
+            <h2 id="queue-lab" className="t-h3">Queues and consumers</h2>
+            <p className="t-ui mt-1 max-w-[70ch] text-muted">A partitioned log keeps messages in order per partition, and a consumer group shares the partitions out. Run a seeded stream through it, then kill a consumer, add one, or send a message nobody can process.</p>
+          </div>
+          <QueueLab />
+        </section>
+      )}
     </div>
   );
 }
