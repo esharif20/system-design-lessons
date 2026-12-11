@@ -62,7 +62,12 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
     ...(byModel && dataModel.success ? { dataModel: dataModel.data } : {}),
     transcript: session.transcript,
   });
-  if (!byModel) return { code, rubric: results, validated: false };
-  const merged = mergeAiRequirements(hidden, code.model!, results);
+  // GH-87: each result carries its rubric item's signal for Review; the prompt never sees it.
+  const signalled = withSignals(hidden, results);
+  if (!byModel) return { code, rubric: signalled, validated: false };
+  const merged = mergeAiRequirements(hidden, code.model!, signalled);
   return { code: { ...code, model: merged.model }, rubric: merged.rubric, validated: false };
 }
+
+const withSignals = <T extends { id: string }>(hidden: ScenarioHidden, results: T[]) =>
+  results.map((r) => { const signal = hidden.rubric.find((x) => x.id === r.id)?.signal; return signal ? { ...r, signal } : r; });

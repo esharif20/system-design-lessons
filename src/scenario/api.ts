@@ -10,6 +10,8 @@ import type {
 } from "@/src/contracts";
 import type { z } from "zod";
 import type { PublicReference } from "@/src/content/public";
+import type { FollowUpsResponse, MissedResponse } from "@/src/review/followUps";
+import type { DataModel, DesignGraph } from "@/src/contracts";
 
 export class ScenarioApiError extends Error {
   constructor(
@@ -69,6 +71,9 @@ export function createScenarioApi(f: Fetch = (...a) => fetch(...a)) {
       call<EstimateResponse>(f, "/api/estimate", { scenarioId, values }),
     startSession: (scenarioId: string) => call<SessionResponse>(f, "/api/session", { scenarioId }),
     clarify: (sessionId: string, question: string) => call<ClarifyResponse>(f, "/api/clarify", { sessionId, question }),
+    // GH-87: after Clarify, the facts that matter never asked; in Reason, the interviewer's questions.
+    missed: (sessionId: string) => call<MissedResponse>(f, "/api/clarify/missed", { sessionId }),
+    followUps: (sessionId: string, design: { graph?: DesignGraph; model?: DataModel }) => call<FollowUpsResponse>(f, "/api/followups", { sessionId, ...design }),
     submit: (body: z.input<typeof SubmitRequest>) => call<{ submitted: true }>(f, "/api/submit", body),
     grade: (sessionId: string) => call<GradeResponse>(f, "/api/grade", { sessionId }),
     // Names and explanations of the references. Signed out: no session. With one, the server checks it was submitted.

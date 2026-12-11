@@ -80,32 +80,38 @@
     {
       "id": "r_schema_terms",
       "check": "The answer explains schema-on-read against schema-on-write, or says that readers still assume a structure even without a declared schema.",
-      "guide": "A pass names the two approaches or the implicit schema, and ties one of them to this change."
+      "guide": "A pass names the two approaches or the implicit schema, and ties one of them to this change.",
+      "signal": "compares_options"
     },
     {
       "id": "r_backfill_cost",
       "check": "The answer sees that rewriting every row is the slow part, not adding the column.",
-      "guide": "A pass says the column add is quick (MySQL's table copy aside) and the full UPDATE is what to avoid or spread out."
+      "guide": "A pass says the column add is quick (MySQL's table copy aside) and the full UPDATE is what to avoid or spread out.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_heterogeneous",
       "check": "The answer gives a reason schema-on-read suits the partner records.",
-      "guide": "A pass points at the many shapes, or at partners deciding the structure and changing it without warning."
+      "guide": "A pass points at the many shapes, or at partners deciding the structure and changing it without warning.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_rename",
       "check": "The answer weighs copying partner names into activities against keeping each partner once.",
-      "guide": "A pass mentions the cost of rewriting copies on a rename, or keeping partners in one place."
+      "guide": "A pass mentions the cost of rewriting copies on a rename, or keeping partners in one place.",
+      "signal": "compares_options"
     },
     {
       "id": "r_no_loss",
       "check": "The answer keeps the original full name until the split has been checked, so names that do not split cleanly are not lost.",
-      "guide": "A pass keeps the old field, writes both shapes during the change, or flags names that do not split at the first space for members to correct."
+      "guide": "A pass keeps the old field, writes both shapes during the change, or flags names that do not split at the first space for members to correct.",
+      "signal": "failure_thinking"
     },
     {
       "id": "r_rollback",
       "check": "The answer has a way back if the split goes wrong.",
-      "guide": "A pass keeps the old field readable, or has code that accepts both shapes, so the change can be undone without another rewrite."
+      "guide": "A pass keeps the old field readable, or has code that accepts both shapes, so the change can be undone without another rewrite.",
+      "signal": "failure_thinking"
     }
   ],
   "requirements": [

@@ -5,6 +5,7 @@ import { createScenarioApi } from "./api";
 import { BoardScreen } from "./BoardScreen";
 import { BriefPanel, Markdown } from "./BriefPanel";
 import { ClarifyPanel } from "./ClarifyPanel";
+import { MissedFacts } from "./MissedFacts";
 import { Countdown } from "./Countdown";
 import { LoadScene } from "./LoadScene";
 import { EstimatePanel } from "./EstimatePanel";
@@ -51,11 +52,11 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
   return (
     <div className={`grid w-full flex-1 content-start gap-4 py-4 lg:content-stretch lg:grid-cols-[minmax(0,min(37rem,45%))_minmax(0,1fr)] ${EDGE}`}>
       {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
-      <section className={`${CARD} lg:flex lg:flex-col lg:[justify-content:safe_center]`} aria-label="Brief" data-pane="brief">
+      <section className={`${CARD} lg:flex lg:flex-col ${step === "brief" ? "lg:[justify-content:safe_center]" : "lg:justify-start"}`} aria-label="Brief" data-pane="brief">
         {step === "brief" ? <BriefPanel scenario={scenario} /> : (
           <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
             <summary className="t-title flex min-h-11 cursor-pointer items-center justify-between">{scenario.title}<span aria-hidden className="text-muted group-open:rotate-180">▾</span></summary>
-            <div className="t-ui mt-2 max-w-[34rem] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
+            <div className="t-ui mt-2 max-w-[34rem] leading-relaxed"><Markdown md={scenario.briefMd} />{scenario.contextMd && <div className="border-s-2 border-grid-major ps-3"><Markdown md={scenario.contextMd} /></div>}</div>
           </details>
         )}
       </section>
@@ -77,6 +78,15 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
+
+  // One session per attempt, started by whichever step first needs the server.
+  const ensureSession = async () => {
+    if (sessionId) return sessionId;
+    const s = await api.startSession(scenario.id);
+    setSessionId(s.sessionId);
+    setRemaining(s.remainingToday);
+    return s.sessionId;
+  };
 
   const go = (s: Step) => {
     if (!canEnter(s, step, submitted)) return;
@@ -104,13 +114,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
               sessionId,
               estimates: values,
               submitted,
-              ensureSession: async () => {
-                if (sessionId) return sessionId;
-                const s = await api.startSession(scenario.id);
-                setSessionId(s.sessionId);
-                setRemaining(s.remainingToday);
-                return s.sessionId;
-              },
+              ensureSession,
               onSubmitted: (sid) => { if (sid) setSessionId(sid); setSubmitted(true); setStep("reveal"); },
             }}
           /></div>
@@ -121,7 +125,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
             step={step}
             task={
               step === "clarify" ? <><ClarifyPanel api={api} scenarioId={scenario.id} sessionId={sessionId} onSession={(id, r) => { setSessionId(id); setRemaining(r); }} /><RevisitList links={scenario.revisit} /></>
-              : step === "estimate" ? <EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} />
+              : step === "estimate" ? <><MissedFacts api={api} ensureSession={ensureSession} /><EstimatePanel api={api} scenario={scenario} values={values} onValues={setValues} /></>
               : null
             }
           />
