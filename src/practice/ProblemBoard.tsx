@@ -21,6 +21,7 @@ import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
 import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
+import { CacheLabButton } from "./lab/BoardLab";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
@@ -205,7 +206,10 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           </div>
           <aside aria-label="Details" className="shrink-0 border-t border-grid-major p-4 md:w-72 md:overflow-y-auto md:border-s md:border-t-0">
             {node ? (
-              <NodeInspector node={node} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, v) => edit(node.id, (e) => patchParams(e, k, v))} onDrill={() => {}} />
+              <>
+                <NodeInspector node={node} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, v) => edit(node.id, (e) => patchParams(e, k, v))} onDrill={() => {}} />
+                <CacheLabButton problem={problem} node={node} board={key} seed={seed || 1} onParams={(params) => edit(node.id, (e) => patchSdm(e, { params }))} />
+              </>
             ) : edge && selection ? (
               <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))} />
             ) : (
