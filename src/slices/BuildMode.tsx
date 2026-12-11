@@ -100,6 +100,8 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const [tab, setTab] = useState<PhoneTab>("doc");
   const mounted = useSyncExternalStore(noop, () => true, () => false);
   const [bOpen, setBOpen] = useState(false);
+  const [tray, setTray] = useState(true);
+  const [runs, setRuns] = useState(0); // each finished run folds the board's details panel
   const show = useRef<(nodeId: string) => void>(() => {});
   const onShowNode = useCallback((fn: (nodeId: string) => void) => { show.current = fn; }, []);
   const sim = useRef<SimClient | null>(null);
@@ -127,6 +129,8 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
       for (const tc of doc.cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
       setVersions((list) => addVersion(list, makeVersion(0, graph, doc.cases, results)));
       setTab("runs");
+      setTray(true);
+      setRuns((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The run failed.");
     } finally {
@@ -191,12 +195,15 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
         </aside>
         <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
           {/* The board reads the browser's storage as it starts, so it is drawn only in the browser. */}
-          {mounted ? <BoardScreen scenario={scenario} step="draw" port={port} compact /> : <div className="flex-1 bg-white/60" aria-busy="true" />}
+          {mounted ? <BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} /> : <div className="flex-1 bg-white/60" aria-busy="true" />}
           {latest && (
-            <details className="hidden max-h-[45vh] shrink-0 overflow-y-auto border-t border-grid-major bg-paper lg:block" open>
-              <summary className={`t-label flex min-h-10 cursor-pointer items-center ${EDGE}`}>Results and versions</summary>
-              <div className={`pb-4 ${EDGE}`}>{runsPane("wide")}</div>
-            </details>
+            <section aria-label="Results and versions" className="hidden max-h-[38vh] shrink-0 flex-col border-t border-grid-major bg-paper lg:flex">
+              <div className={`flex min-h-10 shrink-0 items-center justify-between gap-3 ${EDGE}`}>
+                <h2 className="t-label">Results and versions</h2>
+                <button type="button" onClick={() => setTray((o) => !o)} aria-expanded={tray} aria-controls="results-tray" className="min-h-10 rounded-md px-3 text-sm font-medium text-accent">{tray ? "Hide results" : "Show results"}</button>
+              </div>
+              <div id="results-tray" hidden={!tray} className={`min-h-0 overflow-y-auto pb-4 ${EDGE}`}>{runsPane("wide")}</div>
+            </section>
           )}
         </div>
         <div className={`${tab === "runs" ? "block" : "hidden"} min-h-0 w-full overflow-y-auto bg-paper p-5 lg:hidden`}>{runsPane("phone")}</div>
