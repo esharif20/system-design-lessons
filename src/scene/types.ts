@@ -45,6 +45,8 @@ export type CellsVariant = "log" | "page" | "column" | "bits";
 // deleted or rejected; text: up to about 6 characters per cell, on its top face. `head` is a reader:
 // it sweeps from cell 0 to `head`, or jumps straight there with `jump`; under reduced motion it rests
 // on `head`.
+// A disk fleet (ch. 1): how many disks, and how many die a day on average (disks / MTTF in days).
+export type FleetView = { disks: number; perDay: number };
 export type CellView = { n?: number; lit?: number[]; stale?: number[]; bad?: number[]; text?: string[]; head?: number; jump?: boolean };
 
 export type LinkStyle = "idle" | "active" | "async" | "warn" | "cut" | "off";
@@ -64,7 +66,7 @@ export type PacketTint = "shardA" | "shardB";
 // ---- authored (content/<book>/<ch>/scenes/*.ts) -------------------------------------------------
 
 export type Metrics = Record<string, number>;
-export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x";
+export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x" | "days";
 export type Level = "ok" | "warn" | "bad";
 
 export type ChipSpec = { id: string; label: string; metric: string; format: Format; level?: Level; levelFrom?: string /* a utilisation metric */ };
@@ -72,7 +74,7 @@ export type ChipSpec = { id: string; label: string; metric: string; format: Form
 export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string; tint?: PacketTint; speed?: number; quiet?: boolean };
 // Text may hold "{metric}" or "{metric|format}" placeholders, filled by bind.ts.
 export type FlagSpec = { at: string; text: string; level: "warn" | "bad"; when?: string /* shown when this metric is >= 1 */ };
-export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */; unit?: string /* for screen readers: "followers" */ };
+export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */; unit?: string /* for screen readers: "followers" */; start?: number /* where it starts (default: the block's slider) */ };
 export type CalloutKind = "key" | "good" | "watch";
 export type Tag = "setup" | "problem" | "solution" | "insight" | "recap";
 
@@ -92,6 +94,7 @@ export type ViewSpec = {
   rows?: Record<string, number>; // table/document/code id -> rows drawn this step (tables split and join, documents grow)
   scan?: Record<string, Scan>; // table/code id -> a query running over its rows
   cells?: Record<string, CellView>; // cells id -> what its cells show this step
+  fleet?: Record<string, { disks: string; perDay: string }>; // fleet id -> metrics: disks owned, deaths a day
 };
 // A query over a table's rows: "loop" walks a cursor row by row (imperative code); "sweep" lights
 // every matching row at once (a declarative query). `match` lists the 0-based rows that qualify.
@@ -193,6 +196,7 @@ export type View = {
   rows?: Record<string, number>;
   scan?: Record<string, Scan>;
   cells?: Record<string, CellView>;
+  fleet?: Record<string, FleetView>;
   // Phones: instance counts (×128) leave the stage label for the step's notes, so a crowded
   // phone stage loses no information.
   countsOff?: boolean;

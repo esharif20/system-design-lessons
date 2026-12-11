@@ -19,6 +19,19 @@ const LOAD = 1.5; // example load in servers' worth, so three servers run at 50%
 
 const perServer = (up: number) => LOAD / up;
 
+// The disks step's slider is the fleet size; its what-if picks an MTTF from the book's range. Deaths
+// are plain arithmetic: disks / MTTF, the average rate, not a simulation.
+export const MTTFS = [10, 30, 50] as const;
+export function fleetMetrics(disks: number): Metrics {
+  const m: Metrics = { "fleet.n": disks, "fleet.perBay": Math.max(1, disks / 100) }; // the rack draws at most 100 bays
+  for (const y of MTTFS) {
+    m[`fleet.perYear.${y}`] = disks / y;
+    m[`fleet.perDay.${y}`] = disks / (y * 365);
+    m[`fleet.gap.${y}`] = (y * 365) / disks; // days between deaths, on average
+  }
+  return m;
+}
+
 export const reliabilityMetrics: Metrics = {
   rps: 600, // example request rate: it sets how many packets are drawn and is never shown as a number
   expectations: 4, // correct, tolerant of odd use, fast enough, secure
@@ -39,6 +52,7 @@ export const reliabilityMetrics: Metrics = {
   "mttf.high": 50,
   "disks.perYear": DISKS / LIFE_YEARS,
   "disks.perDay": DISKS / (LIFE_YEARS * 365),
+  ...fleetMetrics(DISKS), // the disks step's slider replaces these with its own fleet size
   "bug.down": SERVERS, // every copy runs the same code
   "cascade.a": 0.6, // examples: each slow service queues work for the next
   "cascade.b": 1.3,
@@ -46,6 +60,14 @@ export const reliabilityMetrics: Metrics = {
   "hardware.high": 0.25, // hardware is involved in 10 to 25% of outages
   "backups": 0,
 };
+
+const fleetStep = (y: number) => ({
+  fleet: { fleet: { disks: "fleet.n", perDay: `fleet.perDay.${y}` } },
+  chips: [
+    { id: "per-year", label: `Disks lost a year (MTTF ${y} years)`, metric: `fleet.perYear.${y}`, format: "int" as const, level: "warn" as const },
+    { id: "gap", label: "Time between deaths, on average", metric: `fleet.gap.${y}`, format: "days" as const, level: "warn" as const },
+  ],
+});
 
 export const reliability: SceneSpec = {
   id: "reliability",
@@ -330,22 +352,26 @@ export const reliability: SceneSpec = {
       links: {},
       flows: [],
       util: {},
-      flags: [{ at: "fleet", text: "About {disks.perDay} disk dies each day", level: "warn" }],
-      tags: { fleet: "{disks} disks" },
-      // One dot is one disk; one more turns red each day.
-      chips: [
-        { id: "disks", label: "Disks in the fleet", metric: "disks", format: "int" },
-        { id: "per-year", label: "Disks lost a year (MTTF 30 years, example)", metric: "disks.perYear", format: "int", level: "warn" },
-      ],
+      ...fleetStep(30),
+      tags: { fleet: "one bay = {fleet.perBay} disks" },
+      control: { id: "fleet", label: "Disks in the fleet", min: 10, max: 100_000, scale: "log", input: "disks", unit: "disks", start: DISKS },
       camera: { focus: ["fleet"], phoneFocus: ["fleet"] },
       body: [
         "Your fleet keeps growing, and every machine is full of disks.",
         "Each disk's mean time to failure (MTTF) is 10 to 50 years, which sounds safe.",
-        "In this model you own {disks} disks at a 30-year MTTF, so about {disks.perDay} disk dies every day.",
-        "How do you keep serving users through that?",
+        "With {fleet.n} disks at a 30-year MTTF, one dies about every {fleet.gap.30|days}: watch the bays go red.",
+        "Drag the fleet from 10 disks to 100,000: a rare event becomes a daily chore. How do you keep serving users through that?",
       ],
       callout: { kind: "key", text: "At scale, hardware faults stop being rare and become routine." },
-      changed: [{ sign: "+", text: "A fleet of disks, with one failing each day" }],
+      whatIf: {
+        label: "Disk MTTF",
+        base: "30 years",
+        options: [
+          { id: "mttf10", label: "10 years", ref: HARD, note: "The low end of the book's range: deaths come three times as often as at 30 years.", ...fleetStep(10) },
+          { id: "mttf50", label: "50 years", ref: HARD, note: "The high end of the book's range: still about {fleet.perYear.50} disks a year across {fleet.n}.", ...fleetStep(50) },
+        ],
+      },
+      changed: [{ sign: "+", text: "A rack of disk bays; a clock ticks and dead drives are swapped out" }],
     },
     {
       id: "machine",
@@ -623,5 +649,5 @@ export const reliabilityBlock: SceneBlock = {
   scene: reliability,
   title: "Reliability",
   covers: ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"],
-  metrics: (): Metrics => reliabilityMetrics,
+  metrics: (disks: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(disks) }),
 };
