@@ -5,8 +5,12 @@
 //                                                     attempt's numbers (never the answer guide)
 // Same session ownership as clarify: the caller must own the session, which a daily-limited
 // /api/session started.
+import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DataModel, DesignGraph, SIM_LIMITS, type FactTag } from "@/src/contracts";
+import { ApiFailure } from "@/src/auth/errors";
+import { REVIEW_LIMITS } from "@/src/budget/budget.config";
+import { aiSession } from "@/src/db/schema";
 import { countCosts } from "@/src/sim/counts";
 import { pickFollowUps, type AskedFollowUp, type Attempt } from "@/src/scenario/followUps";
 import { parseBody } from "@/src/auth/errors";
@@ -18,7 +22,28 @@ export const MissedRequest = z.object({ sessionId: z.string() });
 export type MissedFact = { id: string; topic: string; tag: FactTag; assume: string };
 export type MissedResponse = { missed: MissedFact[] };
 
-export const FollowUpsRequest = z.object({ sessionId: z.string(), graph: DesignGraph.optional(), model: DataModel.optional() });
+// The server simulates what it is sent, so the design is capped at what a board can hold: the
+// Inspector's fanout ceiling, and far more parts than any of our scenarios needs.
+export const FOLLOWUP_LIMITS = { nodes: 60, edges: 200, fanout: 100, entities: 60, relationships: 200 } as const;
+const L = FOLLOWUP_LIMITS;
+const CappedGraph = DesignGraph.refine((g) => g.nodes.length <= L.nodes && g.edges.length <= L.edges && g.edges.every((e) => e.fanout <= L.fanout), {
+  message: `a design is at most ${L.nodes} parts, ${L.edges} arrows and ${L.fanout} parallel calls an arrow`,
+});
+const CappedModel = DataModel.refine((m) => m.entities.length <= L.entities && m.relationships.length <= L.relationships, {
+  message: `a data model is at most ${L.entities} entities and ${L.relationships} relationships`,
+});
+export const FollowUpsRequest = z.object({ sessionId: z.string(), graph: CappedGraph.optional(), model: CappedModel.optional() });
+
+// A run counts as one of the session's review turns, taken atomically like the reviewer's, so a
+// session can make only so many server simulations whichever route asks for them.
+async function takeRun(deps: ReviewDeps, sessionId: string): Promise<void> {
+  const took = await deps.db
+    .update(aiSession)
+    .set({ reviewTurns: sql`${aiSession.reviewTurns} + 1` })
+    .where(and(eq(aiSession.id, sessionId), lt(aiSession.reviewTurns, REVIEW_LIMITS.turnsPerSession)))
+    .returning({ id: aiSession.id });
+  if (took.length === 0) throw new ApiFailure("daily_limit", `This attempt has used its ${REVIEW_LIMITS.turnsPerSession} review turns. Start a new session to go again.`);
+}
 export type FollowUpsResponse = { questions: AskedFollowUp[] };
 
 export async function missedFacts(deps: ReviewDeps, userId: string, body: z.infer<typeof MissedRequest>): Promise<MissedResponse> {
@@ -41,6 +66,7 @@ export async function followUpQuestions(deps: ReviewDeps, userId: string, body: 
     attempt.graph = body.graph;
     // Same seeds and budget as the grade, so the numbers quoted match what the grader sees.
     if (body.graph.nodes.length && scenario.grading !== "model") {
+      await takeRun(deps, session.id);
       // An unfinished design (no client, nothing connected) may not run; its questions then come
       // from the design's shape and the fallbacks.
       try {

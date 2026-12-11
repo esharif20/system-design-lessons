@@ -73,3 +73,26 @@ describe("POST /api/followups, unfinished design", () => {
     expect(((await res.json()) as { questions: { id: string }[] }).questions.map((q) => q.id)).toContain("queue");
   });
 });
+
+// GH-87/89 review #5: a follow-up call runs the simulator on the server, so the graph is capped and
+// each run counts against the session's review turns.
+describe("POST /api/followups, limits", () => {
+  const node = (i: number) => ({ id: `n${i}`, type: "app_server", profile: "generic", params: {} });
+  it("refuses a graph larger than any board can draw", async () => {
+    const { ctx, sessionId } = await setup();
+    const big = { version: 1, nodes: Array.from({ length: 61 }, (_, i) => node(i)), edges: [] };
+    expect((await followUpsRoute(post({ sessionId, graph: big }), ctx)).status).toBe(400);
+    const wide = { ...graph, edges: graph.edges.map((e: object) => ({ ...e, fanout: 101 })) };
+    expect((await followUpsRoute(post({ sessionId, graph: wide }), ctx)).status).toBe(400);
+  });
+  it("counts each run against the session's review turns and stops at the limit", async () => {
+    const { deps, ctx, sessionId } = await setup();
+    expect((await followUpsRoute(post({ sessionId, graph }), ctx)).status).toBe(200);
+    const [row] = await deps.db.select({ t: aiSession.reviewTurns }).from(aiSession).where(sql`${aiSession.id} = ${sessionId}`);
+    expect(row.t).toBe(1);
+    await deps.db.update(aiSession).set({ reviewTurns: 25 }).where(sql`${aiSession.id} = ${sessionId}`);
+    expect((await followUpsRoute(post({ sessionId, graph }), ctx)).status).toBe(429);
+    // Without a design to run, nothing is simulated and nothing is counted.
+    expect((await followUpsRoute(post({ sessionId }), ctx)).status).toBe(200);
+  });
+});
