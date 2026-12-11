@@ -24,7 +24,7 @@ const entities: Entity[] = [
   { id: "app", kind: "client", at: onScreen(-300, 20, 2, 2), label: "App", priority: 3,
     explain: { line: "The program reading and writing records", why: ["It sends reads and writes to the store.", "It never needs to know where the data lives."], ref: SEC.MEMORY } },
   { id: "ram", kind: "database", tone: "memory", at: onScreen(-60, 20, 2.4, 2), label: "RAM store", priority: 5,
-    explain: { line: "The whole dataset held in memory", why: ["Every read is answered from here.", "A restart empties it, so durability has to come from elsewhere."], ref: SEC.MEMORY } },
+    explain: { line: "The whole dataset held in memory", why: ["Every read is answered from memory.", "Its contents are lost on a restart unless a disk or another machine keeps a copy."], ref: SEC.MEMORY } },
   { id: "log", kind: "cells", variant: "log", cells: 6, at: onScreen(150, -60, 6.2, 1.2), label: "disk log", priority: 4,
     explain: { line: "An append-only record of every change", why: ["Disk serves only for durability, never for reads.", "Files on disk also ease backup and inspection."], ref: SEC.MEMORY } },
   { id: "snap", kind: "cells", variant: "log", cells: 3, at: onScreen(150, 60, 3.2, 1.2), label: "snapshot", priority: 4,
@@ -80,7 +80,7 @@ export const inMemory: SceneSpec = {
       tags: { log: "durability only" },
       chips: [{ id: "reads", label: "Reads served from disk (example)", metric: "disk.reads", format: "int" }],
       body: [
-        "As memory gets cheaper, many datasets are small enough to keep entirely in RAM, perhaps across several machines.",
+        "As RAM gets cheaper, many datasets fit entirely in memory, possibly spread across several machines.",
         "Reads come wholly from memory.",
         "Writes may also be appended to a log on disk, but only so they survive a restart.",
       ],

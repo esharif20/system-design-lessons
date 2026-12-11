@@ -50,7 +50,7 @@ const entities: Entity[] = [
   { id: "dprod", kind: "table", rows: 3, at: onScreen(-200, -30, 2.4, 2), label: "dim_product", priority: 4,
     explain: { line: "One row per product type", why: ["It holds the SKU, description, brand and category.", "A sale row refers to it by product_sk."], ref: SEC.STARS } },
   { id: "dstore", kind: "table", rows: 3, at: onScreen(200, 90, 2.4, 2), label: "dim_store", priority: 4,
-    explain: { line: "One row per shop", why: ["It says where a sale happened.", "A sale row refers to it by store_sk."], ref: SEC.STARS } },
+    explain: { line: "The store dimension: one row per shop", why: ["It records where each sale took place.", "Fact rows point at it through the store_sk foreign key."], ref: SEC.STARS } },
   { id: "ddate", kind: "table", rows: 3, at: onScreen(0, -130, 2.4, 2), label: "dim_date", priority: 4,
     explain: { line: "One row per day, with extra facts", why: ["It can mark public holidays, which a bare timestamp cannot.", "A sale row refers to it by date_key."], ref: SEC.STARS } },
   { id: "dbrand", kind: "table", rows: 2, at: onScreen(-370, -60, 2.4, 2), label: "dim_brand", priority: 4,
@@ -152,7 +152,7 @@ export const warehouse: SceneSpec = {
           {
             id: "direct",
             label: "OLTP directly",
-            note: "Analysts query the live sales database. Their long scans compete with customers' requests for the same resources.",
+            note: "Analysts run ad hoc queries on the live sales database. Such queries are often expensive, scanning much of the data, and can slow the transactions running alongside them.",
             show: OLTP,
             links: { "cust-sales": "active", "an-sales": "warn" },
             flows: [{ link: "cust-sales", op: "read", rate: "rps" }, { link: "an-sales", op: "read", rate: "rps" }],
@@ -185,7 +185,7 @@ export const warehouse: SceneSpec = {
         { id: "join", label: "Joins to reach a brand (example)", metric: "join.star", format: "int" },
       ],
       body: [
-        "In the book's 2017 grocery example, each row of fact_sales is one event: a customer buying a product.",
+        "In the book's grocery example, each row of the fact table fact_sales is one event: a customer buying a product.",
         "Its attributes, such as net price, sit beside foreign keys to dimension tables saying who, what, where and when.",
         "Drawn out, the fact table sits at the centre with the dimensions as rays, which gives the star its name.",
       ],
@@ -208,7 +208,7 @@ export const warehouse: SceneSpec = {
         "It is more normalised, but it adds joins.",
         "Star schemas are often preferred because analysts find them simpler.",
       ],
-      callout: { kind: "watch", text: "Snowflakes are more normalised, but star schemas are often preferred because they are simpler to work with." },
+      callout: { kind: "watch", text: "Snowflakes are more normalised; analysts often prefer stars, finding them simpler to use." },
       changed: [{ sign: "+", text: "Brand and category tables behind dim_product" }],
     }),
     step({

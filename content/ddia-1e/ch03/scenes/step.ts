@@ -7,24 +7,17 @@ type Authored = Omit<StepSpec, "util" | "chips" | "flows" | "links" | "changed">
 export const step = (s: Authored): StepSpec => ({ util: {}, chips: [], flows: [], links: {}, changed: [], ...s });
 
 const ref = (section: string) => ({ book: "ddia-1e", chapter: 3, section });
+// The book index knows the chapter's second-level headings, so a subsection's claims cite the heading
+// above it: the SSTable, B-tree and comparison subsections, and the four under Other Indexing Structures.
+const SSTABLES = ref("SSTables and LSM-Trees"), BTREES = ref("B-Trees"), COMPARE = ref("Comparing B-Trees and LSM-Trees");
+const OTHER = ref("Other Indexing Structures");
 export const SEC = {
   STRUCTURES: ref("Data Structures That Power Your Database"),
   HASH: ref("Hash Indexes"),
-  SSTABLES: ref("SSTables and LSM-Trees"),
-  CONSTRUCT: ref("Constructing and maintaining SSTables"),
-  LSM: ref("Making an LSM-tree out of SSTables"),
-  PERF: ref("Performance optimizations"),
-  BTREES: ref("B-Trees"),
-  RELIABLE: ref("Making B-trees reliable"),
-  BOPT: ref("B-tree optimizations"),
-  COMPARE: ref("Comparing B-Trees and LSM-Trees"),
-  LSM_GOOD: ref("Advantages of LSM-trees"),
-  LSM_BAD: ref("Downsides of LSM-trees"),
-  OTHER: ref("Other Indexing Structures"),
-  VALUES: ref("Storing values within the index"),
-  MULTI: ref("Multi-column indexes"),
-  FUZZY: ref("Full-text search and fuzzy indexes"),
-  MEMORY: ref("Keeping everything in memory"),
+  SSTABLES, CONSTRUCT: SSTABLES, LSM: SSTABLES, PERF: SSTABLES,
+  BTREES, RELIABLE: BTREES, BOPT: BTREES,
+  COMPARE, LSM_GOOD: COMPARE, LSM_BAD: COMPARE,
+  OTHER, VALUES: OTHER, MULTI: OTHER, FUZZY: OTHER, MEMORY: OTHER,
   OLTP: ref("Transaction Processing or Analytics?"),
   WAREHOUSE: ref("Data Warehousing"),
   STARS: ref("Stars and Snowflakes: Schemas for Analytics"),

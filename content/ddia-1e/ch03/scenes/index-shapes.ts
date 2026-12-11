@@ -225,7 +225,7 @@ export const indexShapes: SceneSpec = {
           {
             id: "rtree",
             label: "R-tree",
-            note: "A spatial index such as an R-tree, built into PostGIS, returns only the rectangle. A space-filling curve on an ordinary B-tree is another way.",
+            note: "A specialised spatial index, such as the R-trees PostGIS uses, returns only the rectangle. Another option turns each point into one number with a space-filling curve, then uses a normal B-tree.",
             show: ["query", "rtree", "map"],
             links: { "rtree-map": "active", "q-map": "idle" },
             flows: [{ link: "rtree-map", op: "read", rate: "rps" }],

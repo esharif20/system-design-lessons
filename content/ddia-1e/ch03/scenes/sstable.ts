@@ -27,7 +27,7 @@ const strip = (n: number) => ({ kind: "cells" as const, variant: "log" as const,
 
 const entities: Entity[] = [
   { id: "s1", ...strip(6), at: onScreen(-200, -130, 6.2, 1.2), label: "segment 1 (oldest)", priority: 5,
-    explain: { line: "A segment file kept sorted by key", why: ["Each key appears only once in it.", "It holds the oldest values of the three."], ref: SEC.SSTABLES } },
+    explain: { line: "A segment file kept sorted by key", why: ["Within it, each key appears only once.", "It was written first, so its values are the oldest."], ref: SEC.SSTABLES } },
   { id: "s2", ...strip(6), at: onScreen(-200, 20, 6.2, 1.2), label: "segment 2", priority: 5,
     explain: { line: "A sorted segment written after segment 1", why: ["Where it shares a key with segment 1, its value is newer."], ref: SEC.SSTABLES } },
   { id: "s3", ...strip(6), at: onScreen(-200, 170, 6.2, 1.2), label: "segment 3 (newest)", priority: 5,
@@ -41,7 +41,7 @@ const entities: Entity[] = [
   { id: "file", ...strip(7), at: onScreen(120, 80, 7.2, 1.2), label: "SSTable on disk", priority: 5,
     explain: { line: "A sorted segment file of key-value records", why: ["Reads jump to an indexed key and scan forward from there."], ref: SEC.SSTABLES } },
   { id: "reader", kind: "client", at: onScreen(-260, 140, 1.6, 1.2), label: "Find handiwork", priority: 4,
-    explain: { line: "A lookup for a key the index does not hold", why: ["It uses the nearest indexed key before it as a starting point."], ref: SEC.SSTABLES } },
+    explain: { line: "Looking up handiwork, whose offset is not indexed", why: ["It jumps to handbag's offset and scans forward from there."], ref: SEC.SSTABLES } },
 ];
 
 const links: Link[] = [
