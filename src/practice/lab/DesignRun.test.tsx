@@ -53,3 +53,14 @@ it("runs again with a fault and shows the after state", async () => {
   fireEvent.click(screen.getByRole("radio", { name: /Slow Postgres/ }));
   expect(await screen.findByText(/After: Postgres slowed 10×/, {}, { timeout: 5000 })).toBeTruthy();
 });
+
+it("offers the scenario's own Break it probes as faults, played on the learner's board", async () => {
+  const { loadScenario } = await import("@/src/content");
+  const { toView } = await import("@/src/scenario/view");
+  const s = toView(loadScenario("ddia-1e.1.home-timeline"));
+  const graph = s.references.find((r) => r.id === "hybrid")!.graph;
+  render(<DesignRunPanel graph={graph} testCases={[s.testCases[0]]} probes={s.probes} />);
+  await screen.findByRole("table", {}, { timeout: 8000 });
+  fireEvent.click(screen.getByRole("radio", { name: /Kill the cache/ }));
+  expect(await screen.findByText(/^After: .* killed$/, {}, { timeout: 8000 })).toBeTruthy();
+});

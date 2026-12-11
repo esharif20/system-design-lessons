@@ -1,36 +1,72 @@
 "use client";
-// One design-run Worker per panel; only the newest request's reply is kept. Where there is no Worker
-// (tests, very old browsers) the run happens on the page after a frame, so the button still answers.
+// One design-run Worker per panel; only the newest request's reply is kept. The run always ends: a
+// reply, an error the Worker posts, a Worker that dies, or a watchdog when nothing arrives for
+// STALL_MS. Where there is no Worker (tests, very old browsers) the run happens on the page.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { runForReal, type DesignRun, type RunOptions } from "@/src/labs/design/run";
 import type { DesignReply, DesignRequest } from "@/src/labs/design/run.worker";
-import { DEAD } from "./useCacheRun";
 
-export type DesignRunState = { status: "idle" | "running" | "done" } | { status: "error" | "dead"; message: string };
+export type DesignRunState = { status: "idle" | "done" } | { status: "running"; progress: number } | { status: "error"; message: string };
 
-export function useDesignRun() {
+export const DEAD = "Your browser stopped the run before it finished. It needs about 50 MB of memory and a second or two of work; try again, or use a computer.";
+export const STALLED = "The run stopped answering, so it was cancelled. Try again.";
+// The walk reports progress about twenty times and the simulator runs in well under a second each,
+// so a quarter of a minute with no message at all means the Worker is gone.
+export const STALL_MS = 15_000;
+
+type Args = { graph: DesignGraph; testCase: TestCase; seed: number; opts: Omit<RunOptions, "onProgress"> };
+
+export function useDesignRun(stallMs = STALL_MS) {
   const worker = useRef<Worker | null>(null);
   const latest = useRef(0);
+  const last = useRef<Args | null>(null);
+  const watchdog = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [state, setState] = useState<DesignRunState>({ status: "idle" });
   const [run, setRun] = useState<DesignRun | null>(null);
 
-  useEffect(() => () => worker.current?.terminate(), []);
+  const drop = () => {
+    worker.current?.terminate();
+    // Cleared too, so the next run makes a new Worker: React's dev double mount terminates the first
+    // one, and posting to a terminated Worker is silently lost.
+    worker.current = null;
+  };
+  useEffect(() => () => {
+    clearTimeout(watchdog.current);
+    latest.current++;
+    drop();
+  }, []);
 
-  const start = useCallback((graph: DesignGraph, testCase: TestCase, seed: number, opts: RunOptions) => {
+  const fail = useCallback((id: number, message: string) => {
+    if (id !== latest.current) return;
+    clearTimeout(watchdog.current);
+    setState({ status: "error", message });
+  }, []);
+
+  const go = useCallback((args: Args) => {
     const id = ++latest.current;
-    setState({ status: "running" });
+    last.current = args;
+    setState({ status: "running", progress: 0 });
     const done = (r: DesignRun) => {
       if (id !== latest.current) return;
+      clearTimeout(watchdog.current);
       setRun(r);
       setState({ status: "done" });
     };
+    const arm = () => {
+      clearTimeout(watchdog.current);
+      watchdog.current = setTimeout(() => {
+        drop();
+        fail(id, STALLED);
+      }, stallMs);
+    };
+    const { graph, testCase, seed, opts } = args;
     if (typeof Worker === "undefined") {
       setTimeout(() => {
         try {
           done(runForReal(graph, testCase, seed, opts));
         } catch (err) {
-          setState({ status: "error", message: err instanceof Error ? err.message : "The run failed." });
+          fail(id, err instanceof Error ? err.message : "The run failed.");
         }
       }, 0);
       return;
@@ -38,23 +74,36 @@ export function useDesignRun() {
     try {
       if (!worker.current) {
         const w = new Worker(new URL("../../labs/design/run.worker.ts", import.meta.url), { type: "module" });
-        w.onerror = () => {
-          w.terminate();
-          worker.current = null;
-          setState({ status: "dead", message: DEAD });
+        w.onerror = (e) => {
+          e.preventDefault?.();
+          drop();
+          fail(latest.current, DEAD);
         };
+        w.onmessageerror = () => fail(latest.current, DEAD);
         worker.current = w;
       }
       worker.current.onmessage = (e: MessageEvent<DesignReply>) => {
         if (e.data.id !== latest.current) return;
-        if ("error" in e.data) return setState({ status: "error", message: e.data.error });
-        done(e.data.run);
+        if ("progress" in e.data) {
+          arm();
+          setState({ status: "running", progress: e.data.progress });
+        } else if ("error" in e.data) fail(id, `The run failed: ${e.data.error}`);
+        else done(e.data.run);
       };
+      arm();
       worker.current.postMessage({ id, graph, testCase, seed, opts } satisfies DesignRequest);
     } catch {
-      setState({ status: "dead", message: DEAD });
+      drop();
+      fail(id, DEAD);
     }
-  }, []);
+  }, [fail, stallMs]);
 
-  return { state, run, start };
+  const start = useCallback((graph: DesignGraph, testCase: TestCase, seed: number, opts: Omit<RunOptions, "onProgress">) => go({ graph, testCase, seed, opts }), [go]);
+  const retry = useCallback(() => {
+    if (!last.current) return;
+    drop();
+    go(last.current);
+  }, [go]);
+
+  return { state, run, start, retry };
 }
