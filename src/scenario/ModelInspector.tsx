@@ -3,10 +3,10 @@
 // how each of its relationships is stored. StoreKind: a database's kind, shown with its settings.
 // The board (Whiteboard.tsx) renders these for a scenario graded by model and applies the patches
 // with patchEntity and patchStoreKind from ./board.
+import { Listbox } from "@/src/ui/Listbox";
 import type { DataModelKind, Domain } from "@/src/contracts/scenario";
 import type { SdmEntityData } from "@/src/whiteboard/types";
 
-const sel = "w-full border border-neutral-300 bg-white px-2 py-1.5 text-sm";
 type StorageChoice = NonNullable<SdmEntityData["storage"]>[string];
 
 export const KIND_LABEL: Record<DataModelKind, string> = { relational: "Relational (tables)", document: "Document", graph: "Graph" };
@@ -24,12 +24,10 @@ const CARDINALITY: Record<Domain["relationships"][number]["cardinality"], string
 
 export function StoreKind({ kind, onKind }: { kind: DataModelKind; onKind: (k: DataModelKind) => void }) {
   return (
-    <label className="block text-sm">
+    <div className="block text-sm">
       <span className="mb-1 block">Data model</span>
-      <select className={sel} value={kind} onChange={(e) => onKind(e.target.value as DataModelKind)}>
-        {(Object.keys(KIND_LABEL) as DataModelKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-      </select>
-    </label>
+      <Listbox label="Data model" value={kind} onChange={onKind} options={(Object.keys(KIND_LABEL) as DataModelKind[]).map((k) => ({ value: k, label: KIND_LABEL[k] }))} />
+    </div>
   );
 }
 
@@ -53,14 +51,11 @@ export function EntityInspector({
         <p className="text-sm font-medium">{entity.label}</p>
         <p className="text-xs text-neutral-600">About {entity.count.toLocaleString("en-GB")} records (example size, ours)</p>
       </div>
-      <label className="block text-sm">
+      <div className="block text-sm">
         <span className="mb-1 block">Kept in</span>
-        <select className={sel} value={card.store ?? ""} onChange={(e) => onPatch({ store: e.target.value || undefined })}>
-          <option value="">Choose a database</option>
-          {stores.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
+        <Listbox label="Kept in" placeholder="Choose a database" value={card.store ?? ""} onChange={(v) => onPatch({ store: v })} options={stores.map((s) => ({ value: s.id, label: s.label }))} disabled={stores.length === 0} />
         {stores.length === 0 && <span className="mt-1 block text-xs text-orange-800">Add a database to the board first.</span>}
-      </label>
+      </div>
       {outgoing.map((r) => {
         const value = card.storage?.[r.id];
         return (

@@ -2,6 +2,8 @@
 // "Predict, then run" (GH-58): two quick guesses before a run, then the guess against the result.
 // Predicting before you look, then explaining the gap, is the cheapest well-evidenced learning step
 // (.tsf/research/adaptive-learning.md). Never graded; a skip only means no comparison.
+import { Listbox } from "@/src/ui/Listbox";
+import { primary } from "@/src/ui/Button";
 import { useId, useState } from "react";
 import { bigMiss, ms, msToSlider, sliderToMs, type LocalPrediction } from "./runs";
 
@@ -16,18 +18,15 @@ export function PredictPanel({ nodes, op, title, onDone }: { nodes: { id: string
   return (
     <form
       aria-labelledby={`${id}-h`}
-      className="mt-3 border border-[#004add] bg-[#004add]/[0.03] p-3"
+      className="mt-3 rounded-lg border border-grid-major bg-[#f3f5f9] p-3"
       onSubmit={(e) => { e.preventDefault(); if (nodeId) onDone({ nodeId, p99Ms: p99 }); }}
     >
       <h3 id={`${id}-h`} className="text-sm font-semibold">{title ?? "Before you run it: two quick guesses"}</h3>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           <span>Where will it strain first?</span>
-          <select required value={nodeId} onChange={(e) => setNodeId(e.target.value)} className="min-h-11 w-full border border-neutral-300 bg-white px-2 text-base sm:min-h-9 sm:text-sm">
-            <option value="" disabled>Pick a part of your board</option>
-            {nodes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
-          </select>
-        </label>
+          <Listbox label="Where will it strain first?" placeholder="Pick a part of your board" value={nodeId} onChange={setNodeId} options={nodes.map((n) => ({ value: n.id, label: n.label }))} />
+        </div>
         <label className="flex flex-col gap-1 text-sm">
           <span>p99 for {opName}: <output className="whitespace-nowrap font-mono tabular-nums">{ms(p99)}</output></span>
           <input
@@ -39,7 +38,7 @@ export function PredictPanel({ nodes, op, title, onDone }: { nodes: { id: string
         </label>
       </div>
       <div className="mt-3 flex flex-wrap gap-3">
-        <button type="submit" disabled={!nodeId} className="min-h-11 bg-[#004add] px-4 text-sm text-white disabled:opacity-50 sm:min-h-9">Run with my guess</button>
+        <button type="submit" disabled={!nodeId} className={primary()}>Run with my guess</button>
         <button type="button" onClick={() => onDone(null)} className="min-h-11 border border-neutral-300 bg-white px-4 text-sm text-[#004add] sm:min-h-9">Skip</button>
       </div>
       <p className="mt-2 text-xs text-neutral-600">Nothing is marked. Skipping is fine; you just get no comparison.</p>

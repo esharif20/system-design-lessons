@@ -59,10 +59,11 @@ export const btreeCrash: SceneSpec = {
       cells: { parent: { ...NEW_PARENT, lit: [2] }, left: { ...LEFT, lit: [1] }, right: { ...RIGHT, lit: [0, 1, 2] } },
       chips: [{ id: "writes", label: "Pages overwritten for one insert", metric: "split.writes", format: "int" }],
       body: [
-        "Inserting 334 split a full leaf, so three pages change: both halves and their parent.",
+        "Your insert of 334 split a full leaf, so three pages change: both halves and their parent.",
         "Each is a separate overwrite on disk, and they cannot all happen at once.",
+        "What if the power fails part-way?",
       ],
-      callout: { kind: "watch", text: "Some operations overwrite several pages, and the disk does them one at a time." },
+      callout: { kind: "watch", text: "A B-tree's basic write overwrites pages in place, the opposite of an LSM-tree." },
       changed: [{ sign: "+", text: "The split of Fig 3-7, as three writes" }],
     }),
     step({
@@ -86,8 +87,9 @@ export const btreeCrash: SceneSpec = {
         ref: SEC.RELIABLE,
       },
       body: [
-        "Suppose the power fails after the new page is written but before its parent is.",
-        "The parent still has no boundary 337, so the keys in the new page can no longer be reached.",
+        "Here the power fails after the new page is written but before its parent is.",
+        "The parent has no boundary 337, so the new page is an orphan that nothing points to.",
+        "How can the database repair that on restart?",
       ],
       callout: { kind: "watch", text: "A half-finished multi-page write corrupts the index." },
       changed: [{ sign: "−", text: "The parent's update never happened" }],
@@ -132,11 +134,12 @@ export const btreeCrash: SceneSpec = {
         ],
       },
       body: [
-        "Before changing any page, append the change to a write-ahead log, also called a redo log.",
+        "Before changing any page, append the change to a **write-ahead log**, also called a redo log.",
         "After a crash, the database replays the log to bring the tree back to a consistent state.",
+        "Crashes are one danger; other threads are another.",
       ],
       callout: { kind: "key", text: "The log is appended first, so the pages can always be repaired from it." },
-      changed: [{ sign: "+", text: "A write-ahead log, written first" }],
+      changed: [{ sign: "+", text: "A log file beside the pages" }],
     }),
     step({
       id: "latch",
@@ -151,8 +154,10 @@ export const btreeCrash: SceneSpec = {
       cells: { parent: { ...OLD_PARENT, lit: [0, 1, 2] }, left: LEFT, right: RIGHT },
       tags: { parent: "latched", reader: "waits" },
       body: [
-        "Another thread could read the tree in the middle of the split and see it inconsistent.",
-        "So the tree's pages are protected by latches, lightweight locks. Log-structured engines need less of this, as they swap whole segments atomically.",
+        "Another thread could read the tree mid-split and see it inconsistent.",
+        "So the tree's structures are protected by **latches**, lightweight locks.",
+        "Log-structured engines need less of this, since they merge in the background and swap whole segments atomically.",
+        "Over the years, B-trees have gathered many refinements.",
       ],
       callout: { kind: "key", text: "Overwriting in place needs both a log for crashes and latches for concurrency." },
       changed: [{ sign: "+", text: "A second thread, held by a latch" }],

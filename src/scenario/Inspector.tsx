@@ -1,21 +1,20 @@
 "use client";
+import { profileName } from "./componentMeta";
+import { Listbox } from "@/src/ui/Listbox";
 import { PROTOCOLS, type ComponentType } from "@/src/contracts/components";
 import type { GraphEdge, GraphNode } from "@/src/contracts/graph";
 import { CACHE_ASIDE_OFF, PARAM_FIELDS, profilesFor } from "./board";
 import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
 import { ParamControl } from "./ParamControl";
 
-const sel = "w-full border border-neutral-300 bg-white px-2 py-1.5 text-sm";
 
 export function NodeSettings({ node, onProfile, onParam }: { node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
   return (
     <div className="space-y-4">
-      <label className="block text-sm">
+      <div className="block text-sm">
         <span className="mb-1 block">Profile</span>
-        <select className={sel} value={node.profile} onChange={(e) => onProfile(e.target.value)}>
-          {profilesFor(node.type).map((p) => <option key={p}>{p}</option>)}
-        </select>
-      </label>
+        <Listbox label="Profile" value={node.profile} onChange={onProfile} options={profilesFor(node.type).map((p) => ({ value: p, label: profileName(p) }))} />
+      </div>
       {PARAM_FIELDS[node.type].map((f) => (
         <ParamControl key={f.key} field={f} value={node.params[f.key]} onChange={(v) => onParam(f.key, v)} />
       ))}
@@ -48,12 +47,10 @@ export function EdgeInspector({
         <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
         <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
       </div>
-      <label className="block text-sm">
+      <div className="block text-sm">
         <span className="mb-1 block">Protocol</span>
-        <select className={sel} value={edge.protocol} onChange={(e) => onPatch({ protocol: e.target.value })}>
-          {PROTOCOLS.map((p) => <option key={p}>{p}</option>)}
-        </select>
-      </label>
+        <Listbox label="Protocol" value={edge.protocol} onChange={(p) => onPatch({ protocol: p })} options={PROTOCOLS.map((p) => ({ value: p, label: p }))} />
+      </div>
       <ParamControl field={{ key: "fanout", label: "Parallel calls per request", min: 1, max: 100, step: 1 }} value={edge.fanout} onChange={(v) => onPatch({ fanout: v ?? 1 })} />
       <ParamControl field={{ key: "order", label: "Order group (same number = in parallel)", min: 0, max: 8, step: 1 }} value={edge.order} onChange={(v) => onPatch({ order: v ?? 0 })} />
       <label className="flex items-center gap-2 text-sm">
@@ -62,7 +59,7 @@ export function EdgeInspector({
       </label>
       <label className="block text-sm">
         <span className="mb-1 block">Operations that take this arrow</span>
-        <input className={sel} placeholder="all (or e.g. read, write)" defaultValue={edge.ops?.join(", ") ?? ""} onBlur={(e) => {
+        <input className="min-h-10 w-full rounded-lg border border-grid-major bg-paper px-3 text-sm" placeholder="all (or e.g. read, write)" defaultValue={edge.ops?.join(", ") ?? ""} onBlur={(e) => {
           const ops = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
           onPatch({ ops: ops.length ? ops : undefined });
         }} />

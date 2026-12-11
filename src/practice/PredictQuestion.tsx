@@ -2,6 +2,7 @@
 // "Predict the p99" (GH-64): the start design, read-only. A guess per load case on GH-58's log
 // slider, then the start design is run and each guess is set beside the real p99 and the mean. The gap between the mean and
 // the p99 is the lesson, so both are drawn.
+import { primary } from "@/src/ui/Button";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Problem } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
@@ -114,7 +115,7 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
         {fix && (
           <div className="flex items-center gap-3">
             <h3 className="t-ui text-muted max-sm:sr-only">Now fix it</h3>
-            <button type="button" onClick={() => setFixing(true)} className="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover">Fix the design</button>
+            <button type="button" onClick={() => setFixing(true)} className={primary()}>Fix the design</button>
           </div>
         )}
       </div>

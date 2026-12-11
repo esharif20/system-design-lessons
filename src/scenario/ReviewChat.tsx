@@ -1,4 +1,5 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 import { useRef, useState } from "react";
 import { ScenarioApiError } from "./api";
 import { ErrorNotice } from "./Notice";
@@ -60,7 +61,7 @@ export function ReviewChat({ sessionId, fetchImpl }: { sessionId: string; fetchI
       {error !== null && <div className="my-2"><ErrorNotice error={error} /></div>}
       <form onSubmit={send} className="mt-2 flex gap-2">
         <input value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={2000} aria-label="Message to the reviewer" className="min-w-0 flex-1 border border-neutral-300 bg-white px-3 py-2 text-sm" />
-        <button disabled={busy || !msg.trim()} className="bg-[#004add] px-3 py-2 text-sm text-white disabled:opacity-50">{busy ? "..." : "Send"}</button>
+        <button disabled={busy || !msg.trim()} className={primary()}>{busy ? "..." : "Send"}</button>
       </form>
     </div>
   );

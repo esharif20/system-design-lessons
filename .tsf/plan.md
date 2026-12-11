@@ -31,7 +31,7 @@ lane c3l: GH-78 (done)
 lane c3s: GH-79 (done)
 lane story: GH-81 (pilot; then ch1 rest, ch2, ch3 after owner/Neon review)
 lane lab: GH-82 (spike)
-lane pw: GH-83 (done), reader layout (done), Neon practice fixes, GH-87
+lane pw: GH-83 GH-87 Neon fixes (done), GH-89
 lane pi: GH-84 GH-85 (done)
 lane labs: GH-86 (done) GH-88
 lane r: GH-31 GH-34 GH-32 GH-33
