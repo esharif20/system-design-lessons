@@ -197,7 +197,7 @@ export const lsmEngine: SceneSpec = {
       tag: "solution",
       show: ["reader", "mem", ...SSTS, ...BLOOMS],
       highlight: BLOOMS,
-      camera: { focus: ["reader", ...BLOOMS, ...SSTS], phoneFocus: SSTS, phoneShow: [...BLOOMS, ...SSTS] },
+      camera: { focus: ["reader", ...BLOOMS, ...SSTS], phoneFocus: [...BLOOMS, ...SSTS], phoneShow: [...BLOOMS, ...SSTS] },
       links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "active" },
       flows: [
         { link: "r-b1", op: "read", rate: "rps" },
