@@ -107,3 +107,10 @@ describe("disk fleet clock line", () => {
     expect(soFarLabel(1234)).toBe("1,234 so far");
   });
 });
+
+describe("cell text", () => {
+  it("leaves a margin in its cell, so neighbouring long values never touch", async () => {
+    const { cellFont } = await import("./primitives/cells");
+    for (const t of ["178.36", "28.18", "SUM", "handkerchief"]) expect(cellFont(t) * 0.58 * t.length).toBeLessThanOrEqual(24 * 0.8);
+  });
+});
