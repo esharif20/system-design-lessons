@@ -89,7 +89,9 @@ describe("Call it", () => {
     expect(tab("Call")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
     fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
+    const shown = Number(screen.getByTestId("board").getAttribute("data-refit"));
     fireEvent.click(screen.getByRole("button", { name: "Go to the board" }));
+    expect(Number(screen.getByTestId("board").getAttribute("data-refit"))).toBeGreaterThan(shown); // the part to change may be off screen
     expect(tab("Board")).toBe("true");
     expect(call.className).toMatch(/(^| )hidden lg:flex/);
     // Put away and opened again, the fix is still under way.
