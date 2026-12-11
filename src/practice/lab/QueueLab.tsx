@@ -6,6 +6,7 @@
 import { line, scaleLinear } from "d3";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
+  assign,
   FREE_SCENE,
   QUEUE_CHALLENGES,
   QUEUE_LIMITS,
@@ -238,10 +239,8 @@ function Panel({ scene, onRun, onSolved }: { scene: QueueScene; onRun?: (r: Queu
         <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={!current}>
           {error ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{error}</p>
-          ) : !started ? (
-            <p className="t-ui text-muted">Guess, then press Run: the partitions fill as it plays, and the answer comes here in words.</p>
-          ) : !sample || !result ? (
-            <p className="t-ui text-muted">Setting up the log…</p>
+          ) : !started || !sample || !result ? (
+            <IdleStage settings={scene.settings} note={started ? "Setting up the log…" : "Guess, then press Run: the partitions fill as it plays, and the answer comes here in words."} />
           ) : (
             <>
               <div aria-live="polite">
@@ -312,6 +311,29 @@ function Answer({ scene, result, verdict }: { scene: QueueScene; result: QueueRe
       {verdict !== null && <span className={`me-1.5 font-semibold ${verdict ? "text-good" : "text-bad"}`}>{verdict ? "You guessed right." : `Not quite: ${scene.guess.options.find((o) => o.value === scene.guess.right)!.label.toLowerCase()}.`}</span>}
       {solved && <span className="me-1.5 font-semibold text-good">Solved.</span>}
       {answerOf(scene, result).join(" ")}
+    </div>
+  );
+}
+
+// Before the run: the same stage at second zero, built from the scene's settings alone: the producer,
+// each partition as an empty log (or its starting backlog) and the consumer the assignor gives it.
+export function idleSample(st: QueueSettings): QueueSample {
+  const ids = Array.from({ length: st.consumers }, (_, i) => i);
+  const ends = Array.from({ length: st.partitions }, (_, p) => Math.floor(st.backlog / st.partitions) + (p < st.backlog % st.partitions ? 1 : 0));
+  return { t: 0, ends, committed: ends.map(() => 0), lag: ends, owner: assign(st.partitions, ids, st.assignor), stuck: ends.map(() => false), consumers: ids.map((id) => ({ id, alive: true })), rebalancing: false, throughput: 0, p50: 0, p99: 0, duplicates: 0, dlq: 0, hot: st.hot, dlqOn: st.dlq };
+}
+
+function IdleStage({ settings, note }: { settings: QueueSettings; note: string }) {
+  const s = idleSample(settings);
+  return (
+    <div className="grid gap-3" data-idle-stage>
+      <p className="t-ui text-muted">{note}</p>
+      <p className="t-caption flex flex-wrap items-center gap-2 text-ink">
+        <span className="rounded-[5px] border border-ink px-2 py-0.5 font-semibold">Producer</span>
+        <span aria-hidden>→</span>
+        <span className="num">{nf.format(settings.rate)} messages a second, spread by key over {settings.partitions} partitions</span>
+      </p>
+      <Stage sample={s} scale={s.ends.map((e) => Math.max(e, 1))} />
     </div>
   );
 }

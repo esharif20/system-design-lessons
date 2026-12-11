@@ -97,3 +97,14 @@ it("plays the run back, and an action lands at the moment it is pressed", async 
   fireEvent.click(screen.getByRole("button", { name: "Pause" }));
   expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
 });
+
+it("draws the idle stage before Run: producer, empty partitions, consumers attached", () => {
+  render(<QueueLab />);
+  const idle = document.querySelector("[data-idle-stage]")!;
+  expect(idle).toBeTruthy();
+  expect(idle.textContent).toContain("Producer");
+  expect(idle.querySelectorAll("[data-partition]")).toHaveLength(6);
+  // range assignor, two consumers: P0-P2 to C0, P3-P5 to C1
+  expect(idle.querySelector('[data-partition="0"]')!.textContent).toContain("read by C0");
+  expect(idle.querySelector('[data-partition="5"]')!.textContent).toContain("read by C1");
+});
