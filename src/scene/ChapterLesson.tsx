@@ -413,7 +413,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
-            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} />
+            {/* Once per lesson step, like the book passage: never the same chip on consecutive steps. */}
+            {!(i > 0 && items[i - 1].lesson.id === item.lesson.id) && <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} before={i > 0 ? { stepId: items[i - 1].lesson.id, tries: tries[items[i - 1].lesson.id] } : undefined} />}
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
             {written?.whatIf && !asking && <WhatIfShowing whatIf={written.whatIf} choice={choice} />}
             {written?.predict && (
