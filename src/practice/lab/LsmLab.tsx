@@ -1,37 +1,39 @@
 "use client";
 // The LSM lab panel (GH-88): a small, real log-structured engine replays a seeded workload. The run
-// plays back as levels of SSTables that flush and merge, a compaction-debt line, and the counters.
-// Every number is a seeded count, the same on every machine.
+// plays back flush by flush and merge by merge: the memtable fills and drops into L0, merges sink
+// their inputs into one bigger SSTable a level down, and at the end one get walks the SSTables,
+// showing which filters ruled it out and which blocks it read. Every number is a seeded count.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LsmSettings } from "@/src/contracts";
-import { DEFAULT_CONFIG, type LsmConfig, type LsmCounters, type LsmFrame, type LsmWorkload } from "@/src/labs/lsm";
+import type { LsmConfig, LsmCounters, LsmEvent, LsmResult, LsmWorkload, Lookup, ProbeStep, RunShape } from "@/src/labs/lsm";
 import { toConfig } from "@/src/labs/lsmGrade";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
 import { useLsmRun, type LsmRun } from "./useLsmRun";
 
 const POINTS = 40;
-const PLAY_MS = 1600;
+const PLAY_MS = 7000; // the whole workload, start to end
+const PROBE_MS = 260; // per SSTable a get checks
+const GHOST_MS = 420; // a merged-away SSTable stays this long, sinking, so the merge can be seen
 const nf = new Intl.NumberFormat("en-GB");
 const x2 = (v: number) => (v >= 10 ? v.toFixed(1) : v.toFixed(2));
-const bytes = (b: number) => (b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
+export const bytes = (b: number) => (b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${Math.round(b)} B`);
 
 export type LsmControl = "engine" | "compaction" | "memtableKeys" | "bitsPerKey" | "compactionRate" | "pageBytes";
 
-// The choices each control offers. Our example values, not the book's.
-const OPTIONS: Record<LsmControl, { label: string; values: (string | number | null)[]; show: (v: never) => string; help: string }> = {
-  engine: { label: "Storage engine", values: ["lsm", "btree"], show: ((v: string) => (v === "lsm" ? "LSM-tree" : "B-tree")) as never, help: "An LSM-tree appends and merges; a B-tree overwrites pages in place." },
-  compaction: { label: "Compaction", values: ["tiered", "levelled"], show: ((v: string) => (v === "tiered" ? "Size-tiered" : "Levelled")) as never, help: "Size-tiered merges similar-sized SSTables; levelled keeps one sorted run per level." },
-  memtableKeys: { label: "Memtable size", values: [250, 500, 1000, 2000, 4000], show: ((v: number) => `${nf.format(v)} keys`) as never, help: "Entries held in memory before they are flushed to an SSTable." },
-  bitsPerKey: { label: "Bloom filter", values: [0, 2, 4, 6, 8, 10, 12, 16, 20], show: ((v: number) => (v ? `${v} bits a key` : "None")) as never, help: "Memory per key in each SSTable's filter. More bits, fewer false maybes." },
-  compactionRate: { label: "Compaction bandwidth", values: [1, 2, 3, 4, 6, 8, 12, 16, null], show: ((v: number | null) => (v === null ? "Unlimited" : `${v}× the write rate`)) as never, help: "Bytes compaction may write for each byte the application writes." },
-  pageBytes: { label: "B-tree page size", values: [4096, 8192, 16384], show: ((v: number) => `${v / 1024} KB`) as never, help: "A B-tree rewrites one whole page for each update." },
-};
+// Our example values, not the book's.
+const MEMTABLE = [250, 500, 1000, 2000, 4000] as const;
+const BITS = [0, 2, 4, 6, 8, 10, 12, 16, 20] as const;
+const RATES = [1, 2, 3, 4, 6, 8, 12, 16, null] as const;
+const PAGES = [4096, 8192, 16384] as const;
 
 export function LsmLab({ workload, start, controls, onRun, title = "Run it for real", onClose }: { workload: LsmWorkload; start: LsmSettings; controls: LsmControl[]; onRun?: (settings: LsmSettings, counters: LsmCounters) => void; title?: string; onClose?: () => void }) {
   const reduced = useReducedMotion();
   const [settings, setSettings] = useState<LsmSettings>(start);
   const config = useMemo(() => toConfig(settings), [settings]);
   const { state, run, start: go } = useLsmRun(POINTS);
+  const set = <K extends keyof LsmSettings>(k: K, v: LsmSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
+  const [played, setPlayed] = useState(false);
 
   // Keyed on the workload's content, so a parent passing an equal new object does not rerun it.
   const workKey = JSON.stringify(workload);
@@ -48,8 +50,12 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
     }
   }, [run]); // eslint-disable-line react-hooks/exhaustive-deps -- once per new run
 
-  const frame = usePlayback(run, reduced);
-  const shown = (c: LsmControl) => controls.includes(c) && !(config.engine === "btree" && ["compaction", "memtableKeys", "bitsPerKey", "compactionRate"].includes(c)) && !(config.engine === "lsm" && c === "pageBytes");
+  // Read against the previous run, kept here because the tiles hide while a new run replays.
+  const nums = useMemo(() => (run ? numsOf(run.result.counters) : null), [run]);
+  const before = usePrevious(nums);
+  const btree = config.engine === "btree";
+  const has = (c: LsmControl) => controls.includes(c);
+  const lsmOnly = (c: LsmControl) => has(c) && !btree;
 
   return (
     <section aria-label="LSM lab" className="rounded-[10px] border border-grid-major bg-paper">
@@ -66,9 +72,12 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
       </header>
       <div className="grid gap-5 p-4 lg:grid-cols-[17rem_1fr]">
         <div className="grid content-start gap-4">
-          {(Object.keys(OPTIONS) as LsmControl[]).filter(shown).map((c) => (
-            <Control key={c} control={c} value={(settings[c] ?? (c === "compactionRate" ? null : (DEFAULT_CONFIG as never)[c])) as never} onChange={(v) => setSettings((s) => ({ ...s, [c]: v }))} />
-          ))}
+          {has("engine") && <Choice label="Storage engine" value={config.engine} onChange={(v) => set("engine", v)} options={[{ value: "lsm", label: "LSM-tree" }, { value: "btree", label: "B-tree" }]} hint={btree ? "Overwrites pages in place." : "Appends, then merges in the background."} />}
+          {lsmOnly("compaction") && <Choice label="Compaction" value={config.compaction} onChange={(v) => set("compaction", v)} options={[{ value: "tiered", label: "Size-tiered" }, { value: "levelled", label: "Levelled" }]} hint={config.compaction === "tiered" ? `Waits for ${config.fanout} similar-sized SSTables, then merges them into one.` : `Keeps one sorted run per level, each level about ${config.fanout} times the last.`} />}
+          {lsmOnly("memtableKeys") && <ValueStepper label="Memtable size" values={MEMTABLE} value={config.memtableKeys} show={(v) => `${nf.format(v)} keys`} onChange={(v) => set("memtableKeys", v)} hint="Writes held in memory before they are flushed to an SSTable." />}
+          {lsmOnly("bitsPerKey") && <ValueStepper label="Bloom filter" values={BITS} value={config.bitsPerKey} show={(v) => (v ? `${v} bits a key` : "None")} onChange={(v) => set("bitsPerKey", v)} hint="Memory per key in each SSTable's filter. More bits, fewer false maybes." />}
+          {lsmOnly("compactionRate") && <ValueStepper label="Compaction bandwidth" values={RATES} value={settings.compactionRate ?? null} show={(v) => (v === null ? "Unlimited" : `${v}× the write rate`)} onChange={(v) => set("compactionRate", v)} hint="Bytes compaction may write for each byte the application writes." />}
+          {has("pageBytes") && btree && <ValueStepper label="Page size" values={PAGES} value={config.pageBytes} show={(v) => `${v / 1024} KB`} onChange={(v) => set("pageBytes", v)} hint="A B-tree rewrites one whole page for each update." />}
           <Workload w={workload} />
         </div>
         <div className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
@@ -76,48 +85,22 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{state.message}</p>
           ) : run?.config.engine === "btree" ? (
             <Btree run={run} />
+          ) : run ? (
+            <Replay key={runKey(run)} run={run} ops={workload.ops} reduced={reduced} onEnd={setPlayed} />
           ) : (
-            <>
-              <Levels frame={run?.result.frames[Math.max(0, Math.min(POINTS, frame) - 1)] ?? null} />
-              <Debt frames={run?.result.frames ?? []} upto={frame} />
-            </>
+            <p className="t-ui text-muted">Running the workload…</p>
           )}
-          {run && frame >= POINTS && state.status !== "dead" && <Counters k={run.result.counters} engine={run.config.engine} />}
+          {run && (played || run.config.engine === "btree") && state.status !== "dead" && <Counters k={run.result.counters} nums={nums!} before={before} engine={run.config.engine} />}
         </div>
       </div>
     </section>
   );
 }
 
-function Control({ control, value, onChange }: { control: LsmControl; value: string | number | null; onChange: (v: string | number | null) => void }) {
-  const o = OPTIONS[control];
-  const id = `lsm-${control}`;
-  const few = o.values.length <= 3;
-  return (
-    <div>
-      {few ? (
-        <fieldset>
-          <legend className="t-label mb-2 text-ink">{o.label}</legend>
-          <div role="radiogroup" className="grid auto-cols-fr grid-flow-col rounded-lg border border-grid-major p-0.5">
-            {o.values.map((v) => (
-              <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`min-h-11 rounded-md px-2 text-sm font-medium transition-colors duration-150 ${value === v ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
-                {o.show(v as never)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ) : (
-        <label htmlFor={id} className="t-label grid gap-1.5 text-ink">
-          {o.label}
-          <select id={id} value={String(value)} onChange={(e) => onChange(o.values.find((v) => String(v) === e.target.value) ?? null)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-2 text-sm">
-            {o.values.map((v) => <option key={String(v)} value={String(v)}>{o.show(v as never)}</option>)}
-          </select>
-        </label>
-      )}
-      <p className="t-caption mt-1.5">{o.help}</p>
-    </div>
-  );
-}
+// A fresh key per run, so each run's replay starts from the beginning.
+let count = 0;
+const ids = new WeakMap<LsmRun, number>();
+const runKey = (r: LsmRun) => ids.get(r) ?? (ids.set(r, ++count), count);
 
 function Workload({ w }: { w: LsmWorkload }) {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -135,120 +118,293 @@ function Workload({ w }: { w: LsmWorkload }) {
   );
 }
 
-function usePlayback(run: LsmRun | null, reduced: boolean) {
-  const [frame, setFrame] = useState(0);
+// --- Replay -----------------------------------------------------------------------------------------
+
+type Shown = RunShape & { leaving?: boolean };
+
+// The SSTables as of `op`, rebuilt from the event log. Those merged away in the last GHOST_MS of
+// playback stay, marked leaving, so the merge can be drawn.
+export function shapeAt(events: LsmEvent[], op: number, msPerOp: number): { runs: Shown[]; lastFlush: number; nextFlush: number } {
+  const live = new Map<number, Shown>();
+  let lastFlush = 0;
+  let nextFlush = Infinity;
+  for (const e of events) {
+    if (e.op > op) {
+      if (e.kind === "flush") {
+        nextFlush = e.op;
+        break;
+      }
+      continue;
+    }
+    if (e.kind === "flush") lastFlush = e.op;
+    else
+      for (const id of e.inputs) {
+        const r = live.get(id);
+        if (!r) continue;
+        if ((op - e.op) * msPerOp < GHOST_MS) live.set(id, { ...r, leaving: true });
+        else live.delete(id);
+      }
+    if (e.out) live.set(e.out.id, e.out);
+  }
+  return { runs: [...live.values()], lastFlush, nextFlush };
+}
+
+function Replay({ run, ops, reduced, onEnd }: { run: LsmRun; ops: number; reduced: boolean; onEnd: (done: boolean) => void }) {
+  const r = run.result;
+  const events = r.events;
+  const [op, setOp] = useState(reduced ? ops : 0);
   const raf = useRef(0);
+  const msPerOp = PLAY_MS / ops;
+
   useEffect(() => {
-    if (!run) return;
-    if (reduced || run.config.engine === "btree") return setFrame(POINTS);
+    onEnd(reduced);
+    if (reduced) return;
     const t0 = performance.now();
     const tick = (t: number) => {
-      const f = Math.min(POINTS, Math.floor(((t - t0) / PLAY_MS) * POINTS) + 1);
-      setFrame(f);
-      if (f < POINTS) raf.current = requestAnimationFrame(tick);
+      const next = Math.min(ops, Math.round(((t - t0) / PLAY_MS) * ops));
+      setOp(next);
+      if (next < ops) raf.current = requestAnimationFrame(tick);
+      else onEnd(true);
     };
     raf.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf.current);
-  }, [run, reduced]);
-  return frame;
-}
+  }, [ops, reduced]); // eslint-disable-line react-hooks/exhaustive-deps -- one playback per mount
 
-// One row per level, newest SSTables on the left. Widths grow with size (square root, so a big
-// bottom level does not crowd out the small fresh flushes).
-function Levels({ frame }: { frame: LsmFrame | null }) {
-  const levels = useMemo(() => {
-    const m = new Map<number, LsmFrame["runs"]>();
-    for (const r of frame?.runs ?? []) m.set(r.level, [...(m.get(r.level) ?? []), r]);
-    return [...m].sort((a, b) => a[0] - b[0]);
-  }, [frame]);
-  const unit = useMemo(() => Math.max(1, ...(frame?.runs ?? []).map((r) => Math.sqrt(r.bytes))), [frame]);
+  const done = op >= ops;
+  // The deepest level the run reached and its biggest SSTable fix the rows and the width scale for
+  // the whole playback, so nothing jumps as it plays.
+  const { depth, scale } = useMemo(() => {
+    const all = events ? events.flatMap((e) => (e.out ? [e.out] : [])) : r.frames.flatMap((f) => f.runs);
+    return { depth: Math.max(0, ...all.map((x) => x.level)), scale: Math.max(1, ...all.map((x) => x.bytes)) };
+  }, [events, r.frames]);
+
+  const shape = useMemo((): { runs: Shown[]; lastFlush: number; nextFlush: number } => {
+    if (events) return shapeAt(events, done ? Infinity : op, reduced ? 0 : msPerOp);
+    const f = r.frames[Math.max(0, Math.min(r.frames.length - 1, Math.ceil((op / ops) * r.frames.length) - 1))];
+    return { runs: f?.runs ?? [], lastFlush: 0, nextFlush: Infinity };
+  }, [events, op, done, msPerOp, reduced, r.frames, ops]);
+
+  const fill = done ? null : Number.isFinite(shape.nextFlush) ? (op - shape.lastFlush) / Math.max(1, shape.nextFlush - shape.lastFlush) : 0;
+  const levels = Array.from({ length: depth + 1 }, (_, l) => shape.runs.filter((x) => x.level === l).sort((a, b) => b.id - a.id));
+  const bloom = run.config.bitsPerKey > 0;
+  const [probe, setProbe] = useState<{ l: Lookup; step: number } | null>(null);
+
   return (
-    <figure className="m-0">
-      <figcaption className="t-label mb-2 flex justify-between text-ink">
-        <span>SSTables by level, as it runs</span>
-        <span className="t-caption tabular-nums">{frame ? `${nf.format(frame.op)} operations, ${frame.runs.length} SSTables` : "Running"}</span>
-      </figcaption>
-      <div className="grid min-h-40 content-start gap-1.5 rounded-lg border border-grid-fine bg-grid-fine/40 p-2">
-        {levels.length === 0 && <p className="t-caption p-2">Nothing flushed yet: everything is still in the memtable.</p>}
-        {levels.map(([level, runs]) => (
-          <div key={level} className="grid grid-cols-[2.25rem_1fr] items-center gap-2">
-            <span className="t-caption font-mono">L{level}</span>
-            <div className="flex min-w-0 flex-wrap gap-1">
-              {runs.map((r) => (
-                <span
-                  key={r.id}
-                  title={`SSTable ${r.id}: ${bytes(r.bytes)}`}
-                  className={`h-6 shrink-0 rounded-[3px] transition-[width,opacity] duration-300 ease-[var(--ease-out)] starting:opacity-0 motion-reduce:transition-none ${level === 0 ? "bg-accent/70" : "bg-accent"}`}
-                  style={{ width: `calc(${Math.max(3, (Math.sqrt(r.bytes) / unit) * 100) * (level === 0 ? 0.45 : 1)}% - 4px)`, minWidth: 6 }}
-                />
-              ))}
+    <>
+      <figure className="m-0 grid gap-2">
+        <figcaption className="t-label flex flex-wrap items-baseline justify-between gap-x-3 text-ink">
+          <span>SSTables by level</span>
+          <span className="t-caption num">{nf.format(Math.min(op, ops))} of {nf.format(ops)} operations · {shape.runs.filter((x) => !x.leaving).length} SSTables</span>
+        </figcaption>
+        <div className="grid gap-1.5 rounded-lg border border-grid-fine bg-[#f7f9fc] p-2.5">
+          <Memtable fill={fill} cap={run.config.memtableKeys} />
+          {levels.map((rs, l) => (
+            <div key={l} className="grid grid-cols-[2.25rem_1fr] items-center gap-2">
+              <span className="t-caption num text-ink">L{l}</span>
+              <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1">
+                {rs.length === 0 && <span className="t-caption h-7 w-full rounded-[4px] border border-dashed border-grid-major px-2 leading-7">empty</span>}
+                {rs.map((x) => <Block key={x.id} run={x} scale={scale} bloom={bloom} reduced={reduced} probe={probe ? probeOf(probe.l.steps, x.id, probe.step) : undefined} />)}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-    </figure>
+          ))}
+        </div>
+        <p className="t-caption">
+          Width is size. L0 holds fresh flushes, newest on the left; each level down holds older, merged data{events ? "" : ". Too many flushes to replay one by one, so this shows snapshots"}.
+        </p>
+      </figure>
+      <Debt frames={r.frames} upto={Math.ceil((Math.min(op, ops) / ops) * r.frames.length)} />
+      {done && r.lookups.length > 0 && <LookupPanel lookups={r.lookups} bloom={bloom} reduced={reduced} onStep={(l, step) => setProbe({ l, step })} />}
+    </>
   );
 }
 
-// Compaction that is due but not done, over the run.
-function Debt({ frames, upto }: { frames: LsmFrame[]; upto: number }) {
-  const W = 600;
-  const H = 90;
+function Memtable({ fill, cap }: { fill: number | null; cap: number }) {
+  return (
+    <div className="grid grid-cols-[2.25rem_1fr] items-center gap-2 border-b border-dashed border-grid-major pb-1.5">
+      <span className="t-caption text-ink">RAM</span>
+      <div className="flex items-center gap-2">
+        <div className="h-5 w-28 overflow-hidden rounded-[4px] border border-accent/50 bg-paper" title={`Memtable, flushed at ${nf.format(cap)} keys`}>
+          <div className="h-full bg-accent/30" style={{ width: `${Math.round((fill ?? 0) * 100)}%` }} />
+        </div>
+        <span className="t-caption">memtable, flushed at {nf.format(cap)} keys</span>
+      </div>
+    </div>
+  );
+}
+
+type Probe = ProbeStep["result"] | "now";
+// What an SSTable shows at a step of the get: nothing until the get reaches it.
+export const probeOf = (steps: ProbeStep[], id: number, upto: number): Probe | undefined => {
+  const i = steps.findIndex((s) => s.id === id);
+  if (i < 0 || i > upto) return undefined;
+  return i === upto && upto < steps.length ? "now" : steps[i].result;
+};
+
+const PROBE_LOOK: Record<Probe, string> = {
+  now: "outline-2 outline-ink",
+  range: "opacity-30",
+  filter: "opacity-30",
+  false: "outline-2 outline-gold",
+  read: "outline-2 outline-gold",
+  found: "outline-2 outline-good",
+};
+
+function Block({ run, scale, bloom, reduced, probe }: { run: Shown; scale: number; bloom: boolean; reduced: boolean; probe?: Probe }) {
+  // Arrivals and merges are drawn with the Web Animations API on mount, so nothing needs global CSS
+  // and reduced motion skips them.
+  const ref = (el: HTMLSpanElement | null) => {
+    if (!el || reduced || el.dataset.drawn === (run.leaving ? "leaving" : "here") || typeof el.animate !== "function") return;
+    el.dataset.drawn = run.leaving ? "leaving" : "here";
+    if (run.leaving) el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px) scaleX(0.4)" }], { duration: GHOST_MS, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    else el.animate([{ opacity: 0, transform: run.level === 0 ? "translateY(-22px)" : "translateY(-10px) scaleX(0.5)" }, { opacity: 1, transform: "none" }], { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" });
+  };
+  const pct = (run.bytes / scale) * 100;
+  return (
+    <span
+      ref={ref}
+      data-probe={probe}
+      title={`SSTable ${run.id}: ${bytes(run.bytes)}`}
+      className={`relative flex h-7 shrink-0 origin-left items-center overflow-hidden rounded-[4px] outline-offset-1 transition-[opacity,outline-color] duration-200 motion-reduce:transition-none ${run.leaving ? "bg-gold/70" : run.level === 0 ? "bg-accent/60" : "bg-accent"} ${probe ? PROBE_LOOK[probe] : ""}`}
+      style={{ width: `max(10px, calc(${pct}% - 4px))` }}
+    >
+      {bloom && <span aria-hidden className={`h-full w-1.5 shrink-0 transition-colors duration-200 ${probe === "filter" ? "bg-good" : probe === "false" ? "bg-gold" : "bg-paper/50"}`} />}
+      {pct > 14 && <span className="num truncate px-1.5 text-[11px] text-paper">{bytes(run.bytes)}</span>}
+    </span>
+  );
+}
+
+// One get, replayed SSTable by SSTable on the final shape.
+function LookupPanel({ lookups, bloom, reduced, onStep }: { lookups: Lookup[]; bloom: boolean; reduced: boolean; onStep: (l: Lookup, step: number) => void }) {
+  const [which, setWhich] = useState<"absent" | "present">("absent");
+  const l = lookups.find((x) => (which === "absent" ? !x.present : x.present)) ?? lookups[0];
+  const [step, setStep] = useState(reduced ? Infinity : 0);
+  useEffect(() => {
+    if (reduced) {
+      setStep(Infinity);
+      return onStep(l, Infinity);
+    }
+    let i = 0;
+    setStep(0);
+    onStep(l, 0);
+    const t = setInterval(() => {
+      i++;
+      setStep(i);
+      onStep(l, i);
+      if (i >= l.steps.length) clearInterval(t);
+    }, PROBE_MS);
+    return () => clearInterval(t);
+  }, [l, reduced]); // eslint-disable-line react-hooks/exhaustive-deps -- replay when the key changes
+  const n = (r: ProbeStep["result"]) => l.steps.filter((s) => s.result === r).length;
+  const plural = (c: number, one: string, many = `${one}s`) => `${c} ${c === 1 ? one : many}`;
+  const parts = [
+    n("range") && `${plural(n("range"), "SSTable")} ruled out by key range`,
+    bloom && n("filter") && `${n("filter")} by a bloom filter`,
+    n("false") && `${plural(n("false"), "false maybe")} (a wasted read)`,
+    n("read") && `${plural(n("read"), "SSTable")} read with no filter to ask`,
+  ].filter(Boolean);
+  return (
+    <div className="grid gap-2 rounded-lg border border-grid-fine p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="t-label text-ink">Watch one get</p>
+        {lookups.length > 1 && (
+          <div role="radiogroup" aria-label="Key to look up" className="flex rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5">
+            {(["absent", "present"] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={which === v} onClick={() => setWhich(v)} className={`min-h-9 rounded-md px-3 text-[13px] font-medium pointer-coarse:min-h-11 ${which === v ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}>
+                {v === "absent" ? "A key never written" : "A key that exists"}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <p className="t-ui text-ink" aria-live="polite">
+        {l.inMemtable
+          ? "Found in the memtable: no disk read at all."
+          : step >= l.steps.length
+            ? `${l.present ? "Found" : "Not there"} after ${plural(l.reads, "disk read")}${parts.length ? `: ${parts.join(", ")}` : ""}.`
+            : `Checking SSTable ${step + 1} of ${l.steps.length}, newest first…`}
+      </p>
+      <p className="t-caption flex flex-wrap gap-x-4 gap-y-1">
+        {bloom && <Swatch className="bg-good" label="filter said no" />}
+        <Swatch className="outline-2 outline-gold" label="block read, key not there" />
+        <Swatch className="outline-2 outline-good" label="block read, found" />
+        <Swatch className="opacity-30" label="skipped, no read" />
+      </p>
+    </div>
+  );
+}
+
+const Swatch = ({ className, label }: { className: string; label: string }) => (
+  <span className="inline-flex items-center gap-1.5">
+    <span aria-hidden className={`inline-block size-3 rounded-[3px] bg-accent/60 outline-offset-1 ${className}`} />
+    {label}
+  </span>
+);
+
+// Compaction due but not done: a small sparkline when it ever fell behind, one line when it never did.
+function Debt({ frames, upto }: { frames: LsmResult["frames"]; upto: number }) {
   const peak = Math.max(0, ...frames.map((f) => f.debtBytes));
-  const max = Math.max(1, peak);
-  const shown = frames.slice(0, upto);
-  const d = shown.map((f, i) => `${i ? "L" : "M"}${((i / Math.max(1, POINTS - 1)) * W).toFixed(1)},${(H - 4 - (f.debtBytes / max) * (H - 8)).toFixed(1)}`).join("");
+  if (!peak) return <p className="t-caption">Compaction kept up: no merge was ever left waiting.</p>;
+  const W = 300;
+  const H = 32;
+  const shown = frames.slice(0, Math.max(1, upto));
+  const d = shown.map((f, i) => `${i ? "L" : "M"}${((i / Math.max(1, POINTS - 1)) * W).toFixed(1)},${(H - 2 - (f.debtBytes / peak) * (H - 4)).toFixed(1)}`).join("");
   const now = shown.at(-1)?.debtBytes ?? 0;
   return (
-    <figure className="m-0">
-      <figcaption className="t-label mb-2 flex justify-between text-ink">
-        <span>Compaction still waiting</span>
-        <span className="t-caption tabular-nums">{peak ? `${bytes(now)} now, peak ${bytes(peak)}` : "none: it kept up"}</span>
-      </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-20 w-full" role="img" aria-label={`Compaction debt, ${bytes(now)} at the end`}>
-        <line x1={0} x2={W} y1={H - 4} y2={H - 4} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <path d={d} fill="none" className="stroke-gold" strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(8rem,16rem)_1fr]">
+      <p className="t-label text-ink">Compaction waiting</p>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="col-span-2 row-start-2 block h-8 w-full sm:col-span-1 sm:row-start-1" role="img" aria-label={`Compaction waiting: ${bytes(now)} now, peak ${bytes(peak)}`}>
+        <line x1={0} x2={W} y1={H - 2} y2={H - 2} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <path d={d} fill="none" className="stroke-gold" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-    </figure>
+      <p className="t-caption num justify-self-end">{bytes(now)} now · peak {bytes(peak)}</p>
+    </div>
   );
 }
 
 function Btree({ run }: { run: LsmRun }) {
   const k = run.result.counters;
+  const page = run.config.pageBytes;
+  const rec = run.config.recordBytes;
   return (
-    <div className="grid gap-2 rounded-lg border border-grid-fine p-3">
-      <p className="t-label text-ink">B-tree, counted</p>
+    <div className="grid gap-3 rounded-lg border border-grid-fine p-3">
+      <p className="t-label text-ink">One update to a B-tree</p>
+      <div className="flex flex-wrap items-end gap-3" aria-hidden>
+        <Bar width={8} className="bg-accent" label={`${rec} B change`} />
+        <span className="t-caption pb-6">→</span>
+        <Bar width={8} className="bg-accent/60" label={`log, ${rec} B`} />
+        <span className="t-caption pb-6">+</span>
+        <Bar width={Math.min(240, 8 * (page / rec) / 4)} className="bg-gold/70" label={`whole page, ${bytes(page)}`} />
+      </div>
       <p className="t-ui text-ink">
-        {k.btreeLevels} levels below a cached root. Every update wrote its log record and one {bytes(run.config.pageBytes)} page; {nf.format(k.splits)} pages split, each writing three pages.
+        {k.btreeLevels} level{k.btreeLevels === 1 ? "" : "s"} below a cached root, so each get reads {k.btreeLevels} page{k.btreeLevels === 1 ? "" : "s"}. {nf.format(k.splits)} pages split, each writing three pages.
       </p>
       <p className="t-caption">No compaction, so nothing to fall behind; the cost is paid on every write.</p>
     </div>
   );
 }
 
-function Counters({ k, engine }: { k: LsmCounters; engine: LsmConfig["engine"] }) {
-  const rows: [string, string][] = [
-    ["Write amplification", `${x2(k.writeAmp)}×`],
-    ["Disk reads per get", x2(k.readAmp)],
-    ["… for a key never written", x2(k.absentReadAmp)],
-    ["Space on disk ÷ live data", `${x2(k.spaceAmp)}×`],
-    ...(engine === "lsm"
-      ? ([
-          ["SSTables now", nf.format(k.runs)],
-          ["Compaction waiting", bytes(k.debtBytes)],
-          ["Bloom false maybes", k.bloomChecks ? `${(k.fpRate * 100).toFixed(1)}%` : "no filters"],
-          ["Filter memory", bytes(k.bloomBytes)],
-        ] as [string, string][])
-      : []),
-  ];
+const Bar = ({ width, className, label }: { width: number; className: string; label: string }) => (
+  <div className="grid gap-1 text-center">
+    <span className={`mx-auto block h-7 rounded-[3px] ${className}`} style={{ width }} />
+    <span className="t-caption">{label}</span>
+  </div>
+);
+
+const numsOf = (k: LsmCounters): Record<string, number> => ({ wa: k.writeAmp, ra: k.readAmp, aa: k.absentReadAmp, sa: k.spaceAmp, runs: k.runs, debt: k.debtBytes, fp: k.fpRate, mem: k.bloomBytes });
+
+function Counters({ k, nums, before, engine }: { k: LsmCounters; nums: Record<string, number>; before: Record<string, number> | null; engine: LsmConfig["engine"] }) {
+  const t = (id: string, label: string, hint: string, format: (v: number) => string) => <Tile key={id} label={label} hint={hint} value={format(nums[id])} now={nums[id]} before={before?.[id]} format={format} />;
+  const times = (v: number) => `${x2(v)}×`;
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {rows.map(([label, value]) => (
-        <div key={label} className="rounded-lg border border-grid-fine px-3 py-2">
-          <dt className="t-caption">{label}</dt>
-          <dd className="font-mono text-lg tabular-nums text-ink">{value}</dd>
-        </div>
-      ))}
+      {t("wa", "Write amplification", "Bytes written to disk for each byte the app wrote.", times)}
+      {t("ra", "Disk reads per get", "Blocks read from disk, on average.", x2)}
+      {t("aa", "Reads for a missing key", "What checking a key that is not there costs.", x2)}
+      {t("sa", "Space used", "Disk taken for each byte of live data.", times)}
+      {engine === "lsm" && t("runs", "SSTables now", "Places a get may have to look.", (v) => nf.format(v))}
+      {engine === "lsm" && t("debt", "Compaction waiting", "Merges due but not yet done.", bytes)}
+      {engine === "lsm" && t("fp", "False maybes", k.bloomChecks ? "Filters that said maybe for a key not there." : "No filters, so every SSTable in range is read.", (v) => (k.bloomChecks ? `${(v * 100).toFixed(1)}%` : "none"))}
+      {engine === "lsm" && t("mem", "Filter memory", "RAM the bloom filters take.", bytes)}
     </dl>
   );
 }

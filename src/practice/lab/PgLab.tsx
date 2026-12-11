@@ -5,6 +5,7 @@
 // is, WASM in memory.
 import { useEffect, useId, useState } from "react";
 import { parseIndex, TABLES, type PlanStep } from "@/src/labs/pg";
+import { Choice, Tile, usePrevious } from "./controls";
 import { usePgRun, type PgRun } from "./usePgRun";
 
 const nf = new Intl.NumberFormat("en-GB");
@@ -26,6 +27,8 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
   const table = TABLES[lab.table];
   const query = queryOf ? queryOf(on) : picked;
   const ready = state.status === "ready";
+  const nums = run ? run.explained : null;
+  const before = usePrevious(nums);
 
   useEffect(() => {
     if (autoload) open(lab.table, lab.rows);
@@ -77,23 +80,24 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
       ) : (
         <div className="grid gap-5 p-4 lg:grid-cols-[20rem_1fr]">
           <div className="grid content-start gap-4">
-            {queries && queries.length > 1 ? (
-              <label className="t-label grid gap-1.5 text-ink">
-                Query
-                <select value={picked} onChange={(e) => setQuery(e.target.value)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-2 text-sm">
-                  {queries.map((q) => <option key={q.sql} value={q.sql}>{q.label}</option>)}
-                </select>
-              </label>
-            ) : null}
+            {queries && queries.length > 1 ? <Choice label="Query" value={picked} onChange={setQuery} options={queries.map((q) => ({ value: q.sql, label: q.label }))} /> : null}
             <pre className="overflow-x-auto rounded-lg bg-ink p-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-paper">{query}</pre>
             <fieldset className="grid gap-2">
               <legend className="t-label mb-1 text-ink">Indexes on {lab.table}</legend>
-              {candidates.map((ddl) => (
-                <label key={ddl} className={`flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 transition-colors ${on.includes(ddl) ? "border-accent bg-accent/5" : "border-grid-major hover:border-ink"}`}>
-                  <input type="checkbox" checked={on.includes(ddl)} onChange={() => toggle(ddl)} className="mt-1 accent-[var(--accent)]" />
-                  <span className="min-w-0 font-mono text-xs leading-relaxed break-words text-ink">{ddl}</span>
-                </label>
-              ))}
+              {candidates.map((ddl) => {
+                const built = on.includes(ddl);
+                return (
+                  <button key={ddl} type="button" aria-label={ddl} aria-pressed={built} onClick={() => toggle(ddl)} className={`grid min-h-11 grid-cols-[auto_1fr] items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors duration-150 motion-reduce:transition-none ${built ? "border-accent bg-accent/5" : "border-grid-major hover:border-ink"}`}>
+                    <span aria-hidden className={`mt-0.5 grid h-5 w-9 items-center rounded-full p-0.5 transition-colors duration-150 ${built ? "bg-accent" : "bg-grid-major"}`}>
+                      <span className={`size-4 rounded-full bg-paper transition-transform duration-150 motion-reduce:transition-none ${built ? "translate-x-4" : ""}`} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="font-mono text-xs leading-relaxed break-words text-ink">{ddl}</span>
+                      <span className="t-caption block">{built ? "Built" : "Not built"}</span>
+                    </span>
+                  </button>
+                );
+              })}
               {candidates.length === 0 && <p className="t-caption">No indexes yet: Postgres can only read the whole table.</p>}
               {custom && <AddIndex table={lab.table} onAdd={(ddl) => { setCandidates((c) => (c.includes(ddl) ? c : [...c, ddl])); setOn((xs) => [...xs, ddl]); }} />}
             </fieldset>
@@ -102,7 +106,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
 
           <div className="grid min-w-0 content-start gap-4" aria-busy={running} aria-live="polite">
             {error && <p role="alert" className="t-ui text-bad">{error}</p>}
-            {run ? <Result run={run} history={history} rows={lab.rows} running={running} /> : <p className="t-ui text-muted">Running EXPLAIN…</p>}
+            {run ? <Result run={run} history={history} rows={lab.rows} running={running} before={before} /> : <p className="t-ui text-muted">Running EXPLAIN…</p>}
           </div>
         </div>
       )}
@@ -137,15 +141,16 @@ function AddIndex({ table, onAdd }: { table: string; onAdd: (ddl: string) => voi
   );
 }
 
-function Result({ run, history, rows, running }: { run: PgRun; history: { label: string; run: PgRun }[]; rows: number; running: boolean }) {
+function Result({ run, history, rows, running, before }: { run: PgRun; history: { label: string; run: PgRun }[]; rows: number; running: boolean; before: PgRun["explained"] | null }) {
   const e = run.explained;
   const share = e.rowsRead / rows;
+  const n = (v: number) => nf.format(v);
   return (
     <div className={`grid gap-4 transition-opacity duration-150 ${running ? "opacity-60" : ""}`}>
-      <dl className="grid grid-cols-3 gap-3">
-        <Stat label="Rows read" value={nf.format(e.rowsRead)} />
-        <Stat label="Rows returned" value={nf.format(e.rowsReturned)} />
-        <Stat label="8 kB pages touched" value={nf.format(e.pages)} />
+      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <Tile label="Rows read" hint="Rows Postgres looked at to answer." value={n(e.rowsRead)} now={e.rowsRead} before={before?.rowsRead} format={n} />
+        <Tile label="Rows returned" hint="Rows the query asked for." value={n(e.rowsReturned)} now={e.rowsReturned} before={before?.rowsReturned} better="neither" format={n} />
+        <Tile label="Pages touched" hint="8 kB pages read, from the table or an index." value={n(e.pages)} now={e.pages} before={before?.pages} format={n} />
       </dl>
       <div>
         <p className="t-caption mb-1">Share of the table read</p>
@@ -186,15 +191,27 @@ function Result({ run, history, rows, running }: { run: PgRun; history: { label:
 export const scanOf = (s: PlanStep): string => (s.children.length ? scanOf(s.children[s.children.length - 1]) : s.node);
 
 const KIND = (node: string) => (node === "Seq Scan" ? "border-gold text-gold" : node.includes("Index") ? "border-accent text-accent" : "border-grid-major text-ink");
+const STRIPE = (node: string) => (node === "Seq Scan" ? "bg-gold" : node.includes("Index") ? "bg-accent" : "bg-grid-major");
+// What each kind of step does, in plain words, for a learner who has not met the name before.
+const SAYS = (node: string) =>
+  node === "Seq Scan" ? "reads every row of the table" : node === "Index Only Scan" ? "answers from the index alone" : node === "Index Scan" ? "follows the index to each row" : node === "Bitmap Index Scan" ? "marks matching rows in the index" : node === "Bitmap Heap Scan" ? "visits the marked pages" : node === "Sort" ? "sorts the rows" : node === "Limit" ? "stops after enough rows" : node.includes("Aggregate") ? "adds rows up" : null;
 
 function Step({ s, depth }: { s: PlanStep; depth: number }) {
+  // Arrives with a short fade so a changed plan reads as changed; reduced motion skips it.
+  const enter = (el: HTMLDivElement | null) => {
+    if (!el || el.dataset.drawn === s.node || typeof el.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.dataset.drawn = s.node;
+    el.animate([{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], { duration: 220, delay: depth * 60, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+  };
   return (
     <li className="grid gap-1.5" style={{ marginInlineStart: depth ? "1.25rem" : 0 }}>
-      <div className="relative rounded-lg border border-grid-major bg-paper px-3 py-2">
+      <div ref={enter} className="relative rounded-lg border border-grid-major bg-paper py-2 ps-4 pe-3">
+        <span aria-hidden className={`absolute inset-y-0 start-0 w-1 rounded-s-[7px] ${STRIPE(s.node)}`} />
         {depth > 0 && <span aria-hidden className="absolute -start-3 top-1/2 w-3 border-t border-grid-major" />}
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${KIND(s.node)}`}>{s.node}</span>
           {s.on && <span className="font-mono text-xs text-ink">{s.on}</span>}
+          {SAYS(s.node) && <span className="t-caption">{SAYS(s.node)}</span>}
         </p>
         {s.cond && <p className="mt-1 font-mono text-[0.75rem] break-words text-muted">{s.cond}</p>}
         <p className="t-caption mt-1 tabular-nums">
@@ -208,14 +225,5 @@ function Step({ s, depth }: { s: PlanStep; depth: number }) {
         </ol>
       )}
     </li>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-grid-fine px-3 py-2">
-      <dt className="t-caption">{label}</dt>
-      <dd className="font-mono text-lg tabular-nums text-ink">{value}</dd>
-    </div>
   );
 }

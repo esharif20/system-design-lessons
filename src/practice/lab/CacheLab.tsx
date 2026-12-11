@@ -2,10 +2,11 @@
 // The cache lab panel: a real LRU, LFU or FIFO cache replays a seeded key stream and the run plays
 // back as a strip of recent requests, a hit-rate line settling against the model's figure, and an
 // eviction count. Every number on it is a seeded count, so it reads the same on every machine.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { POLICIES, STRIP, type CacheInput, type Policy } from "@/src/labs/cache";
 import { compareLine, labInput, pct, type CacheTraffic } from "@/src/labs/measured";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
 import { useCacheRun, type CacheRun } from "./useCacheRun";
 
 const POINTS = 60;
@@ -19,9 +20,14 @@ const POLICY_WHY: Record<Policy, string> = {
   fifo: "Evicts the key added first, however often it is read.",
 };
 
-// The size slider is logarithmic: a cache of 10 keys and one of 100,000 are both worth trying.
-const toSlider = (capacity: number, keyspace: number) => (keyspace <= 1 ? 1000 : Math.round((Math.log10(capacity) / Math.log10(keyspace)) * 1000));
-const fromSlider = (v: number, keyspace: number) => Math.max(1, Math.min(keyspace, Math.round(10 ** ((v / 1000) * Math.log10(keyspace)))));
+// Sizes the stepper walks: 1, 1.5, 2, 3, 5 and 7 in each power of ten, so a cache of 10 keys and one
+// of 100,000 are both a few presses away. Any exact size can be typed.
+export function cacheSizes(keyspace: number): number[] {
+  const out: number[] = [];
+  for (let p = 1; p <= keyspace; p *= 10) for (const m of [1, 1.5, 2, 3, 5, 7]) if (m * p <= keyspace) out.push(m * p);
+  if (out.at(-1) !== keyspace) out.push(keyspace);
+  return out;
+}
 
 export type CacheLabProps = {
   traffic: CacheTraffic;
@@ -43,7 +49,9 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
   const [capacity, setCapacity] = useState(base.capacity);
   const { state, run, start } = useCacheRun(POINTS);
   const input = useMemo(() => labInput(traffic, null, seed, { capacity, policy }), [traffic, seed, capacity, policy]);
-  const sizeId = useId();
+  const sizes = useMemo(() => cacheSizes(traffic.keyspace), [traffic.keyspace]);
+  const nums = useMemo(() => (run ? { rate: run.trace.result.hitRate, hits: run.trace.result.hits, ev: run.trace.evictionsSoFar.at(-1) ?? 0 } : null), [run]);
+  const before = usePrevious(nums);
 
   // Re-run shortly after a control settles; the three policies run together for the comparison.
   useEffect(() => {
@@ -75,25 +83,19 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
 
       <div className="grid gap-5 p-4 lg:grid-cols-[16rem_1fr]">
         <div className="grid content-start gap-4">
-          <fieldset>
-            <legend className="t-label mb-2 text-ink">Eviction policy</legend>
-            <div role="radiogroup" className="grid grid-cols-3 rounded-lg border border-grid-major p-0.5">
-              {POLICIES.map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={policy === p} onClick={() => setPolicy(p)} className={`min-h-11 rounded-md text-sm font-medium transition-colors duration-150 ${policy === p ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}>
-                  {POLICY_NAME[p]}
-                </button>
-              ))}
-            </div>
-            <p className="t-caption mt-2">{POLICY_WHY[policy]}</p>
-          </fieldset>
-          <div>
-            <label htmlFor={sizeId} className="t-label flex justify-between text-ink">
-              <span>Cache size</span>
-              <span className="font-mono tabular-nums">{nf.format(capacity)} keys</span>
-            </label>
-            <input id={sizeId} type="range" min={0} max={1000} value={toSlider(capacity, traffic.keyspace)} onChange={(e) => setCapacity(fromSlider(+e.target.value, traffic.keyspace))} className="mt-2 h-11 w-full accent-[var(--accent)]" />
-            <p className="t-caption">{pctOf(capacity, traffic.keyspace)} of {nf.format(traffic.keyspace)} keys in the traffic</p>
-          </div>
+          <Choice label="Eviction policy" value={policy} onChange={setPolicy} options={POLICIES.map((p) => ({ value: p, label: POLICY_NAME[p] }))} hint={POLICY_WHY[policy]} />
+          <ValueStepper
+            label="Cache size"
+            values={sizes}
+            value={capacity}
+            show={(v) => `${nf.format(v)} keys`}
+            parse={(t) => {
+              const n = Math.round(Number(t.replace(/[^0-9.]/g, "")));
+              return Number.isFinite(n) && n >= 1 ? Math.min(traffic.keyspace, n) : null;
+            }}
+            onChange={setCapacity}
+            hint={`${pctOf(capacity, traffic.keyspace)} of the ${nf.format(traffic.keyspace)} keys in the traffic. Type a size, or step.`}
+          />
           <Traffic traffic={traffic} />
         </div>
 
@@ -104,7 +106,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
             <>
               <Strip run={run} frame={frame} />
               <HitLine run={run} frame={frame} modelRate={modelRate} />
-              <Counters run={run} frame={frame} />
+              <Counters run={run} frame={frame} before={before} />
             </>
           )}
         </div>
@@ -219,25 +221,17 @@ function HitLine({ run, frame, modelRate }: { run: CacheRun | null; frame: numbe
   );
 }
 
-function Counters({ run, frame }: { run: CacheRun | null; frame: number }) {
+function Counters({ run, frame, before }: { run: CacheRun | null; frame: number; before: { rate: number; hits: number; ev: number } | null }) {
   const i = Math.max(0, Math.min(POINTS, frame) - 1);
   const ev = run ? (run.trace.evictionsSoFar[i] ?? 0) : 0;
   const done = run && frame >= POINTS;
+  const n = (v: number) => nf.format(v);
   return (
-    <dl className="grid grid-cols-3 gap-3">
-      <Stat label="Hit rate, scored half" value={done ? pct(run.trace.result.hitRate) : "…"} />
-      <Stat label="Hits counted" value={done ? nf.format(run.trace.result.hits) : "…"} />
-      <Stat label="Evictions" value={run ? nf.format(ev) : "…"} />
+    <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <Tile label="Hit rate" hint="Reads the cache answered, after the warm-up." value={done ? pct(run.trace.result.hitRate) : "…"} now={done ? run.trace.result.hitRate : undefined} before={before?.rate} better="higher" format={pct} />
+      <Tile label="Hits counted" hint="Reads that never reached the database." value={done ? n(run.trace.result.hits) : "…"} now={done ? run.trace.result.hits : undefined} before={before?.hits} better="higher" format={n} />
+      <Tile label="Evictions" hint="Keys thrown out to make room." value={run ? n(ev) : "…"} now={done ? ev : undefined} before={before?.ev} better="lower" format={n} />
     </dl>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-grid-fine px-3 py-2">
-      <dt className="t-caption">{label}</dt>
-      <dd className="font-mono text-lg tabular-nums text-ink">{value}</dd>
-    </div>
   );
 }
 
