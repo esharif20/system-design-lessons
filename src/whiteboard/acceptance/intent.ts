@@ -9,11 +9,12 @@ import type { El } from "../read/suggest";
 
 export const STYLES = ["kit", "freehand", "messy", "tempting"] as const;
 
+// copies: other boxes the learner drew to mean more of this node (three stacked "matcher" boxes).
 export const Intent = z.object({
   scenario: z.string().min(1),
   style: z.enum(STYLES),
   heldOut: z.boolean().default(false),
-  nodes: z.array(z.object({ elementId: z.string().min(1), type: ComponentType, profile: z.string().optional(), label: z.string().optional(), params: z.record(z.string(), z.number()).default({}) })),
+  nodes: z.array(z.object({ elementId: z.string().min(1), type: ComponentType, profile: z.string().optional(), label: z.string().optional(), params: z.record(z.string(), z.number()).default({}), copies: z.array(z.string()).optional() })),
   edges: z.array(
     z.object({
       from: z.string().min(1),

@@ -2,8 +2,7 @@
 // with it. Up next carries the blue outline.
 import Link from "next/link";
 import { STATUS_LABEL, type Status } from "../filter";
-import { Diagram } from "./Diagram";
-import type { Sketch } from "./sketch";
+import { Art } from "./art/Art";
 
 const MARK: Record<Status, string> = { due: "text-accent", tried: "text-gold", solved: "text-good", new: "text-muted" };
 
@@ -22,7 +21,7 @@ function StatusMark({ status }: { status: Status }) {
 }
 
 // `product` marks an interview slice: a long round, not a short problem, so its card says so.
-export type Card = { id: string; title: string; status: Status; sketch?: Sketch; product?: string };
+export type Card = { id: string; title: string; status: Status; product?: string };
 
 type Props<T extends Card> = {
   label?: string; // the list's accessible name
@@ -43,18 +42,20 @@ export function ProblemCards<T extends Card>({ label = "Problem cards", rows, nu
             aria-current={p.id === upNext ? "step" : undefined}
             className={`flex h-full flex-col gap-2 rounded-[10px] transition-colors ${p.product ? "bg-[#eef2f8]" : "bg-paper"} ${p.id === upNext ? "border-2 border-accent p-[11px]" : "border border-grid-major p-3 hover:border-ink"}`}
           >
-            <span className="t-caption flex items-center justify-between gap-2">
+            <span className="t-caption flex items-start justify-between gap-2 leading-snug">
               <span className="num">{numberOf.get(p.id)}</span>
-              <StatusMark status={p.status} />
+              <span className="text-right">{category(p)}</span>
             </span>
-            {p.sketch && <Diagram sketch={p.sketch} />}
-            <span className="mt-auto grid gap-0.5">
+            <span className="grid gap-0.5">
               <span className="t-ui font-semibold leading-snug">{p.title}</span>
-              <span className="t-caption leading-snug">
-                {category(p)}
-                {p.product && <span className="block font-semibold text-accent">Full round · Interview or Build</span>}
-                {p.id === upNext && <span className="sr-only">, up next</span>}
-              </span>
+              {p.product && <span className="t-caption font-semibold leading-snug text-accent">Full round · Interview or Build</span>}
+            </span>
+            <span className="mt-auto py-1">
+              <Art id={p.id} />
+            </span>
+            <span className="t-caption flex items-center justify-between gap-2 border-t border-grid-fine pt-2">
+              <StatusMark status={p.status} />
+              {p.id === upNext && <span className="font-semibold text-accent">Up next</span>}
             </span>
           </Link>
         </li>

@@ -37,7 +37,7 @@ const RECORDED: Record<string, string> = {
   "ana:cache-aside": "0d9103bdc76e81",
   "ana:mmc": "06f7af26c33734",
   "ana:mmc-scaled": "0ea55a14d23e89",
-  "ana:queue": "0f1201e8649408",
+  "ana:queue": "0148da96ae2ece",
   "ana:read-through": "0987baaa46788c",
   "mc:read-through": "19e9f10d4efced",
   "sim:cache-aside": "192ae37411988f",

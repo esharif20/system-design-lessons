@@ -88,10 +88,13 @@ export function cardText(sug: Suggestion, labelOfElement: (elementId: string) =>
     case "edge":
       return { title: `Read the arrow's label: ${sug.why.replace(/^"[^"]*": /, "")}?`, verb: "Apply" };
     case "params":
+      if (sug.copies?.length) return { title: `Read the ${sug.copies.length + 1} copies as one component with ${Object.entries(sug.params).map(([k, v]) => `${v} ${k}`).join(", ")}?`, verb: "Combine" };
       return { title: `Set ${Object.entries(sug.params).map(([k, v]) => `${k} to ${v}`).join(", ")}?`, verb: "Set" };
     case "flip":
       return { title: "This arrow points from a store to its caller. Turn it round?", verb: "Turn round" };
     case "drop":
       return { title: "This looks like the reply to a call drawn the other way. Leave it out of the run?", verb: "Leave out" };
+    case "line":
+      return { title: `Read this line as a call from ${labelOfElement(sug.from)} to ${labelOfElement(sug.to)}?`, verb: "Make it an arrow" };
   }
 }

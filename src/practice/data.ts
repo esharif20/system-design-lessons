@@ -8,7 +8,6 @@ import { publicTerms, type PublicTerm } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
 import { loadPatterns, loadProblem, loadProblems } from "@/src/problems/load";
 import { sliceHref } from "@/src/slices/route";
-import { sketchGraph, sketchOf } from "./cards/sketch";
 import type { Summary, System } from "./filter";
 
 export type Capstone = { href: string; title: string; chapter: number };
@@ -35,18 +34,17 @@ export function capstones(root = path.join(process.cwd(), "content")): Capstone[
 export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
   return {
     patterns: loadPatterns(),
-    problems: loadProblems().map((p) => ({ id: p.id, title: p.title, pattern: p.pattern, tier: p.tier, minutes: p.minutes, format: p.format, approaches: p.approaches.map((a) => a.id), sketch: sketchOf(p) })),
+    problems: loadProblems().map((p) => ({ id: p.id, title: p.title, pattern: p.pattern, tier: p.tier, minutes: p.minutes, format: p.format, approaches: p.approaches.map((a) => a.id) })),
   };
 }
 
-// The interview slices, drawn like the problems: the weakest reference, which gives away least.
+// The interview slices, listed beside the problems as the real systems they come from.
 export function realSystems(): System[] {
   return listSlices().map((s) => ({
     id: s.id,
     title: s.slice!.title,
     product: s.product!.title,
     href: sliceHref(s.product!.id, s.slice!.id),
-    sketch: sketchGraph([...s.referenceSolutions].sort((a, b) => a.rank - b.rank)[0].graph!),
   }));
 }
 

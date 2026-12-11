@@ -14,9 +14,12 @@ export type Suggestion =
   | { kind: "node"; elementId: string; type: ComponentType; profile: string; label: string; why: string }
   | { kind: "bind"; arrowId: string; end: "start" | "end"; elementId: string; why: string }
   | { kind: "edge"; arrowId: string; patch: { ops?: string[]; async?: boolean; order?: number; missOf?: string }; why: string }
-  | { kind: "params"; elementId: string; params: Record<string, number>; why: string }
+  // copies: boxes drawn again to mean more of the same; accepting folds them into elementId.
+  | { kind: "params"; elementId: string; params: Record<string, number>; why: string; copies?: string[] }
   | { kind: "flip"; arrowId: string; why: string }
-  | { kind: "drop"; arrowId: string; why: string };
+  | { kind: "drop"; arrowId: string; why: string }
+  // A line drawn where an arrow was meant: arrowId is the line, from and to the boxes at its ends.
+  | { kind: "line"; arrowId: string; from: string; to: string; why: string };
 
 export type El = CanvasElement & {
   text?: string;
@@ -65,14 +68,68 @@ export function scene(elements: readonly CanvasElement[]): Scene {
 
 const SHAPES = new Set(["rectangle", "ellipse", "diamond"]);
 
+// Arrows into and out of each element (by what they are bound to, outlines counted for their shape).
+function degrees(s: Scene): { into: Map<string, number>; from: Map<string, number> } {
+  const into = new Map<string, number>();
+  const from = new Map<string, number>();
+  const at = (b: { elementId: string } | null | undefined) => (b ? (s.owner.get(b.elementId) ?? b.elementId) : undefined);
+  for (const a of s.live) {
+    if (a.type !== "arrow") continue;
+    const f = at(a.startBinding);
+    const t = at(a.endBinding);
+    if (f) from.set(f, (from.get(f) ?? 0) + 1);
+    if (t) into.set(t, (into.get(t) ?? 0) + 1);
+  }
+  return { into, from };
+}
+
+const norm = (l: string) => l.toLowerCase().replace(/\s+/g, " ").trim();
+const plainShapes = (s: Scene) => s.live.filter((e) => SHAPES.has(e.type) && !isComponent(e) && !e.customData?.sdmPart && !e.customData?.sdmEntity);
+
+// Boxes with the same label drawn two or more times, close together: one thing, drawn as many to mean
+// more of it ("three matcher boxes"). The copy with the most arrows stands for the group.
+export function copyGroups(s: Scene): { main: string; copies: string[]; label: string }[] {
+  const { into, from } = degrees(s);
+  const byLabel = new Map<string, El[]>();
+  for (const e of plainShapes(s)) {
+    const l = s.textOf.get(e.id);
+    if (l) byLabel.set(norm(l), [...(byLabel.get(norm(l)) ?? []), e]);
+  }
+  const out: { main: string; copies: string[]; label: string }[] = [];
+  for (const [label, es] of byLabel) {
+    if (es.length < 2) continue;
+    // Close: each copy within one box size of another, as a stack or a row is drawn.
+    const near = (a: El, b: El) => Math.abs((a.x ?? 0) - (b.x ?? 0)) <= Math.max(a.width ?? 0, 40) * 1.5 && Math.abs((a.y ?? 0) - (b.y ?? 0)) <= Math.max(a.height ?? 0, 40) * 1.5;
+    if (!es.every((a) => es.some((b) => b !== a && near(a, b)))) continue;
+    const deg = (e: El) => (into.get(e.id) ?? 0) + (from.get(e.id) ?? 0);
+    const sorted = [...es].sort((a, b) => deg(b) - deg(a));
+    out.push({ main: sorted[0].id, copies: sorted.slice(1).map((e) => e.id), label });
+  }
+  return out;
+}
+
 export function boxRule(s: Scene): Suggestion[] {
   const out: Suggestion[] = [];
-  for (const e of s.live) {
-    if (!SHAPES.has(e.type) || isComponent(e) || e.customData?.sdmPart || e.customData?.sdmEntity) continue;
-    const label = s.textOf.get(e.id);
-    const hit = label ? aliasOf(label) : null;
-    if (!hit) continue;
-    out.push({ kind: "node", elementId: e.id, type: hit.type, profile: hit.profile, label: label!, why: `"${hit.word}" reads as ${hit.type.replaceAll("_", " ")}` });
+  const { into, from } = degrees(s);
+  const copies = new Set(copyGroups(s).flatMap((g) => g.copies));
+  const reads = plainShapes(s).map((e) => ({ e, label: s.textOf.get(e.id), hit: s.textOf.has(e.id) ? aliasOf(s.textOf.get(e.id)!) : null }));
+  // Requests start somewhere: is there a client on the board already, drawn or named?
+  const hasClient = s.live.some((e) => (sdmOf(e)?.type as string | undefined) === "client") || reads.some((r) => r.hit?.type === "client");
+  for (const { e, label, hit } of reads) {
+    if (!label || copies.has(e.id)) continue;
+    const ins = into.get(e.id) ?? 0;
+    const outs = from.get(e.id) ?? 0;
+    // Nothing calls it and it calls something: where requests start, whatever it is called ("app").
+    if (!hasClient && ins === 0 && outs > 0 && (!hit || hit.type === "app_server")) {
+      out.push({ kind: "node", elementId: e.id, type: "client", profile: "browser", label, why: `nothing calls "${label}" and it calls the rest: where requests start` });
+      continue;
+    }
+    if (hit) {
+      out.push({ kind: "node", elementId: e.id, type: hit.type, profile: hit.profile, label, why: `"${hit.word}" reads as ${hit.type.replaceAll("_", " ")}` });
+      continue;
+    }
+    // A name we do not know, called and calling on: a service on the path.
+    if (ins > 0 && outs > 0) out.push({ kind: "node", elementId: e.id, type: "app_server", profile: "generic", label, why: `"${label}" is called and calls on: a service on the path` });
   }
   return out;
 }
@@ -81,6 +138,17 @@ export function boxRule(s: Scene): Suggestion[] {
 
 // About the width of a fingertip at the board's usual zoom: close enough that the learner meant it.
 export const SNAP_PX = 24;
+// Further than that, up to about two fingertips, only when one box is at most half as far as any other.
+export const REACH_PX = 64;
+
+// The one box an end point was meant for, or none when it is not clear.
+function nearest(pt: Pt, targets: readonly (readonly [string, El])[]): readonly [string, El, number] | null {
+  const ranked = targets.map(([main, el]) => [main, el, distToBox(pt, el)] as const).sort((a, b) => a[2] - b[2]);
+  if (!ranked.length) return null;
+  const [d0, d1] = [ranked[0][2], ranked[1]?.[2] ?? Infinity];
+  if (d0 <= SNAP_PX) return d1 > SNAP_PX ? ranked[0] : null;
+  return d0 <= REACH_PX && d1 >= 2 * d0 ? ranked[0] : null;
+}
 
 type Pt = [number, number];
 function endsOf(a: El): { start: Pt; end: Pt } | null {
@@ -119,10 +187,10 @@ export function nearMissRule(s: Scene, extra: ReadonlySet<string> = new Set()): 
     for (const end of ["start", "end"] as const) {
       if ((end === "start" ? from : to) !== undefined) continue;
       const other = end === "start" ? to : from;
-      const near = [...targets].filter(([main, el]) => main !== other && distToBox(ends[end], el) <= SNAP_PX);
-      if (near.length !== 1) continue;
-      const [, el] = near[0];
-      out.push({ kind: "bind", arrowId: a.id, end, elementId: el.id, why: `the arrow's ${end} is ${Math.round(distToBox(ends[end], el))} px from a component` });
+      const hit = nearest(ends[end], [...targets].filter(([main]) => main !== other));
+      if (!hit) continue;
+      const [, el, d] = hit;
+      out.push({ kind: "bind", arrowId: a.id, end, elementId: el.id, why: `the arrow's ${end} is ${Math.round(d)} px from a component` });
     }
   }
   return out;
@@ -131,9 +199,25 @@ export function nearMissRule(s: Scene, extra: ReadonlySet<string> = new Set()): 
 // ---- rule: arrow labels -----------------------------------------------------------------------------
 
 const READ_WORDS = ["read", "reads", "get", "gets", "fetch", "fetches", "query", "queries", "lookup", "lookups", "load", "loads"];
-const WRITE_WORDS = ["write", "writes", "post", "posts", "save", "saves", "update", "updates", "put", "puts", "insert", "inserts", "store", "stores"];
+const WRITE_WORDS = ["write", "writes", "post", "posts", "save", "saves", "update", "updates", "put", "puts", "insert", "inserts", "store", "stores", "set", "sets"];
 const ASYNC_WORDS = ["async", "asynchronous", "publish", "publishes", "enqueue", "enqueues", "event", "events", "emit", "emits", "background"];
 const has = (ws: string[], list: string[]) => ws.some((w) => list.includes(w));
+
+// Words too common to pick out one operation by.
+const GENERIC = new Set(["get", "put", "post", "read", "write", "set", "the", "and", "for", "by", "id"]);
+const sameWord = (w: string, x: string) => w === x || w === `${x}s` || `${w}s` === x;
+const tokens = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+// Operations a label names in the learner's words: the name as written ("get_timeline"), its words in
+// order ("seat map"), or a word only that operation's name has ("page" for view_page).
+export function opsNamed(ws: readonly string[], ops: readonly Op[]): Op[] {
+  return ops.filter((o) => {
+    const t = tokens(o.name);
+    if (ws.includes(o.name.toLowerCase())) return true;
+    for (let i = 0; i + t.length <= ws.length; i++) if (t.every((x, k) => sameWord(ws[i + k], x))) return true;
+    return t.some((x) => x.length > 2 && !GENERIC.has(x) && ws.some((w) => sameWord(w, x)) && ops.filter((p) => tokens(p.name).includes(x)).length === 1);
+  });
+}
 
 export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] {
   const out: Suggestion[] = [];
@@ -150,7 +234,7 @@ export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] 
     const patch: { ops?: string[]; async?: boolean; order?: number; missOf?: string } = {};
     const why: string[] = [];
     // Operation names written as they are ("get_timeline"), else read and write words by kind.
-    const named = ops.filter((o) => ws.includes(o.name.toLowerCase()));
+    const named = opsNamed(ws, ops);
     const reads = has(ws, READ_WORDS);
     const writes = has(ws, WRITE_WORDS);
     const byKind = named.length ? named : ops.filter((o) => (reads && o.kind === "read") || (writes && o.kind === "write"));
@@ -174,6 +258,11 @@ export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] 
       const cacheCall = s.live.find((b) => b !== a && b.type === "arrow" && target(b.startBinding) === from && typeOf(target(b.endBinding)) === "cache");
       if (cacheCall && !cur.missOf) {
         patch.missOf = arrowId(cacheCall);
+        // The miss path runs after the cache call, as the converter's own cache-aside does.
+        if (cur.order === undefined && patch.order === undefined) patch.order = ((sdmOf(cacheCall)?.order as number | undefined) ?? 0) + 1;
+        // It carries what the cache call carries: a miss happens only to requests that asked the cache.
+        const cacheOps = sdmOf(cacheCall)?.ops as string[] | undefined;
+        if (cacheOps?.length && !cur.ops && !patch.ops) patch.ops = [...cacheOps];
         why.push("runs only when the cache misses");
       }
     }
@@ -205,6 +294,12 @@ export function readCount(label: string, type: ComponentType): { param: string; 
 export function countRule(s: Scene, pending: readonly Suggestion[] = []): Suggestion[] {
   const out: Suggestion[] = [];
   const newType = new Map(pending.flatMap((x) => (x.kind === "node" ? [[x.elementId, x.type] as const] : [])));
+  for (const g of copyGroups(s)) {
+    const type = (sdmOf(s.byId.get(g.main)!)?.type as ComponentType | undefined) ?? newType.get(g.main) ?? aliasOf(g.label)?.type;
+    const param = type ? COUNT_PARAM[type] : undefined;
+    if (!param) continue;
+    out.push({ kind: "params", elementId: g.main, params: { [param]: g.copies.length + 1 }, copies: g.copies, why: `"${g.label}" drawn ${g.copies.length + 1} times: ${g.copies.length + 1} ${param}` });
+  }
   for (const e of s.live) {
     if (e.type === "arrow") continue;
     const type = (sdmOf(e)?.type as ComponentType | undefined) ?? newType.get(e.id);
@@ -245,12 +340,66 @@ export function patternRule(s: Scene): Suggestion[] {
   return out;
 }
 
+// A reply drawn as its own arrow between two services: the call the other way exists, and this one is
+// labelled as an answer ("200", "ok", "response").
+const REPLY_WORDS = ["ok", "200", "201", "204", "response", "responses", "reply", "replies", "return", "returns", "result", "results", "ack", "done"];
+
+export function replyRule(s: Scene, already: ReadonlySet<string> = new Set()): Suggestion[] {
+  const at = (b: { elementId: string } | null | undefined) => (b ? (s.owner.get(b.elementId) ?? b.elementId) : undefined);
+  const arrows = s.live.filter((a) => a.type === "arrow").map((a) => ({ a, from: at(a.startBinding), to: at(a.endBinding) }));
+  const out: Suggestion[] = [];
+  for (const x of arrows) {
+    if (!x.from || !x.to || already.has(x.a.id)) continue;
+    const ws = (s.textOf.get(x.a.id) ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!ws.length || !ws.every((w) => REPLY_WORDS.includes(w))) continue;
+    if (!arrows.some((y) => y.from === x.to && y.to === x.from)) continue;
+    out.push({ kind: "drop", arrowId: x.a.id, why: `"${s.textOf.get(x.a.id)}" is the answer to the call drawn the other way` });
+  }
+  return out;
+}
+
+// A line (not an arrow) from one box to another: the learner meant a call. Which way it goes: into a
+// store, out of a client, from a queue to what consumes it; otherwise the way it was drawn.
+const STORES = new Set(["database", "cache", "object_store", "search_index"]);
+export function lineRule(s: Scene, pendingTypes: ReadonlyMap<string, string> = new Map()): Suggestion[] {
+  const targets: [string, El][] = [];
+  const seen = new Set<string>();
+  for (const [elId, main] of s.owner) {
+    const el = s.byId.get(elId)!;
+    if (el.x === undefined || el.width === undefined || seen.has(main)) continue;
+    if (isOutline(el as OutlineEl) || elId === main) {
+      targets.push([main, el]);
+      seen.add(main);
+    }
+  }
+  for (const id of pendingTypes.keys()) if (!seen.has(id) && s.byId.get(id)?.width !== undefined) targets.push([id, s.byId.get(id)!]);
+  const typeOf = (id: string) => (sdmOf(s.byId.get(id)!)?.type as string | undefined) ?? pendingTypes.get(id);
+  const out: Suggestion[] = [];
+  for (const l of s.live) {
+    if (l.type !== "line" || l.customData?.sdmPart || !l.points || l.points.length < 2) continue;
+    const ends = endsOf(l);
+    if (!ends) continue;
+    const a = nearest(ends.start, targets);
+    const b = a && nearest(ends.end, targets.filter(([m]) => m !== a[0]));
+    if (!a || !b) continue;
+    let [from, to] = [a[0], b[0]];
+    const [ta, tb] = [typeOf(from), typeOf(to)];
+    const flip = (STORES.has(ta ?? "") && !STORES.has(tb ?? "")) || (tb === "client" && ta !== "client") || (tb === "queue" && ta === "worker");
+    if (flip) [from, to] = [to, from];
+    out.push({ kind: "line", arrowId: l.id, from, to, why: "a line from one component to another: read as a call" });
+  }
+  return out;
+}
+
 export type ReadOptions = { ops?: readonly Op[] };
 
 export function suggest(elements: readonly CanvasElement[], opts: ReadOptions = {}): Suggestion[] {
   const s = scene(elements);
   const boxes = boxRule(s);
-  return [...boxes, ...countRule(s, boxes), ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops), ...patternRule(s)];
+  const pending = new Map(boxes.flatMap((b) => (b.kind === "node" ? [[b.elementId, b.type as string] as const] : [])));
+  const patterns = patternRule(s);
+  const dropped = new Set(patterns.map((p) => (p as { arrowId: string }).arrowId));
+  return [...boxes, ...countRule(s, boxes), ...nearMissRule(s, new Set(pending.keys())), ...arrowLabelRule(s, opts.ops), ...patterns, ...replyRule(s, dropped), ...lineRule(s, pending)];
 }
 
 // Writes accepted suggestions into the scene. Only these change what the converter reads.
@@ -263,7 +412,38 @@ export function accept<T extends CanvasElement>(elements: readonly T[], accepted
   const withSdm = (e: El, add: Sdm): El => ({ ...e, customData: { ...e.customData, sdm: { ...(sdmOf(e) ?? {}), ...add } } });
   for (const x of accepted) {
     if (x.kind === "node") on(x.elementId, (e) => withSdm(e, { type: x.type, profile: x.profile, params: {}, label: x.label }));
-    else if (x.kind === "params") on(x.elementId, (e) => withSdm(e, { params: { ...((sdmOf(e)?.params as Sdm) ?? {}), ...x.params } }));
+    else if (x.kind === "params") {
+      on(x.elementId, (e) => withSdm(e, { params: { ...((sdmOf(e)?.params as Sdm) ?? {}), ...x.params } }));
+      // Arrows drawn to any copy go to the one that stands for them all.
+      const copies = new Set(x.copies ?? []);
+      if (copies.size)
+        for (const a of elements as readonly El[]) {
+          if (a.type !== "arrow") continue;
+          const s0 = a.startBinding && copies.has(a.startBinding.elementId);
+          const e0 = a.endBinding && copies.has(a.endBinding.elementId);
+          if (s0 || e0) on(a.id, (e) => ({ ...e, ...(s0 ? { startBinding: { ...e.startBinding!, elementId: x.elementId } } : {}), ...(e0 ? { endBinding: { ...e.endBinding!, elementId: x.elementId } } : {}) }));
+        }
+    }
+    else if (x.kind === "line") {
+      on(x.arrowId, (e) => {
+        const ends = endsOf(e);
+        const box = (id: string) => (elements as readonly El[]).find((b) => b.id === id);
+        // Keep the drawn points; run them the other way when the call goes against the drawing.
+        const fromBox = box(x.from);
+        const reversed = !!ends && !!fromBox && distToBox(ends.end, fromBox) < distToBox(ends.start, fromBox);
+        const pts = e.points ?? [];
+        const last = pts[pts.length - 1] ?? [0, 0];
+        const points = reversed ? [...pts].reverse().map(([px, py]) => [px - last[0], py - last[1]]) : pts;
+        const { polygon: _p, ...rest } = e as El & { polygon?: boolean };
+        void _p;
+        return { ...rest, type: "arrow", x: reversed ? (e.x ?? 0) + last[0] : e.x, y: reversed ? (e.y ?? 0) + last[1] : e.y, points, startBinding: { elementId: x.from }, endBinding: { elementId: x.to }, startArrowhead: null, endArrowhead: "arrow", elbowed: false } as El;
+      });
+      for (const id of [x.from, x.to])
+        on(id, (e) => {
+          const bound = ((e as { boundElements?: { id: string; type: string }[] | null }).boundElements ?? []).filter((b) => b.id !== x.arrowId);
+          return { ...e, boundElements: [...bound, { id: x.arrowId, type: "arrow" }] } as El;
+        });
+    }
     else if (x.kind === "edge") on(x.arrowId, (e) => withSdm(e, x.patch));
     else if (x.kind === "bind") {
       on(x.arrowId, (e) => ({ ...e, [x.end === "start" ? "startBinding" : "endBinding"]: { elementId: x.elementId } }));

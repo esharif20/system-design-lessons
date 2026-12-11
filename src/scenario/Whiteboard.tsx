@@ -367,7 +367,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
                   <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
                 </span>
                 {red && <span aria-hidden>⚠</span>}
-                {Math.round(u.u * 100)}%<span className="sr-only"> busy{red ? ", over capacity" : ""}</span>
+                {u.u * 100 > 999 ? "999%+" : `${Math.round(u.u * 100)}%`}<span className="sr-only"> busy{red ? ", over capacity" : ""}</span>
               </span>
             </div>
           );
