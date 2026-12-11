@@ -40,13 +40,13 @@ sit in the Book example, marked "From the book".
 
 ### Step 2.1: A hash map of byte offsets
 
-**Scene.** `append-log` (S1), with the map. A small in-memory hash map card appears above the strip: 123456 → 0, 42 → 64. `db_get 42` becomes one jump to byte 64. A counter compares bytes scanned with and without the map as the file doubles.
+**Scene.** `append-log` (S1), with the map. A small in-memory hash map card appears above the strip: 123456 → 0, 42 → 64. `db_get 42` becomes one jump to byte 64. A counter compares bytes scanned with and without the map as the file doubles. Also from the book: in Fig 3-1 every box in the file is one byte.
 
-**Text.** Start with key-value data: most languages already ship a hash-map dictionary, so why not use one to index data on disk? Keep an in-memory hash map from each key to the byte offset of its latest value in the data file. On a write, append the record and update the offset; on a read, look up the offset, seek there and read. This is essentially what Bitcask does.
+**Text.** Key-value data is a good start, since most languages already ship a dictionary type. Keep an in-memory hash map from each key to the byte offset of its latest value. A write appends the record and updates the offset; a read looks up the offset and jumps there; in Fig 3-1, key 123456 sits at offset 0 and 42 at offset 64.
 
 **Key idea.** A **hash index** turns a full-file scan into one seek, as long as every key fits in RAM.
 
-**Book example.** In Fig 3-1, key 123456 sits at byte offset 0 and key 42 at offset 64. Bitcask, Riak's default storage engine as of the 2017 text, gives fast reads and writes provided all keys fit in memory. Values may be far bigger than memory, since one disk seek loads a value, and none at all if that part of the file is already in the filesystem cache. The design suits workloads with frequent updates to a modest number of keys. The book's case is a cat video: the URL is the key and the number of plays is the value, bumped every time someone presses play.
+**Book example.** Values can be far larger than memory, since one disk seek loads a value, and none at all if it is already in the filesystem cache. The design suits frequent updates to a modest number of keys, such as a cat video's URL mapped to how many times it has been played.
 
 **Ref.** DDIA 1e, ch. 3, Hash Indexes.
 
@@ -54,11 +54,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `compaction` (S2). Play events for cat videos stream into segment 1, which seals at a fixed size; writes move to segment 2. Compaction squeezes segment 1 down to the newest count per video. A background machine merges segments 1 and 2 into a new file while reads carry on from the old ones, then switches over and the old files fade.
 
-**Text.** An append-only log would grow until the disk filled. So the log is split into **segments**: once a segment reaches a set size it is closed and writes go to a new file. **Compaction** then throws away duplicate keys in a segment, keeping only each key's latest value. Because compaction often shrinks segments a lot, several can be merged in the same pass, into a new file, in the background.
+**Text.** Your counter's log would fill the disk, so it is cut into **segments** that close at a set size. **Compaction** keeps only each key's latest value, which often shrinks segments a lot, so several can be merged in one pass. Fig 3-3's merge of two segments outputs yawn 511, scratch 252, mew 1087 and purr 2114.
 
 **Key idea.** Segments are never changed once written; merging writes a new file, and reads switch to it only when it is complete.
 
-**Book example.** Fig 3-2's segment holds mew 1078 through 1082, purr 2103 through 2108 and yawn 511; compacted, it is just yawn 511, mew 1082 and purr 2108. In Fig 3-3 a second segment adds scratch 252 and takes mew to 1087 and purr to 2114, and the merged output is yawn 511, scratch 252, mew 1087, purr 2114. Because segments are immutable, a background thread can merge them while reads and writes continue on the old files. Each segment has its own hash map: a read checks the newest segment's map, then the next older, and so on. Merging keeps the number of segments, and so the number of maps to check, small.
+**Book example.** In Fig 3-2 the segment holds mew 1078 to 1082, purr 2103 to 2108 and yawn 511, so most of it is out of date.
 
 **Ref.** DDIA 1e, ch. 3, Hash Indexes.
 
@@ -66,11 +66,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `compaction` (S2), toggles. Deleting "scratch" appends a tombstone, and the next merge drops every earlier scratch record. Then a crash wipes the hash maps: rebuilding by scanning every segment is slow, loading Bitcask's saved snapshots is quick. A record torn mid-append fails its checksum and is skipped.
 
-**Text.** A real engine has more to handle than the sketch. Deleting a key means appending a special deletion record, a **tombstone**, which tells merging to discard the key's older values. On restart the in-memory maps are gone, so they must be rebuilt. Half-written records and several threads also need a plan.
+**Text.** A real engine stores records in binary with a length prefix. Writes are appended in strict order, so a common choice is one writer thread, while immutable segments can be read by many threads at once.
 
 **Key idea.** Append-only storage makes each of these problems easier, but none of them goes away.
 
-**Book example.** File format: a binary format that writes a record's length in bytes and then the raw bytes beats CSV, because nothing needs escaping. Crash recovery: rebuilding each segment's map by reading the whole segment works but is slow for big segments, so Bitcask keeps a snapshot of each segment's map on disk to load instead. Partial writes: a crash can happen halfway through appending, and Bitcask's checksums let such corrupted records be spotted and ignored. Concurrency: since writes are appended in strict order, a common choice is a single writer thread, while immutable segments can be read by many threads at once.
+**Book example.** Deleting a key appends a special record, a **tombstone**, which tells merging to discard the key's older values.
 
 **Ref.** DDIA 1e, ch. 3, Hash Indexes.
 
@@ -78,11 +78,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `compaction` (S2), closing. Two disks side by side: one appending sequentially, one overwriting in place with the head jumping around. Then the hash map card overflows its memory tray, and a query for kitty00000 to kitty99999 turns into a long queue of separate lookups.
 
-**Text.** At first an append-only log looks wasteful: why not overwrite the old value where it sits? Appending wins because appends and merges are sequential writes, which are much faster than random writes on spinning disks and somewhat better on SSDs too. Crash recovery and concurrency get simpler, and merging stops the files fragmenting. But a hash index has two hard limits: the map must fit in memory, and it cannot do range queries well.
+**Text.** Appending and merging are sequential writes, much faster than random writes on spinning disks. Recovery is simpler and files do not fragment. But a hash index needs every key in memory, and a range such as kitty00000 to kitty99999 means looking up each key separately.
 
 **Key idea.** Append-only logs suit writes well, but a hash index needs all keys in RAM and gives no help with ranges.
 
-**Book example.** With append-only segments, a crash cannot leave a value half old and half new. Keeping a hash map on disk is possible in principle but performs badly: it needs a lot of random I/O, it is costly to grow when full, and hash collisions need fiddly logic. For ranges, listing every key between kitty00000 and kitty99999 means looking each one up separately in the map.
+**Book example.** At first glance an append-only log looks wasteful, since overwriting the old value in place seems simpler.
 
 **Ref.** DDIA 1e, ch. 3, Hash Indexes.
 
