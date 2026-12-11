@@ -136,13 +136,13 @@ export const datasystems: SceneSpec = {
       chips: [{ id: "tools", label: "Tools behind one API: database, cache, index, queue", metric: "tools", format: "int" }],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue", "worker"], phoneFocus: ["api", "db", "cache"] },
       body: [
-        "You add four tools: a database, a cache, a search index and a message queue.",
-        "A read tries the cache and goes to the database only on a miss.",
-        "A write lands in the database, then your own code updates the cache and the index; slow jobs wait in the queue for a worker.",
+        "You add a database, a cache for quick reads, a search index, and a message queue that holds slow jobs for a background worker.",
+        "A read checks the cache first and asks the database only on a cache miss, when the data isn't there.",
+        "A write lands in the database, then your own code updates the cache and the index.",
         "Your API now makes promises none of these tools makes alone, so how will you judge them?",
       ],
       callout: { kind: "key", text: "Combine tools behind an API and you have designed a new data system." },
-      changed: [{ sign: "+", text: "Database, cache, search index and queue behind the API" }],
+      changed: [{ sign: "+", text: "Four boxes around the API, with a tab for each path" }],
     },
     {
       id: "lenses",
@@ -157,13 +157,13 @@ export const datasystems: SceneSpec = {
       chips: [{ id: "lenses", label: "Questions the book keeps asking", metric: "lenses", format: "int" }],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
       body: [
-        "Does your app keep working when a part breaks, as the cache does in the first pane?",
-        "Does it cope when traffic doubles, as in the second?",
-        "Can your team still change it years from now, adding boxes like the new index in the third?",
-        "The first question comes first, because something is about to break.",
+        "Reliability tab: does your app keep working when the cache breaks?",
+        "Scalability tab: does it cope when traffic doubles?",
+        "Maintainability tab: can your team still add parts years from now?",
+        "Reliability comes first, because something is about to break.",
       ],
-      callout: { kind: "key", text: "Reliability, scalability and maintainability are the three lenses for judging a data system." },
-      changed: [{ sign: "+", text: "Three lenses on the same system" }],
+      callout: { kind: "key", text: "These three questions apply to every data system you will build." },
+      changed: [{ sign: "+", text: "Three tabs, one per question" }],
       panes: [
         {
           label: "Reliability",
