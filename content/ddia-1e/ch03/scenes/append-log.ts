@@ -16,6 +16,7 @@ export function appendLogMetrics(records: number): Metrics {
     "map.bytes": RECORD_BYTES, // with the map: one record, at a known offset
     "map.seeks": 1,
     "map.entries": 2,
+    "get.lines": 3, // db_get 42 without the map reads all three lines to be sure it has the latest
   };
 }
 
@@ -202,7 +203,38 @@ export const appendLog: SceneSpec = {
       links: { "shell-file": "active", "shell-map": "active" },
       flows: [{ link: "shell-file", op: "write", rate: "rps" }, { link: "shell-map", op: "write", rate: "rps" }],
       cells: { file: { n: 3, text: THREE, stale: [1], lit: [2] } },
-      tags: { map: "42 → the new line" },
+      tags: { map: "42 → 128 (was 64)", shell: "db_set 42" },
+      whatIf: {
+        label: "Run a command",
+        base: "db_set 42",
+        options: [
+          {
+            id: "get",
+            label: "db_get 42",
+            note: "The map says 42 is at byte 128, so the read jumps there: {map.seeks} seek, and the stale line at 64 is never read.",
+            show: ALL,
+            highlight: ["map"],
+            links: { "shell-map": "active", "map-file": "active" },
+            flows: [{ link: "shell-map", op: "read", rate: "rps" }, { link: "map-file", op: "read", rate: "rps" }],
+            cells: { file: { n: 3, text: THREE, stale: [1], lit: [2], head: 2, jump: true } },
+            tags: { map: "42 → 128", shell: "db_get 42" },
+            chips: [{ id: "lines", label: "Disk seeks", metric: "map.seeks", format: "int" }],
+            ref: SEC.HASH,
+          },
+          {
+            id: "scan",
+            label: "db_get 42, map off",
+            note: "With no map, db_get reads from byte 0 to the end: {get.lines} lines, the stale 42 included, and the last match wins.",
+            show: LOG,
+            links: { "shell-file": "active" },
+            flows: [{ link: "shell-file", op: "read", rate: "rps" }],
+            cells: { file: { n: 3, text: THREE, stale: [1], lit: [2], head: 2 } },
+            tags: { file: "read from byte 0 to the end", shell: "db_get 42" },
+            chips: [{ id: "lines", label: "Lines read", metric: "get.lines", format: "int", level: "warn" }],
+            ref: SEC.STRUCTURES,
+          },
+        ],
+      },
       body: [
         "Setting 42 again still appends one line, and now also points the map's entry for 42 at it.",
         "A write costs one append plus one map update, and a read costs one jump however long the file grows.",

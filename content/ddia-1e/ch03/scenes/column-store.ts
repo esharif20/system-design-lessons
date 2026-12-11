@@ -45,11 +45,11 @@ const entities: Entity[] = [
     explain: { line: "One bit per row: is product_sk 31?", why: ["With few distinct values, each gets its own bitmap.", "A mostly zero bitmap shrinks with run-length encoding."], ref: SEC.COMPRESSION } },
   { id: "bm69", kind: "cells", variant: "bits", cells: 18, at: onScreen(0, -70, 18.2, 1.2), label: "bitmap: 69", priority: 5,
     explain: { line: "One bit per row: is product_sk 69?", why: ["Its runs of zeros and ones are stored as counts.", "That is far smaller than one bit per row when sparse."], ref: SEC.COMPRESSION } },
-  { id: "bmP", kind: "cells", variant: "bits", cells: 8, rows: 2, at: onScreen(-110, -70, 4.2, 2.2), label: "product_sk = 31", priority: 4,
+  { id: "bmP", kind: "cells", variant: "bits", cells: 8, at: onScreen(0, -210, 8.2, 1.2), label: "product_sk = 31", priority: 4,
     explain: { line: "The bitmap for one product", why: ["Bit k is the same row k in every column's bitmap.", "A query loads only the bitmaps it needs."], ref: SEC.COMPRESSION } },
-  { id: "bmS", kind: "cells", variant: "bits", cells: 8, rows: 2, at: onScreen(110, -70, 4.2, 2.2), label: "store_sk = 3", priority: 4,
+  { id: "bmS", kind: "cells", variant: "bits", cells: 8, at: onScreen(0, -40, 8.2, 1.2), label: "store_sk = 3", priority: 4,
     explain: { line: "The bitmap for one store", why: ["It lines up with the product bitmap row for row.", "Bitwise operators combine the two directly."], ref: SEC.COMPRESSION } },
-  { id: "bmR", kind: "cells", variant: "bits", cells: 8, rows: 2, at: onScreen(0, 70, 4.2, 2.2), label: "AND result", priority: 4,
+  { id: "bmR", kind: "cells", variant: "bits", cells: 8, at: onScreen(0, 130, 8.2, 1.2), label: "result", priority: 4,
     explain: { line: "Rows where both conditions hold", why: ["A bitwise AND of the two bitmaps finds them.", "No row is parsed to decide."], ref: SEC.COMPRESSION } },
   { id: "chunk", kind: "cells", variant: "bits", cells: 8, rows: 2, tone: "memory", at: onScreen(200, 10, 4.2, 2.2), label: "chunk in L1 cache", priority: 4,
     explain: { line: "A compressed chunk small enough for the CPU cache", why: ["Compression fits more rows into it.", "Operators like AND and OR work on it directly."], ref: SEC.COMPRESSION } },
@@ -79,6 +79,13 @@ const QTY = ["1", "3", "1", "5", "1", "3", "1", "1"];
 const BM31 = [5, 6, 7, 8, 12, 13, 14];
 const BM69 = [0, 1, 2, 3, 16, 17];
 const COLS = ["query", "cdate", "cprod", "cqty"];
+// Fig 3-10's eight rows (rows 1 to 8): product_sk = 31 and store_sk = 3 as aligned bit strips, and
+// what AND and OR make of them, written bit by bit so each column of bits is one row.
+const P31 = [4, 5, 6, 7], S3 = [3, 5, 6];
+const bitsOf = (ones: number[]) => Array.from({ length: 8 }, (_, i) => (ones.includes(i) ? "1" : "0"));
+const strip = (ones: number[]) => ({ n: 8, lit: ones, text: bitsOf(ones) });
+export const AND = P31.filter((i) => S3.includes(i));
+export const OR = [...new Set([...P31, ...S3])].sort((a, b) => a - b);
 
 export const columnStore: SceneSpec = {
   id: "column-store",
@@ -181,8 +188,25 @@ export const columnStore: SceneSpec = {
       camera: { focus: ["bmP", "bmS", "bmR"] },
       links: { "p-r": "active", "s-r": "active" },
       flows: [{ link: "p-r", op: "read", rate: "rps" }, { link: "s-r", op: "read", rate: "rps" }],
-      cells: { bmP: { n: 8, lit: [4, 5, 6, 7] }, bmS: { n: 8, lit: [3, 5, 6] }, bmR: { n: 8, lit: [5, 6] } },
-      tags: { bmR: "rows 6 and 7 of Fig 3-10" },
+      cells: { bmP: strip(P31), bmS: strip(S3), bmR: strip(AND) },
+      tags: { bmR: "AND: rows 6 and 7 of Fig 3-10" },
+      whatIf: {
+        label: "Operator",
+        base: "AND",
+        options: [{
+          id: "or",
+          label: "OR",
+          note: "OR keeps a row where either bit is 1: rows 4 to 8, every sale of product 31 plus store 3's.",
+          show: ["bmP", "bmS", "bmR"],
+          highlight: ["bmR"],
+          links: { "p-r": "active", "s-r": "active" },
+          flows: [{ link: "p-r", op: "read", rate: "rps" }, { link: "s-r", op: "read", rate: "rps" }],
+          cells: { bmP: strip(P31), bmS: strip(S3), bmR: strip(OR) },
+          tags: { bmR: "OR: rows 4 to 8" },
+          chips: [],
+          ref: SEC.COMPRESSION,
+        }],
+      },
       body: [
         "WHERE product_sk IN (30, 68, 69) loads three bitmaps and ORs them.",
         "Product 31 sold in store 3 loads those two bitmaps and ANDs them, bit by bit.",
