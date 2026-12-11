@@ -15,6 +15,7 @@ import { readView, saveView, subscribeView, type View } from "./cards/view";
 import { CatalogueFilters } from "./CatalogueFilters";
 import { CataloguePath, type LearnIt } from "./CataloguePath";
 import { CatalogueUpNext, problemHref, type Next } from "./CatalogueUpNext";
+import { GUIDED_HREF } from "@/src/home/loop";
 import { FORMAT_LABEL, isSolved, matches, NO_FILTER, parseFilter, STATUS_LABEL, statusOf, systemStatus, TIER_LABEL, toQuery, type Filter, type Row, type Status, type Summary, type System } from "./filter";
 import { parseProgress, readRaw, subscribe } from "./progress";
 
@@ -122,6 +123,7 @@ function Index({ patterns, problems, systems = [], learn = {}, filter }: Props &
         <section aria-labelledby="systems-title" className="grid gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 id="systems-title" className="t-h3">Real systems</h2>
+            <Link href={GUIDED_HREF} className="t-label me-auto inline-flex min-h-11 items-center text-accent underline lg:min-h-8">New here? Guided first run</Link>
             <Link href="/practice/slices" className="t-label inline-flex min-h-11 items-center text-accent underline lg:min-h-8">All levels and build mode</Link>
           </div>
           <ProblemCards
