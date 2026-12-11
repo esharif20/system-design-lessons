@@ -1,4 +1,4 @@
-// GH-101: sharding, the metrics pipeline and search autocomplete at the request budgets practice
+// GH-101: sharding and the metrics pipeline at the request budgets practice
 // really uses: 4,000 (the run drawer), 5,000 (the pass mark and build mode) and 50,000 (server
 // grading). At each size the reference passes, the tempting design fails, and the previous rung's
 // fix fails however far it is turned up. The gate's numbers held at 200,000 requests only for
@@ -38,13 +38,6 @@ const CLASSICS = [
     fixes: (g: Graphs) => [
       ...trimmed(g.postgres, [4, 6, 9]).flatMap((x) => range(2, 12).map((shards) => tune(x, "db", { shards }))),
       ...trimmed(g.queued, [4, 6, 9]).flatMap((x) => [[8, 1], [16, 4], [32, 8], [64, 16]].map(([consumers, instances]) => tune(tune(x, "q", { consumers, partitions: 16 }), "wk", { instances }))),
-    ],
-  },
-  {
-    product: "search-autocomplete", slice: "keystroke-storm", lesson: "suggest_p99", reference: "edge", tempting: "every-keystroke", previous: "redis",
-    fixes: (g: Graphs) => [
-      ...trimmed(g.redis, [3, 4, 5, 6, 7, 8]).flatMap((x) => range(1, 8).map((shards) => tune(x, "es", { shards }))),
-      ...trimmed(g["every-keystroke"], [3, 4, 5, 6, 7, 8]).flatMap((x) => range(1, 8).map((shards) => tune(x, "es", { shards }))),
     ],
   },
 ] as const;

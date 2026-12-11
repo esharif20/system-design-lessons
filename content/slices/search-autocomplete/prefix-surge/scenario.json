@@ -1,5 +1,5 @@
 {
-  "id": "slice.search-autocomplete.keystroke-storm",
+  "id": "slice.search-autocomplete.prefix-surge",
   "book": "slices",
   "kind": "classic",
   "product": {
@@ -7,53 +7,61 @@
     "title": "Search autocomplete"
   },
   "slice": {
-    "id": "keystroke-storm",
-    "title": "Every keystroke asks for suggestions"
+    "id": "prefix-surge",
+    "title": "Every keystroke is a request"
   },
-  "title": "A suggestion for every keystroke",
+  "title": "Every keystroke is a request",
   "timeLimitMin": 35,
-  "briefMd": "A search box asks for suggestions each time someone types a letter, and a big event sends everyone to the box at once. Design how we answer so suggestions appear as fast as people type.",
-  "contextMd": "- The operation: **suggest** the most popular completions for what has been typed so far.\n- The index of popular queries already exists and is rebuilt every hour.",
+  "briefMd": "A big sale has started and everyone is typing into the search box. We suggest completions after each letter. Design how we serve suggestions and keep a log of finished searches, so that suggestions keep up with typing.",
+  "contextMd": "- The operations: **suggest** completions for the letters typed so far, and **log** a finished search for tomorrow's ranking.\n- The ranking job already exists and rebuilds the suggestions for each prefix about once an hour.",
   "palette": [
     "client",
     "cdn",
     "load_balancer",
+    "rate_limiter",
     "app_server",
     "cache",
+    "search_index",
     "database",
-    "search_index"
+    "queue",
+    "worker"
   ],
   "estimates": [
     {
-      "id": "suggest_per_s",
+      "id": "suggests_per_s",
       "label": "Suggestion requests a second at the peak, whole service",
       "unit": "requests/s"
     },
     {
-      "id": "per_query",
-      "label": "Requests one search makes while it is typed",
-      "unit": "requests"
+      "id": "logs_per_s",
+      "label": "Searches logged a second at the peak, whole service",
+      "unit": "searches/s"
     }
   ],
   "grading": "sim",
   "testCases": [
     {
-      "id": "keystroke-storm",
-      "label": "The peak: 40,000 requests a second in this cell",
+      "id": "sale-typing",
+      "label": "Sale day typing: 30,000 requests a second in this cell",
       "load": {
-        "rps": 40000,
+        "rps": 30000,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "suggest",
-            "share": 1,
+            "share": 0.99,
             "kind": "read",
             "servedBy": [
               "cdn",
               "cache",
               "search_index"
             ]
+          },
+          {
+            "name": "log_query",
+            "share": 0.01,
+            "kind": "write"
           }
         ]
       },
@@ -63,7 +71,7 @@
           "id": "suggest_p99",
           "kind": "p99_below",
           "op": "suggest",
-          "ms": 80
+          "ms": 100
         },
         {
           "id": "errors",
@@ -78,7 +86,7 @@
     {
       "id": "every-keystroke",
       "rank": 1,
-      "title": "Ask the index on every keystroke",
+      "title": "Every keystroke asks the index",
       "graph": {
         "version": 1,
         "nodes": [
@@ -93,7 +101,7 @@
             "type": "load_balancer",
             "profile": "nginx",
             "params": {
-              "instances": 2
+              "instances": 1
             },
             "label": "Load balancer"
           },
@@ -102,19 +110,24 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 6,
+              "instances": 3,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
           },
           {
-            "id": "es",
+            "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {
-              "shards": 1
-            },
+            "params": {},
             "label": "Query index"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Query log"
           }
         ],
         "edges": [
@@ -137,23 +150,38 @@
             "async": false
           },
           {
-            "id": "e_app_es",
+            "id": "e_app_idx",
             "from": "app",
-            "to": "es",
+            "to": "idx",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
+          },
+          {
+            "id": "e_log",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Every letter becomes a query against the index. The same few prefixes are asked again and again, and each time the index does the work."
+      "whyMd": "Simple and correct, until the whole sale types at once. One index node cannot run 30,000 queries a second, so suggestions arrive long after the person has moved on."
     },
     {
-      "id": "redis",
+      "id": "redis-in-front",
       "rank": 2,
-      "title": "Cache popular prefixes in Redis",
+      "title": "Put Redis in front of the index",
       "graph": {
         "version": 1,
         "nodes": [
@@ -168,7 +196,7 @@
             "type": "load_balancer",
             "profile": "nginx",
             "params": {
-              "instances": 2
+              "instances": 1
             },
             "label": "Load balancer"
           },
@@ -177,7 +205,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 6,
+              "instances": 3,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
@@ -190,13 +218,18 @@
             "label": "Popular prefixes"
           },
           {
-            "id": "es",
+            "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {
-              "shards": 2
-            },
+            "params": {},
             "label": "Query index"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Query log"
           }
         ],
         "edges": [
@@ -225,27 +258,45 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
           },
           {
             "id": "e_miss",
             "from": "app",
-            "to": "es",
+            "to": "idx",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 1,
             "async": false,
+            "ops": [
+              "suggest"
+            ],
             "missOf": "e_lookup"
+          },
+          {
+            "id": "e_log",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Most requests stop at the cache, and with more index shards it is fast enough. But every request still crosses the network to your servers, and the shards that make it fast cost more than the budget."
+      "whyMd": "This is the fix from the link shortener, and it helps: most prefixes are answered from memory. But every request still crosses the load balancer and the suggest service, and the misses still pile onto the index. Making that work costs more than the budget."
     },
     {
-      "id": "edge",
+      "id": "edge-cache",
       "rank": 3,
-      "title": "Cache at the edge as well",
+      "title": "Cache popular prefixes at the edge",
       "graph": {
         "version": 1,
         "nodes": [
@@ -267,7 +318,7 @@
             "type": "load_balancer",
             "profile": "nginx",
             "params": {
-              "instances": 2
+              "instances": 1
             },
             "label": "Load balancer"
           },
@@ -276,7 +327,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 4,
+              "instances": 3,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
@@ -289,13 +340,18 @@
             "label": "Popular prefixes"
           },
           {
-            "id": "es",
+            "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {
-              "shards": 1
-            },
+            "params": {},
             "label": "Query index"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Query log"
           }
         ],
         "edges": [
@@ -306,17 +362,31 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
           },
           {
-            "id": "e_edge_miss",
+            "id": "e_cdn_lb",
             "from": "cdn",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
             "async": false,
-            "missOf": "e_client_cdn"
+            "ops": [
+              "log_query"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -334,28 +404,46 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
           },
           {
             "id": "e_miss",
             "from": "app",
-            "to": "es",
+            "to": "idx",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 1,
             "async": false,
+            "ops": [
+              "suggest"
+            ],
             "missOf": "e_lookup"
+          },
+          {
+            "id": "e_log",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The same prefixes are asked from everywhere, so an edge cache answers most of them before they reach your servers. The index and its cache see only what is left, and one shard is enough."
+      "whyMd": "The suggestions for a prefix are the same for everyone and change about once an hour, so the edge can answer the popular ones without bothering us at all. Redis behind it catches the rest, and the index sees only the long tail."
     }
   ],
   "probes": [
     {
-      "id": "edge-cold",
-      "label": "Lose the edge cache",
+      "id": "edge-down",
+      "label": "Kill the edge cache",
       "failures": [
         {
           "nodeId": "*",
@@ -365,20 +453,20 @@
           "kind": "down"
         }
       ],
-      "lessonMd": "Without the edge every request reaches your servers at once. Say how much of the load Redis alone can take, and what you would refuse meanwhile."
+      "lessonMd": "With the edge gone, every keystroke lands on the suggest service at once. Say what Redis still saves you, and what you would drop to stay up."
     }
   ],
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 40,000 suggestion requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run sees a cache in front of an index: it does not model ranking or prefix trees."
+    "noteMd": "The run is one cell, a tenth of the peak: 30,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: suggest completions for what was typed, and show the popular ones first.",
+      "scopeMd": "Two use cases, given: suggest completions, and log a finished search.",
       "useCases": [
         "Suggest completions",
-        "Rank by popularity"
+        "Log a finished search"
       ],
       "rungs": [
         "L0",
@@ -387,16 +475,16 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say how a suggestion is found for one prefix.",
-      "costCapUsd": 900
+      "passMd": "The run passes inside the budget, and you can say what each box does for a redirect and for a create.",
+      "costCapUsd": 1000
     },
     "senior": {
-      "scopeMd": "Choose three use cases from suggesting, ranking, keeping the index fresh and filtering unsafe queries, and say which one you will go deep on.",
+      "scopeMd": "Choose three use cases from suggest, log a search, trending queries and personal history, and say which one you will go deep on.",
       "useCases": [
         "Suggest completions",
-        "Rank by popularity",
-        "Keep the index fresh",
-        "Filter unsafe queries"
+        "Log a finished search",
+        "Show trending queries",
+        "Remember a person's history"
       ],
       "rungs": [
         "L0",
@@ -406,16 +494,16 @@
         "L4"
       ],
       "help": "request",
-      "passMd": "The run passes inside the budget, and you name the alternative to your way of answering, what it costs, and why you chose yours.",
-      "costCapUsd": 900
+      "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
+      "costCapUsd": 1000
     },
     "staff": {
       "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
       "useCases": [
         "Suggest completions",
-        "Rank by popularity",
-        "Keep the index fresh",
-        "Filter unsafe queries"
+        "Log a finished search",
+        "Show trending queries",
+        "Remember a person's history"
       ],
       "rungs": [
         "L2",
@@ -424,30 +512,36 @@
         "L5"
       ],
       "help": "off",
-      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: requests a second, how many reach the index, and what you chose not to build.",
-      "costCapUsd": 900
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
+      "costCapUsd": 1000
     }
   },
   "pairs": [
     {
-      "id": "edge-or-origin",
+      "id": "wait-for-a-pause",
       "a": {
-        "title": "Cache the prefixes next to the index",
-        "md": "Redis in your own region answers a repeated prefix without touching the index. Every request still reaches your servers first."
+        "title": "Ask on every keystroke",
+        "md": "The browser asks for suggestions after each letter, so the list is always current for what is on screen."
       },
       "b": {
-        "title": "Cache the prefixes at the edge too",
-        "md": "A CDN answers a repeated prefix near the person typing. Most requests never reach your servers, at the price of suggestions up to a few minutes stale."
+        "title": "Wait for a pause in typing",
+        "md": "The browser waits until the person stops for a moment, then asks once. Far fewer requests reach us."
       },
-      "flipFact": "f_stale",
-      "flipMd": "B wins while the same prefixes repeat and a few minutes' staleness is fine. The run does not model how popular prefixes rank or when one changes, so it shows the saving and not the staleness.",
-      "patch": []
+      "flipFact": "f_live",
+      "flipMd": "B halves the requests but the list trails the typing. Here the list must update with each letter, so A is right; B suits a box where people type a whole word before looking.",
+      "patch": [
+        {
+          "op": "load",
+          "operation": "suggest",
+          "factor": 0.5
+        }
+      ]
     }
   ],
   "sources": [
     {
-      "label": "ByteByteGo: system design interview chapter list",
-      "url": "https://bytebytego.com/courses/system-design-interview"
+      "label": "Hello Interview: problem breakdowns",
+      "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
     },
     {
       "label": "Hello Interview: what is expected at each level",

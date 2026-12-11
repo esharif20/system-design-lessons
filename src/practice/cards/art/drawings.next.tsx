@@ -26,13 +26,4 @@ export const NEXT_DRAWINGS: Record<string, ReactNode> = {
       </Key>
     </>
   ),
-  // A search box with a caret, and the list of suggestions that drops from it.
-  "slice.search-autocomplete.keystroke-storm": (
-    <>
-      <path d="M16 10h88a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4zM24 15v8" />
-      <Key>
-        <path d="M24 42h56M24 54h44M24 66h50" />
-      </Key>
-    </>
-  ),
 };

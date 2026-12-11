@@ -8,6 +8,17 @@ const Key = ({ children }: { children: ReactNode }) => <g className="stroke-acce
 
 export const DRAWINGS: Record<string, ReactNode> = {
   ...NEXT_DRAWINGS,
+  // Letters pile up in a row of boxes; a lamp at the edge answers the common ones before they get in.
+  "slice.search-autocomplete.prefix-surge": (
+    <>
+      <path d="M10 30h8v12h-8zM24 30h8v12h-8zM38 30h8v12h-8z" />
+      <path d="M12 56h40M12 64h28" />
+      <path d="M62 14v52M62 14l8 6M62 66h10" />
+      <Key>
+        <path d="M84 22a14 14 0 1 0 28 0 14 14 0 1 0-28 0M98 36v22M88 58h20M72 40h8" />
+      </Key>
+    </>
+  ),
   // A long-tailed hill: the mean sits under the hump, one request sits far out.
   "p99-is-not-the-mean": (
     <>

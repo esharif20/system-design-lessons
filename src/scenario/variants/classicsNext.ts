@@ -1,4 +1,4 @@
-// GH-101: the next three classic slices. One knob each, the size of the peak (figures ours, for
+// GH-101: the sharding and metrics pipeline slices. One knob each, the size of the peak (figures ours, for
 // practice); the app tier, the store and the budget follow it, so the same lesson holds at every size.
 import type { ScenarioHidden, ScenarioPublic } from "@/src/contracts";
 import type { VariantSpec } from "./core";
@@ -100,32 +100,6 @@ export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((
     const pg = Math.ceil(now.rps / 4000);
     h.rubric = h.rubric.map((r) =>
       r.id !== "r_count" ? r : { ...r, guide: `${words(now.rps)} a second over about 32,000 a node is ${(now.rps / 32000).toFixed(1)}, so ${now.nodes} nodes with room. Postgres at about 4,000 each would need ${pg}.` },
-    );
-    return h;
-  },
-});
-
-// Autocomplete. The edge and Redis each stop nine in ten, so one index shard sees one in a hundred.
-const SUGGEST_SIZES: Size[] = [
-  { rps: 40_000, usd: 900 },
-  { rps: 48_000, usd: 1000 },
-  { rps: 56_000, usd: 1100 },
-];
-export const keystrokeStorm = spec("Suggestions at the peak", SUGGEST_SIZES.map((s) => words(s.rps * 10)), {
-  pub(s, k) {
-    const [was, now] = [SUGGEST_SIZES[0], SUGGEST_SIZES[k.size]];
-    resize(s, now, was);
-    s.testCases = s.testCases.map((tc) => ({ ...tc, label: swap(tc.label, `${words(was.rps)} requests`, `${words(now.rps)} requests`), load: { ...tc.load, rps: now.rps } }));
-    s.simScale!.noteMd = swap(s.simScale!.noteMd, `${words(was.rps)} `, `${words(now.rps)} `);
-    return s;
-  },
-  hidden(h, k) {
-    const [was, now] = [SUGGEST_SIZES[0], SUGGEST_SIZES[k.size]];
-    edit(h, "f_peak", words(was.rps * 10), words(now.rps * 10));
-    budgetFact(h, was.usd, now.usd);
-    scaleBands(h, ["suggest_per_s"], now.rps / was.rps);
-    h.rubric = h.rubric.map((r) =>
-      r.id !== "r_count" ? r : { ...r, guide: `${words(now.rps * 10)} a second with 1 in 10 passing the edge and 1 in 10 passing Redis is ${words(now.rps / 10)} across the service, ${words(now.rps / 100)} in the cell.` },
     );
     return h;
   },
