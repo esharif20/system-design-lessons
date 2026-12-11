@@ -13,9 +13,9 @@ let setBoard: (g: DesignGraph) => void = () => {};
 vi.mock("@/src/scenario/BoardScreen", async () => {
   const { useEffect } = await import("react");
   return {
-    BoardScreen: ({ port }: { port: { onGraph?: (g: DesignGraph, l: (id: string) => string) => void } }) => {
+    BoardScreen: ({ port, foldDetails }: { foldDetails: number; port: { onGraph?: (g: DesignGraph, l: (id: string) => string) => void } }) => {
       useEffect(() => { setBoard = (g) => port.onGraph?.(g, (id) => id); }, [port]);
-      return <div data-testid="board" />;
+      return <div data-testid="board" data-fold={foldDetails} />;
     },
   };
 });
@@ -35,9 +35,15 @@ describe("build mode", () => {
     act(() => setBoard(graph("one-database")));
     fireEvent.click(screen.getByRole("button", { name: "Run the checks" }));
     await waitFor(() => expect(screen.getAllByRole("list", { name: "Versions" })[0].textContent).toMatch(/v1/));
+    // The results tray can be put away, and a run folds the board's details panel to make room.
+    expect(screen.getByTestId("board").getAttribute("data-fold")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Hide results" }));
+    expect(document.getElementById("results-tray")!.hidden).toBe(true);
+    expect(screen.getByRole("button", { name: "Show results" }).getAttribute("aria-expanded")).toBe("false");
     act(() => setBoard(graph("cache-and-log")));
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     await waitFor(() => expect(document.getElementById("results-title-phone")?.textContent).toBe("v2 against v1, in grey"));
+    expect(document.getElementById("results-tray")!.hidden).toBe(false);
     const versions = screen.getAllByRole("list", { name: "Versions" })[0];
     const items = within(versions).getAllByRole("listitem");
     expect(items[0].textContent).toMatch(/v2.*Held/);

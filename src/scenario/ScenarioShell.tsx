@@ -4,6 +4,8 @@ import { primary } from "@/src/ui/Button";
 import { useMemo, useState } from "react";
 import { RevisitPills } from "./RevisitPills";
 import { createScenarioApi } from "./api";
+import { ModeSwitch } from "@/src/slices/ModeSwitch";
+import { sliceHref } from "@/src/slices/route";
 import { BoardScreen } from "./BoardScreen";
 import { BriefPanel, Markdown } from "./BriefPanel";
 import { ClarifyPanel } from "./ClarifyPanel";
@@ -107,8 +109,14 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
           <a href={`/books/${scenario.book}/${scenario.chapter}`} className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
         )}
         <div className="flex min-w-0 justify-center"><StepRail current={step} submitted={submitted} onGo={go} /></div>
-        <div className="flex items-center gap-3 justify-self-end">
+        {/* Phones: the mode switch takes its own row, so the step rail keeps its width. */}
+        <div className="flex items-center gap-3 justify-self-end max-sm:contents">
           {remaining !== null && <span className="t-caption hidden md:inline"><span className="num">{remaining}</span> AI {remaining === 1 ? "session" : "sessions"} left today</span>}
+          {scenario.product && scenario.slice && (
+            <div className="max-sm:order-last max-sm:col-span-3 max-sm:justify-self-end">
+              <ModeSwitch mode="interview" interviewHref="#" buildHref={sliceHref(scenario.product.id, scenario.slice.id, { level: scenario.level, seed: scenario.variant?.seed, mode: "build" })} />
+            </div>
+          )}
           <Countdown startedAt={startedAt} limitMin={scenario.timeLimitMin} />
         </div>
       </header>

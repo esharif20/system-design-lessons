@@ -80,7 +80,7 @@ export type SubmitPort = {
 // `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
 // starts as a labelled rail and the details panel stays folded until something is selected. The
 // person's saved panel preference is neither read nor changed.
-export function BoardScreen({ scenario, step, port, compact = false }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean }) {
+export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0 }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -97,6 +97,12 @@ export function BoardScreen({ scenario, step, port, compact = false }: { scenari
     setPanels(next);
     if (!compact) savePanels(window.localStorage, next);
   };
+  // The host (build mode) bumps `foldDetails` when it needs the width, such as to show results.
+  const [folded, setFolded] = useState(foldDetails);
+  if (folded !== foldDetails) {
+    setFolded(foldDetails);
+    setPanels((p) => ({ ...p, inspector: true }));
+  }
   // Scenarios graded by model (ADR 0009) have a domain: cards on the board stand for its entities.
   const domain = scenario.grading === "model" ? scenario.domain : undefined;
   const [submittedModel, setSubmittedModel] = useState<DataModel | null>(null);

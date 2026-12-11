@@ -67,7 +67,7 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
         ref={dialog}
         onClose={() => setOpen(false)}
         aria-label="Your design on real engines"
-        className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
+        className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
       >
         {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} probes={probes} leftOut={leftOut} onShowElement={onShowElement ? (id) => { setOpen(false); onShowElement(id); } : undefined} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
       </dialog>
@@ -105,7 +105,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
   }, [snap, caseId, faultId, seed, start]);
 
   return (
-    <div className="grid gap-5 bg-paper p-5 sm:p-6" data-design-run>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 bg-paper p-5 sm:p-6" data-design-run>
       <header className="flex items-start justify-between gap-4">
         <div className="grid gap-1">
           <h2 className="t-title">Your design on real engines</h2>
@@ -118,7 +118,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
       <LeftOutNote items={leftOut} onShow={onShowElement} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         {testCases.length > 1 && (
-          <Segmented label="Load" options={testCases.map((t) => ({ value: t.id, label: t.label }))} value={caseId} onChange={setCaseId} size="sm" describe={false} />
+          <Segmented label="Load" options={testCases.map((t) => ({ value: t.id, label: t.label }))} value={caseId} onChange={setCaseId} size="sm" describe={false} wrap />
         )}
         <Segmented
           label="Fault during the run"
@@ -138,7 +138,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
       ) : !run ? (
         <Progress share={state.status === "running" ? state.progress : 0} />
       ) : (
-        <div className={`grid gap-5 transition-opacity duration-200 motion-reduce:transition-none ${state.status === "running" ? "opacity-60" : ""}`} aria-busy={state.status === "running"}>
+        <div className={`grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-200 motion-reduce:transition-none ${state.status === "running" ? "opacity-60" : ""}`} aria-busy={state.status === "running"}>
           <DesignReplay key={`${caseId}:${faultId}`} graph={snap} run={run} labelOf={labelOf} />
           <Findings run={run} labelOf={labelOf} />
           <Latency run={run} />
@@ -204,7 +204,7 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
   const queued = run.nodes.find((n) => n.queue);
   const phase = run.fault ? (t < FAULT_AT ? "Before the fault" : `After: ${faultLabel(run.fault, labelOf)}`) : queued ? `${Math.round(t * QUEUE_SECONDS)} s of ${QUEUE_SECONDS} s` : "Steady load";
   return (
-    <figure className="m-0 grid gap-2" data-design-replay>
+    <figure className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" data-design-replay>
       <div className="relative h-[260px] overflow-hidden border border-grid-major bg-white sm:h-[340px]">
         <Scene entities={entities} links={links} view={view} focus={view.show} reduced={reduced} paused={!playing && t < 1} replay={0} maxPackets={32} label={`Your design on real engines, ${phase.toLowerCase()}`} />
       </div>

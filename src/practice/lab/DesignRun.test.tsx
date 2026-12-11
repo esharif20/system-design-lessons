@@ -84,3 +84,11 @@ it("says what the board left out of the run and takes the learner to each one", 
   expect(shown).toEqual(["box"]);
   await screen.findByRole("table", {}, { timeout: 5000 });
 });
+
+it("keeps the panel inside its dialog: columns shrink and long load names wrap", async () => {
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc, { ...tc, id: "u", label: "21:00 in one minute: saves climb to the peak, and starts jump tenfold" }]} labelOf={labelOf} />);
+  expect(document.querySelector("[data-design-run]")!.className).toContain("grid-cols-[minmax(0,1fr)]");
+  for (const r of screen.getAllByRole("radio")) expect(r.className).not.toContain("truncate");
+  await screen.findByRole("table", {}, { timeout: 5000 });
+  expect(document.querySelector("[data-design-replay]")!.className).toContain("min-w-0");
+});
