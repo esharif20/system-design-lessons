@@ -1,5 +1,5 @@
 // Labels the rules cannot place (GH-94 stage 5): kept on this device only, so we learn which words
-// learners use before deciding whether a model call (about 0.02p each, research estimate) is worth it.
+// learners use before deciding whether a model call (about 0.03p each, measured for GH-99) is worth it.
 // Nothing leaves the browser.
 import { aliasOf } from "./aliases";
 import { isComponent, scene } from "./suggest";

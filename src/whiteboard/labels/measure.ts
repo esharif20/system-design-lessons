@@ -1,5 +1,5 @@
 // Measures one label call against the real model, for the docs/costs.md row (GH-99). Run by hand,
-// never in tests: `pnpm tsx --env-file=.env src/whiteboard/labels/measure.ts`. Spends about 0.02p.
+// never in tests: `pnpm tsx --env-file=.env src/whiteboard/labels/measure.ts`. Spends about 0.03p.
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText, Output } from "ai";
 import { MODELS } from "@/src/budget/budget.config";

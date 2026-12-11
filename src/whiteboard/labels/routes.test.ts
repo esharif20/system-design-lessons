@@ -84,6 +84,13 @@ describe("POST /api/labels", () => {
     expect((await labelsRoute(post({ items }), owner.c)).status).toBe(200);
   });
 
+  it("holds the per-person cap when many calls arrive at once", async () => {
+    const { c, prompts } = await ctx(good, { callsPerDay: 3 });
+    const res = await Promise.all(Array.from({ length: 8 }, () => labelsRoute(post({ items }), c)));
+    expect(res.map((r) => r.status).sort()).toEqual([200, 200, 200, 429, 429, 429, 429, 429]);
+    expect(prompts).toHaveLength(3);
+  });
+
   it("stops at the global daily cap", async () => {
     const { c, prompts } = await ctx(good, { owner: true, limits: { monthlyCapMicros: 1_000_000, dailyCapMicros: 1, alertThresholds: [] } });
     const res = await labelsRoute(post({ items }), c);

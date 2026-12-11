@@ -15,6 +15,7 @@ export type StructuredCall<T> = {
   prompt: string;
   schema: z.ZodType<T>;
   maxOutputTokens: number;
+  perPersonDaily?: number; // see ReserveInput
 };
 
 export async function callStructured<T>(deps: LedgerDeps, c: StructuredCall<T>): Promise<T> {
@@ -22,7 +23,7 @@ export async function callStructured<T>(deps: LedgerDeps, c: StructuredCall<T>):
   const promptTokens = approxTokens(c.instructions + c.prompt) + 500;
   return withBudget(
     deps,
-    { userId: c.userId, owner: c.owner, purpose: c.purpose, model: c.model.id, worstCaseMicros: worstCaseMicros(c.model.id, { promptTokens, maxOutputTokens: c.maxOutputTokens }) },
+    { userId: c.userId, owner: c.owner, purpose: c.purpose, model: c.model.id, worstCaseMicros: worstCaseMicros(c.model.id, { promptTokens, maxOutputTokens: c.maxOutputTokens }), perPersonDaily: c.perPersonDaily },
     async (track) => {
       try {
         const r = await generateText({
