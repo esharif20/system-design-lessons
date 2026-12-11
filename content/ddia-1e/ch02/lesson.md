@@ -267,7 +267,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 5.2: Why declarative wins
 
-**Scene.** `declarative` (S6). The database quietly moves rows around to reclaim space. The SQL query still returns the right sharks. The loop, which may have relied on the old order, gets a cross. Then the work splits across several cores. The declarative query splits easily; the loop, with its fixed order of steps, resists splitting.
+**Scene.** `declarative` (S6). The animals as a strip of eight rows, three of them sharks. The JavaScript loop walks them one by one on one core, whatever the cores slider says. Switched to SQL, the same scan splits across the cores; with an index on family, the unchanged query jumps straight to the sharks.
 
 **Text.** Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under old queries. SQL promises no order, so the database may reorganise rows freely. A result pattern is also easier to run in parallel than a fixed sequence of steps.
 
