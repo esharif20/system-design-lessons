@@ -15,11 +15,14 @@ import type { WhiteboardProps } from "./Whiteboard";
 // A board someone has drawn: the database and its cards, as the real board would report them.
 const drawn = modelToElements(scenario.referenceSolutions[0].graph, DataModel.parse(modelOf("copied"))) as unknown as BoardElement[];
 vi.mock("./WhiteboardLoader", () => ({
-  WhiteboardLoader: ({ onGraph }: WhiteboardProps) => {
+  WhiteboardLoader: ({ onGraph, onHandle, onSelect }: WhiteboardProps) => {
     useEffect(() => { onGraph(boardToGraph(drawn).graph, [], drawn); }, [onGraph]);
-    return <div />;
+    useEffect(() => { onHandle(view as never); }, [onHandle]);
+    return <button type="button" onClick={() => onSelect({ elementId: "el_db", kind: "node", sdmId: "db" })}>Pick the database</button>;
   },
 }));
+
+const view = { overview: vi.fn(), keepClear: vi.fn() };
 
 vi.mock("./simClient", () => ({ createSimClient: () => ({ run: vi.fn(), dispose() {} }) }));
 
@@ -67,6 +70,43 @@ describe("side panels", () => {
     expect(screen.getByRole("button", { name: "Submit my design" })).toBeTruthy();
     rerender(board());
     expect(JSON.parse(window.localStorage.getItem(PANELS_KEY)!).inspector).toBe(false);
+  });
+});
+
+describe("a compact board keeps the design in view", () => {
+  const compact = (refit = 0) => (
+    <BoardScreen compact refit={refit} scenario={toView(scenario)} step="draw" port={{ api: {} as ScenarioApi, sessionId: null, ensureSession: async () => "s1", estimates: {}, submitted: false, onSubmitted: () => {} }} />
+  );
+  const screenIs = (wide: boolean) => { window.matchMedia = ((q: string) => ({ matches: wide, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia; };
+  beforeEach(() => {
+    view.overview.mockClear();
+    view.keepClear.mockClear();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("pans a picked box clear of the details panel it opens", async () => {
+    render(compact());
+    fireEvent.click(screen.getByRole("button", { name: "Pick the database" }));
+    await waitFor(() => expect(view.keepClear).toHaveBeenCalledWith("el_db", 0));
+    expect(view.overview).not.toHaveBeenCalled(); // the zoom the person chose stays
+  });
+  it("fits the design again when the window changes size, and only on a compact board", async () => {
+    render(compact());
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => expect(view.overview).toHaveBeenCalledWith(0.5));
+    cleanup();
+    view.overview.mockClear();
+    render(board());
+    fireEvent(window, new Event("resize"));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(view.overview).not.toHaveBeenCalled();
+  });
+  it("fits the whole design on a phone, however small", async () => {
+    screenIs(false);
+    const { rerender } = render(compact());
+    rerender(compact(1));
+    await waitFor(() => expect(view.overview).toHaveBeenCalledWith(undefined));
   });
 });
 

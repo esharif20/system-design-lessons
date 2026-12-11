@@ -165,13 +165,30 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     if (compact && (seen.selection !== selection || seen.entity !== entity)) setPanels((p) => ({ ...p, inspector: !(selection || entity) }));
     setSeen({ selection, entity, step });
   }
-  // The host bumps `refit` when it changes the board's size, so the design is brought back into view
-  // once Excalidraw has measured the new one. A hidden board has no size to fit.
-  useEffect(() => {
-    if (!refit) return;
-    const t = setTimeout(() => { if (boardRef.current?.clientWidth) handle.current?.overview(0.5); }, 150);
+  // Brings the design back into view once Excalidraw has measured the board's new size. A hidden board
+  // has no size to fit. Wide boards keep a readable zoom; a phone shows the whole design to pick from.
+  const fit = useCallback(() => {
+    const t = setTimeout(() => { if (boardRef.current?.clientWidth) handle.current?.overview(desktop ? 0.5 : undefined); }, 150);
     return () => clearTimeout(t);
-  }, [refit]);
+  }, [desktop]);
+  const fitRef = useRef(fit);
+  useEffect(() => { fitRef.current = fit; }, [fit]);
+  // The host bumps `refit` when it changes the board's size.
+  useEffect(() => (refit ? fitRef.current() : undefined), [refit]);
+  useEffect(() => {
+    if (!compact) return;
+    let cancel = () => {};
+    const onResize = () => { cancel(); cancel = fitRef.current(); };
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); cancel(); };
+  }, [compact]);
+  // Picking a box opens the details panel beside a compact board, which can push that box off the edge.
+  const picked = selection?.kind === "node" ? selection.elementId : null;
+  useEffect(() => {
+    if (!compact || !desktop || !picked) return;
+    const t = setTimeout(() => handle.current?.keepClear?.(picked, 0), 150);
+    return () => clearTimeout(t);
+  }, [compact, desktop, picked]);
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
