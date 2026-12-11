@@ -20,6 +20,7 @@ import { ApproachCard } from "./ApproachCard";
 import { useAttempt } from "./attempts";
 import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
+import { showApproaches } from "./reveal";
 import { ExplainBack, StuckButton } from "./Tutor";
 
 const boardKey = (id: string) => `problem:${id}`;
@@ -117,7 +118,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
         <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} terms={terms} />
       )}
 
-      {feedback || revealed ? (
+      {showApproaches(feedback?.value.passed, revealed) ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={{}} terms={terms} />
       ) : (
         <button type="button" onClick={() => setRevealed(true)} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
