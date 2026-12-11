@@ -1,5 +1,5 @@
 // A submitted chapter scenario counts as an attempt. It passed if the design meets every requirement
-// of every test case. Data-model scenarios have none the browser can check, so they are not recorded.
+// of every test case. Data-model scenarios are marked by their counted requirements (src/scenario/recordSubmit).
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { engine } from "@/src/sim";
 import { CAPSTONE_PATTERNS } from "./capstones";
@@ -14,5 +14,10 @@ export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, 
   } catch {
     return; // a design the simulator cannot run says nothing about what is known
   }
-  void recordAttempt({ itemKind: "capstone", itemId: scenario.id, patternIds: CAPSTONE_PATTERNS[scenario.id] ?? [], seed, passed, ms: Math.round(performance.now()) });
+  recordCapstoneResult(scenario.id, seed, passed);
+}
+
+// A capstone judged elsewhere: model capstones are marked by their counted requirements (GH-89 §3).
+export function recordCapstoneResult(id: string, seed: number, passed: boolean): void {
+  void recordAttempt({ itemKind: "capstone", itemId: id, patternIds: CAPSTONE_PATTERNS[id] ?? [], seed, passed, ms: Math.round(performance.now()) });
 }

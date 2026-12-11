@@ -9,12 +9,12 @@ import { loadPredictions, submittablePredictions } from "./runs";
 import { RevealCards } from "./RevealCards";
 import { SplitView } from "./SplitView";
 import { ReviewChat } from "./ReviewChat";
+import { recordSubmitted } from "./recordSubmit";
 import { VariantBar } from "./VariantBar";
 import { EndScreen } from "./EndScreen";
 import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
-import { recordCapstone } from "@/src/progress/recordCapstone";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
 import { entityOf, storeKindOf } from "@/src/whiteboard/toModel";
@@ -211,7 +211,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       else setSubmitError(e);
     } finally {
       setSubmitting(false);
-      if (fixed) recordCapstone(scenario.variant ? { ...scenario, id: scenario.variant.baseId } : scenario, graph, scenario.variant?.seed);
+      if (fixed) void recordSubmitted(scenario, graph, model?.model ?? null);
     }
   }
 
