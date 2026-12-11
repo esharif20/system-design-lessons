@@ -157,8 +157,8 @@ export const columnStore: SceneSpec = {
       camera: { focus: ["bm31"] },
       // One bitmap per pane, each a single strip in row order, so its runs read left to right.
       panes: [
-        { label: "product 31", show: ["bm31"], links: {}, flows: [], util: {}, cells: { bm31: { n: 18, lit: BM31 } }, tags: { bm31: "runs 5, 4, 3, 3" } },
-        { label: "product 69", show: ["bm69"], links: {}, flows: [], util: {}, cells: { bm69: { n: 18, lit: BM69 } }, tags: { bm69: "runs 0, 4, 12, 2" } },
+        { label: "product 31", show: ["bm31"], links: {}, flows: [], util: {}, cells: { bm31: { n: 18, lit: BM31 } }, tags: { bm31: "runs 5,4,3,3" } },
+        { label: "product 69", show: ["bm69"], links: {}, flows: [], util: {}, cells: { bm69: { n: 18, lit: BM69 } }, tags: { bm69: "runs 0,4,12,2" } },
       ],
       chips: [{ id: "bitmaps", label: "Bitmaps for the column (Fig 3-11)", metric: "bitmaps.count", format: "int" }],
       body: [

@@ -5,6 +5,7 @@ import { ch02 } from "@/content/ddia-1e/ch02/chapter";
 import { ch03 } from "@/content/ddia-1e/ch03/chapter";
 import { bindStep } from "./bind";
 import { chapterItems } from "./chapter";
+import { CHAPTERS } from "./chapters";
 import { collectLinkTags } from "./labels";
 import { parseLesson, sentences } from "./lesson";
 
@@ -98,6 +99,26 @@ describe("chapter 3 packets show operations, not rates", () => {
       const st = bindStep(s, m);
       const views = [st, ...(st.panes ?? []), ...(st.whatIf?.options ?? [])];
       for (const v of views) expect(collectLinkTags(v, b.scene.links, true).filter((t) => t.text.endsWith("/s")), `${b.scene.id}/${s.id}`).toEqual([]);
+    }
+  });
+});
+
+// Chip labels stay on screen while a prediction is asked (only values are masked), so no label may
+// carry the answer: neither the answer's words nor its numbers, spelt either way.
+const NUM_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const normal = (t: string) => t.toLowerCase().replace(/\b[a-z]+\b/g, (w) => { const k = NUM_WORDS.indexOf(w); return k >= 0 ? String(k) : w; });
+const STOP = new Set(["a", "an", "the", "of", "it", "is", "to", "in", "on", "at", "and", "or", "only", "no", "not"]);
+describe("chip labels never give a prediction away", () => {
+  const cases = Object.entries(CHAPTERS).flatMap(([ch, o]) => o.blocks.flatMap((b) => b.scene.steps.filter((s) => s.predict).map((s) => ({ name: `${ch} ${b.scene.id}/${s.id}`, s }))));
+  it.each(cases)("$name", ({ s }) => {
+    const p = s.predict!;
+    const answer = normal(p.options.find((o) => o.id === p.answer)!.label);
+    const tokens = answer.split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w));
+    for (const c of s.chips) {
+      const label = normal(c.label).split(/[^a-z0-9]+/);
+      const hit = tokens.filter((t) => /\d/.test(t) && label.includes(t));
+      expect(hit, `chip "${c.label}" shows the answer "${answer}"`).toEqual([]);
+      if (tokens.length) expect(tokens.every((t) => label.includes(t)), `chip "${c.label}" spells the answer`).toBe(false);
     }
   });
 });

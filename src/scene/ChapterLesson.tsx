@@ -80,6 +80,11 @@ export function stepperDense(names: string[]): boolean {
 // can break between "throughput" and its colon and start the next line with ":".
 const TRAILING = /^[:;,.!?)\]…’”]+/;
 
+// Inline code in lesson text: `db_set` becomes <code>, never literal backticks.
+export function withCode(text: string): React.ReactNode[] {
+  return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i} className="scn-code">{part}</code> : part)).filter((x) => x !== "");
+}
+
 // The prose with its book terms. A term and the punctuation right after it share one nowrap span.
 export function Rich({ text, terms }: { text: string; terms: Terms }) {
   const segs = segments(text, terms);
@@ -89,7 +94,7 @@ export function Rich({ text, terms }: { text: string; terms: Terms }) {
         if (s.kind === "text") {
           const before = segs[i - 1];
           const glued = before?.kind === "term" ? s.text.match(TRAILING)?.[0].length ?? 0 : 0;
-          return <Fragment key={i}>{s.text.slice(glued)}</Fragment>;
+          return <Fragment key={i}>{withCode(s.text.slice(glued))}</Fragment>;
         }
         const after = segs[i + 1];
         const tail = after?.kind === "text" ? after.text.match(TRAILING)?.[0] : undefined;
