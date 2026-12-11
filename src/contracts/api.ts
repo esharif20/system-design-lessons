@@ -71,7 +71,7 @@ export type GradeResponse = {
       requirements: { id: string; check: string; pass: boolean; by: "code" | "ai"; critique?: string }[];
     };
   };
-  rubric: { id: string; pass: boolean; critique: string; component?: string; signal?: ReviewSignal }[]; // component = graph node id; signal copied from the hidden rubric after grading
+  rubric: { id: string; pass: boolean; critique: string; component?: string; signal?: ReviewSignal; by?: "code"; bar?: string }[]; // by = marked by code, no model; bar = what a pass looks like at the learner's level (GH-105); component = graph node id; signal copied from the hidden rubric after grading
   validated: false; // grades are unvalidated until the first calibration run (ADR 0005)
 };
 

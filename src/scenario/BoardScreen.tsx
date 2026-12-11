@@ -296,6 +296,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
           </div>
         )}
         {step === "reveal" && ownerOnly && <div className="mb-3"><ErrorNotice error={new ScenarioApiError("owner_only", "", 403)} /></div>}
+        {step === "reveal" && after.refs && scenario.revealLine && <p className="mb-3 text-sm font-medium" data-testid="reveal-line">{scenario.revealLine}</p>}
         {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
         {(step === "reveal" || step === "review") && <div className="mb-4"><RevisitPills links={scenario.revisit} /></div>}
         {step === "review" && <VariantBar variant={scenario.variant} className="mb-4" />}

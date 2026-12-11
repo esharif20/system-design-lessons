@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { loadScenario } from "@/src/content";
 import { loadHidden } from "@/src/content/hidden";
-import { sliceId } from "@/src/content/slices";
+import { parseSliceId, sliceId } from "@/src/content/slices";
 import { ScenarioShell } from "@/src/scenario/ScenarioShell";
 import { variantId } from "@/src/scenario/variants";
-import { toView } from "@/src/scenario/view";
+import { revealLineFor, toView } from "@/src/scenario/view";
 import { BuildMode } from "@/src/slices/BuildMode";
 import { buildDoc } from "@/src/slices/doc";
 import { sliceHref, sliceQuery } from "@/src/slices/route";
@@ -28,6 +28,13 @@ async function Slice({ params, searchParams }: { params: Params; searchParams: S
     notFound();
   }
   const view = toView(loaded);
+  if (loaded.disguise) {
+    // GH-106: the twin names the lesson it taught, taken from the slice it points at.
+    const { product: p, slice: sl } = parseSliceId(`${loaded.disguise.revealsAs}.${q.level}`);
+    const taught = loadScenario(sliceId(p, sl, q.level));
+    const best = [...taught.referenceSolutions].sort((a, b) => b.rank - a.rank)[0];
+    view.revealLine = revealLineFor(taught.product!.title, best.title);
+  }
   if (q.mode === "interview") return <ScenarioShell key={view.id} scenario={view} />;
   // Build mode hands every fact to the page on purpose: it is the open-book half. Its board is kept
   // apart from the interview's, so one mode never starts with the other's design.

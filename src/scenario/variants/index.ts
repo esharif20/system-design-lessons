@@ -29,6 +29,7 @@ export const VARIANTS: Record<string, VariantSpec> = {
   ...atEveryLevel("slice.ride-hailing.stadium-requests", stadiumRequests),
   ...atEveryLevel("slice.search-autocomplete.prefix-surge", prefixSurge),
   ...atEveryLevel("slice.url-shortener.redirect-storm", redirectStorm),
+  ...atEveryLevel("slice.player-profiles.launch-night", redirectStorm), // GH-106: the disguised twin, same sizes
   ...atEveryLevel("slice.rate-limiter.runaway-client", runawayClient),
   ...atEveryLevel("slice.notifications.sale-email", saleEmail),
   ...atEveryLevel("slice.consistent-hashing.write-wall", writeWall),
