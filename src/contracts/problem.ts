@@ -62,8 +62,13 @@ export const COUNTS_CASE = "counts";
 // lab checks, under this id.
 export const LAB_CASE = "lab";
 
-// A pass bar on what EXPLAIN (ANALYZE, BUFFERS) reports for the problem's query: rows read, 8 kB pages
-// touched, and a plan step that must (or must not) appear. Counts only, never times.
+// The LSM lab's counters a check can bar (GH-88): amplification, disk reads per get, compaction debt,
+// SSTables and filter memory. All seeded counts.
+export const LSM_METRICS = ["writeAmp", "readAmp", "absentReadAmp", "spaceAmp", "debtBytes", "runs", "bloomBytes"] as const;
+
+// A pass bar for a lab problem. Postgres: what EXPLAIN (ANALYZE, BUFFERS) reports for the query (rows
+// read, 8 kB pages touched, a plan step that must or must not appear). LSM: one counter at most `max`.
+// Counts only, never times.
 export const LabCheck = z
   .object({
     id: z.string().regex(/^[a-z0-9-]+$/),
@@ -72,13 +77,29 @@ export const LabCheck = z
     pagesMax: z.number().nonnegative().optional(),
     node: z.string().min(1).optional(), // e.g. "Index Only Scan": the plan must contain it
     notNode: z.string().min(1).optional(), // e.g. "Seq Scan": the plan must not contain it
+    metric: z.enum(LSM_METRICS).optional(),
+    max: z.number().nonnegative().optional(),
   })
-  .refine((c) => c.rowsReadMax !== undefined || c.pagesMax !== undefined || c.node || c.notNode, "a lab check needs a bar");
+  .refine((c) => c.rowsReadMax !== undefined || c.pagesMax !== undefined || c.node || c.notNode || (c.metric && c.max !== undefined), "a lab check needs a bar");
 export type LabCheck = z.infer<typeof LabCheck>;
 
-// A design in a lab problem: the indexes (or materialised views) it builds, and the query it runs when
-// it answers from a view rather than the table.
-export const LabDesign = z.object({ indexes: z.array(z.string().min(1)), query: z.string().min(1).optional() });
+// An LSM lab engine setting (GH-88). Absent fields take the problem's start (lab.lsm.start).
+export const LsmSettings = z
+  .object({
+    engine: z.enum(["lsm", "btree"]),
+    compaction: z.enum(["tiered", "levelled"]),
+    memtableKeys: z.number().int().min(1).max(100_000),
+    bitsPerKey: z.number().min(0).max(32),
+    fanout: z.number().int().min(2).max(16),
+    compactionRate: z.number().positive().nullable(), // bytes compacted per byte written; null keeps up
+    pageBytes: z.number().int().min(512).max(65_536),
+  })
+  .partial();
+export type LsmSettings = z.infer<typeof LsmSettings>;
+
+// A design in a lab problem. Postgres: the indexes (or materialised views) it builds, and the query it
+// runs when it answers from a view. LSM: the engine settings it chooses.
+export const LabDesign = z.object({ indexes: z.array(z.string().min(1)).default([]), query: z.string().min(1).optional(), lsm: LsmSettings.optional() });
 export type LabDesign = z.infer<typeof LabDesign>;
 
 // A pass bar on one operation's count, as the `code` of a scenario requirement: at most `max`.
@@ -216,6 +237,22 @@ export const Problem = z
       .object({
         cache: z.object({ keyspace: z.number().int().min(1).max(1_000_000), skew: z.number().min(0).max(4), shiftEvery: z.number().int().positive().optional() }).optional(),
         pg: z.object({ table: z.string().min(1), rows: z.number().int().min(1).max(1_000_000), query: z.string().min(1), indexes: z.array(z.string().min(1)).default([]) }).optional(),
+        // GH-88: a seeded workload, the design the learner starts from, and the settings they may change.
+        lsm: z
+          .object({
+            workload: z.object({
+              ops: z.number().int().min(1).max(400_000),
+              writeShare: z.number().min(0).max(1),
+              deleteShare: z.number().min(0).max(1).default(0),
+              absentShare: z.number().min(0).max(1).default(0),
+              keyspace: z.number().int().min(1).max(1_000_000),
+              skew: z.number().min(0).max(4),
+              seed: z.number().int().default(1),
+            }),
+            start: LsmSettings.default({}),
+            controls: z.array(z.enum(["engine", "compaction", "memtableKeys", "bitsPerKey", "compactionRate", "pageBytes"])).min(1),
+          })
+          .optional(),
       })
       .optional(),
   })
@@ -228,7 +265,7 @@ export const Problem = z
     const model = p.grading === "model";
     const labbed = p.grading === "lab";
     if (labbed) {
-      if (!p.lab?.pg) ctx.addIssue({ code: "custom", path: ["lab"], message: "a lab problem needs lab.pg" });
+      if (!p.lab?.pg === !p.lab?.lsm) ctx.addIssue({ code: "custom", path: ["lab"], message: "a lab problem needs lab.pg or lab.lsm, not both" });
       if (p.labChecks.length === 0) ctx.addIssue({ code: "custom", path: ["labChecks"], message: "a lab problem needs checks" });
       if (p.start || p.spot || p.predict || p.testCases.length || p.domain || p.workload) ctx.addIssue({ code: "custom", message: "a lab problem has no start design, question, test cases or data model" });
       for (const [list, key] of [[p.approaches, "approaches"], [p.wrong, "wrong"]] as const) {

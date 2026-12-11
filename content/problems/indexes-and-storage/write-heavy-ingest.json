@@ -1,0 +1,212 @@
+{
+  "id": "write-heavy-ingest",
+  "title": "Sensors that never stop",
+  "pattern": "P6",
+  "secondary": [],
+  "tier": "core",
+  "minutes": 10,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "Sensor readings arrive all day, about 100 bytes each, and are almost never changed. The disk's write bandwidth is the limit.\n\nThe design starts as a B-tree. Pick a storage engine that writes at most 10 bytes to disk for every byte of readings, without using more than 1.5 times the readings' size on disk.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 121,
+      "section": "Comparing B-Trees and LSM-Trees"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 118,
+      "section": "B-Trees"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "write-amp",
+      "label": "At most 10 bytes written to disk per byte ingested",
+      "metric": "writeAmp",
+      "max": 10
+    },
+    {
+      "id": "space",
+      "label": "At most 1.5 times the data's size on disk",
+      "metric": "spaceAmp",
+      "max": 1.5
+    }
+  ],
+  "approaches": [
+    {
+      "id": "tiered",
+      "rank": 2,
+      "title": "An LSM-tree with size-tiered compaction",
+      "lab": {
+        "lsm": {
+          "engine": "lsm",
+          "compaction": "tiered"
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:tiered"
+      ],
+      "tradeoffsMd": "LSM-trees can usually sustain higher write throughput than B-trees, partly because they sometimes have lower write amplification and write compact SSTable files sequentially. Size-tiered compaction merges newer, smaller SSTables into older, larger ones. In this model, it writes about five bytes for each byte ingested. Compaction still has to keep up, so watch it.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "write-amp",
+            "space"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 121,
+          "section": "Comparing B-Trees and LSM-Trees"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 115,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "levelled",
+      "rank": 1,
+      "title": "An LSM-tree with levelled compaction",
+      "lab": {
+        "lsm": {
+          "engine": "lsm",
+          "compaction": "levelled"
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:levelled"
+      ],
+      "tradeoffsMd": "Levelled compaction splits the key range into smaller SSTables and moves older data into separate levels, so compaction proceeds more incrementally and uses less disk space. In this model, its whole-level merges rewrite more than tiered does, about six bytes per byte, still well under the B-tree.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "write-amp",
+            "space"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 115,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "btree",
+      "title": "Keep the B-tree",
+      "lab": {
+        "lsm": {
+          "engine": "btree",
+          "pageBytes": 4096
+        }
+      },
+      "matches": [
+        "engine:btree",
+        "page:same"
+      ],
+      "whyMd": "A B-tree index must write every piece of data at least twice: once to the write-ahead log, and once to the tree page itself, which is overwritten whole even when a few bytes changed. In this model, a 100-byte reading rewrites a 4 KB page, so about 48 bytes reach the disk for each byte ingested, and split pages sit half empty.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "write-amp",
+            "space"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 121,
+          "section": "Comparing B-Trees and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "btree-big-pages",
+      "title": "A B-tree with bigger pages",
+      "lab": {
+        "lsm": {
+          "engine": "btree",
+          "pageBytes": 16384
+        }
+      },
+      "matches": [
+        "engine:btree",
+        "page:more"
+      ],
+      "whyMd": "In this model, a bigger page makes it worse: each small reading now rewrites a 16 KB page.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "write-amp",
+            "space"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is a small LSM engine of ours running in your browser: the real algorithms (memtable, SSTables, bloom filters, compaction), counted rather than timed. It is not RocksDB or Cassandra.",
+    "Key counts, record sizes, filter sizes and compaction speeds are our example values. The book gives no figures for any of them.",
+    "The B-tree here is counted, not built: each update writes its log record and one whole page, and a split writes three pages."
+  ],
+  "explainChecks": [
+    "A B-tree writes each change at least twice: to the log and to a whole page.",
+    "An LSM-tree writes sequentially and rewrites data only when it compacts, so it can write fewer bytes per byte ingested.",
+    "Levelled compaction uses less space; size-tiered rewrites less; either must keep up with the writes."
+  ],
+  "lab": {
+    "lsm": {
+      "workload": {
+        "ops": 150000,
+        "writeShare": 0.95,
+        "deleteShare": 0,
+        "absentShare": 0,
+        "keyspace": 1000000,
+        "skew": 0,
+        "seed": 1
+      },
+      "start": {
+        "engine": "btree",
+        "compaction": "tiered",
+        "memtableKeys": 2000,
+        "bitsPerKey": 10,
+        "compactionRate": null,
+        "pageBytes": 4096
+      },
+      "controls": [
+        "engine",
+        "compaction",
+        "pageBytes"
+      ]
+    }
+  }
+}

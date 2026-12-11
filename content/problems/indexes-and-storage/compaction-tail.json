@@ -1,0 +1,271 @@
+{
+  "id": "compaction-tail",
+  "title": "The average is fine; the tail is not",
+  "pattern": "P6",
+  "secondary": [
+    "P1"
+  ],
+  "tier": "stretch",
+  "minutes": 10,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "An LSM store's average latency looks fine, but its slowest reads are getting slower and its disk use keeps rising. Compaction gets 3 bytes of disk bandwidth for every byte the application writes.\n\nFind out why, and change the design so that by the end at most 1 MB of compaction is still waiting and a read has at most 10 SSTables to check.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 122,
+      "section": "Comparing B-Trees and LSM-Trees"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "caught-up",
+      "label": "At most 1 MB of compaction still waiting at the end",
+      "metric": "debtBytes",
+      "max": 1048576
+    },
+    {
+      "id": "few-runs",
+      "label": "At most 10 SSTables for a read to check",
+      "metric": "runs",
+      "max": 10
+    }
+  ],
+  "approaches": [
+    {
+      "id": "more-bandwidth",
+      "rank": 2,
+      "title": "Give compaction more disk bandwidth",
+      "lab": {
+        "lsm": {
+          "compaction": "levelled",
+          "compactionRate": 12
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:levelled",
+        "bandwidth:more"
+      ],
+      "tradeoffsMd": "The disk's write bandwidth is shared between the initial write and compaction running in the background; the bigger the database, the more bandwidth compaction needs. In this model, 12 bytes of compaction per byte written lets it keep up. Monitor it either way: if writes outrun compaction, the store keeps going and the backlog grows.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "caught-up",
+            "few-runs"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 122,
+          "section": "Comparing B-Trees and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "tiered-more-bandwidth",
+      "rank": 3,
+      "title": "Size-tiered compaction, and more bandwidth",
+      "lab": {
+        "lsm": {
+          "compaction": "tiered",
+          "compactionRate": 6
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:tiered",
+        "bandwidth:more"
+      ],
+      "tradeoffsMd": "Size-tiered and levelled compaction are the two common strategies. In this model, tiered rewrites less, so 6 bytes per byte written is enough, but it keeps more data on disk while it waits to merge.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "caught-up",
+            "few-runs"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 115,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "btree",
+      "rank": 1,
+      "title": "Move to a B-tree for predictable reads",
+      "lab": {
+        "lsm": {
+          "engine": "btree"
+        }
+      },
+      "matches": [
+        "engine:btree"
+      ],
+      "tradeoffsMd": "The response time of queries to log-structured storage can sometimes be quite high at higher percentiles, while B-trees can be more predictable. In this model, there is no compaction to fall behind, but every update rewrites a whole page.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "caught-up",
+            "few-runs"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 122,
+          "section": "Comparing B-Trees and LSM-Trees"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "do-nothing",
+      "title": "Leave it: the average is fine",
+      "lab": {
+        "lsm": {
+          "compaction": "levelled",
+          "compactionRate": 3
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:levelled",
+        "bandwidth:same"
+      ],
+      "unless": [
+        "memtable:more"
+      ],
+      "whyMd": "If writes outrun compaction, the number of unmerged segments on disk keeps growing until you run out of disk space, and reads slow down because they check more segments. Typically the engine does not throttle incoming writes. In this model, compaction ends several megabytes behind with over 20 SSTables.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "caught-up",
+            "few-runs"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 122,
+          "section": "Comparing B-Trees and LSM-Trees"
+        },
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 123,
+          "section": "Comparing B-Trees and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "bigger-memtable",
+      "title": "A bigger memtable",
+      "lab": {
+        "lsm": {
+          "compaction": "levelled",
+          "compactionRate": 3,
+          "memtableKeys": 4000
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "memtable:more",
+        "bandwidth:same"
+      ],
+      "whyMd": "In this model, fewer, bigger flushes keep the SSTable count down, but compaction still has the same bytes to rewrite and the same bandwidth to do it with, so the backlog remains.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "caught-up"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tiered-same-bandwidth",
+      "title": "Size-tiered, same bandwidth",
+      "lab": {
+        "lsm": {
+          "compaction": "tiered",
+          "compactionRate": 3
+        }
+      },
+      "matches": [
+        "engine:lsm",
+        "compaction:tiered",
+        "bandwidth:same"
+      ],
+      "whyMd": "In this model, tiered compaction rewrites less, but 3 bytes per byte written is still not enough: over a megabyte is waiting at the end.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "caught-up"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is a small LSM engine of ours running in your browser: the real algorithms (memtable, SSTables, bloom filters, compaction), counted rather than timed. It is not RocksDB or Cassandra.",
+    "Key counts, record sizes, filter sizes and compaction speeds are our example values. The book gives no figures for any of them.",
+    "The model counts compaction debt and the SSTables a read must check; it does not time reads, so the tail shows up as those counts, not as milliseconds."
+  ],
+  "explainChecks": [
+    "Compaction shares the disk's write bandwidth with incoming writes; if it falls behind, unmerged SSTables pile up.",
+    "More SSTables mean more places a read may check, which shows at the high percentiles before the average.",
+    "The engine usually does not slow writes down for you, so compaction backlog needs monitoring."
+  ],
+  "lab": {
+    "lsm": {
+      "workload": {
+        "ops": 150000,
+        "writeShare": 0.8,
+        "deleteShare": 0,
+        "absentShare": 0.2,
+        "keyspace": 200000,
+        "skew": 0.5,
+        "seed": 1
+      },
+      "start": {
+        "engine": "lsm",
+        "compaction": "levelled",
+        "memtableKeys": 1000,
+        "bitsPerKey": 10,
+        "compactionRate": 3
+      },
+      "controls": [
+        "compaction",
+        "compactionRate",
+        "memtableKeys",
+        "engine"
+      ]
+    }
+  }
+}
