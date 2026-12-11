@@ -109,3 +109,9 @@ describe("reversed and return arrows", () => {
     expect(suggest(els)).toEqual([]);
   });
 });
+
+it("an accepted attach also lists the arrow on the box, so the canvas moves them together", () => {
+  const els = [comp("app", "app_server", { x: 0, y: 0, width: 100, height: 60 }), comp("db", "database", { x: 300, y: 0, width: 100, height: 60, boundElements: [{ id: "other", type: "arrow" }] }), arrow("a", "app", null, { x: 106, y: 30, width: 180, height: 0 })] as CanvasElement[];
+  const db = accept(els, suggest(els)).find((e) => e.id === "db") as unknown as { boundElements: { id: string }[] };
+  expect(db.boundElements.map((b) => b.id)).toEqual(["other", "a"]);
+});

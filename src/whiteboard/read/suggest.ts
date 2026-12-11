@@ -265,7 +265,14 @@ export function accept<T extends CanvasElement>(elements: readonly T[], accepted
     if (x.kind === "node") on(x.elementId, (e) => withSdm(e, { type: x.type, profile: x.profile, params: {}, label: x.label }));
     else if (x.kind === "params") on(x.elementId, (e) => withSdm(e, { params: { ...((sdmOf(e)?.params as Sdm) ?? {}), ...x.params } }));
     else if (x.kind === "edge") on(x.arrowId, (e) => withSdm(e, x.patch));
-    else if (x.kind === "bind") on(x.arrowId, (e) => ({ ...e, [x.end === "start" ? "startBinding" : "endBinding"]: { elementId: x.elementId } }));
+    else if (x.kind === "bind") {
+      on(x.arrowId, (e) => ({ ...e, [x.end === "start" ? "startBinding" : "endBinding"]: { elementId: x.elementId } }));
+      // Excalidraw moves an arrow with a box only when the box lists it too.
+      on(x.elementId, (e) => {
+        const bound = ((e as { boundElements?: { id: string; type: string }[] | null }).boundElements ?? []).filter((b) => b.id !== x.arrowId);
+        return { ...e, boundElements: [...bound, { id: x.arrowId, type: "arrow" }] } as El;
+      });
+    }
     else if (x.kind === "flip") on(x.arrowId, (e) => ({ ...e, startBinding: e.endBinding ?? null, endBinding: e.startBinding ?? null }));
     else if (x.kind === "drop") on(x.arrowId, (e) => ({ ...e, isDeleted: true }));
   }
