@@ -1,0 +1,186 @@
+{
+  "id": "range-scan",
+  "title": "A range of keys",
+  "pattern": "P6",
+  "secondary": [],
+  "tier": "warmup",
+  "minutes": 5,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "A video site keeps a play count for every key from kitty00000 to kitty99999. A report lists one stretch of them: kitty01000 to kitty01999.\n\nPick the index that lets Postgres read only that stretch, not all 100,000 rows. Two of the choices find a single key quickly; only some find a range.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 110,
+      "section": "Hash Indexes"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 116,
+      "section": "B-Trees"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 120,
+      "section": "B-Trees"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "no-full-scan",
+      "label": "Postgres does not read the whole table",
+      "notNode": "Seq Scan"
+    },
+    {
+      "id": "reads-range",
+      "label": "At most 1,000 rows read: the range and nothing else",
+      "rowsReadMax": 1000
+    }
+  ],
+  "approaches": [
+    {
+      "id": "btree",
+      "rank": 1,
+      "title": "A B-tree on the key",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX kitties_btree ON kitties (key)"
+        ]
+      },
+      "matches": [
+        "index:kitties_btree"
+      ],
+      "tradeoffsMd": "Wins because a B-tree keeps keys in sorted order. Postgres walks down to kitty01000 once, then reads along the leaves until kitty01999. Each matching row is still fetched from the table, a hop per row. Costs one more structure to update on every write.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "no-full-scan",
+            "reads-range"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 116,
+          "section": "B-Trees"
+        }
+      ]
+    },
+    {
+      "id": "covering",
+      "rank": 2,
+      "title": "A B-tree on the key that also holds the count",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX kitties_cover ON kitties (key) INCLUDE (plays)"
+        ]
+      },
+      "matches": [
+        "index:kitties_cover"
+      ],
+      "tradeoffsMd": "An index can store some of the table's columns beside the key; a query answered from the index alone is covered. That saves the hop to the table, at the cost of more storage and more work on every write. In this model, the index holds the play count, so the range never touches the table.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "no-full-scan",
+            "reads-range"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 125,
+          "section": "Other Indexing Structures"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "hash",
+      "title": "A hash index on the key",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX kitties_hash ON kitties USING hash (key)"
+        ]
+      },
+      "matches": [
+        "index:kitties_hash"
+      ],
+      "unless": [
+        "index:kitties_btree",
+        "index:kitties_cover"
+      ],
+      "whyMd": "A hash index is poor at range queries: to find every key between kitty00000 and kitty99999 you would have to look up each key on its own. In this model, Postgres cannot use it for the range at all and reads every row.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "no-full-scan",
+            "reads-range"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 110,
+          "section": "Hash Indexes"
+        }
+      ]
+    },
+    {
+      "id": "none",
+      "title": "No index",
+      "lab": {
+        "indexes": []
+      },
+      "matches": [
+        "index:none"
+      ],
+      "whyMd": "In this model, with no index Postgres reads every row and keeps the ones in the range.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "no-full-scan",
+            "reads-range"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is real Postgres (PGlite) in your browser: one connection, everything in memory. Rows read and pages touched are what matter here; the times are not a server's.",
+    "Postgres keeps pages of 8 kB; the book's examples use 4 KB. The table sizes and key lengths are our example values, not the book's.",
+    "Postgres has no LSM-tree, so the sorted-segment answer from the chapter is not one of the choices here; it would also read only the range."
+  ],
+  "explainChecks": [
+    "A range query needs the keys kept in sorted order, as a B-tree or sorted segments keep them.",
+    "A hash index finds one key but scatters neighbours, so it cannot answer a range without reading everything.",
+    "Holding extra columns in the index saves the hop to the table at the cost of more writing."
+  ],
+  "lab": {
+    "pg": {
+      "table": "kitties",
+      "rows": 100000,
+      "query": "SELECT key, plays FROM kitties WHERE key BETWEEN 'kitty01000' AND 'kitty01999'",
+      "indexes": []
+    }
+  }
+}

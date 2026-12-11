@@ -918,5 +918,11 @@
     "An account with millions of followers turns one post into millions of writes, which queue.",
     "Fan-out on read makes every timeline read gather from many accounts, which is costly at this read rate.",
     "A hybrid copies ordinary posts and fetches famous accounts' posts at read time."
-  ]
+  ],
+  "lab": {
+    "cache": {
+      "keyspace": 1000000,
+      "skew": 0.8
+    }
+  }
 }

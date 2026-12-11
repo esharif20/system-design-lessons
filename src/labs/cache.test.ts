@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replay, runCache, zipfKeys, type CacheInput } from "./cache";
+import { replay, runCache, shiftStride, STRIP, trace, traceCache, zipfKeys, type CacheInput } from "./cache";
 
 const base: CacheInput = { policy: "lru", capacity: 1_000, keyspace: 100_000, skew: 1, requests: 1_000_000, seed: 1 };
 
@@ -71,5 +71,41 @@ describe("cache lab", () => {
   it("rejects inputs it cannot run", () => {
     expect(() => runCache({ ...base, capacity: 0 })).toThrow(RangeError);
     expect(() => runCache({ ...base, skew: -1 })).toThrow(RangeError);
+  });
+});
+
+describe("cache lab traffic and trace", () => {
+  const shifted: CacheInput = { policy: "lru", capacity: 10_000, keyspace: 100_000, skew: 1, requests: 200_000, seed: 1 };
+
+  it("gives the same stream and trace for a seed", () => {
+    expect(zipfKeys(1_000, 1, 5_000, 3, 1_000)).toEqual(zipfKeys(1_000, 1, 5_000, 3, 1_000));
+    const a = traceCache({ ...shifted, shiftEvery: 50_000 }, 40);
+    expect(traceCache({ ...shifted, shiftEvery: 50_000 }, 40)).toEqual(a);
+    expect(a.windowHitRate).toHaveLength(40);
+    expect(a.strips).toHaveLength(40 * STRIP);
+    expect(a.evictionsSoFar.at(-1)).toBe(a.result.evictions);
+  });
+
+  it("moves the popular keys at each shift", () => {
+    const keys = zipfKeys(1_000, 2, 2_000, 1, 1_000);
+    const top = (xs: Int32Array) => {
+      const n = new Map<number, number>();
+      for (const k of xs) n.set(k, (n.get(k) ?? 0) + 1);
+      return [...n].sort((x, y) => y[1] - x[1])[0][0];
+    };
+    expect(top(keys.subarray(0, 1_000))).toBe(0);
+    expect(top(keys.subarray(1_000))).toBe(shiftStride(1_000));
+  });
+
+  // The spike's warning: on a still stream LFU wins every row, which would teach "always LFU".
+  it("LFU wins when popularity holds still and loses when it shifts", () => {
+    const rate = (policy: "lru" | "lfu", shiftEvery?: number) => traceCache({ ...shifted, policy, shiftEvery }, 0).result.hitRate;
+    expect(rate("lfu")).toBeGreaterThan(rate("lru"));
+    expect(rate("lfu", 50_000)).toBeLessThan(rate("lru", 50_000) - 0.05);
+  });
+
+  it("scores the same hits through trace and replay", () => {
+    const keys = zipfKeys(500, 1, 10_000, 2);
+    expect(trace("fifo", 50, 500, keys, 5_000, 25).result).toEqual(replay("fifo", 50, 500, keys, 5_000));
   });
 });
