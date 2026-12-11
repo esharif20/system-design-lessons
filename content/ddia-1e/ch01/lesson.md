@@ -86,7 +86,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.5: Software errors travel together
 
-**Scene.** Two rows of five servers. Top row, hardware: one server goes red, the others unaffected. Bottom row, software: a single bad input arrives and all five go red at once. A thin chain of arrows then shows one slow service dragging down the next, then the next (a cascade).
+**Scene.** Two rows of five servers. Top row, hardware: one server goes red, the others unaffected. Bottom row, software: a single bad input arrives and all five go red at once. Then a chain of three services: the learner drags Service C slower and watches work pile up in B, then A (a cascade), and can switch B to a timeout or a circuit breaker to stop it.
 
 **Text.** You ship the same code to every server, so they share every bug, and one bad input can fail them all together. A slow service does the same more quietly, handing its delay back to every caller in turn. Testing, isolating processes, letting them crash and restart, and monitoring are what help.
 

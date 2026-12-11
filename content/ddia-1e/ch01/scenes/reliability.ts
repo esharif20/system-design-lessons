@@ -50,6 +50,26 @@ export function loadMetrics(pct: number): Metrics {
   return m;
 }
 
+// The cascade step's slider is Service C's latency in ms. Our example (not the book's): 200 requests/s
+// reach each service, each has 20 workers, and each spends 10 ms of its own. A caller's worker waits
+// while its callee works, so its busy level is rate × (own time + callee's time) / workers (Little's
+// law). A timeout caps B's wait on C; a circuit breaker stops B calling C at all once C is slow.
+const CASCADE = { rps: 200, workers: 20, ownMs: 10, timeoutMs: 100 };
+export function cascadeMetrics(cMs: number): Metrics {
+  const util = (ms: number) => (CASCADE.rps * ms) / 1000 / CASCADE.workers;
+  const m: Metrics = { "cas.cMs": cMs };
+  const designs = { none: cMs, timeout: Math.min(cMs, CASCADE.timeoutMs), breaker: 0 };
+  for (const [d, wait] of Object.entries(designs)) {
+    const b = CASCADE.ownMs + wait, a = CASCADE.ownMs + b;
+    m[`cas.${d}.c`] = util(cMs);
+    m[`cas.${d}.b`] = util(b);
+    m[`cas.${d}.a`] = util(a);
+    m[`cas.${d}.aMs`] = a; // what a user waits, at least
+  }
+  m["cas.timeoutMs"] = CASCADE.timeoutMs;
+  return m;
+}
+
 export const reliabilityMetrics: Metrics = {
   rps: RPS,
   expectations: 4, // correct, tolerant of odd use, fast enough, secure
@@ -73,6 +93,7 @@ export const reliabilityMetrics: Metrics = {
   "disks.perDay": DISKS / (LIFE_YEARS * 365),
   ...fleetMetrics(DISKS), // the disks step's slider replaces these with its own fleet size
   ...loadMetrics(150), // and the failure step's slider these, with its traffic
+  ...cascadeMetrics(400), // and the cascade step's slider these, with C's latency
   "bug.down": SERVERS, // every copy runs the same code
   "cascade.a": 0.6, // examples: each slow service queues work for the next
   "cascade.b": 1.3,
@@ -80,6 +101,24 @@ export const reliabilityMetrics: Metrics = {
   "hardware.high": 0.25, // hardware is involved in 10 to 25% of outages
   "backups": 0,
 };
+
+const cascadeView = (d: "none" | "timeout" | "breaker") => ({
+  links: { "u-ca": "active", "ca-cb": d === "none" ? "warn" : "active", "cb-cc": d === "breaker" ? "cut" : "warn" } as const,
+  flows: [
+    { link: "u-ca", op: "read" as const, rate: "rps" },
+    { link: "ca-cb", op: "read" as const, rate: "rps", speed: d === "none" ? 0.6 : 1 },
+    ...(d === "breaker" ? [] : [{ link: "cb-cc", op: "read" as const, rate: "rps", speed: d === "none" ? 0.4 : 0.8 }]),
+  ],
+  util: { ca: `cas.${d}.a`, cb: `cas.${d}.b`, cc: `cas.${d}.c` },
+  stacks: { ca: `cas.${d}.a`, cb: `cas.${d}.b`, cc: `cas.${d}.c` },
+  tags: { cc: "{cas.cMs|ms} a call", ...(d === "timeout" ? { cb: "gives up at {cas.timeoutMs|ms}" } : d === "breaker" ? { cb: "breaker open" } : {}) },
+  flags: d === "breaker" ? [{ at: "cb", text: "C's feature is off for now", level: "warn" as const }] : [],
+  chips: [
+    { id: "a", label: "Service A busy (example)", metric: `cas.${d}.a`, format: "pct" as const, levelFrom: `cas.${d}.a` },
+    { id: "b", label: "Service B busy (example)", metric: `cas.${d}.b`, format: "pct" as const, levelFrom: `cas.${d}.b` },
+    { id: "c", label: "Service C busy (example)", metric: `cas.${d}.c`, format: "pct" as const, levelFrom: `cas.${d}.c` },
+  ],
+});
 
 const SERVERS_ON = ["s1", "s2", "s3"];
 // The failure step with `up` servers alive: the first 3 - up are down.
@@ -548,30 +587,25 @@ export const reliability: SceneSpec = {
       title: "One slow service drags down the next",
       tag: "problem",
       show: ["users", "ca", "cb", "cc"],
-      down: ["cc"],
-      links: { "u-ca": "active", "ca-cb": "warn", "cb-cc": "cut" },
-      flows: [
-        { link: "u-ca", op: "read", rate: "rps" },
-        { link: "ca-cb", op: "read", rate: "rps", speed: 0.7 },
-        { link: "cb-cc", op: "read", rate: "rps", speed: 0.45 },
-      ],
-      util: { ca: "cascade.a", cb: "cascade.b", cc: "cascade.c" },
-      stacks: { cb: "cascade.b", cc: "cascade.c" },
-      flags: [{ at: "cc", text: "Slow, and slowing the rest", level: "bad", when: "cascade.c" }],
-      chips: [
-        { id: "a", label: "Service A load (example)", metric: "cascade.a", format: "pct", levelFrom: "cascade.a" },
-        { id: "b", label: "Service B load (example)", metric: "cascade.b", format: "pct", levelFrom: "cascade.b" },
-        { id: "c", label: "Service C load (example)", metric: "cascade.c", format: "pct", levelFrom: "cascade.c" },
-      ],
+      ...cascadeView("none"),
+      control: { id: "clatency", label: "Service C's latency, ms (example)", min: 20, max: 2000, scale: "log", input: "cMs", unit: "ms", start: 400 },
+      whatIf: {
+        label: "B's calls to C",
+        base: "Wait for C",
+        options: [
+          { id: "timeout", label: "Time out at 100 ms", ours: true, note: "B stops waiting after 100 ms and returns an error for that part. Its workers come back sooner, so the pile-up stops at C.", ...cascadeView("timeout") },
+          { id: "breaker", label: "Circuit breaker", ours: true, note: "Once C is slow, B stops calling it and fails that part at once. A and B stay healthy; only C's feature is missing.", ...cascadeView("breaker") },
+        ],
+      },
       camera: { focus: ["users", "ca", "cb", "cc"], phoneFocus: ["cb", "cc"] },
       body: [
-        "Service C slows down, so B's requests to it pile up, and then A's requests to B pile up too.",
-        "Each service hands the delay back to whoever called it, and the fault cascades.",
+        "Drag Service C slower: B's workers sit waiting on C, so B fills up, and then A, waiting on B, fills up too.",
+        "In this model each caller's busy level is its rate times the time it waits; the fault cascades back to users.",
         "A runaway process hogging CPU or memory, or any service you depend on turning slow, starts the same chain.",
         "Code isn't the only thing that slips, though: so do the people who run it.",
       ],
       callout: { kind: "watch", text: "A fault in one service can overload every service that depends on it." },
-      changed: [{ sign: "~", text: "Work piles up from C back to A" }],
+      changed: [{ sign: "+", text: "A latency slider for C, and timeout or circuit-breaker switches on B" }],
     },
     {
       id: "push",
@@ -693,5 +727,5 @@ export const reliabilityBlock: SceneBlock = {
   title: "Reliability",
   covers: ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"],
   // The value is whichever slider the step has: fleet size on the disks step, traffic on the failure step.
-  metrics: (v: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(v), ...loadMetrics(v) }),
+  metrics: (v: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(v), ...loadMetrics(v), ...cascadeMetrics(v) }),
 };
