@@ -26,4 +26,14 @@ export const NEXT_DRAWINGS: Record<string, ReactNode> = {
       </Key>
     </>
   ),
+  // A question splits in two: most take the short path, a few the long way round.
+  "slice.ai-assistant.model-bill": (
+    <>
+      <path d="M12 40h28M40 40l20-18h48M40 40l20 18h20" />
+      <path d="M80 58a10 10 0 1 0 20 0a10 10 0 1 0-20 0" />
+      <Key>
+        <path d="M100 22l8 0M102 16l6 6-6 6" />
+      </Key>
+    </>
+  ),
 };

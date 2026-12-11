@@ -62,7 +62,7 @@ export function sliceAuthoredHidden(id: string): ScenarioHidden {
 
 // The ladder: each product teaches one new general skill, easiest first (.tsf/research/classics-gate.md).
 // A product not listed goes last, alphabetically.
-export const SLICE_LADDER = ["url-shortener", "rate-limiter", "notifications", "consistent-hashing", "metrics-monitoring", "search-autocomplete", "ticketing", "video-streaming", "ride-hailing"];
+export const SLICE_LADDER = ["url-shortener", "rate-limiter", "notifications", "consistent-hashing", "metrics-monitoring", "search-autocomplete", "ai-assistant", "ticketing", "video-streaming", "ride-hailing"];
 
 // Every authored slice, for the list page: the public files only, at no level, in ladder order.
 export function listSlices(): ScenarioPublic[] {
