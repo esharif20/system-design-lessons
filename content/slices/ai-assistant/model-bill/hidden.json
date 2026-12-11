@@ -1,0 +1,196 @@
+{
+  "id": "slice.ai-assistant.model-bill",
+  "_arithmetic": [
+    "20 questions a second x 2,592,000 seconds in a 30-day month = 51.84 million questions.",
+    "Large model (Sonnet prices): 1,000 tokens in x $3 a million + 200 out x $15 a million = $0.006 a question; x 51.84 million = about $311,000 a month.",
+    "Small model (Flash-Lite prices): 1,000 x $0.10 a million + 200 x $0.40 a million = $0.00018 a question.",
+    "Routed: 0.8 x $0.00018 + 0.2 x $0.006 = $0.001344 a question, about $69,700 a month, plus about $1,300 of servers.",
+    "Large model in flight: 20 a second x 4.5 s = 90 calls, against a limit of 50. Routed: 4 a second x 4.5 s = 18.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many questions arrive at the busiest hour",
+      "answer": "About 20 questions a second.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 20 questions a second at the busiest hour."
+    },
+    {
+      "id": "f_mix",
+      "topic": "how many questions are simple",
+      "answer": "About four in five: order status, opening hours, password resets.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume four in five questions are simple."
+    },
+    {
+      "id": "f_quality",
+      "topic": "whether a small model can answer the hard questions",
+      "answer": "Not well enough. On simple questions it is as good as the large model, but it gets refunds and disputes wrong about one time in five.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume only the large model answers hard questions well enough."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast an answer must be",
+      "answer": "A simple question within 3 s at p99; a hard one within 12 s.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 3 s at p99 for simple questions and 12 s for hard ones."
+    },
+    {
+      "id": "f_repeat",
+      "topic": "whether the same question is asked again and again",
+      "answer": "Rarely word for word: most questions are about the customer's own order or account.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a cache of whole answers would seldom hit."
+    },
+    {
+      "id": "f_limit",
+      "topic": "the provider's limit",
+      "answer": "Each model allows about 50 calls in flight at once.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume 50 calls in flight per model."
+    },
+    {
+      "id": "f_tokens",
+      "topic": "how long a question and an answer are",
+      "answer": "About 1,000 tokens in, with the customer's context, and 200 out.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The model bill and the servers must come to under $85,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $85,000 a month."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "questions_per_s",
+      "low": 15,
+      "high": 30
+    },
+    {
+      "id": "big_bill",
+      "low": 250000,
+      "high": 400000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_route",
+      "check": "Simple and hard questions go to different models.",
+      "guide": "A small model for the four in five simple questions; the large one only for hard ones.",
+      "component": "llm_call",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_cost",
+      "check": "Works out the cost of one answer and the monthly bill.",
+      "guide": "$0.006 a question on the large model, about $311,000 a month for all of them; routed, about $70,000.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_limit",
+      "check": "Checks the calls in flight against the provider's limit.",
+      "guide": "20 a second at 4.5 s is 90 in flight against 50; routed, the large model has about 18.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_b",
+      "check": "Names the small model for everything, or a cache, as the alternative and says why it was not chosen.",
+      "guide": "The small model is wrong too often on hard questions; answers rarely repeat, so a cache seldom hits.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_quality",
+      "check": "Says how they would know the small model is good enough for simple questions.",
+      "guide": "An evaluation set of real questions with graded answers, checked before and after a change.",
+      "signal": "failure_thinking"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_path",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Walk one simple question from the chat window to an answer. Which boxes does it pass through?",
+      "good": "Load balancer, the assistant service, then the small model; the answer streams back the same way.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_price",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What does one answer from the large model cost, and what is that over a month at this rate?",
+      "good": "About $0.006, and about $311,000 a month at 20 a second.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 3000,
+        "op": "simple"
+      },
+      "question": "A simple question took {p99} ms at p99 in {case}, against 3 s. What is it waiting for?",
+      "good": "A large model's answer, or a place in line under the provider's limit.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_cache",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "cache"
+      },
+      "question": "Your cache is in front of the model. How often will a customer ask exactly what someone else asked?",
+      "good": "Seldom: questions are about their own order. Misses still go to the large model.",
+      "level": "mid",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_quality",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The run would pass with the small model answering everything, and more cheaply. Why not do that?",
+      "good": "The run cannot judge an answer; the small model gets hard questions wrong too often, and that costs more than the call.",
+      "level": "mid",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_down",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The large model's provider is down for ten minutes. What happens to a refund question?",
+      "good": "Fall back to another provider's large model, or tell the customer a person will reply; not a guess from the small model.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_eval",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A cheaper small model comes out. How do you decide to switch?",
+      "good": "Run it on an evaluation set of graded questions and switch only if it holds the score; then watch complaints after the change.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}
