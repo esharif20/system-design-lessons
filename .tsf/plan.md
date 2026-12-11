@@ -348,3 +348,5 @@ lane sl: GH-93 (lane-builder; skills frontend). Owns src/contracts/scenario.ts (
 lane tl: GH-96 (lane-builder). Owns src/sim/** (schedule + series; hidden sim gate by the Lead), src/contracts/sim.ts, src/scenario/runs/timeline view (new files).
 lane cd: GH-95 (lane-builder-standard; skills frontend). Owns app/practice/page.tsx, src/practice/{Catalogue,roadmap,filter,progress,data}* and new src/practice/cards/**.
 GH-97 after GH-93 + GH-94.
+
+M14 landed on main cf6477c (11 Dec 2026 14:15): slices video-streaming/play-position, ticketing/event-page, ride-hailing (stadium), What about B? with honest sweeps, problem and slice cards, sim timeline + queue_lag_below, drawing reader (GH-94). Neon slices review fixed (top 8). Production push blocked by the Vercel daily deployment limit; push main:production once it clears.
