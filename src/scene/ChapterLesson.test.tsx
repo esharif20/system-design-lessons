@@ -151,3 +151,14 @@ describe("the book passage (owner report, 11 Dec 2026)", () => {
     expect(folded.open).toBe(false);
   });
 });
+
+describe("a predict step whose book passage is folded (chapter 3, 11 Dec 2026)", () => {
+  it("leaves no predict card behind on the steps after it", () => {
+    const s3 = parseLesson(readFileSync("content/ddia-1e/ch03/lesson.md", "utf8"));
+    render(<ChapterLesson chapter="ddia-1e/3" sections={s3} terms={loadTerms("ddia-1e", 3)} title="Chapter 3" scenarios={chapterScenarios("ddia-1e", 3)} startAt="compaction-limits" />);
+    expect(document.querySelectorAll(".scn-predict")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /one lookup per key/i }));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(document.querySelectorAll(".scn-predict")).toHaveLength(0);
+  }, 120_000);
+});
