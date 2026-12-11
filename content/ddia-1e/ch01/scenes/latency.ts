@@ -200,6 +200,7 @@ export const latency: SceneSpec = {
     },
     {
       id: "spread",
+      note: "The bars and their percentiles are our example requests.",
       lesson: "3.9",
       name: "A spread, not a number",
       title: "The same request, many different times",
@@ -230,6 +231,7 @@ export const latency: SceneSpec = {
     },
     {
       id: "percentiles",
+      note: "The bars and their percentiles are our example requests.",
       lesson: "3.10",
       name: "Sort, then read percentiles",
       title: "Sort the times and read off percentiles",
@@ -282,6 +284,7 @@ export const latency: SceneSpec = {
     },
     {
       id: "slo",
+      note: "The agreement's targets are the book's; the bars, their percentiles and the slow spell are our example.",
       lesson: "3.12",
       name: "Promises in numbers",
       title: "Turn percentiles into a promise",

@@ -162,3 +162,11 @@ describe("a predict step whose book passage is folded (chapter 3, 11 Dec 2026)",
     expect(document.querySelectorAll(".scn-predict")).toHaveLength(0);
   }, 120_000);
 });
+
+describe("stage captions", () => {
+  it("drop 'Packets illustrate' where nothing moves", async () => {
+    const { stripPackets } = await import("./ChapterLesson");
+    expect(stripPackets("Packets illustrate. Book names come from the chapter.")).toBe("Book names come from the chapter.");
+    expect(stripPackets("Packets illustrate; numbers are the book's facts.")).toBe("Numbers are the book's facts.");
+  });
+});

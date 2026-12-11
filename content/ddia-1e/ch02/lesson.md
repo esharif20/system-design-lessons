@@ -87,7 +87,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 2.5: IDs or text?
 
-**Scene.** `normalise` (S3). Many résumé cards point at one box, region_id → "Greater Seattle Area". A rename event fires: with IDs only that one box changes; with copied text, every card's copy has to change, and a few stay stale.
+**Scene.** `normalise` (S3). Three readable résumé cards each hold a name and a region cell, beside a regions row (in:22, Bombay). A switch renames the city to Mumbai: with IDs only that one row changes and every card follows; with copied text every card needs its own write, and a crash midway leaves Résumé C stale.
 
 **Text.** Your profile stores region_id, not the words "Greater Seattle Area". The words live in one place and everything else points at them. Nobody reads the ID, so nothing forces it to change. Removing duplicates like this is **normalisation**.
 

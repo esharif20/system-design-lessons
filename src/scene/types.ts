@@ -154,6 +154,7 @@ export type StepSpec = ViewSpec & {
   timeline?: TimelineSpec; // rows of bars under the stage (TimeBars.tsx)
   whatIf?: WhatIfSpec;
   predict?: PredictSpec;
+  note?: string; // this step's line on whose numbers these are, when it differs from the block's sourceNote
 };
 
 // `value` and `when` are metric names (or a literal width); a row shows when `when` is at least 1.

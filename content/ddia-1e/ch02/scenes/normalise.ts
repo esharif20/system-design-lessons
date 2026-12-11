@@ -16,6 +16,16 @@ const entities: Entity[] = [
     explain: { line: "A third profile sharing details with the others", why: ["It refers to things that other profiles also use.", "If a shared detail is copied, this copy can fall out of date."], ref: LINKS } },
   { id: "region", kind: "table", rows: 3, at: [8, 8.2], label: "regions", priority: 4,
     explain: { line: "One shared list of place names with IDs", why: ["Each region’s name is written once and given an ID number.", "Profiles point to the ID, so renaming happens in one place."], ref: LINKS } },
+  // Step 2.5 draws readable cards: each résumé's name and region cell, and the regions table's
+  // (id, name) row. The rename (Bombay to Mumbai) and the names are our example.
+  { id: "ca", kind: "cells", variant: "column", cells: 2, scale: 1.7, at: [0, 7.8], label: "Résumé A", priority: 3,
+    explain: { line: "One profile: a name and where the person lives", why: ["Its region cell holds either an ID or a copy of the name.", "Which one decides how much a rename must touch."], ref: LINKS } },
+  { id: "cb", kind: "cells", variant: "column", cells: 2, scale: 1.7, at: [4, 3.8], label: "Résumé B", priority: 3,
+    explain: { line: "A second profile in the same region", why: ["It names the same place as the others.", "With copied text, it holds its own copy to keep up to date."], ref: LINKS } },
+  { id: "cc", kind: "cells", variant: "column", cells: 2, scale: 1.7, at: [8, -0.2], label: "Résumé C", priority: 3,
+    explain: { line: "A third profile in the same region", why: ["It is the last copy a rename would reach.", "If the update stops before it, it keeps the old name."], ref: LINKS } },
+  { id: "regtab", kind: "cells", variant: "page", cells: 2, scale: 1.7, at: [11, 11], label: "regions", priority: 4,
+    explain: { line: "The one row that holds the region's name", why: ["Each region's name is written once, beside its ID.", "Profiles that store the ID all see a rename at once."], ref: LINKS } },
   // Step 2.6: where the join runs.
   { id: "app", kind: "app_server", at: [0, 0], label: "App", priority: 4,
     explain: { line: "Your program that asks the database for data", why: ["It requests user records and the regions they refer to.", "If the database cannot combine them, the app must do it."], ref: LINKS } },
@@ -33,7 +43,15 @@ const entities: Entity[] = [
     explain: { line: "A company or school with its own record", why: ["Profiles point to it instead of just typing its name.", "This lets it carry its own page and details."], ref: LINKS } },
 ];
 
+const card = (name: string, region: string, mark: { lit?: boolean; bad?: boolean } = {}) =>
+  ({ text: [name, region], ...(mark.lit ? { lit: [1] } : {}), ...(mark.bad ? { bad: [1] } : {}) });
+const BY_ID = { ca: card("Ada", "in:22"), cb: card("Bo", "in:22"), cc: card("Cy", "in:22") };
+const ID_LINKS = { "ca-reg": "active", "cb-reg": "active", "cc-reg": "active" } as const;
+
 const links: Link[] = [
+  { id: "ca-reg", from: "ca", to: "regtab", ops: ["read"] },
+  { id: "cb-reg", from: "cb", to: "regtab", ops: ["read"], bend: "direct" },
+  { id: "cc-reg", from: "cc", to: "regtab", ops: ["read"] },
   { id: "r1-region", from: "r1", to: "region", ops: ["read"] },
   { id: "r2-region", from: "r2", to: "region", ops: ["read"], bend: "direct" },
   { id: "r3-region", from: "r3", to: "region", ops: ["read"] },
@@ -62,8 +80,10 @@ export const normalise: SceneSpec = {
       name: "IDs or text",
       title: "Where does the region's name live?",
       tag: "problem",
-      show: [...CARDS, "region"],
-      links: { "r1-region": "active", "r2-region": "active", "r3-region": "active" },
+      show: ["ca", "cb", "cc", "regtab"],
+      links: ID_LINKS,
+      cells: { ...BY_ID, regtab: { text: ["in:22", "Bombay"] } },
+      chips: [{ id: "writes", label: "Writes to rename it", metric: "writes.byId", format: "int" }],
       predict: {
         question: "A region is renamed. Each résumé stores its ID. How many places need writing?",
         options: [{ id: "one", label: "One" }, { id: "each", label: "One for every résumé" }, { id: "none", label: "None at all" }],
@@ -71,35 +91,45 @@ export const normalise: SceneSpec = {
         why: "The name is stored in one place and the résumés only refer to its ID, so the one record changes.",
         ref: LINKS,
       },
-      camera: { focus: [...CARDS, "region"] },
-      panes: [
-        {
-          label: "Store an ID",
-          show: [...CARDS, "region"],
-          links: { "r1-region": "active", "r2-region": "active", "r3-region": "active" },
-          flows: [],
-          util: {},
-          tags: { region: "us:91, renamed" },
-          highlight: ["region"],
-        },
-        {
-          label: "Copy the text",
-          show: CARDS,
-          links: {},
-          flows: [],
-          util: {},
-          tags: { r1: "Seattle (copy)", r2: "Seattle (copy)" },
-          flags: [{ at: "r3", text: "Stale copy", level: "bad" }],
-        },
-      ],
+      camera: { focus: ["ca", "cb", "cc", "regtab"] },
+      whatIf: {
+        label: "Rename Bombay to Mumbai",
+        base: "Before",
+        options: [
+          {
+            id: "byid", label: "Rename, with IDs", ref: LINKS,
+            note: "One row changes. Every profile stores in:22, so all three show Mumbai at once.",
+            links: ID_LINKS,
+            cells: { ...BY_ID, regtab: { text: ["in:22", "Mumbai"], lit: [1] } },
+            tags: { regtab: "1 write" },
+          },
+          {
+            id: "copied", label: "Rename, copied text", ref: LINKS,
+            note: "Each profile holds its own copy of the name, so the rename is one write per profile: three here, millions in a real network.",
+            show: ["ca", "cb", "cc"],
+            links: {},
+            cells: { ca: card("Ada", "Mumbai", { lit: true }), cb: card("Bo", "Mumbai", { lit: true }), cc: card("Cy", "Mumbai", { lit: true }) },
+            chips: [{ id: "writes", label: "Writes to rename it", metric: "writes.copies", format: "int", level: "warn" }],
+          },
+          {
+            id: "crash", label: "Copied text, crash midway", ours: true,
+            note: "The update stops after two writes. Résumé C still says Bombay: the copies now disagree, and nothing says which is right.",
+            show: ["ca", "cb", "cc"],
+            links: {},
+            cells: { ca: card("Ada", "Mumbai", { lit: true }), cb: card("Bo", "Mumbai", { lit: true }), cc: card("Cy", "Bombay", { bad: true }) },
+            flags: [{ at: "cc", text: "Stale copy", level: "bad" }],
+            chips: [{ id: "writes", label: "Writes done before the crash (of 3)", metric: "writes.copied", format: "int", level: "bad" }],
+          },
+        ],
+      },
       body: [
-        "Your profile stores region_id, not the words \"Greater Seattle Area\".",
-        "The words live once, and every profile points at them.",
+        "Each profile stores region_id in:22, not the word \"Bombay\"; the word lives once, in regions.",
+        "Rename the city both ways, then crash the copied-text update midway and watch Résumé C.",
         "Nobody reads the ID, so nothing ever forces it to change.",
         "Removing duplicates like this is **normalisation**.",
       ],
       callout: { kind: "key", text: "Store human-meaningful text once and refer to it by ID, so a change is one write, not many." },
-      changed: [{ sign: "+", text: "A regions table, with an arrow from each profile" }],
+      changed: [{ sign: "+", text: "Readable profile cards and a regions row; a rename by ID, by copies, or cut short by a crash" }],
     }),
     step({
       id: "joins",
@@ -189,7 +219,7 @@ export const normaliseBlock: SceneBlock = {
   title: "IDs, joins and growing links",
   covers: ["2.5", "2.6", "2.7"],
   // Writes to rename one organisation that two résumés mention: our example counts.
-  metrics: () => ({ ...CH2_METRICS, "writes.byId": 1, "writes.copied": 2 }),
+  metrics: () => ({ ...CH2_METRICS, "writes.byId": 1, "writes.copied": 2, "writes.copies": 3 }),
   source: "book",
   sourceNote: CH2_NOTE,
 };
