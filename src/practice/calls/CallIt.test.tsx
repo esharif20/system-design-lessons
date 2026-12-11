@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { DesignGraph, TestCase } from "@/src/contracts";
+import { loadScenario } from "@/src/content";
+import { simulate } from "@/src/sim/des";
+import { applyPatch } from "@/src/slices/patch";
+import { CallIt } from "./CallIt";
+import { CALLS_KEY, type Call } from "./ledger";
+
+const s = loadScenario("slice.url-shortener.redirect-storm.mid");
+const PROBLEM = "slice.url-shortener.redirect-storm";
+const cached = s.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+const run = async (g: DesignGraph, tc: TestCase, maxRequests: number) => simulate(g, tc, { maxRequests });
+const card = (graph: DesignGraph, green = true) => <CallIt graph={graph} green={green} cases={s.testCases} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => `Box ${id}`} run={run} />;
+const kept = (): Call[] => JSON.parse(window.localStorage.getItem(CALLS_KEY) ?? "[]");
+const set = (g: DesignGraph, id: string, params: Record<string, number>): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...params } } : n)) });
+const queued = (g: DesignGraph) => {
+  const p = applyPatch(g, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], s.testCases);
+  if (!p.ok) throw new Error(p.why);
+  return p.graph;
+};
+const times = () => screen.getByLabelText("How many times this load breaks it?") as HTMLInputElement;
+const first = () => screen.getByLabelText("Which part goes first?") as HTMLSelectElement;
+
+beforeEach(() => window.localStorage.clear());
+afterEach(cleanup);
+
+describe("breaking point", () => {
+  const call = (x: string, part: string) => {
+    fireEvent.change(times(), { target: { value: x } });
+    fireEvent.change(first(), { target: { value: part } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+  };
+
+  it("locks the call on commit, shows predicted beside actual, and records both halves", async () => {
+    const view = render(card(cached));
+    expect(screen.getByRole("button", { name: "Lock it in and run" })).toHaveProperty("disabled", true);
+    call("2", "db");
+    // Locked at once, before any result.
+    expect(times().matches(":disabled")).toBe(true);
+    expect(first().matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Lock it in and run" })).toBeNull();
+    expect(kept()).toEqual([]);
+
+    await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.4"));
+    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 49%\. The first check to fail was “Redirect: p99 under 20 ms”\./);
+    expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said Box db\./);
+    expect(screen.getByText(/^Your call/, { selector: "span" }).textContent).toBe("Your call ×2");
+    expect(screen.getByText(/^Broke/).textContent).toBe("Broke ×1.4");
+    expect(times().matches(":disabled")).toBe(true);
+    expect(times().value).toBe("2");
+
+    expect(kept()).toMatchObject([
+      { kind: "breaking_point", problemId: PROBLEM, variant: 1, seed: 1, predicted: 2, actual: 1.4 },
+      { kind: "first_to_fail", predicted: "db", actual: "app", score: 0 },
+    ]);
+    expect(screen.getByText(/You overestimate capacity by about 43%/)).toBeTruthy();
+
+    // The answer is out for this board, so only a changed one takes a new call.
+    expect(screen.queryByRole("button", { name: "Call the changed board" })).toBeNull();
+    view.rerender(card(set(cached, "app", { instances: 7 })));
+    fireEvent.click(screen.getByRole("button", { name: "Call the changed board" }));
+    expect(times().value).toBe("");
+    expect(times().matches(":disabled")).toBe(false);
+  }, 60_000);
+
+  it("takes no call out of range, or on a board that has not held", () => {
+    const view = render(card(cached));
+    fireEvent.change(first(), { target: { value: "app" } });
+    fireEvent.change(times(), { target: { value: "21" } });
+    expect(screen.getByRole("button", { name: "Lock it in and run" })).toHaveProperty("disabled", true);
+    view.rerender(card(cached, false));
+    expect(times().matches(":disabled")).toBe(true);
+    expect(screen.getByText(/A call needs a design that holds/)).toBeTruthy();
+  });
+
+  it("unlocks and records nothing when the run itself fails", async () => {
+    render(<CallIt graph={cached} green cases={s.testCases} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={() => Promise.reject(new Error("The simulator stopped unexpectedly."))} />);
+    call("2", "app");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The simulator stopped unexpectedly."));
+    expect(times().matches(":disabled")).toBe(false);
+    expect(kept()).toEqual([]);
+  });
+});
+
+describe("smallest fix", () => {
+  const start = () => {
+    const view = render(card(cached));
+    fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
+    expect(screen.getByText(/Create goes from/).textContent).toMatch(/from 400 to 4,000 a second/);
+    fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
+    return view;
+  };
+
+  it("rejects a fix that breaks the original case, then scores one that holds both and names the extras", async () => {
+    const view = start();
+    view.rerender(card(set(queued(cached), "app", { instances: 2 }), false));
+    fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
+    await waitFor(() => expect(screen.getByText("Rejected: it breaks the original load.")).toBeTruthy());
+    expect(kept()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Commit this fix" })).toHaveProperty("disabled", true); // the same board again
+
+    view.rerender(card(set(queued(cached), "lb", { instances: 1 }), false));
+    fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
+    await waitFor(() => expect(screen.getByText(/^It holds with/).textContent).toBe("It holds with 2 changes"));
+    expect(screen.getByText(/^The reference fix needs/).textContent).toBe("The reference fix needs 1, so yours scores 50%.");
+    expect(screen.getByText(/^Extra: Box lb: instances 2 to 1\. It still holds without that one\.$/)).toBeTruthy();
+    expect(kept()).toMatchObject([{ kind: "smallest_fix", predicted: 2, actual: 1, score: 0.5 }]);
+    expect(screen.queryByRole("button", { name: "Commit this fix" })).toBeNull();
+    expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 50% on average\.$/);
+  }, 60_000);
+
+  it("says when the shifted load still fails", async () => {
+    start();
+    fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
+    await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/failed on “New links arrive ten times as fast”/));
+    expect(kept()).toEqual([]);
+  }, 60_000);
+});

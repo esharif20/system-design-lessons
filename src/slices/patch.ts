@@ -20,6 +20,14 @@ export function scaleOp(tc: TestCase, op: string, factor: number): TestCase {
     ...(tc.schedule && { schedule: tc.schedule.map((g) => (g.op === op ? { ...g, rps: g.rps * factor, ...(g.toRps !== undefined && { toRps: g.toRps * factor }) } : g)) }),
   };
 }
+// The whole case at `factor` times its load: every rate moves together, so the shares stay.
+export function scaleLoad(tc: TestCase, factor: number): TestCase {
+  return {
+    ...tc,
+    load: { ...tc.load, rps: tc.load.rps * factor },
+    ...(tc.schedule && { schedule: tc.schedule.map((g) => ({ ...g, rps: g.rps * factor, ...(g.toRps !== undefined && { toRps: g.toRps * factor }) })) }),
+  };
+}
 // The steady rate one operation runs at in a case.
 export const opRate = (tc: TestCase, op: string) => tc.load.rps * (tc.load.operations.find((o) => o.name === op)?.share ?? 0);
 
