@@ -1,0 +1,229 @@
+{
+  "id": "slice.player-profiles.launch-night",
+  "_arithmetic": [
+    "400,000 lookups a second at the peak / 100 lookups per new player = 4,000 new players a second.",
+    "Cell: a tenth of the peak = 40,000 requests a second, 99 in 100 of them lookups.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many lookups arrive at the peak",
+      "answer": "About 400,000 lookups a second at the peak, across the whole service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 400,000 lookups a second at the peak."
+    },
+    {
+      "id": "f_ratio",
+      "topic": "how many players register compared with lookups",
+      "answer": "About 100 lookups for every new player.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 100 lookups for each new player."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast a lookup must be",
+      "answer": "A lookup should answer within 20 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 20 ms at p99 for a lookup."
+    },
+    {
+      "id": "f_same",
+      "topic": "whether a profile can change",
+      "answer": "A profile changes rarely, only when a player edits it, and an edit may take a moment to show.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a profile changes rarely."
+    },
+    {
+      "id": "f_hot",
+      "topic": "whether some profiles are asked for more than others",
+      "answer": "A few profiles take most of the lookups at any moment: streamers and friends of streamers.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume a small set of profiles takes most lookups."
+    },
+    {
+      "id": "f_count",
+      "topic": "whether logins must be counted",
+      "answer": "Yes. Players see their login streaks, so every login has to reach us.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume every login must be counted."
+    },
+    {
+      "id": "f_alias",
+      "topic": "whether players may choose their own display name",
+      "answer": "Players may choose a display name; if they do not, we make one.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,300 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,300 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "lookups_per_s",
+      "low": 300000,
+      "high": 500000
+    },
+    {
+      "id": "signups_per_s",
+      "low": 3000,
+      "high": 5000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_cache",
+      "check": "Lookups are answered from a cache, with the database behind it.",
+      "guide": "A cache the service reads first, filled on a miss.",
+      "component": "cache",
+      "signal": "working_design",
+      "bars": {
+        "mid": "A cache sits in front of the database on the lookup path, and a miss falls through to the database.",
+        "senior": "A cache sits in front of the database on the lookup path, and you say what its hit rate depends on: a few hot profiles taking most lookups, so a small cache is enough.",
+        "staff": "A cache sits in front of the database on the lookup path, and you say what it costs to run against the database it saves, and how it is sized for the cell rather than the whole service."
+      }
+    },
+    {
+      "id": "r_code",
+      "check": "Says how a player id is generated without two players getting the same one.",
+      "guide": "A counter or range handed out to each server, or a random code with a uniqueness check on write.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "One way to make a code is named, such as a counter or a random code checked on write.",
+        "senior": "A way to make a code is named, and you say how servers avoid clashing: ranges handed out per server, or a uniqueness check that retries.",
+        "staff": "A way to make a code is named, with how servers avoid clashing, and you say what a clash or a lost range costs and why that cost is acceptable."
+      }
+    },
+    {
+      "id": "r_b",
+      "check": "Names read replicas as the other way to take the reads and says why it was not chosen.",
+      "guide": "Says the number of replicas needed costs more than a cache that holds the hot profiles.",
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Read replicas are named as an alternative to a cache.",
+        "senior": "Read replicas are named as an alternative to a cache, with a reason given as a rough number: how many replicas the peak needs.",
+        "staff": "Read replicas are named as an alternative to a cache, and compared with it on cost and on what each does when load doubles."
+      }
+    },
+    {
+      "id": "r_miss",
+      "check": "Says what happens when the cache is lost.",
+      "guide": "Misses fall to the database; names warming, request coalescing or shedding.",
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says that misses go to the database when the cache is lost.",
+        "senior": "Says that misses go to the database when the cache is lost, and names one way to soften it: warming, coalescing or shedding.",
+        "staff": "Says that misses go to the database when the cache is lost, how the database is kept up during the refill, and how the team would know it was at risk."
+      }
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the lookup rate worked out from the facts.",
+      "guide": "About 400,000 lookups a second at the peak, or the cell's 40,000, against what one database can read.",
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes a lookup rate from the facts and sets a box size against it.",
+        "senior": "Quotes a lookup rate from the facts and shows the sum from peak to cell to what one database can read.",
+        "staff": "Quotes a lookup rate from the facts, sizes against it, and says which figure the design is most sensitive to and what changes if it is wrong."
+      }
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_request",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Follow one login. What does the game client send, and what exactly comes back?",
+      "good": "A request with the player id; the profile, or not found.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_code",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Two players register at the same instant. How do you stop them getting the same id?",
+      "good": "A counter or per-server ranges, or random codes checked by a unique constraint.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_cache",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cache"
+      },
+      "question": "Every lookup reaches your database. What do they have in common that you could use?",
+      "good": "The same few profiles, which rarely change: keep them in memory.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 20,
+        "op": "lookup"
+      },
+      "question": "A lookup took {p99} ms at p99 in {case}, against a 20 ms target. What is it waiting for?",
+      "good": "Names the saturated box and its queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the launch is twice as big?",
+      "good": "That box saturates; says how to add capacity or take load off it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if you added read replicas and no cache? When would you choose that?",
+      "good": "When reads are spread over many profiles so a cache misses often; here they cost more than the budget.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_cold",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The cache restarts empty during the spike. What happens next?",
+      "good": "A stampede onto the database; coalesce identical misses, warm hot keys, shed registrations.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_ten",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A player is banned. How soon does every copy of their profile stop being served, and what did that cost you?",
+      "good": "Deletes or short expiry in the cache; names the trade against hit rate.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

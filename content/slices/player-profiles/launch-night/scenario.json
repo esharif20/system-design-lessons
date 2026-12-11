@@ -1,0 +1,431 @@
+{
+  "id": "slice.player-profiles.launch-night",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "player-profiles",
+    "title": "Player profiles"
+  },
+  "slice": {
+    "id": "launch-night",
+    "title": "Launch night"
+  },
+  "title": "Launch night",
+  "timeLimitMin": 35,
+  "briefMd": "A new game opens to millions of players at once, and each one's profile is fetched as they log in, far faster than anything we have served before. Design how we register players and look their profiles up, so that lookups stay fast.",
+  "contextMd": "- The operations: **lookup** a player's profile by their id, and **register** a new player.\n- Accounts and the analytics pipeline already exist.",
+  "palette": [
+    "client",
+    "cdn",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "lookups_per_s",
+      "label": "Lookups a second at the peak, whole service",
+      "unit": "lookups/s"
+    },
+    {
+      "id": "signups_per_s",
+      "label": "New players a second at the peak, whole service",
+      "unit": "players/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "login-storm",
+      "label": "Launch night: 40,000 requests a second in this cell",
+      "load": {
+        "rps": 40000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "lookup",
+            "share": 0.99,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "register",
+            "share": 0.01,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "lookup_p99",
+          "kind": "p99_below",
+          "op": "lookup",
+          "ms": 20
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "every-read",
+      "rank": 1,
+      "title": "Every lookup reads the database",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Profile service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Profiles"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Simple and correct, until launch night. One primary cannot answer every login, so lookups queue behind each other and time out."
+    },
+    {
+      "id": "replicas",
+      "rank": 2,
+      "title": "Add read replicas",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Profile service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "replicas": 2
+            },
+            "label": "Profiles"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Replicas are the usual fix for a read-heavy store. Here you need so many to keep the queue short that they cost more than the budget, to serve the same few profiles again and again."
+    },
+    {
+      "id": "hot-first",
+      "rank": 3,
+      "title": "Keep the hot profiles close",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Profile service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Hot profiles"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Profiles"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lookup",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "lookup"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "lookup"
+            ],
+            "missOf": "e_lookup"
+          },
+          {
+            "id": "e_create",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "register"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A profile changes rarely, and a few profiles take most lookups, so a fast in-memory store answers nearly every lookup. The database sees registrations and the occasional miss."
+    }
+  ],
+  "probes": [
+    {
+      "id": "fast-tier-down",
+      "label": "Take the fast tier down",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With that tier gone every request lands on the database at once. Say how you would bring it back, and what you would refuse so the database survives meanwhile."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: look up a profile, and register a player.",
+      "useCases": [
+        "Look up a profile",
+        "Register a player"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say what each box does for a lookup and for a registration.",
+      "costCapUsd": 1300
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from lookup, registration, display names and login counts, and say which one you will go deep on.",
+      "useCases": [
+        "Look up a profile",
+        "Register a player",
+        "Choose a display name",
+        "Count the logins"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
+      "costCapUsd": 1300
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Look up a profile",
+        "Register a player",
+        "Choose a display name",
+        "Count the logins"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
+      "costCapUsd": 1300
+    }
+  },
+  "pairs": [],
+  "sources": [
+    {
+      "label": "Hello Interview: problem breakdowns",
+      "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ],
+  "disguise": {
+    "revealsAs": "slice.url-shortener.redirect-storm"
+  }
+}

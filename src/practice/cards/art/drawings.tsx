@@ -3,6 +3,7 @@
 // one accent group on the part that carries the idea. Stroke, caps and width come from Art.
 import type { ReactNode } from "react";
 import { NEXT_DRAWINGS } from "./drawings.next";
+import { TWIN_DRAWINGS } from "./drawings.twin";
 import { UID_DRAWINGS } from "./drawings.uid";
 
 const Key = ({ children }: { children: ReactNode }) => <g className="stroke-accent">{children}</g>;
@@ -10,6 +11,7 @@ const Key = ({ children }: { children: ReactNode }) => <g className="stroke-acce
 export const DRAWINGS: Record<string, ReactNode> = {
   ...NEXT_DRAWINGS,
   ...UID_DRAWINGS,
+  ...TWIN_DRAWINGS,
   // Letters pile up in a row of boxes; a lamp at the edge answers the common ones before they get in.
   "slice.search-autocomplete.prefix-surge": (
     <>

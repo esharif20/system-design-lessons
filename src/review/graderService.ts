@@ -4,10 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { aiSession } from "@/src/db/schema";
-import { DataModel, DesignGraph, type GradeResponse, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
+import { DataModel, DesignGraph, type GradeResponse, type Level, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { gradeRubric, type GraderDeps } from "./grader";
 import { aiRequirementItems, mergeAiRequirements } from "./modelGrade";
 import type { AiSession } from "./sessions";
+import { barFor, settleChecks } from "./settle";
 
 export type SubmittedSession = {
   id: string;
@@ -52,22 +53,38 @@ export async function gradeSession(deps: GradeServiceDeps, who: { userId: string
   // Requirements code cannot mark go to the grader in the same call as the rubric.
   const byModel = scenario.grading === "model" && code.model;
   const dataModel = DataModel.safeParse(row.dataModel);
-  const results = await gradeRubric(deps.grader, {
-    userId: who.userId,
-    owner: who.owner,
-    rubric: byModel ? [...hidden.rubric, ...aiRequirementItems(hidden)] : hidden.rubric,
-    notesMd: session.notesMd,
-    componentNotes: session.componentNotes,
-    graph: session.graph,
-    ...(byModel && dataModel.success ? { dataModel: dataModel.data } : {}),
-    transcript: session.transcript,
-  });
+  // GH-105: what the design settles by itself is marked by code; the model sees only the rest.
+  const settled = settleChecks(scenario, hidden, session.graph);
+  const settledIds = new Set(settled.map((x) => x.id));
+  const toModel = hidden.rubric.filter((r) => !settledIds.has(r.id));
+  const results = toModel.length === 0 && !byModel
+    ? []
+    : await gradeRubric(deps.grader, {
+        userId: who.userId,
+        owner: who.owner,
+        rubric: byModel ? [...toModel, ...aiRequirementItems(hidden)] : toModel,
+        notesMd: session.notesMd,
+        componentNotes: session.componentNotes,
+        graph: session.graph,
+        ...(byModel && dataModel.success ? { dataModel: dataModel.data } : {}),
+        transcript: session.transcript,
+      });
   // GH-87: each result carries its rubric item's signal for Review; the prompt never sees it.
-  const signalled = withSignals(hidden, results);
+  const signalled = withBars(hidden, scenario.level ?? "mid", withSignals(hidden, orderLike(hidden, [...settled.map((x) => ({ ...x, by: "code" as const })), ...results])));
   if (!byModel) return { code, rubric: signalled, validated: false };
   const merged = mergeAiRequirements(hidden, code.model!, signalled);
   return { code: { ...code, model: merged.model }, rubric: merged.rubric, validated: false };
 }
+
+// Rubric order first, then anything else (the AI requirements) in the order it came.
+const orderLike = <T extends { id: string }>(hidden: ScenarioHidden, results: T[]) => {
+  const at = (id: string) => { const i = hidden.rubric.findIndex((r) => r.id === id); return i < 0 ? hidden.rubric.length : i; };
+  return [...results].sort((a, b) => at(a.id) - at(b.id));
+};
+
+// The bar for the learner's level only; the other levels' text never leaves the server.
+const withBars = <T extends { id: string }>(hidden: ScenarioHidden, level: Level, results: T[]) =>
+  results.map((r) => { const bar = barFor(hidden.rubric.find((x) => x.id === r.id) ?? {}, level); return bar ? { ...r, bar } : r; });
 
 const withSignals = <T extends { id: string }>(hidden: ScenarioHidden, results: T[]) =>
   results.map((r) => { const signal = hidden.rubric.find((x) => x.id === r.id)?.signal; return signal ? { ...r, signal } : r; });
