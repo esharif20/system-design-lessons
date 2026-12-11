@@ -34,6 +34,11 @@ export const playPosition: VariantSpec = {
         rps: saves,
         operations: tc.load.operations.map((o) => ({ ...o, share: o.name === "resume" ? resumeShare : 1 - resumeShare })),
       },
+      // The 21:00 ramp scales with the case: saves with the save rate, starts with the viewers.
+      ...(tc.schedule && { schedule: tc.schedule.map((g) => {
+        const f = g.op === "resume" ? k.viewers / d.viewers : saves / cellSaves(d.viewers, d.interval);
+        return { ...g, rps: Math.round(g.rps * f), ...(g.toRps !== undefined && { toRps: Math.round(g.toRps * f) }) };
+      }) }),
     }));
     if (s.simScale) s.simScale = { ...s.simScale, noteMd: swap(swap(s.simScale.noteMd, `${words(d.viewers / CELL)} viewers`, `${words(k.viewers / CELL)} viewers`), `${was} saves`, `${words(saves)} saves`) };
     const every = (n: number) => `every ${n} seconds`;

@@ -12,7 +12,7 @@ describe("versions", () => {
   it("record how a board did on every case", () => {
     const v = makeVersion(1, graph("one-database"), s.testCases, run(graph("one-database")));
     expect(v.passed).toBe(false);
-    expect(v.cases).toHaveLength(2);
+    expect(v.cases).toHaveLength(s.testCases.length);
     expect(v.cases[0].failed.length).toBeGreaterThan(0);
     expect(v.cases[0].p99Ms.resume).toBeGreaterThan(0);
   });
