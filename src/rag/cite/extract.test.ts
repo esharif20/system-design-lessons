@@ -162,6 +162,7 @@ describe("loadChapters on the real content", () => {
       "scene:scaling:overload:model",
       "scene:scaling:upout:model",
       "whatif:scaling:overload:out",
+      "whatif:scaling:upout:cross",
     ]);
   });
 });

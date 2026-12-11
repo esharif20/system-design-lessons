@@ -306,7 +306,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 3.16: Scale up, scale out, elastic
 
-**Scene.** Left, one machine grows taller (**scaling up**). Right, load spreads across several small machines (**scaling out**), with a label "shared-nothing". A third panel shows machine count rising and falling by itself as a traffic wave passes (**elastic**), versus a person adding boxes by hand (manual).
+**Scene.** A load slider multiplies today's traffic. Scaling up buys a faster machine until our 4× ceiling, then it turns red (**scaling up**). Scaling out adds shards behind a router, each under 70% busy (**scaling out**, "shared-nothing"), until cross-shard queries make every shard carry the whole load again. A third panel shows machine count rising and falling by itself as a traffic wave passes (**elastic**), versus a person adding boxes by hand (manual).
 
 **Text.** When your database outgrows its machine, you can move to a more powerful one or spread the work across several. Scaling up is simpler; scaling out goes further. **Elastic** systems add machines by themselves as load rises, while manually scaled ones are simpler.
 
