@@ -62,6 +62,7 @@ export type DesignRun = {
   fault?: DesignFault;
   nodes: NodeRun[];
   edges: Record<string, number>; // calls a second along each edge, after the fault when one is set
+  edgesBefore: Record<string, number>; // the same before the fault (equal to edges with none)
   model: SimResult; // the simulator as it stands
   measured: SimResult; // the simulator with the measured hit rates
   notes: string[];
@@ -268,8 +269,8 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const model = simulate(graph, tc, { seed });
   const measuredResult = simulate(measuredGraph, tc, { seed });
 
-  const edges = Object.fromEntries(graph.edges.map((e) => [e.id, rate(finalPhase, edgeCounts[finalPhase].get(e.id) ?? 0)]));
-  return { seed, requests: N, rps, traffic, fault, nodes, edges, model, measured: measuredResult, notes };
+  const edgeRates = (p: number) => Object.fromEntries(graph.edges.map((e) => [e.id, rate(p, edgeCounts[p].get(e.id) ?? 0)]));
+  return { seed, requests: N, rps, traffic, fault, nodes, edges: edgeRates(finalPhase), edgesBefore: edgeRates(0), model, measured: measuredResult, notes };
 }
 
 // The real log at this queue's arrival rate, with the consumers' work taken from what they call next.
@@ -342,16 +343,16 @@ export function faultFromProbe(graph: DesignGraph, probe: Pick<Probe, "failures"
 
 // The three faults the run bar offers, on this board: the first app server (else any node with
 // instances) to kill, the first database to slow, and a 10x spike.
-export function faultChoices(graph: DesignGraph): { id: string; label: string; fault: DesignFault }[] {
+export function faultChoices(graph: DesignGraph, labelOf: (id: string) => string = (id) => graph.nodes.find((n) => n.id === id)?.label ?? id): { id: string; label: string; fault: DesignFault }[] {
   const out: { id: string; label: string; fault: DesignFault }[] = [];
   const kill = graph.nodes.find((n) => n.type === "app_server") ?? graph.nodes.find((n) => n.type !== "client");
   if (kill) {
     const many = BALANCED.has(kill.type) && instancesOf(kill) > 1;
-    out.push({ id: "kill", label: `Kill ${many ? "one instance of " : ""}${kill.label ?? kill.id}`, fault: { kind: "kill", nodeId: kill.id, ...(many ? { instances: 1 } : {}) } });
+    out.push({ id: "kill", label: `Kill ${many ? "one instance of " : ""}${labelOf(kill.id)}`, fault: { kind: "kill", nodeId: kill.id, ...(many ? { instances: 1 } : {}) } });
   }
   out.push({ id: "spike", label: "10× traffic spike", fault: { kind: "spike", multiplier: 10 } });
   const db = graph.nodes.find((n) => n.type === "database");
-  if (db) out.push({ id: "slow", label: `Slow ${db.label ?? db.id} (10×)`, fault: { kind: "slow", nodeId: db.id, factor: 10 } });
+  if (db) out.push({ id: "slow", label: `Slow ${labelOf(db.id)} (10×)`, fault: { kind: "slow", nodeId: db.id, factor: 10 } });
   return out;
 }
 
@@ -362,17 +363,18 @@ const total = (r: Rates) => r.reads + r.writes;
 // "Model assumed / real engines measured", one plain line per node that has something to say.
 export type Finding = { id: string; label: string; model: string; real: string; line: string; level: "ok" | "warn" | "bad" };
 
-export function findings(run: DesignRun): Finding[] {
+export function findings(run: DesignRun, labelOf: (id: string) => string = (id) => run.nodes.find((n) => n.id === id)?.label ?? id): Finding[] {
   const out: Finding[] = [];
   const now = (n: NodeRun) => n.after ?? n;
   const modelNode = (id: string) => run.model.nodes.find((m) => m.id === id);
-  for (const n of run.nodes) {
+  for (const raw of run.nodes) {
+    const n = { ...raw, label: labelOf(raw.id) };
     if (n.cache) {
       const c = n.cache;
       // Behind the cache, reads scale by the miss share: (1 - measured) / (1 - assumed).
       const x = (1 - c.hitRate) / Math.max(0.001, 1 - c.modelHitRate);
       const behind = run.nodes.find((m) => m.type === "database" && m.arrived.reads > 0);
-      const tail = behind && Math.abs(x - 1) >= 0.05 ? `, so ${behind.label} gets ${x.toFixed(1)}× the reads the model expects` : "";
+      const tail = behind && Math.abs(x - 1) >= 0.05 ? `, so ${labelOf(behind.id)} gets ${x.toFixed(1)}× the reads the model expects` : "";
       out.push({
         id: n.id,
         label: n.label,
