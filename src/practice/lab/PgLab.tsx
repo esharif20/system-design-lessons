@@ -14,14 +14,24 @@ export const PG_DOWNLOAD = "about 4 MB";
 export type PgLabSpec = { table: string; rows: number; query: string; indexes: string[] };
 export type PgQuery = { label: string; sql: string };
 
-export function PgLab({ lab, queries, custom = false, onRun, title = "Run it for real", onClose }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; onRun?: (run: PgRun, query: string) => void; title?: string; onClose?: () => void }) {
+// `autoload`: start Postgres on mount, for a learner who already pressed load on this page.
+export function PgLab({ lab, queries, custom = false, autoload = false, onRun, onLoaded, title = "Run it for real", onClose }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; autoload?: boolean; onRun?: (run: PgRun, query: string) => void; onLoaded?: () => void; title?: string; onClose?: () => void }) {
   const { state, run, running, error, open, explain } = usePgRun();
   const [query, setQuery] = useState(lab.query);
-  const [candidates, setCandidates] = useState<string[]>(lab.indexes);
+  // Sorted, so the right answer is not always in the same place.
+  const [candidates, setCandidates] = useState<string[]>(() => [...lab.indexes].sort());
   const [on, setOn] = useState<string[]>([]);
   const [history, setHistory] = useState<{ label: string; run: PgRun }[]>([]);
   const table = TABLES[lab.table];
   const ready = state.status === "ready";
+
+  useEffect(() => {
+    if (autoload) open(lab.table, lab.rows);
+  }, [autoload, open, lab.table, lab.rows]);
+
+  useEffect(() => {
+    if (ready) onLoaded?.();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- once when ready
 
   // Each change of index or query runs EXPLAIN again; building an index takes about a tenth of a second.
   useEffect(() => {

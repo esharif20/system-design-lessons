@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { traceCache } from "@/src/labs/cache";
+import type { CacheReply, CacheRequest } from "@/src/labs/cache.worker";
+import { LabsIndex } from "./LabsIndex";
+
+class FakeWorker {
+  onmessage: ((e: MessageEvent<CacheReply>) => void) | null = null;
+  onerror: (() => void) | null = null;
+  postMessage(m: CacheRequest | { type: string }) {
+    if (!("runs" in m)) return; // the Postgres lab is not loaded in this test
+    const [first, ...rest] = m.runs;
+    setTimeout(() => this.onmessage?.({ data: { id: m.id, trace: traceCache(first, m.points), others: rest.map((r) => traceCache(r, 0).result), ms: 1 } } as MessageEvent<CacheReply>));
+  }
+  terminate() {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal("Worker", FakeWorker);
+  window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} })) as never;
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("solves a cache challenge on the measured count and remembers it", async () => {
+  render(<LabsIndex />);
+  const cache = within(screen.getByRole("tablist", { name: "Cache lab" }));
+  fireEvent.click(cache.getByRole("tab", { name: "Size it for 80%" }));
+  expect(screen.getByText(/find a size that really gets 80%/)).toBeTruthy();
+  await screen.findByText(/Model|Measured 7\d%/, undefined, { timeout: 3000 });
+  expect(screen.queryByText("Solved.")).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Cache size/), { target: { value: 861 } });
+  await screen.findByText("Solved.", undefined, { timeout: 3000 });
+  expect(JSON.parse(localStorage.getItem("labs:solved")!)).toEqual(["size-for-80"]);
+  expect(cache.getByRole("tab", { name: /Size it for 80%/ }).textContent).toContain("✓");
+});
+
+it("starts the LFU challenge on LFU, so it is not solved before the learner acts", async () => {
+  render(<LabsIndex />);
+  fireEvent.click(within(screen.getByRole("tablist", { name: "Cache lab" })).getByRole("tab", { name: "When LFU loses" }));
+  await screen.findByText(/^Measured \d+% with 10,000 keys and LFU/, undefined, { timeout: 3000 });
+  expect(screen.queryByText("Solved.")).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "LRU" }));
+  await screen.findByText("Solved.", undefined, { timeout: 3000 });
+});
