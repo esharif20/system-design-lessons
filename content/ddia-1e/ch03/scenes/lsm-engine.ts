@@ -270,7 +270,7 @@ export const lsmEngine: SceneSpec = {
         "In the background, compaction merges SSTables and drops overwritten or deleted values.",
         "With **size-tiered compaction**, newer, smaller SSTables merge into older, larger ones.",
         "As of 2017 HBase used it, LevelDB and RocksDB used levelled, and Cassandra offered both; try the Levelled option.",
-        "Sorted data on disk need not be log-structured, though.",
+        "Is appending the only way to keep keys sorted on disk?",
       ],
       callout: { kind: "key", text: "Data far larger than memory, fast range scans and sequential writes: that is why LSM-trees work." },
       changed: [{ sign: "~", text: "Small SSTables roll down into larger ones" }],
