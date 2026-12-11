@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
+import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { duel, flipPoint, points, winner, type SweepPoint } from "./sweep";
 
@@ -8,7 +9,11 @@ const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
 const pair = s.pairs.find((p) => p.id === "log-or-direct")!;
 let runs = 0;
-const run = async (g: DesignGraph, tc: TestCase, maxRequests: number) => (runs++, simulate(g, tc, { maxRequests }));
+let models = 0;
+const run = {
+  simulate: async (g: DesignGraph, tc: TestCase, maxRequests: number) => (runs++, simulate(g, tc, { maxRequests })),
+  analyse: async (g: DesignGraph, tc: TestCase) => (models++, analyse(g, tc)),
+};
 
 describe("winner", () => {
   it("is more checks met, then the cheaper, with a near tie", () => {
@@ -16,6 +21,7 @@ describe("winner", () => {
     expect(winner(x(3, 900), x(2, 100))).toBe("a");
     expect(winner(x(3, 900), x(3, 100))).toBe("b");
     expect(winner(x(3, 100), x(3, 101))).toBe("tie");
+    expect(winner(x(1, 100), x(1, 900))).toBe("tie"); // both fail: price does not decide
   });
 });
 
@@ -31,21 +37,24 @@ describe("flip point", () => {
 });
 
 describe("A against B on the learner's board", () => {
-  it("one database: B wins above the store's comfortable rate, on the same seeds", async () => {
+  it("one database: B wins every case on the same seeds, and the pair has no sweep", async () => {
     runs = 0;
+    models = 0;
     const { patched, duel: d } = await duel(ref("one-database"), pair, s.testCases, run);
     expect(patched.ok).toBe(true);
     expect(d!.cases.map((c) => c.winner)).toEqual(s.testCases.map(() => "b"));
-    const flip = d!.sweep!.flip!;
-    expect(flip.winner).toBe("b");
-    expect(flip.above).toBeGreaterThan(1000);
-    expect(flip.above).toBeLessThan(10000);
-    expect(d!.sweep!.now).toBe(10000);
-    expect(runs).toBe(s.testCases.length * 2 + pair.sweep!.steps * 2 + 2); // the cost said in the plan
+    expect(d!.sweep).toBeUndefined();
+    expect(runs).toBe(s.testCases.length * 2); // event-simulator runs: A and B on each case
+    expect(models).toBe(0);
   }, 60_000);
-  it("eight shards: A stays cheaper across the range, so there is no flip", async () => {
-    const { duel: d } = await duel(ref("sharded-database"), pair, s.testCases, run);
-    expect(d!.sweep!.points.every((p) => p.winner === "a")).toBe(true);
-    expect(d!.sweep!.flip).toBeNull();
+  it("ticketing's waiting room costs one steady-state run per point, and the midpoint", async () => {
+    const t = loadScenario("slice.ticketing.event-page.mid");
+    const room = t.pairs.find((p) => p.id === "waiting-room")!;
+    runs = 0;
+    models = 0;
+    const { duel: d } = await duel(t.referenceSolutions.find((r) => r.id === "cached")!.graph, room, t.testCases, run);
+    expect(d!.sweep!.flip).not.toBeNull();
+    expect(runs).toBe(t.testCases.length * 2);
+    expect(models).toBe(room.sweep!.steps * 2 + 2);
   }, 60_000);
 });
