@@ -1,0 +1,206 @@
+{
+  "id": "slice.unique-id-generator.order-ids",
+  "_arithmetic": [
+    "200,000 orders a second at the peak, across the whole service; one ID each.",
+    "Cell: a tenth of the peak = 20,000 IDs a second.",
+    "One Postgres primary commits about 4,000 a second (2 ms a commit, 8 at a time), so one sequence is five times short and needs at least 5 shards, 6 with room.",
+    "41 bits of milliseconds = 2^41 ms, about 69.7 years. 10 bits of server number = 1,024 servers. 12 bits of counter = 4,096 IDs a millisecond on each server.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many orders arrive at the peak",
+      "answer": "About 200,000 orders a second at the peak, across the whole service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 200,000 orders a second at the peak."
+    },
+    {
+      "id": "f_unique",
+      "topic": "whether two orders may ever share an ID",
+      "answer": "Never. Payments and refunds are keyed by the order ID.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume an ID must never repeat."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast an ID must come back",
+      "answer": "Getting an ID should take under 20 ms at p99, since the order waits for it.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 20 ms at p99 for an ID."
+    },
+    {
+      "id": "f_sorted",
+      "topic": "whether IDs must sort by time",
+      "answer": "Yes, roughly. Orders are listed newest first by ID, and the ID column is 64 bits.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume IDs sort by time and fit in 64 bits."
+    },
+    {
+      "id": "f_servers",
+      "topic": "how many order servers there are",
+      "answer": "Up to a few hundred across all cells, each started with its own number.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume fewer than 1,024 servers."
+    },
+    {
+      "id": "f_gaps",
+      "topic": "whether IDs must be consecutive",
+      "answer": "No. Gaps are fine; nobody counts orders by their IDs.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume gaps between IDs are fine."
+    },
+    {
+      "id": "f_clock",
+      "topic": "whether server clocks agree",
+      "answer": "Within a few milliseconds, kept in step by NTP. Now and then one is stepped back.",
+      "matters": false,
+      "tag": "constraint"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,000 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "ids_per_s",
+      "low": 150000,
+      "high": 250000
+    },
+    {
+      "id": "years",
+      "low": 60,
+      "high": 75
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_local",
+      "check": "Each order server makes IDs itself, with no call on the path.",
+      "guide": "Time, server number and a counter, packed into 64 bits.",
+      "component": "app_server",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_bits",
+      "check": "Splits the 64 bits and says what each part allows.",
+      "guide": "For example 41 bits of milliseconds (about 69 years), 10 of server (1,024) and 12 of counter (4,096 a millisecond).",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_b",
+      "check": "Names the database sequence, sharded or not, as the other way and says why it was not chosen.",
+      "guide": "One primary commits about 4,000 a second; the cell needs 20,000, so 6 shards, over the budget.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_clock",
+      "check": "Says what happens when a server's clock goes backwards.",
+      "guide": "Refuse or wait until the clock passes the last time used; never reuse a millisecond.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the ID rate worked out from the facts.",
+      "guide": "About 200,000 IDs a second at the peak, or the cell's 20,000, against what one sequence can hand out.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_request",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "An order is placed. Where does its ID come from, and when?",
+      "good": "Before the order is stored, from the server handling it; the ID goes into the row and the receipt.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_same_ms",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Two servers make an ID in the same millisecond. Why can they not collide?",
+      "good": "Each has its own server number in the ID; within one server the counter tells them apart.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_db",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "database"
+      },
+      "question": "Every ID is a call to your database. How many can it hand out a second?",
+      "good": "A commit each, about 4,000 on one primary; the cell needs 20,000.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 20,
+        "op": "next_id"
+      },
+      "question": "An ID took {p99} ms at p99 in {case}, against a 20 ms target. What is it waiting for?",
+      "good": "Names the saturated box and its queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the sale is twice as big?",
+      "good": "That box saturates; says how to add capacity or take it off the path.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Why not a random UUID on each server? When would you choose that?",
+      "good": "No server numbers or clock to trust, but 128 bits and no time order; fine when nothing sorts by ID.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_clock",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "NTP steps one server's clock back 5 ms. What does your generator do?",
+      "good": "Notices the time is behind the last one used and waits or refuses until it catches up.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_number",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A server dies and a new one starts. How does it get a server number nobody else holds?",
+      "good": "Leases from a coordinator such as ZooKeeper or etcd, or a table, at start-up only; never on the ID path.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}
