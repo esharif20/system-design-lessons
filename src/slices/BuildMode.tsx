@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
 import { DesignRunButton } from "@/src/practice/lab/DesignRun";
+import { CallIt } from "@/src/practice/calls/CallIt";
 import { LeanBoard } from "@/src/practice/workspace/parts";
 import { createScenarioApi } from "@/src/scenario/api";
 import { BoardScreen } from "@/src/scenario/BoardScreen";
@@ -25,6 +26,8 @@ const noop = () => () => {};
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // The same request budget as interview mode's pass mark (src/progress/recordCapstone.ts).
 const MAX_REQUESTS = 5000;
+// Over the right of the screen, or the foot of a phone, so the board stays in view.
+const DRAWER = "fixed inset-x-0 bottom-[4.5rem] top-auto z-40 max-h-[75dvh] overflow-y-auto border-t border-grid-major bg-[#f3f5f9] p-3 shadow-[0_-8px_30px_rgba(20,24,31,0.14)] lg:inset-x-auto lg:bottom-[4.5rem] lg:right-4 lg:top-20 lg:max-h-none lg:w-[30rem] lg:rounded-[12px] lg:border";
 type PhoneTab = "doc" | "board" | "runs";
 
 export function fmt(kind: string, v: number): string {
@@ -110,7 +113,10 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   // The trimmed toolbar of the practice problems, where there is room for a toolbar. Read once, so a
   // resize never remounts the board.
   const [wide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches);
-  const [bOpen, setBOpen] = useState(false);
+  const [drawer, setDrawer] = useState<"b" | "call" | null>(null); // one at a time: they share the place
+  const bOpen = drawer === "b";
+  const callOpen = drawer === "call";
+  const [called, setCalled] = useState(false); // opened once, the call keeps its state while it is put away
   const [tray, setTray] = useState(true);
   const [runs, setRuns] = useState(0); // each finished run folds the board's details panel
   const show = useRef<(nodeId: string) => void>(() => {});
@@ -154,6 +160,12 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const before = latest ? versions.find((v) => v.n === latest.n - 1) : undefined;
   const stale = latest !== undefined && graph.nodes.length > 0 && makeHash(graph) !== latest.hash;
 
+  const green = latest !== undefined && latest.passed && !stale;
+  // GH-104: offered once a board holds, and kept after that, since a smallest fix is made on the board.
+  const callButton = scenario.shift && (green || called) && (
+    <button type="button" onClick={() => { setCalled(true); setDrawer(callOpen ? null : "call"); }} aria-expanded={callOpen} aria-controls="call-it" className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:border-ink">Call it</button>
+  );
+
   const runBar = (
     <div data-runbar className={`flex shrink-0 items-center justify-end gap-2 border-t border-grid-major bg-paper py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-sm:gap-1.5 max-sm:px-2 ${EDGE}`}>
       <p className={`t-caption me-auto min-w-0 ${error ? "" : "max-sm:sr-only"}`} aria-live="polite">
@@ -163,7 +175,7 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           : <>Runs <span className="num">{doc.cases.length}</span> cases, <span className="num">{doc.checks.reduce((t, c) => t + c.checks.length, 0)}</span> checks.</>}
       </p>
       {scenario.pairs.length > 0 && (
-        <button type="button" onClick={() => setBOpen((o) => !o)} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 max-sm:px-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
+        <button type="button" onClick={() => setDrawer(bOpen ? null : "b")} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 max-sm:px-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
       )}
       <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />
       <button type="button" onClick={run} disabled={busy || !runnable} aria-label={busy || latest ? undefined : "Run the checks"} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : <span>Run <span className="max-sm:hidden">the </span>checks</span>}</button>
@@ -172,6 +184,12 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
 
   const runsPane = (at: "wide" | "phone") => (
     <div className="@container grid gap-6">
+      {at === "phone" && callButton && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="t-ui">{green ? "Your design held. Say where it breaks, then find out." : "Pick up the call you started."}</p>
+          {callButton}
+        </div>
+      )}
       {latest ? (
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
@@ -218,7 +236,10 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
             <section aria-label="Results and versions" className="hidden max-h-[38vh] shrink-0 flex-col border-t border-grid-major bg-paper lg:flex">
               <div className={`flex min-h-10 shrink-0 items-center justify-between gap-3 ${EDGE}`}>
                 <h2 className="t-label">Results and versions</h2>
-                <button type="button" onClick={() => setTray((o) => !o)} aria-expanded={tray} aria-controls="results-tray" className="min-h-10 rounded-md px-3 text-sm font-medium text-accent">{tray ? "Hide results" : "Show results"}</button>
+                <div className="flex items-center gap-2 py-1">
+                  {callButton}
+                  <button type="button" onClick={() => setTray((o) => !o)} aria-expanded={tray} aria-controls="results-tray" className="min-h-10 rounded-md px-3 text-sm font-medium text-accent">{tray ? "Hide results" : "Show results"}</button>
+                </div>
               </div>
               <div id="results-tray" hidden={!tray} className={`min-h-0 overflow-y-auto pb-4 ${EDGE}`}>{runsPane("wide")}</div>
             </section>
@@ -227,9 +248,15 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
         <div className={`${tab === "runs" ? "block" : "hidden"} min-h-0 w-full overflow-y-auto bg-paper p-5 lg:hidden`}>{runsPane("phone")}</div>
         {/* GH-97: B on this board, in a drawer over the right of the screen so the board stays in view. */}
         {bOpen && scenario.product && scenario.slice && (
-          <div id="what-about-b" className="fixed inset-x-0 bottom-[4.5rem] top-auto z-40 max-h-[75dvh] overflow-y-auto border-t border-grid-major bg-[#f3f5f9] p-3 shadow-[0_-8px_30px_rgba(20,24,31,0.14)] lg:inset-x-auto lg:bottom-[4.5rem] lg:right-4 lg:top-20 lg:max-h-none lg:w-[30rem] lg:rounded-[12px] lg:border">
-            <div className="mb-2 flex justify-end"><button type="button" onClick={() => setBOpen(false)} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>
+          <div id="what-about-b" className={DRAWER}>
+            <div className="mb-2 flex justify-end"><button type="button" onClick={() => setDrawer(null)} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>
             <WhatAboutB pairs={scenario.pairs} graph={graph} cases={doc.cases} sliceBase={`slice.${scenario.product.id}.${scenario.slice.id}`} seed={scenario.variant?.seed ?? 1} level={doc.level} labelOf={(id) => labelOf.current(id)} onShow={(id) => show.current(id)} />
+          </div>
+        )}
+        {called && scenario.shift && scenario.product && scenario.slice && (
+          <div id="call-it" hidden={!callOpen} className={DRAWER}>
+            <div className="mb-2 flex justify-end"><button type="button" onClick={() => setDrawer(null)} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>
+            <CallIt graph={graph} green={green} cases={doc.cases} shift={scenario.shift} problemId={`slice.${scenario.product.id}.${scenario.slice.id}`} variant={scenario.variant?.seed ?? 1} labelOf={(id) => labelOf.current(id)} />
           </div>
         )}
       </div>

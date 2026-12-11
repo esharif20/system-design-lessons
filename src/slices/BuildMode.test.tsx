@@ -60,6 +60,31 @@ describe("build mode", () => {
   }, 60_000);
 });
 
+describe("Call it", () => {
+  it("is offered once a board holds, and keeps its state while the drawer is put away", async () => {
+    const uid = "slice.url-shortener.redirect-storm.mid";
+    const u = loadScenario(uid);
+    const board = (rid: string) => u.referenceSolutions.find((r) => r.id === rid)!.graph;
+    render(<BuildMode doc={buildDoc(u, loadHidden(uid))} scenario={{ ...toView(u), id: `${uid}:build` }} interviewHref="/x" />);
+    act(() => setBoard(board("every-read")));
+    fireEvent.click(screen.getByRole("button", { name: "Run the checks" }));
+    await waitFor(() => expect(screen.getAllByRole("list", { name: "Versions" })[0].textContent).toMatch(/v1/));
+    expect(screen.queryByRole("button", { name: "Call it" })).toBeNull();
+    act(() => setBoard(board("cache-aside")));
+    fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Call it" }).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getAllByRole("button", { name: "Call it" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
+    fireEvent.click(within(document.getElementById("call-it")!).getByRole("button", { name: "Close" }));
+    expect(document.getElementById("call-it")!.hidden).toBe(true);
+    const base = board("cache-aside");
+    act(() => setBoard({ ...base, nodes: base.nodes.map((n) => (n.id === "db" ? { ...n, params: { shards: 2 } } : n)) }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Call it" })[0]);
+    expect(screen.getByText("db: shards default to 2")).toBeTruthy();
+  }, 60_000);
+});
+
 describe("a check's number", () => {
   it("carries its unit, a served rate included", () => {
     expect(fmt("throughput_at_least", 7929.4)).toBe("7,929/s");

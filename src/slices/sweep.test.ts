@@ -3,7 +3,8 @@ import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
-import { duel, flipPoint, points, winner, type SweepPoint, sharedBottleneck } from "./sweep";
+import { applyPatch } from "./patch";
+import { BREAK, breakingPoint, duel, flipPoint, points, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -64,4 +65,38 @@ it("names the box that is over capacity under both sides when neither holds", ()
   const face = (a: ReturnType<typeof s>, b: ReturnType<typeof s>) => ({ caseId: "c", label: "c", a, b, winner: "tie" as const });
   expect(sharedBottleneck([face(s(0, { app: 135, db: 3 }), s(0, { app: 135 }))])).toEqual({ nodeId: "app", utilisation: 135 });
   expect(sharedBottleneck([face(s(2, { app: 135 }), s(2, { app: 135 }))])).toBeNull();
+});
+
+describe("breaking point", () => {
+  const u = loadScenario("slice.url-shortener.redirect-storm.mid");
+  const cached = u.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+  const at = (seed: number) => breakingPoint(cached, u.testCases.map((tc) => ({ ...tc, seed })), run.simulate);
+  it("finds the URL shortener's within one step across seeds 1 to 3, with the link service first", async () => {
+    const found = [await at(1), await at(2), await at(3)];
+    const xs = found.map((b) => b.at!);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
+    for (const b of found) {
+      expect(b.point.hottest!.nodeId).toBe("app");
+      expect(b.point.failed).not.toBeNull();
+      // Every run below the break held, every run from it on failed.
+      for (const p of b.points) expect(p.failed !== null).toBe(p.x >= b.at!);
+    }
+    expect(await at(1)).toEqual(found[0]); // the same seed gives the same answer
+    expect(found[0].limit).toEqual({ op: "redirect", ms: 20 });
+  }, 60_000);
+  it("does not blame a queue for a slow redirect: its backlog fails no check here", async () => {
+    const q = applyPatch(cached, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], u.testCases);
+    if (!q.ok) throw new Error(q.why);
+    const b = await breakingPoint(q.graph, u.testCases, run.simulate);
+    expect(b.point.hottest!.nodeId).toBe("app");
+    const lagged = u.testCases.map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, ms: 1 }] }));
+    expect((await breakingPoint(q.graph, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
+  }, 60_000);
+  it("says so when every check holds to the top, and when the design fails at its own load", async () => {
+    const easy = u.testCases.map((tc) => ({ ...tc, load: { ...tc.load, rps: tc.load.rps / 100 } }));
+    const held = await breakingPoint(cached, easy, run.simulate);
+    expect(held.at).toBeNull();
+    expect(held.point.x).toBe(BREAK.to);
+    expect((await breakingPoint(u.referenceSolutions.find((r) => r.id === "every-read")!.graph, u.testCases, run.simulate)).at).toBe(1);
+  }, 60_000);
 });
