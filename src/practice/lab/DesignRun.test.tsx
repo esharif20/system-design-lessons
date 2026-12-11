@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DesignGraph, TestCase } from "@/src/contracts";
 import { DesignRunButton, DesignRunPanel } from "./DesignRun";
@@ -46,6 +46,16 @@ it("replays the learner's board and puts the model beside the engines, in plain 
   expect(table.textContent).toMatch(/Postgres took/);
   expect(screen.getByText(/Keys assumed: 100,000 keys/)).toBeTruthy();
   expect(screen.getByText(/model's p99 is/)).toBeTruthy();
+});
+
+it("shows whole fault names and a table that stacks on phones", async () => {
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
+  for (const r of screen.getAllByRole("radio")) expect(r.className).not.toContain("truncate");
+  const table = await screen.findByRole("table", {}, { timeout: 5000 });
+  expect(table.className).not.toContain("min-w");
+  // Each stacked value names its column, since the header row is hidden there.
+  const cells = within(table).getAllByRole("cell").slice(0, 3);
+  expect(cells.map((c) => c.firstElementChild?.textContent)).toEqual(["Model assumed", "Real engines measured", "In plain words"]);
 });
 
 it("runs again with a fault and shows the after state", async () => {
