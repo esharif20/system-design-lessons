@@ -159,7 +159,7 @@ export function collectLinkTags(view: View, links: Link[], reduced: boolean): { 
     }
   }
   for (const f of view.flows) {
-    if (!((f.fanout ?? 1) > 1 || reduced)) continue;
+    if (!((f.fanout ?? 1) > 1 || (reduced && !f.quiet))) continue;
     if (seen.has(f.link)) continue;
     const link = links.find((l) => l.id === f.link);
     if (!link || !view.show.includes(link.from) || !view.show.includes(link.to)) continue;

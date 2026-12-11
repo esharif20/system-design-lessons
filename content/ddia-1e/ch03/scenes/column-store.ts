@@ -41,9 +41,9 @@ const entities: Entity[] = [
     explain: { line: "One file holding every product_sk value", why: ["It has few distinct values, so it compresses well.", "Its entries line up with the other files by position."], ref: SEC.COLUMNS } },
   { id: "cqty", kind: "cells", variant: "log", cells: 8, rows: 2, at: col(2), label: "quantity", priority: 5,
     explain: { line: "One file holding every quantity value", why: ["A query that needs quantities reads this file and skips the rest."], ref: SEC.COLUMNS } },
-  { id: "bm31", kind: "cells", variant: "bits", cells: 18, rows: 3, at: onScreen(0, -85, 6.2, 3.2), label: "bitmap: 31", priority: 5,
+  { id: "bm31", kind: "cells", variant: "bits", cells: 18, at: onScreen(0, -70, 18.2, 1.2), label: "bitmap: 31", priority: 5,
     explain: { line: "One bit per row: is product_sk 31?", why: ["With few distinct values, each gets its own bitmap.", "A mostly zero bitmap shrinks with run-length encoding."], ref: SEC.COMPRESSION } },
-  { id: "bm69", kind: "cells", variant: "bits", cells: 18, rows: 3, at: onScreen(0, 85, 6.2, 3.2), label: "bitmap: 69", priority: 5,
+  { id: "bm69", kind: "cells", variant: "bits", cells: 18, at: onScreen(0, -70, 18.2, 1.2), label: "bitmap: 69", priority: 5,
     explain: { line: "One bit per row: is product_sk 69?", why: ["Its runs of zeros and ones are stored as counts.", "That is far smaller than one bit per row when sparse."], ref: SEC.COMPRESSION } },
   { id: "bmP", kind: "cells", variant: "bits", cells: 8, rows: 2, at: onScreen(-110, -70, 4.2, 2.2), label: "product_sk = 31", priority: 4,
     explain: { line: "The bitmap for one product", why: ["Bit k is the same row k in every column's bitmap.", "A query loads only the bitmaps it needs."], ref: SEC.COMPRESSION } },
@@ -154,9 +154,12 @@ export const columnStore: SceneSpec = {
       title: "Few distinct values, then runs",
       tag: "insight",
       show: ["bm31", "bm69"],
-      camera: { focus: ["bm31", "bm69"], phoneFocus: ["bm31"] },
-      cells: { bm31: { n: 18, lit: BM31 }, bm69: { n: 18, lit: BM69 } },
-      tags: { bm31: "runs 5, 4, 3, 3", bm69: "runs 0, 4, 12, 2" },
+      camera: { focus: ["bm31"] },
+      // One bitmap per pane, each a single strip in row order, so its runs read left to right.
+      panes: [
+        { label: "product 31", show: ["bm31"], links: {}, flows: [], util: {}, cells: { bm31: { n: 18, lit: BM31 } }, tags: { bm31: "runs 5, 4, 3, 3" } },
+        { label: "product 69", show: ["bm69"], links: {}, flows: [], util: {}, cells: { bm69: { n: 18, lit: BM69 } }, tags: { bm69: "runs 0, 4, 12, 2" } },
+      ],
       chips: [{ id: "bitmaps", label: "Bitmaps for the column (Fig 3-11)", metric: "bitmaps.count", format: "int" }],
       body: [
         "A column with few distinct values compresses well: make one bitmap per value, with a 1 for each row holding it.",

@@ -1,10 +1,21 @@
 // Chapter 3's scenes share chapter 2's shape: mostly book examples, few flows. `step` fills the empty
 // parts so each scene file holds only what its step shows; refs name the printed section headings.
-import type { Metrics, StepSpec } from "@/src/scene/types";
+import type { FlowSpec, Metrics, StepSpec } from "@/src/scene/types";
 
 type Authored = Omit<StepSpec, "util" | "chips" | "flows" | "links" | "changed"> & Partial<Pick<StepSpec, "util" | "chips" | "flows" | "links" | "changed">>;
 
-export const step = (s: Authored): StepSpec => ({ util: {}, chips: [], flows: [], links: {}, changed: [], ...s });
+// Chapter 3's packets show one operation at a time, never a rate, so every flow is quiet: no "n/s"
+// tags, in panes and what-if options too.
+const hush = <T extends { flows?: FlowSpec[] }>(v: T): T => (v.flows ? { ...v, flows: v.flows.map((f) => ({ ...f, quiet: true })) } : v);
+
+export const step = (s: Authored): StepSpec => {
+  const out: StepSpec = hush({ util: {}, chips: [], flows: [], links: {}, changed: [], ...s });
+  return {
+    ...out,
+    ...(out.panes ? { panes: out.panes.map(hush) } : {}),
+    ...(out.whatIf ? { whatIf: { ...out.whatIf, options: out.whatIf.options.map(hush) } } : {}),
+  };
+};
 
 const ref = (section: string) => ({ book: "ddia-1e", chapter: 3, section });
 // The book index knows the chapter's second-level headings, so a subsection's claims cite the heading

@@ -57,6 +57,7 @@ export function bindView(v: ViewSpec, m: Metrics): View {
       ...(f.fanout ? { fanout: need(m, f.fanout) } : {}),
       ...(f.tint ? { tint: f.tint } : {}),
       ...(f.speed !== undefined ? { speed: f.speed } : {}),
+      ...(f.quiet ? { quiet: true } : {}),
     })),
     util,
     flags: (v.flags ?? []).flatMap((f) => bindFlag(f, m)),
