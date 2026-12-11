@@ -1,14 +1,14 @@
 "use client";
-// A count-graded problem's board (GH-65): the chapter 2 capstones' data-model editor. Cards stand for
-// the domain's entities; the learner puts each in a database and says how its relationships are kept.
-// Checking counts what each operation costs (src/sim/counts.ts) and names the approach it matches.
-import { useCallback, useMemo, useRef, useState } from "react";
-import type { Problem } from "@/src/contracts";
+// A count-graded problem's board (GH-65) in the practice workspace (GH-83): the chapter 2 capstones'
+// data-model editor. Cards stand for the domain's entities; the learner puts each in a database and
+// says how its relationships are kept. Checking counts what each operation costs (src/sim/counts.ts)
+// and names the approach it matches.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Problem, TestCase } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import { modelFeedback, type ModelFeedback } from "@/src/problems/model";
 import { boardToModel, nodeLabels, patchEntity, patchStoreKind, sdmOf, storesOnBoard, type BoardElement } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
-import { EntityInspector, StoreKind } from "@/src/scenario/ModelInspector";
 import { LiveCounts } from "@/src/scenario/ModelResults";
 import { Palette } from "@/src/scenario/Palette";
 import { load, save } from "@/src/scenario/persist";
@@ -22,12 +22,22 @@ import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
 import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
+import { EntityPanel, StorePanel } from "./workspace/EntityPanel";
+import { frameFor, NextProblem, PhoneAdd } from "./workspace/parts";
+import { COUNTS_CASE, countChips } from "./workspace/requirements";
+import { nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
+import { PhoneRunBar, RunBar } from "./workspace/RunBar";
+import { RunsList } from "./workspace/RunsList";
+import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
+import { LockedApproaches, useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
 
 const boardKey = (id: string) => `problem:${id}`;
 const NO_UTIL = {};
+const COUNTS = [{ id: COUNTS_CASE, label: "Counts" }] as unknown as TestCase[];
 
-export function ModelBoard({ problem, terms, check = modelFeedback }: { problem: Problem; terms: Terms; check?: typeof modelFeedback }) {
+export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { problem: Problem; terms: Terms; check?: typeof modelFeedback; frame?: Frame }) {
   const reduced = useReducedMotion();
+  const ws = useWorkspace();
   const domain = problem.domain!;
   const { record } = useAttempt(problem);
   // Rendered on the client only (the page loads it after hydration), so the saved board is read once.
@@ -35,10 +45,15 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
   const [entity, setEntity] = useState<EntitySelection>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ value: ModelFeedback; model: string } | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [runs, setRuns] = useState(0);
+  const [rung, setRung] = useState(0);
+  const log = useSessionRuns(problem.id);
+  const [adding, setAdding] = useState(false);
   const handle = useRef<BoardHandle | null>(null);
+
 
   const onGraph = useCallback(
     (_g: unknown, _w: string[], els: readonly BoardElement[]) => {
@@ -48,19 +63,29 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
     [problem.id],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
+  const onSelect = useCallback((s: Selection) => { setSelection(s); setDismissed(null); }, []);
+  const onEntity = useCallback((e: EntitySelection) => { setEntity(e); setDismissed(null); }, []);
 
   const model = useMemo(() => boardToModel(elements, domain), [elements, domain]);
   const label = useMemo(() => nodeLabels(elements, () => TYPE_LABEL.database), [elements]);
   const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
   const storeEl = selection?.kind === "node" ? elements.find((e) => !e.isDeleted && sdmOf(e).id === selection.sdmId && sdmOf(e).type === "database") : undefined;
   const stale = feedback !== null && feedback.model !== JSON.stringify(model.model);
+  const shownEntity = entityEl && entityEl.id !== dismissed && entityOf(entityEl) ? entityEl : undefined;
+  const shownStore = !shownEntity && storeEl && storeEl.id !== dismissed ? storeEl : undefined;
 
   function run() {
     const value = check(problem, model.model);
     setRuns((n) => n + 1);
     setFeedback({ value, model: JSON.stringify(model.model) });
     saveResult(problem.id, value.match.kind === "approach" ? value.match.id : null, value.passed);
-    if (!value.error) record(value.passed);
+    if (!value.error) record(value.passed, rung);
+    addRun(sessionStore(), problem.id, { passed: value.passed, met: value.checks.filter((c) => c.pass).length, total: problem.checks.length, ...(value.title ? { title: value.title } : {}) });
+    ws.setPhone("result");
+    if (value.passed) {
+      ws.setTab("approaches");
+      ws.setOpen(true);
+    }
   }
 
   function reset() {
@@ -71,58 +96,56 @@ export function ModelBoard({ problem, terms, check = modelFeedback }: { problem:
     setFeedback(null);
   }
 
+  const chips = countChips(problem.checks, feedback?.value.checks);
+  const f = feedback?.value;
+  const locked = !showApproaches(f?.passed, revealed);
+  const solved = !!f?.passed && !stale;
+
   return (
-    <div className="grid gap-6">
-      <section aria-label="Board" className="overflow-hidden rounded-[10px] border border-grid-major bg-paper">
-        <div className="flex flex-col md:flex-row">
-          <div className="hidden shrink-0 md:flex">
-            <Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
-          </div>
-          <div className="relative h-[28rem] min-w-0 md:h-[34rem] md:flex-1">
-            <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={NO_UTIL} bottleneckGlow={false} onGraph={onGraph} onSelect={setSelection} onDrill={() => {}} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} />
-          </div>
-          <aside aria-label="Details" className="shrink-0 border-t border-grid-major p-4 md:w-80 md:overflow-y-auto md:border-s md:border-t-0">
-            {entityEl && entityOf(entityEl) ? (
-              <EntityInspector entityId={entity!.entityId} domain={domain} card={entityOf(entityEl)!} stores={storesOnBoard(elements, label)} onPatch={(p) => handle.current?.patch(entityEl.id, (e) => patchEntity(e, p))} />
-            ) : storeEl ? (
-              <StoreKind kind={storeKindOf(storeEl)} onKind={(k) => handle.current?.patch(storeEl.id, (e) => patchStoreKind(e, k))} />
-            ) : (
-              <p className="t-ui text-muted">Add a database, then select each entity card to choose where it lives and how its relationships are kept.</p>
-            )}
-            <div className="mt-5 border-t border-grid-major pt-4">
-              <LiveCounts model={model.model} scenario={problem} warnings={model.warnings} />
-            </div>
-            <button type="button" onClick={reset} className="mt-4 min-h-11 w-full rounded-lg border border-grid-major px-3 text-sm font-medium text-ink hover:border-ink">Start again</button>
-          </aside>
+    <Workspace
+      frame={frame ?? frameFor(problem)}
+      ws={ws}
+      hints={!solved ? <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} terms={terms} onRung={(r) => setRung((x) => Math.max(x, r))} /> : <p className="t-ui text-muted">Solved. The approaches are open.</p>}
+      approaches={locked ? <LockedApproaches onShow={() => setRevealed(true)} /> : (
+        <div className="grid gap-6">
+          {solved && <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" design={{ model: model.model }} terms={terms} />}
+          <Reveal problem={problem} yours={f?.match.kind === "other" ? undefined : f?.match.id} why={{}} terms={terms} stacked />
+          {frame?.next && <NextProblem next={frame.next} />}
         </div>
-        <details className="border-t border-grid-major md:hidden">
-          <summary className="min-h-11 cursor-pointer px-4 py-3 text-base font-semibold text-accent">Add a component</summary>
-          <Palette sheet palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
-        </details>
-        <div className="flex flex-wrap items-center gap-3 border-t border-grid-major p-4">
-          <button type="button" onClick={run} disabled={!model.model} className="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50">
-            {feedback ? "Check again" : "Check my data model"}
-          </button>
-          {!model.model && <span className="t-caption">Put an entity in a database first.</span>}
-          {stale && <span className="t-caption">The board has changed since this check.</span>}
+      )}
+      approachesLocked={locked}
+      runs={<RunsList runs={log} />}
+      rail={<Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
+      board={
+        <div className="absolute inset-0 max-lg:[&_.App-toolbar]:hidden! max-lg:[&_.App-bottom-bar]:hidden! max-lg:[&_.App-toolbar-container]:hidden!">
+          <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={NO_UTIL} bottleneckGlow={false} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} domain={domain} onEntity={onEntity} onHandle={onHandle} reducedMotion={reduced} />
+          <PhoneAdd open={adding} onOpen={setAdding} palette={problem.palette} onAdd={(t) => { handle.current?.add(t); setAdding(false); }} />
         </div>
-      </section>
-
-      <div aria-live="polite">
-        {feedback && <ApproachCard feedback={feedback.value} unchanged={false} terms={terms} />}
-      </div>
-
-      {feedback?.value.passed && !stale ? (
-        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" design={{ model: model.model }} terms={terms} />
-      ) : (
-        <StuckButton problemId={problem.id} design={() => (model.model ? { model: model.model } : null)} terms={terms} />
-      )}
-
-      {showApproaches(feedback?.value.passed, revealed) ? (
-        <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={{}} terms={terms} />
-      ) : (
-        <button type="button" onClick={() => setRevealed(true)} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
-      )}
-    </div>
+      }
+      inspector={shownEntity ? (
+        <EntityPanel entityId={entity!.entityId} domain={domain} card={entityOf(shownEntity)!} stores={storesOnBoard(elements, label)} onPatch={(p) => handle.current?.patch(shownEntity.id, (e) => patchEntity(e, p))} />
+      ) : shownStore ? (
+        <StorePanel label={label(String(sdmOf(shownStore).id))} kind={storeKindOf(shownStore)} onKind={(k) => handle.current?.patch(shownStore.id, (e) => patchStoreKind(e, k))} />
+      ) : null}
+      inspectorLabel={shownEntity ? "Entity" : "Database"}
+      onCloseInspector={() => setDismissed(shownEntity?.id ?? shownStore?.id ?? null)}
+      bar={
+        <RunBar
+          chips={chips} testCases={COUNTS} onRun={run} busy={false} ran={!!feedback} stale={stale} disabled={!model.model} label={feedback ? "Check again" : "Check"}
+          note={!model.model ? <p className="t-caption">Put an entity in a database first: select a card, then choose where it is kept.</p> : null}
+          extra={<button type="button" onClick={reset} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>}
+        />
+      }
+      phoneBar={<PhoneRunBar chips={chips} onRun={run} busy={false} ran={!!feedback} disabled={!model.model} label={feedback ? "Check again" : "Check"} />}
+      resultEmpty="Check your data model to see what each operation costs."
+      drawer={f ? (
+        <ResultsDrawer passed={f.passed} title={f.title ?? "A data model of your own"} next={nextAction(f)} terms={terms}>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+            <ApproachCard feedback={f} unchanged={false} terms={terms} />
+            <div className="overflow-x-auto"><LiveCounts model={model.model} scenario={problem} warnings={model.warnings} /></div>
+          </div>
+        </ResultsDrawer>
+      ) : undefined}
+    />
   );
 }
