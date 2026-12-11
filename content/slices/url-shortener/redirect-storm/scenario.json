@@ -1,0 +1,449 @@
+{
+  "id": "slice.url-shortener.redirect-storm",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "url-shortener",
+    "title": "URL shortener"
+  },
+  "slice": {
+    "id": "redirect-storm",
+    "title": "Redirects when a link goes viral"
+  },
+  "title": "A link goes viral",
+  "timeLimitMin": 35,
+  "briefMd": "A short link in a widely shared post is being clicked far faster than anything we have served before. Design how we create short links and redirect people who click them, so that redirects stay fast.",
+  "contextMd": "- The operations: **redirect** a short code to its long address, and **create** a new short link.\n- Accounts and the analytics pipeline already exist.",
+  "palette": [
+    "client",
+    "cdn",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "redirects_per_s",
+      "label": "Redirects a second at the peak, whole service",
+      "unit": "redirects/s"
+    },
+    {
+      "id": "creates_per_s",
+      "label": "New links a second at the peak, whole service",
+      "unit": "links/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "click-storm",
+      "label": "A viral link: 40,000 requests a second in this cell",
+      "load": {
+        "rps": 40000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "redirect",
+            "share": 0.99,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "create",
+            "share": 0.01,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "redirect_p99",
+          "kind": "p99_below",
+          "op": "redirect",
+          "ms": 20
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "every-read",
+      "rank": 1,
+      "title": "Every redirect reads the database",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Link service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Links"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Simple and correct, until the link goes viral. One primary cannot answer every click, so redirects queue behind each other and time out."
+    },
+    {
+      "id": "replicas",
+      "rank": 2,
+      "title": "Add read replicas",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Link service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "replicas": 2
+            },
+            "label": "Links"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Replicas are the usual fix for a read-heavy store. Here you need so many to keep the queue short that they cost more than the budget, to serve the same few links again and again."
+    },
+    {
+      "id": "cache-aside",
+      "rank": 3,
+      "title": "Cache the hot links",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Link service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Hot links"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Links"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lookup",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "redirect"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "redirect"
+            ],
+            "missOf": "e_lookup"
+          },
+          {
+            "id": "e_create",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "create"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A short link never changes after it is made, and a few links take most clicks, so an in-memory cache answers nearly every redirect. The database sees creates and the occasional miss."
+    }
+  ],
+  "probes": [
+    {
+      "id": "cache-down",
+      "label": "Kill the cache",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With the cache gone every click lands on the database at once. Say how you would warm it again, and what you would refuse so the database survives meanwhile."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: create a short link, and redirect a click.",
+      "useCases": [
+        "Redirect a click",
+        "Create a short link"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say what each box does for a redirect and for a create.",
+      "costCapUsd": 1300
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from redirect, create, custom aliases and click counts, and say which one you will go deep on.",
+      "useCases": [
+        "Redirect a click",
+        "Create a short link",
+        "Choose a custom alias",
+        "Count the clicks"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
+      "costCapUsd": 1300
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Redirect a click",
+        "Create a short link",
+        "Choose a custom alias",
+        "Count the clicks"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
+      "costCapUsd": 1300
+    }
+  },
+  "pairs": [
+    {
+      "id": "permanent-redirect",
+      "a": {
+        "title": "Temporary redirect: every click comes to us",
+        "md": "We answer with a temporary redirect, so the browser asks again each time. We see every click and can change or switch off a link."
+      },
+      "b": {
+        "title": "Permanent redirect: the browser remembers",
+        "md": "We answer with a permanent redirect and the browser may go straight to the long address next time. Much less traffic reaches us."
+      },
+      "flipFact": "f_count",
+      "flipMd": "B saves the repeat clicks, but we never hear of them. Here every click must be counted and a bad link must be switched off at once, so A is right; B suits links that never change and that nobody counts.",
+      "patch": [
+        {
+          "op": "load",
+          "operation": "redirect",
+          "factor": 0.5
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: problem breakdowns",
+      "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

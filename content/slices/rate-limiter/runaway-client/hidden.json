@@ -1,0 +1,194 @@
+{
+  "id": "slice.rate-limiter.runaway-client",
+  "_arithmetic": [
+    "The looping client usually sends 500 requests a second and now sends 50,000: 100 times as much.",
+    "Cell: 5,000 normal requests a second + 50,000 from the loop = 55,000.",
+    "Its bucket admits 1,000 a second, so the database serves about 6,000, under what one primary can read.",
+    "The run must answer at least the normal traffic and a little of the loop: 5,000 + 500 = 5,500.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_noisy",
+      "topic": "how much the looping client is sending",
+      "answer": "About 50,000 requests a second.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 50,000 requests a second from the looping client."
+    },
+    {
+      "id": "f_usual",
+      "topic": "how much that client usually sends",
+      "answer": "About 500 requests a second.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume it normally sends about 500 requests a second."
+    },
+    {
+      "id": "f_normal",
+      "topic": "how much traffic everyone else sends",
+      "answer": "About 5,000 requests a second in the cell it lands in.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 5,000 normal requests a second in the cell."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast normal requests must be",
+      "answer": "Normal requests should answer within 30 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 30 ms at p99 for normal requests."
+    },
+    {
+      "id": "f_fair",
+      "topic": "whether other clients may be refused",
+      "answer": "No. A client inside its own limit must not be refused because of someone else.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume only the client over its limit may be refused."
+    },
+    {
+      "id": "f_reply",
+      "topic": "what a refused client should be told",
+      "answer": "That it is over its limit, and when it may try again.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_allow",
+      "topic": "whether the looping client is blocked entirely",
+      "answer": "No. It keeps a normal allowance, up to 1,000 a second.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,200 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,200 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "noisy_per_s",
+      "low": 35000,
+      "high": 70000
+    },
+    {
+      "id": "factor",
+      "low": 70,
+      "high": 140
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_limit",
+      "check": "Requests over a client's limit are refused before they reach the app servers or database.",
+      "guide": "A rate limiter at the edge or gateway on the path of the traffic.",
+      "component": "rate_limiter",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_key",
+      "check": "The limit is kept per client.",
+      "guide": "Keyed by API key or account, so one client's excess does not use another's allowance.",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_b",
+      "check": "Names one global limit or scaling out as the alternative and says why it was not chosen.",
+      "guide": "A global limit refuses innocent clients; scaling out pays to serve the bug.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_lost",
+      "check": "Says what happens when the limiter's counters are unavailable.",
+      "guide": "Chooses to fail open or closed, with the reason.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the limit to what the database can serve and what clients normally send.",
+      "guide": "A limit above a client's usual rate and well below what would saturate the store.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_reply",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What does the looping client get back when you refuse it?",
+      "good": "Status 429 with when to retry; cheap to produce.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_bucket",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "How does a token bucket decide whether to let this request through?",
+      "good": "Tokens refill at the limit up to a burst size; a request takes one or is refused.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_rl",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "rate_limiter"
+      },
+      "question": "Nothing refuses anyone. Where do the looping client's requests end up?",
+      "good": "In the same queues as everyone else's, until all time out.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 30,
+        "op": "normal"
+      },
+      "question": "A normal request took {p99} ms at p99 in {case}, against a 30 ms target. What is it waiting behind?",
+      "good": "The noisy client's requests in the same queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_pick",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Pick one: a limit for each client, or one limit for the whole API. What does each do to a normal client while this one loops?",
+      "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too, although the run's numbers look the same.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_many",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "You have twenty API servers. Where is the count kept, and what happens when that store is down?",
+      "good": "A shared in-memory store, or local buckets with a share each; fail open or closed with a reason.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_ten",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A thousand clients each stay just under their limit and the database still saturates. What now?",
+      "good": "Per-client limits do not protect capacity: add a global limit and priorities, or shed by plan.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

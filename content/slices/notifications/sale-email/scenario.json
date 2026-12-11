@@ -1,0 +1,482 @@
+{
+  "id": "slice.notifications.sale-email",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "notifications",
+    "title": "Notification system"
+  },
+  "slice": {
+    "id": "sale-email",
+    "title": "A sale announcement to everyone"
+  },
+  "title": "The sale announcement goes out",
+  "timeLimitMin": 35,
+  "briefMd": "Marketing presses send on a sale announcement and the requests to notify customers arrive all at once. Design how we accept them and get every one delivered, without the sender timing out.",
+  "contextMd": "- The operation: **send** one notification, which must be recorded in the database.\n- The email and push providers already exist.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "burst_per_s",
+      "label": "Send requests a second during the burst, whole service",
+      "unit": "sends/s"
+    },
+    {
+      "id": "burst_total",
+      "label": "Notifications in the burst, whole service",
+      "unit": "notifications"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "sale-email",
+      "label": "The announcement lands: 10,000 sends a second for 10 seconds",
+      "load": {
+        "rps": 200,
+        "durationS": 90,
+        "warmupS": 0,
+        "operations": [
+          {
+            "name": "send",
+            "share": 1,
+            "kind": "write"
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 20,
+          "durationS": 10,
+          "rps": 10000,
+          "label": "the announcement lands"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "send_p99",
+          "kind": "p99_below",
+          "op": "send",
+          "ms": 50
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 120000
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "inline",
+      "rank": 1,
+      "title": "Write each send while the caller waits",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Notification service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Notification log"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Fine on an ordinary day. In the burst the database cannot commit as fast as the requests arrive, so callers wait in line and time out."
+    },
+    {
+      "id": "sharded",
+      "rank": 2,
+      "title": "Spread the writes over two shards",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Notification service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "shards": 2
+            },
+            "label": "Notification log"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Shards add write capacity, but you have to buy enough for the worst ten seconds and pay for it all month. Two are too few, and enough of them break the budget."
+    },
+    {
+      "id": "queued",
+      "rank": 3,
+      "title": "Queue the send and let workers drain it",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Notification service"
+          },
+          {
+            "id": "q",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 3,
+              "consumers": 8
+            },
+            "label": "Send queue"
+          },
+          {
+            "id": "wk",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Senders"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Notification log"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_q",
+            "from": "app",
+            "to": "q",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_q_wk",
+            "from": "q",
+            "to": "wk",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_wk_db",
+            "from": "wk",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The service records the request in a queue and answers at once. Workers write to the database at the rate it can take, so the burst becomes a short delay and not an error."
+    }
+  ],
+  "probes": [
+    {
+      "id": "workers-down",
+      "label": "Lose the senders",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "worker",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With a queue, losing the workers delays notifications and loses none. Say how a half-sent one is picked up again without the customer getting it twice."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the service: 200 sends a second, then 10,000 a second for 10 seconds. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: accept a send request, and deliver it.",
+      "useCases": [
+        "Accept a send request",
+        "Deliver the notification"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say what happens to one notification from request to delivery.",
+      "costCapUsd": 1100
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from accepting, delivering, retrying a failed delivery and user preferences, and say which one you will go deep on.",
+      "useCases": [
+        "Accept a send request",
+        "Deliver the notification",
+        "Retry a failed delivery",
+        "Respect user preferences"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to your send path, what it costs, and why you chose yours.",
+      "costCapUsd": 1100
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Accept a send request",
+        "Deliver the notification",
+        "Retry a failed delivery",
+        "Respect user preferences"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how late the last notification is, and what you chose not to build.",
+      "costCapUsd": 1100
+    }
+  },
+  "pairs": [
+    {
+      "id": "queue-or-direct",
+      "a": {
+        "title": "Write each send straight to the database",
+        "md": "The service commits the notification before it replies. Fewer boxes and nothing to lag, but the database must keep up with the burst."
+      },
+      "b": {
+        "title": "Put a queue and workers in between",
+        "md": "The service appends to a queue and replies; workers write at their own pace. The caller is not held up, at the price of delay and two more boxes."
+      },
+      "flipFact": "f_burst",
+      "flipMd": "B pays off when requests arrive faster than one primary commits, about 4,000 a second in this cell. Below that, writing straight through is simpler and nothing is late.",
+      "patch": [
+        {
+          "op": "add",
+          "nodeType": "queue",
+          "between": [
+            "app_server",
+            "database"
+          ],
+          "ops": [
+            "send"
+          ],
+          "profile": "kafka",
+          "params": {
+            "partitions": 3,
+            "consumers": 8
+          }
+        },
+        {
+          "op": "add",
+          "nodeType": "worker",
+          "between": [
+            "queue",
+            "database"
+          ],
+          "ops": [
+            "send"
+          ],
+          "profile": "go",
+          "params": {
+            "instances": 1,
+            "serviceMs": 1
+          }
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "ByteByteGo: system design interview chapter list",
+      "url": "https://bytebytego.com/courses/system-design-interview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

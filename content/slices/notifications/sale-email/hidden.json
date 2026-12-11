@@ -1,0 +1,193 @@
+{
+  "id": "slice.notifications.sale-email",
+  "_arithmetic": [
+    "The burst is 100,000 sends a second for 10 seconds across the service: 1,000,000 notifications.",
+    "Cell: a tenth = 10,000 a second for 10 seconds, on top of 200 a second.",
+    "One default database commits about 4,000 writes a second, so in the burst a queue grows by about 6,000 a second and drains in well under 2 minutes.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_burst",
+      "topic": "how fast send requests arrive in the burst",
+      "answer": "About 100,000 a second across the service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 100,000 sends a second in the burst."
+    },
+    {
+      "id": "f_length",
+      "topic": "how long the burst lasts",
+      "answer": "About 10 seconds.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume the burst lasts about 10 seconds."
+    },
+    {
+      "id": "f_ack",
+      "topic": "how fast a send request must be accepted",
+      "answer": "The caller should get an answer within 50 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 50 ms at p99 to accept a send."
+    },
+    {
+      "id": "f_late",
+      "topic": "how late a notification may arrive",
+      "answer": "Within 2 minutes is fine.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume delivery within 2 minutes is fine."
+    },
+    {
+      "id": "f_loss",
+      "topic": "whether a notification may be lost",
+      "answer": "No. Once accepted it must be delivered, and refusing the request is not acceptable either.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume no accepted notification may be lost and none refused."
+    },
+    {
+      "id": "f_channels",
+      "topic": "which channels are used",
+      "answer": "Email and push, through providers we already have.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_twice",
+      "topic": "whether a notification may arrive twice",
+      "answer": "Rarely is tolerable, but we should try not to.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,100 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,100 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "burst_per_s",
+      "low": 70000,
+      "high": 140000
+    },
+    {
+      "id": "burst_total",
+      "low": 700000,
+      "high": 1400000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_queue",
+      "check": "The request is accepted into a queue and delivered by workers.",
+      "guide": "A queue between the service and the slow work, with workers reading it.",
+      "component": "queue",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_once",
+      "check": "Says how a retried delivery avoids sending the same notification twice.",
+      "guide": "An id per notification checked before sending.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_b",
+      "check": "Names writing inline, or sizing the database for the burst, as the alternative and says why not.",
+      "guide": "Paying all month for ten seconds of capacity, or callers timing out.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_lag",
+      "check": "Says how long the backlog takes to drain and that this is acceptable.",
+      "guide": "About 6,000 a second of backlog for 10 seconds, drained within the 2 minutes allowed.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_workers",
+      "check": "Says what happens when workers die mid-send.",
+      "guide": "Messages are redelivered after no acknowledgement; delivery is at least once.",
+      "signal": "failure_thinking"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_accept",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What does the caller get back, and what have you promised by sending it?",
+      "good": "Accepted, not delivered, with an id; the request is stored durably first.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_when",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The last customer in the burst: when do they get theirs?",
+      "good": "After the backlog drains; works it out from arrival and write rates.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "Callers wait for the database. What happens to them in the burst?",
+      "good": "They queue and time out, and their retries add load.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 50,
+        "op": "send"
+      },
+      "question": "A send took {p99} ms at p99 in {case}, against a 50 ms target. What is it waiting for?",
+      "good": "The database's write queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if you added database shards and kept writing inline? When would you choose that?",
+      "good": "When the high rate lasts all day; for a ten second burst it is paid for all month.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_retry",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The email provider fails for five minutes. What happens to those notifications?",
+      "good": "Retry with backoff, then a dead letter queue; other channels are not blocked.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_priority",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A password reset is requested during the sale burst. How long does it wait, and what would you change?",
+      "good": "Behind the whole backlog in one queue; separate queues by priority.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}
