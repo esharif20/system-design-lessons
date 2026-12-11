@@ -17,10 +17,10 @@ import {
   type QueueSettings,
 } from "@/src/labs/queue";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
-import { primary } from "@/src/ui/Button";
 import Counter from "@/src/ui/bits/Counter";
 import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { Choice } from "./controls";
+import { Question } from "./Question";
 import { useQueueRun } from "./useQueueRun";
 
 const SPEED = 4; // simulated seconds per real second
@@ -153,7 +153,7 @@ function Panel({ scene, onRun, onSolved }: { scene: QueueScene; onRun?: (r: Queu
   const restart = (next: QueueSettings) => {
     setSettings(next);
     setEvents(scene.events);
-    if (started) playFrom(0);
+    playFrom(0);
   };
   const set = <K extends keyof QueueSettings>(k: K, v: QueueSettings[K]) => restart({ ...settings, [k]: v });
 
@@ -179,8 +179,8 @@ function Panel({ scene, onRun, onSolved }: { scene: QueueScene; onRun?: (r: Queu
     setClock(0);
   };
 
-  // A switch changed mid-run is an event at that moment; before the run it is just a setting.
-  const flip = (k: "hot" | "dlq", on: boolean) => (started ? act({ kind: k, on }) : set(k, on));
+  // A switch changed mid-run is an event at that moment.
+  const flip = (k: "hot" | "dlq", on: boolean) => act({ kind: k, on });
   const wanted = (k: "hot" | "dlq") => events.reduce((v, e) => (e.kind === k ? e.on : v), settings[k]);
   const hot = wanted("hot");
   const dlqOn = wanted("dlq");
@@ -189,32 +189,28 @@ function Panel({ scene, onRun, onSolved }: { scene: QueueScene; onRun?: (r: Queu
 
   return (
     <div className="grid gap-4 p-4">
-      <div className="grid gap-3">
-        <p className="t-body max-w-[70ch] text-ink">{scene.brief}</p>
-        <fieldset className="grid gap-2">
-          <legend className="t-label mb-2 text-ink">{scene.guess.question}</legend>
-          <div role="radiogroup" aria-label={scene.guess.question} className="flex flex-wrap items-center gap-1.5">
-            {scene.guess.options.map((o) => (
-              <button key={o.value} type="button" role="radio" aria-checked={guess === o.value} disabled={started} onClick={() => setGuess(o.value)} className={`min-h-10 rounded-full border px-4 text-sm transition-colors duration-150 pointer-coarse:min-h-11 disabled:cursor-default motion-reduce:transition-none ${guess === o.value ? "border-accent bg-accent font-medium text-white" : "border-grid-major text-ink enabled:hover:border-ink disabled:text-muted"}`}>
-                {o.label}
-              </button>
-            ))}
-            {!started ? (
-              <button type="button" onClick={go} className={primary("md", "ms-1")}>{guess ? "Run it" : "Run without guessing"}</button>
-            ) : (
-              <button type="button" onClick={reset} className="ms-1 min-h-10 rounded-lg border border-grid-major px-4 text-sm font-medium text-ink hover:border-ink pointer-coarse:min-h-11">Start again</button>
-            )}
-          </div>
-        </fieldset>
-        <div aria-live="polite">
-          {ended && result && (
-            <Answer scene={scene} result={result} verdict={asked && guess ? guess === scene.guess.right : null} />
-          )}
-        </div>
-      </div>
+      <p className="t-body max-w-[70ch] text-ink">{scene.brief}</p>
 
       <div className="grid gap-5 @3xl:grid-cols-[minmax(15rem,17rem)_minmax(0,1fr)]">
-        <div data-lab-controls className="grid min-w-0 content-start gap-4 border-t border-grid-fine pt-4 @3xl:border-t-0 @3xl:pt-0">
+        {/* On a narrow panel the run comes first once it has started: the answer, not the settings. */}
+        <div data-lab-controls className={`grid min-w-0 content-start gap-4 ${started ? "order-last border-t border-grid-fine pt-4 @3xl:order-none @3xl:border-t-0 @3xl:pt-0" : ""}`}>
+          {!started ? (
+            <Question
+              question={scene.guess.question}
+              guess={
+                <div role="radiogroup" aria-label={scene.guess.question} className="flex flex-wrap gap-1.5">
+                  {scene.guess.options.map((o) => (
+                    <button key={o.value} type="button" role="radio" aria-checked={guess === o.value} onClick={() => setGuess(o.value)} className={`min-h-10 rounded-full border px-4 text-sm transition-colors duration-150 pointer-coarse:min-h-11 motion-reduce:transition-none ${guess === o.value ? "border-accent bg-accent font-medium text-white" : "border-grid-major text-ink hover:border-ink"}`}>
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              }
+              run={guess ? "Run it" : "Run without guessing"}
+              onRun={go}
+            />
+          ) : (
+            <>
           {(free || scene.id === "queue-drain") && <Slider label="Consumers" value={settings.consumers} min={1} max={QUEUE_LIMITS.consumers} step={1} show={(v) => `${v}`} onChange={(v) => set("consumers", v)} />}
           {free && (
             <>
@@ -234,26 +230,34 @@ function Panel({ scene, onRun, onSolved }: { scene: QueueScene; onRun?: (r: Queu
             <dt>Commits</dt>
             <dd className="text-ink">Every half second, after the work (at least once)</dd>
           </dl>
+          <button type="button" onClick={reset} className={ACTION}>Start again</button>
+            </>
+          )}
         </div>
 
         <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={!current}>
           {error ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{error}</p>
+          ) : !started ? (
+            <p className="t-ui text-muted">Guess, then press Run: the partitions fill as it plays, and the answer comes here in words.</p>
           ) : !sample || !result ? (
             <p className="t-ui text-muted">Setting up the log…</p>
           ) : (
             <>
+              <div aria-live="polite">
+                {ended && <Answer scene={scene} result={result} verdict={asked && guess ? guess === scene.guess.right : null} />}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" disabled={!started} onClick={() => act({ kind: "kill" })} className={ACTION}>Kill a consumer</button>
-                <button type="button" disabled={!started || alive >= QUEUE_LIMITS.consumers} onClick={() => act({ kind: "add" })} className={ACTION}>Add a consumer</button>
-                <button type="button" disabled={!started} onClick={() => act({ kind: "poison", partition: 1 })} className={ACTION}>Inject a poison message</button>
-                <button type="button" disabled={!started} aria-pressed={hot} onClick={() => flip("hot", !hot)} className={`${ACTION} aria-pressed:border-accent aria-pressed:text-accent`}>Skew the keys</button>
+                <button type="button" onClick={() => act({ kind: "kill" })} className={ACTION}>Kill a consumer</button>
+                <button type="button" disabled={alive >= QUEUE_LIMITS.consumers} onClick={() => act({ kind: "add" })} className={ACTION}>Add a consumer</button>
+                <button type="button" onClick={() => act({ kind: "poison", partition: 1 })} className={ACTION}>Inject a poison message</button>
+                <button type="button" aria-pressed={hot} onClick={() => flip("hot", !hot)} className={`${ACTION} aria-pressed:border-accent aria-pressed:text-accent`}>Skew the keys</button>
               </div>
               <Stage sample={sample} scale={result.samples[result.samples.length - 1].ends} />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <button type="button" disabled={!started || reduced} onClick={() => (t >= seconds ? go() : setPlaying((p) => !p))} className={`${ACTION} min-w-24`}>{moving ? "Pause" : started && t >= seconds ? "Replay" : "Play"}</button>
+                <button type="button" disabled={reduced} onClick={() => (t >= seconds ? go() : setPlaying((p) => !p))} className={`${ACTION} min-w-24`}>{moving ? "Pause" : t >= seconds ? "Replay" : "Play"}</button>
                 <div className="min-w-40 flex-1">
-                  <ElasticSlider startingValue={0} maxValue={horizon} isStepped stepSize={1} value={Math.floor(t)} onChange={(v) => { if (started && v !== Math.floor(t)) { setPlaying(false); setClock(v); } }} disabled={!started} valuePosition="none" ariaLabel="Time in the run" formatValue={(v) => `${v} seconds`} rangeColor="var(--ink)" thumb style={{ width: "100%" }} />
+                  <ElasticSlider startingValue={0} maxValue={horizon} isStepped stepSize={1} value={Math.floor(t)} onChange={(v) => { if (v !== Math.floor(t)) { setPlaying(false); setClock(v); } }} valuePosition="none" ariaLabel="Time in the run" formatValue={(v) => `${v} seconds`} rangeColor="var(--ink)" thumb style={{ width: "100%" }} />
                 </div>
                 <span className="t-caption num w-24 text-end">{secs(t)} of {horizon} s</span>
               </div>
