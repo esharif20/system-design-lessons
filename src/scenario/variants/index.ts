@@ -1,5 +1,6 @@
 // GH-89: which capstones vary, and the one place a variant id becomes a variant scenario.
 import { LEVELS, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
+import { modelBill } from "./aiAssistant";
 import { redirectStorm, runawayClient, saleEmail } from "./classics";
 import { prefixSurge } from "./autocomplete";
 import { flushBurst, writeWall } from "./classicsNext";
@@ -31,6 +32,7 @@ export const VARIANTS: Record<string, VariantSpec> = {
   ...atEveryLevel("slice.notifications.sale-email", saleEmail),
   ...atEveryLevel("slice.consistent-hashing.write-wall", writeWall),
   ...atEveryLevel("slice.metrics-monitoring.flush-burst", flushBurst),
+  ...atEveryLevel("slice.ai-assistant.model-bill", modelBill),
 };
 
 // What the page shows about the variant in play; absent for a scenario without knobs.

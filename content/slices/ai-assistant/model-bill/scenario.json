@@ -1,0 +1,463 @@
+{
+  "id": "slice.ai-assistant.model-bill",
+  "book": "slices",
+  "kind": "ai_native",
+  "product": {
+    "id": "ai-assistant",
+    "title": "AI support assistant"
+  },
+  "slice": {
+    "id": "model-bill",
+    "title": "The model bill"
+  },
+  "title": "The model bill",
+  "timeLimitMin": 35,
+  "briefMd": "Our support assistant answers customers' questions with a large language model. People like it, but answers are slow at the busiest hour and the model bill has become the biggest line in the budget. Design how a question reaches a model and comes back, so answers stay quick and the bill comes down.",
+  "contextMd": "- The operations: a **simple** question (where is my order, how do I reset my password) and a **hard** one (a refund, a dispute, anything that needs reasoning over the customer's account).\n- The app already knows which kind a question is: the customer picks a topic before typing.\n- Accounts, order history and the chat window already exist.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "api_gateway",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker",
+    "llm_call"
+  ],
+  "estimates": [
+    {
+      "id": "questions_per_s",
+      "label": "Questions a second at the busiest hour",
+      "unit": "questions/s"
+    },
+    {
+      "id": "big_bill",
+      "label": "Monthly bill if every question goes to the large model",
+      "unit": "$/month"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "busy-hour",
+      "label": "The busiest hour: 20 questions a second",
+      "load": {
+        "rps": 20,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "simple",
+            "share": 0.8,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ]
+          },
+          {
+            "name": "hard",
+            "share": 0.2,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "simple_p99",
+          "kind": "p99_below",
+          "op": "simple",
+          "ms": 3000
+        },
+        {
+          "id": "hard_p99",
+          "kind": "p99_below",
+          "op": "hard",
+          "ms": 12000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "one-model",
+      "rank": 1,
+      "title": "Every question to the large model",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 2,
+              "serviceMs": 1
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "big",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {},
+            "label": "Large model"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_big",
+            "from": "app",
+            "to": "big",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "One model, one prompt, the best answers. But each answer takes about 4.5 s and costs about $0.006, and most questions did not need it. At 20 a second the provider's limit of 50 calls in flight is full, so questions wait in line for a minute, and the bill is several times the budget."
+    },
+    {
+      "id": "answer-cache",
+      "rank": 2,
+      "title": "Cache answers in front of the large model",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 2,
+              "serviceMs": 1
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Answer cache"
+          },
+          {
+            "id": "big",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {},
+            "label": "Large model"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_cache",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_big",
+            "from": "app",
+            "to": "big",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "missOf": "e_app_cache"
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The fix that saved the URL shortener. A cache cuts the bill, because a hit never reaches the model. But questions about one customer's account rarely repeat, and every miss is still a 4.5 s call to the large model, so the slowest simple questions stay well over 3 s."
+    },
+    {
+      "id": "routed",
+      "rank": 3,
+      "title": "Route each kind of question to its own model",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 2,
+              "serviceMs": 1
+            },
+            "label": "Assistant service"
+          },
+          {
+            "id": "small",
+            "type": "llm_call",
+            "profile": "gemini_flash_lite",
+            "params": {},
+            "label": "Small model"
+          },
+          {
+            "id": "big",
+            "type": "llm_call",
+            "profile": "claude_sonnet",
+            "params": {},
+            "label": "Large model"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_small",
+            "from": "app",
+            "to": "small",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "simple"
+            ]
+          },
+          {
+            "id": "e_app_big",
+            "from": "app",
+            "to": "big",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "hard"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Simple questions go to a small, fast, cheap model: about 1.2 s and $0.0002 each. Only hard ones pay for the large model. Four in five questions get cheaper and faster, and the large model's line is short enough that hard ones stay inside 12 s.\n\nWhat the run cannot judge: answer quality. To the simulator a model is a time and a price, so sending every question to the small model would pass too, and cost even less. Hard questions go to the large model because the small one gets them wrong too often. That is a judgement you make and defend, not a number the run checks."
+    }
+  ],
+  "probes": [
+    {
+      "id": "slow-provider",
+      "label": "Slow the models down",
+      "failures": [
+        {
+          "nodeId": "big",
+          "nodeType": "llm_call",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "slow",
+          "factor": 2
+        }
+      ],
+      "lessonMd": "A provider having a slow afternoon doubles every answer's time and fills its limit on calls in flight. Say what the customer sees, and whether you would fall back to the other model."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 1,
+    "noteMd": "The run is the whole service at its busiest hour: 20 questions a second. A model is a time and a price per call here; the run cannot tell a good answer from a bad one."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: answer a simple question, and answer a hard one.",
+      "useCases": [
+        "Answer a simple question",
+        "Answer a hard question"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say which model answers each kind of question and why.",
+      "costCapUsd": 85000
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from simple questions, hard questions, handing over to a person, and keeping the conversation's history, and say which one you will go deep on.",
+      "useCases": [
+        "Answer a simple question",
+        "Answer a hard question",
+        "Hand over to a person",
+        "Keep the conversation's history"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to routing, what it costs, and why you chose yours.",
+      "costCapUsd": 85000
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Answer a simple question",
+        "Answer a hard question",
+        "Hand over to a person",
+        "Keep the conversation's history"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: cost per answer, the provider's limit, and how you would know the small model is good enough.",
+      "costCapUsd": 85000
+    }
+  },
+  "pairs": [
+    {
+      "id": "route-or-small",
+      "a": {
+        "title": "Route: the small model for simple questions, the large one for hard",
+        "md": "Two models, chosen by the topic the customer picked. Hard questions get the better answer, at about thirty times the price of a simple one."
+      },
+      "b": {
+        "title": "The small model for everything",
+        "md": "One cheap, fast model. The bill falls to about a seventh of routing's and every answer is quick."
+      },
+      "flipFact": "f_quality",
+      "flipMd": "The run passes B, and more cheaply, because it cannot judge an answer. Here the small model gets refunds and disputes wrong too often, and a wrong refund costs more than the call saved, so A is right. B suits a product whose hard questions the small model answers well enough, which you would show with an evaluation set, not with this run.",
+      "patch": []
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    },
+    {
+      "label": "Anthropic: model pricing",
+      "url": "https://www.anthropic.com/pricing"
+    },
+    {
+      "label": "Google: Gemini API pricing",
+      "url": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    {
+      "label": "Anthropic: API rate limits",
+      "url": "https://docs.anthropic.com/en/api/rate-limits"
+    }
+  ]
+}
