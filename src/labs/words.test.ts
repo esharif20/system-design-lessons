@@ -5,6 +5,10 @@ it("says a share as the nearest simple fraction", () => {
   expect(inWords(0.74)).toBe("three in four");
   expect(inWords(0.5)).toBe("one in two");
   expect(inWords(0.9)).toBe("nine in ten");
+  // Never overstated: between simple fractions, the tenth below with "about".
+  expect(inWords(0.85)).toBe("about eight in ten");
+  expect(inWords(0.95)).toBe("about nine in ten");
+  expect(inWords(0.05)).toBe("fewer than one in ten");
   expect(inWords(0.99)).toBe("almost every");
   expect(inWords(0.01)).toBe("almost no");
 });
@@ -18,6 +22,13 @@ it("compares a guess in points", () => {
   expect(guessLine(0.9, 0.74)).toBe("You guessed 90%: the real cache did worse by 16 points.");
   expect(guessLine(0.73, 0.74)).toBe("You guessed 73%: close.");
 });
+it("says 74, 85 and 95% honestly in the headline sentence", async () => {
+  const { hitWords } = await import("./words");
+  expect(hitWords(0.74)).toBe("Three in four reads skip the database.");
+  expect(hitWords(0.85)).toBe("About eight in ten reads skip the database.");
+  expect(hitWords(0.95)).toBe("About nine in ten reads skip the database.");
+});
+
 it("capitalises the words", async () => { const { hitWords } = await import("./words"); expect(hitWords(0.74)).toBe("Three in four reads skip the database."); });
 
 it("says LSM write amplification and Postgres rows in words", async () => {
