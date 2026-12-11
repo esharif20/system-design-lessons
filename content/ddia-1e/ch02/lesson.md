@@ -63,7 +63,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 2.3: Objects in code, tables in the database
 
-**Scene.** `resume` (S2). A profile card (photo, name, jobs, schools, links) on the left. It shreds into tables on the right: users, positions, education and contact_info joined by user_id, plus regions and industries lookups.
+**Scene.** `resume` (S2). A profile card (photo, name, jobs, schools, links) on the left. It shreds into readable rows in users, positions, education and contact_info, every row keyed by user_id 251, with a query counter; a switch nests the rows back into one document and the count drops to one.
 
 **Text.** Your code holds a profile as one object, but tables split it into rows across several tables. That gap between objects and tables is the **impedance mismatch**. ORM frameworks cut the boilerplate without closing it.
 

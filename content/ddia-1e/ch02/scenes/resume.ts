@@ -20,6 +20,16 @@ const entities: Entity[] = [
     explain: { line: "A table of the places people studied", why: ["People often have more than one school in their past.", "Each is a separate row that points back to the user."], ref: MISMATCH } },
   { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3,
     explain: { line: "A table of ways to reach each person", why: ["A person may list several, so they live in separate rows.", "Rebuilding the full profile means fetching these too."], ref: MISMATCH } },
+  // The shred step's readable tables: Figure 2-1's rows for user 251, two cells a row (key, value),
+  // the user_id cells lit as the foreign key that ties them together. Values shortened to fit.
+  { id: "tu", kind: "cells", variant: "page", rows: 1, cells: 2, scale: 1.3, at: [3.8, 4], label: "users", priority: 4,
+    explain: { line: "One row: user 251, Bill Gates", why: ["The single-valued facts about a person live here.", "Every other table points back with user_id 251."], ref: MISMATCH } },
+  { id: "tp", kind: "cells", variant: "page", rows: 2, cells: 4, scale: 1.3, at: [4.4, 11.8], label: "positions", priority: 3,
+    explain: { line: "Two rows, one per job, each tagged user_id 251", why: ["One person has many jobs, so each is its own row.", "Reading them back needs a query or join on user_id."], ref: MISMATCH } },
+  { id: "te", kind: "cells", variant: "page", rows: 2, cells: 4, scale: 1.3, at: [8, 8.2], label: "education", priority: 3,
+    explain: { line: "Two rows, one per school, each tagged user_id 251", why: ["Many schools per person means many rows.", "The profile is only whole again once these are joined in."], ref: MISMATCH } },
+  { id: "tc", kind: "cells", variant: "page", rows: 2, cells: 4, scale: 1.3, at: [11.6, 4.6], label: "contact_info", priority: 3,
+    explain: { line: "Two rows of ways to reach user 251", why: ["A blog and a Twitter handle, one row each.", "A fourth query, or join, to rebuild the profile."], ref: MISMATCH } },
   // Example 2-1: the same profile as one JSON document, where the users table stood.
   { id: "disk", kind: "cells", variant: "log", rows: 1, cells: 14, at: [3, 3.5], label: "On disk: one string", priority: 4,
     explain: { line: "The résumé as stored: one run of bytes", why: ["One read brings the whole profile in: that is locality.", "An edit that keeps the size can be written in place; one that grows it cannot."], ref: TODAY } },
@@ -37,6 +47,10 @@ export const LOCALITY = { "doc.bytes": 2_000, "field.bytes": 40, "grow.bytes": 2
 
 const links: Link[] = [
   { id: "a-u", from: "app", to: "users", ops: ["read"], bend: "direct" },
+  { id: "a-tu", from: "app", to: "tu", ops: ["read"], bend: "direct" },
+  { id: "tu-tp", from: "tp", to: "tu", ops: ["read"] },
+  { id: "tu-te", from: "te", to: "tu", ops: ["read"], bend: "direct" },
+  { id: "tu-tc", from: "tc", to: "tu", ops: ["read"] },
   // Foreign keys point from each one-to-many row back to its user, as in Figure 2-1.
   { id: "u-p", from: "positions", to: "users", ops: ["read"] },
   { id: "u-e", from: "education", to: "users", ops: ["read"], bend: "direct" },
@@ -47,6 +61,14 @@ const links: Link[] = [
 ];
 
 const TABLES = ["app", "users", "positions", "education", "contact"];
+const SHRED = ["app", "tu", "tp", "te", "tc"];
+const FK = [0, 2]; // the user_id cell of each row
+const SHRED_CELLS = {
+  tu: { text: ["251", "Bill"], lit: [0] },
+  tp: { text: ["251", "Co-chair", "251", "Co-founder"], lit: FK },
+  te: { text: ["251", "Harvard", "251", "Lakeside"], lit: FK },
+  tc: { text: ["251", "blog", "251", "twitter"], lit: FK },
+};
 const TABLE_LINKS = { "a-u": "active", "u-p": "active", "u-e": "active", "u-c": "active" } as const;
 
 export const resume: SceneSpec = {
@@ -62,19 +84,38 @@ export const resume: SceneSpec = {
       name: "Shredded",
       title: "Your profile, shredded into tables",
       tag: "problem",
-      show: TABLES,
-      links: { ...TABLE_LINKS },
-      linkTags: { "a-u": "ORM" },
-      tags: { users: "user_id 251", positions: "user_id 251", education: "user_id 251", contact: "user_id 251" },
-      camera: { focus: TABLES, phoneFocus: ["app", "users", "education"] },
+      show: SHRED,
+      links: { "a-tu": "active", "tu-tp": "active", "tu-te": "active", "tu-tc": "active" },
+      flows: (["a-tu", "tu-tp", "tu-te", "tu-tc"] as const).map((link) => ({ link, op: "read" as const, rate: "rps", quiet: true })),
+      linkTags: { "a-tu": "ORM", "tu-tp": "user_id", "tu-te": "user_id", "tu-tc": "user_id" },
+      cells: SHRED_CELLS,
+      chips: [{ id: "q", label: "Queries to rebuild the profile", metric: "queries.tables", format: "int", level: "warn" }],
+      camera: { focus: SHRED, phoneFocus: ["app", "tu", "te"] },
+      whatIf: {
+        label: "Store it as",
+        base: "Shredded rows",
+        options: [
+          {
+            id: "nest", label: "One nested document", ref: MISMATCH,
+            note: "Fold the rows back into one JSON tree: jobs, schools and contacts nest under the user, and one query fetches it all.",
+            show: ["app", "doc"],
+            links: { "a-doc": "active" },
+            flows: [{ link: "a-doc", op: "read", rate: "rps", quiet: true }],
+            rows: { doc: 8 },
+            linkTags: {},
+            tags: { doc: "nested tree" },
+            chips: [{ id: "q", label: "Queries to rebuild the profile", metric: "queries.doc", format: "int" }],
+          },
+        ],
+      },
       body: [
         "Take one profile, the book's résumé: a name, several jobs, several schools and contact details.",
-        "In tables it is split into rows across several tables, which is **shredding**.",
+        "In tables it is split into rows across four tables, tied by user_id 251, which is **shredding**; nest it and count the queries.",
         "That gap between your object and the tables is the **impedance mismatch**; ORM frameworks shrink the boilerplate without closing it.",
         "Is there a shape that matches the object?",
       ],
       callout: { kind: "key", text: "Object code and relational tables do not line up, so some translation is always needed." },
-      changed: [{ sign: "+", text: "Four tables, each row tagged with user_id 251" }],
+      changed: [{ sign: "+", text: "Four readable tables, each row keyed by user_id 251; a switch nests them into one document" }],
     }),
     step({
       id: "document",
