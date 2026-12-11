@@ -64,3 +64,16 @@ it("does not rerun when the parent passes an equal workload again", async () => 
   await new Promise((r) => setTimeout(r, 300));
   expect(sent.length).toBe(before);
 });
+
+it("guided: asks for a guess first, runs nothing until Run, then answers in words", async () => {
+  render(<LsmLab workload={workload} start={{ memtableKeys: 500 }} controls={["compaction", "compactionRate"]} guided />);
+  expect(screen.getByText(/For each byte it writes, how many bytes will this engine write to disk\?/)).toBeTruthy();
+  expect(screen.getByRole("slider", { name: "Your guess at the write amplification" })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 200));
+  expect(sent).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Run it" }));
+  await screen.findByText(/^\d+(\.\d)?×: each byte you wrote reached disk about \d+ times?\.$/, undefined, { timeout: 3000 });
+  expect(screen.getByText(/^You guessed 2\.0×/)).toBeTruthy();
+  // Bandwidth is an advanced setting, folded under More settings.
+  expect(screen.getByText("Compaction bandwidth").closest("details")).toBeTruthy();
+});

@@ -189,6 +189,7 @@ function PgSection({ solved, mark }: { solved: string[]; mark: (id: string) => v
         lab={challenge?.lab ?? FREE_PG}
         queries={challenge ? undefined : FREE_QUERIES}
         custom={!challenge}
+        guided={!challenge}
         autoload={loaded}
         onLoaded={() => setLoaded(true)}
         onRun={onRun}
@@ -221,7 +222,7 @@ function LsmSection({ solved, mark }: { solved: string[]; mark: (id: string) => 
       </div>
       <Tabs label="LSM lab" tabs={[{ id: FREE, title: "Free play" }, ...LSM_CHALLENGES]} current={tab} solved={solved} onPick={(id) => { setTab(id); setDone(null); }} />
       {challenge && <Brief brief={challenge.brief} done={done} />}
-      <LsmLab key={tab} workload={lab.workload} start={lab.start} controls={lab.controls} onRun={onRun} title={challenge ? challenge.title : "Free play"} />
+      <LsmLab key={tab} workload={lab.workload} start={lab.start} controls={lab.controls} guided={!challenge} onRun={onRun} title={challenge ? challenge.title : "Free play"} />
     </section>
   );
 }

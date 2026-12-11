@@ -31,3 +31,25 @@ export function guessLine(guess: number, measured: number): string {
   if (Math.abs(d) <= 3) return `You guessed ${pct(guess)}: close.`;
   return `You guessed ${pct(guess)}: the real cache did ${d > 0 ? "better" : "worse"} by ${Math.abs(d)} points.`;
 }
+
+const nf = new Intl.NumberFormat("en-GB");
+const times = (v: number) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}×`;
+
+// LSM: "4.2×: each byte you wrote reached disk about 4 times."
+export const ampWords = (amp: number) => `${times(amp)}: each byte you wrote reached disk about ${Math.max(1, Math.round(amp))} ${Math.round(amp) === 1 ? "time" : "times"}.`;
+export function ampGuessLine(guess: number, measured: number): string {
+  if (Math.abs(guess - measured) / measured <= 0.15) return `You guessed ${times(guess)}: close.`;
+  return `You guessed ${times(guess)}: the engine wrote ${measured > guess ? "more" : "less"} than that.`;
+}
+
+// Postgres: rows read against rows returned, said as a share of the table.
+export function rowsWords(read: number, returned: number, rows: number): string {
+  const whole = read >= rows * 0.95;
+  return `Postgres read ${whole ? "every one of the" : ""}${whole ? " " : ""}${nf.format(read)} rows to return ${nf.format(returned)}${whole ? ": the whole table." : `: ${read <= returned * 2 ? "little more than it needed." : `${inWords(read / rows)} of the table.`}`}`;
+}
+export type RowsGuess = "returned" | "some" | "all";
+export function rowsGuessRight(guess: RowsGuess, read: number, returned: number, rows: number): boolean {
+  const all = read >= rows * 0.95;
+  const few = read <= Math.max(returned * 2, returned + 50);
+  return guess === "all" ? all : guess === "returned" ? few : !all && !few;
+}
