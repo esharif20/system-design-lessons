@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { primary } from "@/src/ui/Button";
 import { useMemo, useState } from "react";
 import { RevisitPills } from "./RevisitPills";
@@ -101,7 +102,7 @@ export function ScenarioShell({ scenario }: { scenario: ScenarioView }) {
       <header className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-grid-major bg-paper py-2 lg:grid-cols-[1fr_auto_1fr] ${EDGE}`}>
         {/* A slice (GH-93) has no chapter: it goes back to the slice list. */}
         {scenario.chapter === undefined ? (
-          <a href="/practice/slices" className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the round and go back to the slices">← Slices</a>
+          <Link href="/practice/slices" className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the round and go back to the slices">← Slices</Link>
         ) : (
           <a href={`/books/${scenario.book}/${scenario.chapter}`} className="flex min-h-11 items-center justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline" aria-label="Leave the scenario and go back to the chapter">← Chapter</a>
         )}

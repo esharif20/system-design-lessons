@@ -34,7 +34,7 @@ describe("the contract", () => {
 
 describe.each(slices.map((s) => [s.id, s] as const))("%s", (base, authored) => {
   const { product, slice } = parseSliceId(`${base}.mid`);
-  const rank = (r: { rank: number }[]) => [...r].sort((a, b) => a.rank - b.rank);
+  const rank = <T extends { rank: number }>(r: T[]) => [...r].sort((a, b) => a.rank - b.rank);
   const worst = rank(authored.referenceSolutions)[0];
   const best = rank(authored.referenceSolutions).at(-1)!;
 

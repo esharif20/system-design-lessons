@@ -72,6 +72,7 @@ export type SubmitPort = {
   estimates: Record<string, string>;
   submitted: boolean;
   onSubmitted: (sessionId: string | null) => void; // null: submitted signed out, no session
+  onGraph?: (graph: DesignGraph, labelOf: (nodeId: string) => string) => void; // GH-93: build mode runs the board itself
 };
 
 export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; step: Step; port: SubmitPort }) {
@@ -186,6 +187,9 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   // Interview: the board reader's suggestions wait until the learner has run (GH-94).
   const [ran, setRan] = useState(false);
   const readBack = useBoardReadBack({ elements, graph, ops: scenario.testCases[0]?.load.operations ?? [], board: `scenario:${scenario.id}`, labelOf: label, patch: (id, fn) => handle.current?.patch(id, fn), interview: true, ran });
+  // GH-93: a host that runs the design itself (slice build mode) hears of every change to it.
+  const tellHost = port.onGraph;
+  useEffect(() => { tellHost?.(graph, label); }, [tellHost, graph, label]);
   const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
   const model = useMemo(() => (domain ? boardToModel(elements, domain) : null), [elements, domain]);
   const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
