@@ -18,8 +18,10 @@ export function indexShapesMetrics(_slider: number): Metrics {
     "idx.count": 2,
     "phone.surname": 3,
     "phone.first": 1000,
-    "map.band": 15,
-    "map.rect": 9,
+    "map.band": 11, // pins in rows 1-3 of our example map (MAP_COUNTS.band)
+    "map.rect": 7, // pins inside the rectangle (MAP_COUNTS.rect)
+    "map.bandN": 7, // the rectangle moved north: pins in rows 0-1
+    "map.rectN": 4, // and inside it
     "edit.distance": 1,
   };
 }
@@ -66,8 +68,22 @@ const links: Link[] = [
 ];
 
 const ROWS = ["r1", "r2", "r3", "r4", "r5", "r6"];
-const BAND = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
-const RECT = [6, 7, 8, 11, 12, 13, 16, 17, 18];
+// Our example map: a 5 by 5 grid, latitude down the rows and longitude across the columns, with a
+// restaurant pin in some cells. A query rectangle covers rows r0-r1 and columns c0-c1; a latitude-only
+// index reads every pin in those rows (the band), and pins outside the columns are wasted checks.
+export const PINS = [0, 2, 4, 5, 6, 8, 9, 11, 12, 13, 15, 17, 18, 19, 21, 23, 24];
+const cellsIn = (r0: number, r1: number, c0: number, c1: number) => Array.from({ length: 25 }, (_, i) => i).filter((i) => Math.floor(i / 5) >= r0 && Math.floor(i / 5) <= r1 && i % 5 >= c0 && i % 5 <= c1);
+const BAND = cellsIn(1, 3, 0, 4);
+const RECT = cellsIn(1, 3, 1, 3);
+const BAND_N = cellsIn(0, 1, 0, 4);
+const RECT_N = cellsIn(0, 1, 0, 2);
+const pinned = (cells: number[]) => cells.filter((i) => PINS.includes(i));
+const PIN_TEXT = Array.from({ length: 25 }, (_, i) => (PINS.includes(i) ? "●" : ""));
+// Matches lit; with a latitude-only index, the band's other pins are read and thrown away (bad).
+export const mapView = (band: number[], rect: number[], spatial: boolean) => ({
+  n: 25, text: PIN_TEXT, lit: pinned(rect), bad: spatial ? [] : pinned(band).filter((i) => !rect.includes(i)),
+});
+export const MAP_COUNTS = { band: pinned(BAND).length, rect: pinned(RECT).length, bandN: pinned(BAND_N).length, rectN: pinned(RECT_N).length };
 
 export const indexShapes: SceneSpec = {
   id: "index-shapes",
@@ -217,8 +233,8 @@ export const indexShapes: SceneSpec = {
       camera: { focus: ["query", "map"] },
       links: { "q-map": "active" },
       flows: [{ link: "q-map", op: "read", rate: "rps" }],
-      cells: { map: { n: 25, lit: BAND } },
-      tags: { map: "latitude band" },
+      cells: { map: mapView(BAND, RECT, false) },
+      tags: { map: "rows: latitude · columns: longitude", query: "rectangle: centre" },
       chips: [{ id: "read", label: "Restaurants checked (example)", metric: "map.band", format: "int", level: "warn" }],
       whatIf: {
         label: "The map's index",
@@ -231,9 +247,33 @@ export const indexShapes: SceneSpec = {
             show: ["query", "rtree", "map"],
             links: { "rtree-map": "active", "q-map": "idle" },
             flows: [{ link: "rtree-map", op: "read", rate: "rps" }],
-            cells: { map: { n: 25, lit: RECT } },
-            tags: { map: "rectangle only" },
+            cells: { map: mapView(BAND, RECT, true) },
+            tags: { map: "rectangle only", query: "rectangle: centre" },
             chips: [{ id: "read", label: "Restaurants checked (example)", metric: "map.rect", format: "int" }],
+            ref: SEC.MULTI,
+          },
+          {
+            id: "north",
+            label: "Move north, latitude only",
+            note: "With the rectangle moved north-west, the latitude index now reads rows 0 and 1 whole, {map.bandN} pins, to find the {map.rectN} inside the rectangle.",
+            show: ["query", "map"],
+            links: { "q-map": "active" },
+            flows: [{ link: "q-map", op: "read", rate: "rps" }],
+            cells: { map: mapView(BAND_N, RECT_N, false) },
+            tags: { map: "latitude band, rows 0 and 1", query: "rectangle: north-west" },
+            chips: [{ id: "read", label: "Restaurants checked (example)", metric: "map.bandN", format: "int", level: "warn" }],
+            ref: SEC.MULTI,
+          },
+          {
+            id: "north-rtree",
+            label: "Move north, R-tree",
+            note: "The R-tree prunes to the rectangle's boxes wherever it moves: {map.rectN} pins checked.",
+            show: ["query", "rtree", "map"],
+            links: { "rtree-map": "active", "q-map": "idle" },
+            flows: [{ link: "rtree-map", op: "read", rate: "rps" }],
+            cells: { map: mapView(BAND_N, RECT_N, true) },
+            tags: { map: "rectangle only", query: "rectangle: north-west" },
+            chips: [{ id: "read", label: "Restaurants checked (example)", metric: "map.rectN", format: "int" }],
             ref: SEC.MULTI,
           },
         ],
