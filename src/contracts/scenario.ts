@@ -245,6 +245,10 @@ export const ScenarioPublic = z
   simScale: SimScale.optional(),
   pairs: z.array(Pair).default([]),
   sources: z.array(Source).default([]),
+  // GH-104: a constraint shift for the smallest-fix call: scale one op, and the fewest graph changes a fix needs.
+  shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive() }).optional(),
+  // GH-106: a disguised twin teaches this slice's lesson under another story; the reveal names it.
+  disguise: z.object({ revealsAs: z.string() }).optional(),
 })
   .superRefine((s, ctx) => {
     const isSlice = !!s.product;
@@ -344,6 +348,7 @@ export const ScenarioHidden = z.object({
       guide: z.string(), // what a pass looks like; for the grader, never shown before submit
       component: ComponentType.optional(), // check is about this kind of component; the grader names the node
       signal: ReviewSignal.optional(), // GH-87: which interview signal a pass is evidence of, for Review
+      bars: z.object({ mid: z.string().optional(), senior: z.string().optional(), staff: z.string().optional() }).optional(), // GH-105: what a pass looks like at each level
     }),
   ),
   // Model scenarios: what the data model must do. With `code`, code marks it from the counts (ADR
