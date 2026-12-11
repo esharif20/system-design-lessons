@@ -354,3 +354,8 @@ M14 landed on main cf6477c (11 Dec 2026 14:15): slices video-streaming/play-posi
 GH-98 (11 Dec 2026): corpus 28 real drawings (10 held out). After general reader fixes: visible 16/18 same verdict+bottleneck, held-out 7/10; tier 1 28/28; cards right 96%. Reports .tsf/review/drawing-acceptance.md and .tsf/review/heldout/*.md. Queue utilisation fixed in both engines (7a6c3f9, c103316). Not released yet: cards + queue fix + reader rules need the owner's yes.
 
 GH-99 released 11 Dec 17:54 with GH-100 (URL shortener, rate limiter, notifications). GH-101 (sharding write-wall, metrics flush-burst, search autocomplete) on main 16929b6 with ladder order; awaiting the owner's release yes. All lanes closed.
+
+## M15 batch 3 (GH-102)
+lane sv: GH-102 part A (owns src/sim/**, content/slices/unique-id-generator/**) — Opus
+lane g2: GH-102 part B (owns content/slices/<new products>/**, .tsf/research/classics-gate-2.md, src/content/slices.test.ts additions only) — Opus
+Lead adds SLICE_LADDER entries in src/content/slices.ts at landing.
