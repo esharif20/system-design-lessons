@@ -69,7 +69,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
   const onEntity = useCallback((e: EntitySelection) => {
     setEntity(e);
     setDismissed(null);
-    if (e && window.matchMedia("(min-width: 1024px)").matches) requestAnimationFrame(() => handle.current?.keepClear?.(e.elementId, INSPECTOR_PX));
+    if (e && window.matchMedia?.("(min-width: 1024px)").matches) requestAnimationFrame(() => handle.current?.keepClear?.(e.elementId, INSPECTOR_PX));
   }, []);
 
   const model = useMemo(() => boardToModel(elements, domain), [elements, domain]);

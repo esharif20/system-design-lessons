@@ -384,4 +384,4 @@ function stale0(ran: DesignGraph, now: DesignGraph) {
 }
 
 // Phones keep labels readable rather than fitting a long design into 390px.
-const phoneZoom = () => (window.matchMedia("(min-width: 1024px)").matches ? undefined : 0.6);
+const phoneZoom = () => (window.matchMedia?.("(min-width: 1024px)").matches === false ? 0.6 : undefined);
