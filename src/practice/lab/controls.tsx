@@ -85,7 +85,7 @@ export function ValueStepper<T>({ label, values, value, show, onChange, hint, pa
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => (e.key === "Enter" ? commit() : draft === null && key(e))}
-            className="num min-w-0 flex-1 bg-transparent text-center text-base font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent sm:text-sm"
+            className="num w-0 min-w-0 flex-1 bg-transparent text-center text-base font-medium text-ink focus-visible:outline-2 focus-visible:outline-accent sm:text-sm"
           />
         ) : (
           <div

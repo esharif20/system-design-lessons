@@ -45,7 +45,7 @@ function useSolved() {
 export function LabsIndex() {
   const { solved, mark } = useSolved();
   return (
-    <div className="grid gap-12">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-12">
       <CacheSection solved={solved} mark={mark} />
       <PgSection solved={solved} mark={mark} />
       <LsmSection solved={solved} mark={mark} />
@@ -106,7 +106,7 @@ function CacheSection({ solved, mark }: { solved: string[]; mark: (id: string) =
     [challenge, mark],
   );
   return (
-    <section aria-labelledby="cache-lab" className="grid gap-4">
+    <section aria-labelledby="cache-lab" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <h2 id="cache-lab" className="t-h3">Cache eviction</h2>
         <p className="t-ui mt-1 max-w-[70ch] text-muted">A cache holds some keys and evicts one when it is full. Replay 200,000 seeded reads through LRU, LFU or FIFO and watch what the hit rate really is for a size, rather than assuming one.</p>
@@ -134,7 +134,7 @@ function PgSection({ solved, mark }: { solved: string[]; mark: (id: string) => v
     [challenge, mark],
   );
   return (
-    <section aria-labelledby="pg-lab" className="grid gap-4">
+    <section aria-labelledby="pg-lab" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <h2 id="pg-lab" className="t-h3">Indexes in Postgres</h2>
         <p className="t-ui mt-1 max-w-[70ch] text-muted">An index is a second copy of some columns, kept in an order that makes a lookup quick. Add one, take it away, and read what Postgres did: which plan it chose, how many rows it read and how many pages it touched.</p>
@@ -171,7 +171,7 @@ function LsmSection({ solved, mark }: { solved: string[]; mark: (id: string) => 
     [challenge, mark],
   );
   return (
-    <section aria-labelledby="lsm-lab" className="grid gap-4">
+    <section aria-labelledby="lsm-lab" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <h2 id="lsm-lab" className="t-h3">Log-structured storage</h2>
         <p className="t-ui mt-1 max-w-[70ch] text-muted">An LSM-tree writes to memory, flushes sorted files to disk and merges them in the background. Run a seeded workload through a small, real engine and watch the files flush and merge, then count what it cost: bytes written, disk reads per get, and compaction still waiting.</p>

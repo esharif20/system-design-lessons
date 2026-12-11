@@ -59,7 +59,7 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
   const lsmOnly = (c: LsmControl) => has(c) && !btree;
 
   return (
-    <section aria-label="LSM lab" className="rounded-[10px] border border-grid-major bg-paper">
+    <section aria-label="LSM lab" data-lab="lsm" className="@container min-w-0 rounded-[10px] border border-grid-major bg-paper">
       <header className="flex items-start justify-between gap-3 border-b border-grid-major px-4 py-3">
         <div>
           <h3 className="t-title text-ink">{title}</h3>
@@ -71,8 +71,8 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
           </button>
         )}
       </header>
-      <div className="grid gap-5 p-4 lg:grid-cols-[17rem_1fr]">
-        <div className="grid content-start gap-4">
+      <div className="grid gap-5 p-4 @3xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+        <div data-lab-controls className="grid min-w-0 content-start gap-4">
           {has("engine") && <Choice label="Storage engine" value={config.engine} onChange={(v) => set("engine", v)} options={[{ value: "lsm", label: "LSM-tree" }, { value: "btree", label: "B-tree" }]} hint={btree ? "Overwrites pages in place." : "Appends, then merges in the background."} />}
           {lsmOnly("compaction") && <Choice label="Compaction" value={config.compaction} onChange={(v) => set("compaction", v)} options={[{ value: "tiered", label: "Size-tiered" }, { value: "levelled", label: "Levelled" }]} hint={config.compaction === "tiered" ? `Waits for ${config.fanout} similar-sized SSTables, then merges them into one.` : `Keeps one sorted run per level, each level about ${config.fanout} times the last.`} />}
           {lsmOnly("memtableKeys") && <ValueStepper label="Memtable size" values={MEMTABLE} value={config.memtableKeys} show={(v) => `${nf.format(v)} keys`} onChange={(v) => set("memtableKeys", v)} hint="Writes held in memory before they are flushed to an SSTable." />}
@@ -81,7 +81,7 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
           {has("pageBytes") && btree && <ValueStepper label="Page size" values={PAGES} value={config.pageBytes} show={(v) => `${v / 1024} KB`} onChange={(v) => set("pageBytes", v)} hint="A B-tree rewrites one whole page for each update." />}
           <Workload w={workload} />
         </div>
-        <div className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
+        <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
           {state.status === "dead" || state.status === "error" ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{state.message}</p>
           ) : run?.config.engine === "btree" ? (
@@ -349,7 +349,7 @@ function Debt({ frames, upto }: { frames: LsmResult["frames"]; upto: number }) {
   const d = shown.map((f, i) => `${i ? "L" : "M"}${((i / Math.max(1, POINTS - 1)) * W).toFixed(1)},${(H - 2 - (f.debtBytes / peak) * (H - 4)).toFixed(1)}`).join("");
   const now = shown.at(-1)?.debtBytes ?? 0;
   return (
-    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(8rem,16rem)_1fr]">
+    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 @md:grid-cols-[auto_minmax(8rem,16rem)_1fr]">
       <p className="t-label text-ink">Compaction waiting</p>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="col-span-2 row-start-2 block h-8 w-full sm:col-span-1 sm:row-start-1" role="img" aria-label={`Compaction waiting: ${bytes(now)} now, peak ${bytes(peak)}`}>
         <line x1={0} x2={W} y1={H - 2} y2={H - 2} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />
@@ -396,7 +396,7 @@ function Counters({ k, nums, before, engine }: { k: LsmCounters | null; nums: Re
   const t = (id: string, label: string, hint: string, format: (v: number) => string) => <Tile key={id} label={label} hint={hint} value={nums ? format(nums[id]) : "…"} now={nums?.[id]} before={nums ? before?.[id] : undefined} format={format} />;
   const times = (v: number) => `${x2(v)}×`;
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
       {t("wa", "Write amplification", "Bytes written to disk for each byte the app wrote.", times)}
       {t("ra", "Disk reads per get", "Blocks read from disk, on average.", x2)}
       {t("aa", "Reads for a missing key", "What checking a key that is not there costs.", x2)}
