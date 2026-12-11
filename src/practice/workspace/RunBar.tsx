@@ -41,7 +41,7 @@ export function RunButton({ onRun, busy, ran, disabled, label }: { onRun: () => 
       type="button"
       onClick={onRun}
       disabled={busy || disabled}
-      className="min-h-11 shrink-0 rounded-lg bg-accent px-5 text-sm font-semibold text-white shadow-[2px_2px_0_var(--ink)] transition-[background-color,transform,box-shadow] duration-150 hover:bg-accent-hover active:translate-x-px active:translate-y-px active:shadow-[1px_1px_0_var(--ink)] disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
+      className="min-h-11 shrink-0 rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-[background-color,transform,box-shadow] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-50 motion-reduce:transition-none"
     >
       {busy ? "Running" : label ?? (ran ? "Run again" : "Run")}
     </button>
@@ -74,12 +74,16 @@ export function RunBar({ chips, testCases, onRun, busy, ran, stale, disabled, no
 }
 
 // Phones: the count of requirements met and Run, in a sticky bar at the bottom.
-export function PhoneRunBar({ chips, onRun, busy, ran, disabled, label }: { chips: readonly ChipState[]; onRun: () => void; busy: boolean; ran: boolean; disabled?: boolean; label?: string }) {
+// `why`: the reason Run is off, shown above the bar, since phones have no room for the desktop's note.
+export function PhoneRunBar({ chips, onRun, busy, ran, disabled, label, why }: { chips: readonly ChipState[]; onRun: () => void; busy: boolean; ran: boolean; disabled?: boolean; label?: string; why?: string }) {
   const failed = chips.some((c) => c.status === "fail");
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
-      <p className={`t-ui min-w-0 flex-1 font-medium ${failed ? "text-bad" : chips.length && chips.every((c) => c.status === "pass") ? "text-good" : "text-ink"}`}>{chipSummary(chips)}</p>
-      <RunButton onRun={onRun} busy={busy} ran={ran} disabled={disabled} label={label} />
+    <div>
+      {disabled && why && <p className="t-caption border-b border-grid-major px-4 py-2">{why}</p>}
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        <p className={`t-ui min-w-0 flex-1 font-medium ${failed ? "text-bad" : chips.length && chips.every((c) => c.status === "pass") ? "text-good" : "text-ink"}`}>{chipSummary(chips)}</p>
+        <RunButton onRun={onRun} busy={busy} ran={ran} disabled={disabled} label={label} />
+      </div>
     </div>
   );
 }

@@ -38,7 +38,8 @@ import { PhoneRunBar, RunBar } from "./workspace/RunBar";
 import { RunsList } from "./workspace/RunsList";
 import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
 import { LockedApproaches, useDesktop, useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
-import { PhoneAdd, frameFor, NextProblem } from "./workspace/parts";
+import { INSPECTOR_PX } from "./workspace/parts";
+import { LeanBoard, PhoneAdd, frameFor, NextProblem } from "./workspace/parts";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // Each variant keeps its own board: its start design has different numbers.
@@ -207,13 +208,26 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
       // A fresh board opens centred and whole, clear of the toolbar.
       if (!fitted.current && handle.current && els.length) {
         fitted.current = true;
-        requestAnimationFrame(() => handle.current?.overview());
+        requestAnimationFrame(() => handle.current?.overview(phoneZoom()));
       }
     },
     [key],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
-  const onSelect = useCallback((s: Selection) => { setSelection(s); setDismissed(null); }, []);
+  // The drawer takes height from the board; once the board has its new size, fit the design to it so
+  // no part sits behind the drawer or the zoom controls.
+  const drawerState = asking ? "ask" : checking ? "run" : feedback ? `done-${ws.open}` : "none";
+  useEffect(() => {
+    if (!fitted.current) return;
+    const t = window.setTimeout(() => handle.current?.overview(phoneZoom()), 80);
+    return () => window.clearTimeout(t);
+  }, [drawerState]);
+  // The floating inspector sits over the board's right edge; a part selected under it slides clear.
+  const onSelect = useCallback((s: Selection) => {
+    setSelection(s);
+    setDismissed(null);
+    if (s && desktop) requestAnimationFrame(() => handle.current?.keepClear?.(s.elementId, INSPECTOR_PX));
+  }, [desktop]);
 
   const reset = async () => {
     save(window.localStorage, key, { elements: [] });
@@ -226,12 +240,16 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   };
 
   const ran = feedback?.graph;
+  const hasRun = runCount > 0;
   const bottleneck = ran && hashOf(ran) === hashOf(graph) ? feedback.value.results[0]?.nodes.find((n) => n.bottleneck)?.id ?? null : null;
+  // No figures on the board before the first run, or they would answer the guess asked before it; and
+  // the run's own figures while the board is as it ran, so the badge and the drawer quote one number.
+  const runNodes = ran && !stale0(ran, graph) ? feedback.value.results[0]?.nodes : undefined;
   const util = useMemo(() => {
     const out: Record<string, { u: number; bottleneck: boolean }> = {};
-    if (!graph.nodes.length) return out;
+    if (!graph.nodes.length || !hasRun || asking) return out;
     try {
-      for (const n of analyse(graph, v.testCases[0]).nodes) {
+      for (const n of runNodes ?? analyse(graph, v.testCases[0]).nodes) {
         // Phones show a badge only on the selected part and the bottleneck, or the board is all badges.
         if (!desktop && n.id !== bottleneck && n.id !== selection?.sdmId) continue;
         out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
@@ -240,7 +258,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
       // An unfinished design has no figures yet.
     }
     return out;
-  }, [graph, v.testCases, bottleneck, desktop, selection]);
+  }, [graph, v.testCases, bottleneck, desktop, selection, hasRun, asking, runNodes]);
 
   const edit = (sdmId: string, fn: (e: BoardElement) => BoardElement) => {
     const el = elements.find((e) => !e.isDeleted && sdmOf(e).id === sdmId);
@@ -318,12 +336,12 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         approaches={approaches}
         approachesLocked={locked}
         runs={<RunsList runs={log} />}
-        rail={<Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
+        rail={<Palette rail labelled palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
         board={
-          <div className="absolute inset-0 max-lg:[&_.App-toolbar]:hidden! max-lg:[&_.App-bottom-bar]:hidden! max-lg:[&_.App-toolbar-container]:hidden!">
+          <LeanBoard>
             {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} />}
             <PhoneAdd open={adding} onOpen={setAdding} palette={problem.palette} onAdd={(t) => { handle.current?.add(t); setAdding(false); }} />
-          </div>
+          </LeanBoard>
         }
         inspector={node ? (
           <NodePanel node={node} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
@@ -334,12 +352,12 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         onCloseInspector={() => setDismissed(open?.elementId ?? null)}
         bar={
           <RunBar
-            chips={states} testCases={v.testCases} onRun={() => void run()} busy={checking || asking !== null} ran={!!feedback} stale={stale}
+            chips={states} testCases={v.testCases} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} stale={stale}
             note={refusal ? <p role="status" className="t-caption text-bad">{refusal}</p> : boardWarnings.length ? <p className="t-caption">{boardWarnings[0]}</p> : null}
             extra={<button type="button" onClick={() => void reset()} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>}
           />
         }
-        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking || asking !== null} ran={!!feedback} />}
+        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} />}
         drawer={drawer}
       />
       {compared && shown && (
@@ -360,3 +378,10 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
     </>
   );
 }
+
+function stale0(ran: DesignGraph, now: DesignGraph) {
+  return hashOf(ran) !== hashOf(now);
+}
+
+// Phones keep labels readable rather than fitting a long design into 390px.
+const phoneZoom = () => (window.matchMedia("(min-width: 1024px)").matches ? undefined : 0.6);

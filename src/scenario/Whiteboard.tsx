@@ -21,8 +21,9 @@ export type BoardHandle = {
   add: (t: ComponentType, at?: { clientX: number; clientY: number }) => void;
   patch: (elementId: string, fn: (e: BoardElement) => BoardElement) => void;
   focus: (elementId: string) => void;
-  overview: () => void;
+  overview: (minZoom?: number) => void; // minZoom: on a narrow board, readable labels over seeing it all
   reveal: () => void; // overview, but only when none of the design is in view
+  keepClear?: (elementId: string, rightPx: number) => void; // pan so the element sits left of a panel this wide
 };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
@@ -129,9 +130,31 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         const el = api().getSceneElements().find((e) => e.id === id);
         if (el) api().scrollToContent(el, { fitToViewport: true, viewportZoomFactor: 0.3, animate: !reducedMotion, duration: 400 });
       },
-      overview() {
+      overview(minZoom) {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
-        if (live.length) api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !reducedMotion, duration: 400 });
+        if (!live.length) return;
+        const app = api().getAppState();
+        const x0 = Math.min(...live.map((e) => e.x)), y0 = Math.min(...live.map((e) => e.y));
+        const bw = Math.max(...live.map((e) => e.x + e.width)) - x0, bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
+        const fit = Math.min(app.width / bw, app.height / bh) * 0.85;
+        if (!minZoom || fit >= minZoom) {
+          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !reducedMotion, duration: 400 });
+          return;
+        }
+        // Too small to read once it all fits: keep the zoom readable and start from the design's left
+        // edge, so the first parts show and the rest is a pan away.
+        const z = Math.min(minZoom, 1);
+        api().updateScene({ appState: { zoom: { value: z as never }, scrollX: 16 / z - x0, scrollY: Math.max(16 / z, (app.height / z - bh) / 2) - y0 } });
+      },
+      keepClear(id, rightPx) {
+        const el = api().getSceneElements().find((e) => e.id === id);
+        if (!el) return;
+        const app = api().getAppState();
+        const z = app.zoom.value;
+        const right = (el.x + el.width + app.scrollX) * z;
+        const room = app.width - rightPx - 24;
+        // Only pan when it fits beside the panel; a wider shape is left where it is.
+        if (right > room && el.width * z < room) api().updateScene({ appState: { scrollX: app.scrollX - (right - room) / z } });
       },
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);

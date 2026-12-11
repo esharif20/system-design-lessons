@@ -83,7 +83,8 @@ function Search({ value, onChange }: { value: string; onChange: (v: string) => v
 
 // Desktop: a 248px column of grouped two-up tiles, all 13 visible at 1440x900. Phone: a bottom sheet
 // with group tabs. Tablet: a 55px icon rail, groups split by hairlines.
-export function Palette({ palette, onAdd, sheet, rail }: { palette: readonly ComponentType[]; onAdd: Add; sheet?: boolean; rail?: boolean }) {
+// `labelled` (practice): the rail names each part under its icon, so nobody hovers to find out.
+export function Palette({ palette, onAdd, sheet, rail, labelled }: { palette: readonly ComponentType[]; onAdd: Add; sheet?: boolean; rail?: boolean; labelled?: boolean }) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("all");
   const tabsId = useId();
@@ -92,10 +93,15 @@ export function Palette({ palette, onAdd, sheet, rail }: { palette: readonly Com
 
   if (rail) {
     return (
-      <nav aria-label="Component bar" className="flex w-[3.4375rem] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-neutral-200 bg-white py-3">
+      <nav aria-label="Component bar" className={`flex ${labelled ? "w-[4.75rem]" : "w-[3.4375rem]"} shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-neutral-200 bg-white py-3`}>
         {groupedPalette(palette).map((g, gi) => (
           <div key={g.id} role="group" aria-label={g.label} className={`flex flex-col items-center gap-1.5 ${gi ? "border-t border-neutral-200 pt-1.5" : ""}`}>
-            {g.types.map((t) => (
+            {g.types.map((t) => labelled ? (
+              <button key={t} type="button" draggable onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)} onClick={() => onAdd(t)} className="group flex w-[4.25rem] flex-col items-center gap-1 rounded-lg px-0.5 py-1 text-[#14181f] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[#004add] active:scale-[0.97] motion-reduce:transition-none">
+                <span className={`grid size-9 place-items-center rounded-lg border border-neutral-200 transition-colors duration-150 group-hover:border-[#004add] ${TONE_CLASS[TYPE_TONE[t]]}`}><ComponentIcon type={t} size={18} /></span>
+                <span className="line-clamp-2 text-center text-[0.6875rem] font-medium leading-[1.15]">{TYPE_LABEL[t]}</span>
+              </button>
+            ) : (
               <button key={t} type="button" draggable onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)} onClick={() => onAdd(t)} aria-label={TYPE_LABEL[t]} title={TYPE_LABEL[t]} className={`grid size-11 place-items-center rounded-xl border border-neutral-200 text-[#14181f] transition-[transform,border-color] duration-150 ease-out hover:border-[#004add] focus-visible:outline-2 focus-visible:outline-[#004add] active:scale-[0.97] ${TONE_CLASS[TYPE_TONE[t]]}`}>
                 <ComponentIcon type={t} />
               </button>

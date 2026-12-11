@@ -39,7 +39,7 @@ async function Problem({ params }: { params: Params }) {
     brief: (
       <div className="grid gap-5">
         <div className="t-body text-[16px] leading-[1.6]"><Prose md={problem.briefMd} terms={terms} /></div>
-        <p className="t-caption">{problem.refs.map(citation).join("; ")}</p>
+        <p className="t-caption">{[...new Set(problem.refs.map(citation))].join("; ")}</p>
         <Limits limits={problem.limitsMd} terms={terms} />
       </div>
     ),

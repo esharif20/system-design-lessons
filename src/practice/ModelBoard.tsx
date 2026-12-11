@@ -23,13 +23,14 @@ import { Reveal } from "./Reveal";
 import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
 import { EntityPanel, StorePanel } from "./workspace/EntityPanel";
-import { frameFor, NextProblem, PhoneAdd } from "./workspace/parts";
+import { frameFor, LeanBoard, NextProblem, PhoneAdd } from "./workspace/parts";
 import { COUNTS_CASE, countChips } from "./workspace/requirements";
 import { nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
 import { PhoneRunBar, RunBar } from "./workspace/RunBar";
 import { RunsList } from "./workspace/RunsList";
 import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
 import { LockedApproaches, useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
+import { INSPECTOR_PX } from "./workspace/parts";
 
 const boardKey = (id: string) => `problem:${id}`;
 const NO_UTIL = {};
@@ -64,7 +65,12 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
   const onSelect = useCallback((s: Selection) => { setSelection(s); setDismissed(null); }, []);
-  const onEntity = useCallback((e: EntitySelection) => { setEntity(e); setDismissed(null); }, []);
+  // The floating inspector sits over the board's right edge; a card selected under it slides clear.
+  const onEntity = useCallback((e: EntitySelection) => {
+    setEntity(e);
+    setDismissed(null);
+    if (e && window.matchMedia("(min-width: 1024px)").matches) requestAnimationFrame(() => handle.current?.keepClear?.(e.elementId, INSPECTOR_PX));
+  }, []);
 
   const model = useMemo(() => boardToModel(elements, domain), [elements, domain]);
   const label = useMemo(() => nodeLabels(elements, () => TYPE_LABEL.database), [elements]);
@@ -115,12 +121,12 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
       )}
       approachesLocked={locked}
       runs={<RunsList runs={log} />}
-      rail={<Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
+      rail={<Palette rail labelled palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
       board={
-        <div className="absolute inset-0 max-lg:[&_.App-toolbar]:hidden! max-lg:[&_.App-bottom-bar]:hidden! max-lg:[&_.App-toolbar-container]:hidden!">
+        <LeanBoard>
           <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={NO_UTIL} bottleneckGlow={false} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} domain={domain} onEntity={onEntity} onHandle={onHandle} reducedMotion={reduced} />
           <PhoneAdd open={adding} onOpen={setAdding} palette={problem.palette} onAdd={(t) => { handle.current?.add(t); setAdding(false); }} />
-        </div>
+        </LeanBoard>
       }
       inspector={shownEntity ? (
         <EntityPanel entityId={entity!.entityId} domain={domain} card={entityOf(shownEntity)!} stores={storesOnBoard(elements, label)} onPatch={(p) => handle.current?.patch(shownEntity.id, (e) => patchEntity(e, p))} />
@@ -136,7 +142,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
           extra={<button type="button" onClick={reset} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>}
         />
       }
-      phoneBar={<PhoneRunBar chips={chips} onRun={run} busy={false} ran={!!feedback} disabled={!model.model} label={feedback ? "Check again" : "Check"} />}
+      phoneBar={<PhoneRunBar chips={chips} onRun={run} busy={false} ran={!!feedback} disabled={!model.model} label={feedback ? "Check again" : "Check"} why="Put an entity in a database first: select a card, then choose where it is kept." />}
       resultEmpty="Check your data model to see what each operation costs."
       drawer={f ? (
         <ResultsDrawer passed={f.passed} title={f.title ?? "A data model of your own"} next={nextAction(f)} terms={terms}>
