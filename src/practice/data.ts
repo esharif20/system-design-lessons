@@ -32,7 +32,7 @@ export function capstones(root = path.join(process.cwd(), "content")): Capstone[
 export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
   return {
     patterns: loadPatterns(),
-    problems: loadProblems().map(({ id, title, pattern, tier, minutes }) => ({ id, title, pattern, tier, minutes })),
+    problems: loadProblems().map(({ id, title, pattern, tier, minutes, format, approaches }) => ({ id, title, pattern, tier, minutes, format, approaches: approaches.map((a) => a.id) })),
   };
 }
 

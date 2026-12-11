@@ -183,6 +183,14 @@ export const Problem = z
     // Explain-back (GH-67): the points a good one-to-three-sentence "why" covers, in our words. The
     // tutor marks which were covered; it never scores.
     explainChecks: z.array(z.string().min(1)).default([]),
+    // Labs (GH-86): real engines run on the learner's machine. Traffic for a cache lab (keys and Zipf
+    // skew, optional popularity shift) and a Postgres lab (one table, a query, candidate indexes).
+    lab: z
+      .object({
+        cache: z.object({ keyspace: z.number().int().min(1).max(1_000_000), skew: z.number().min(0).max(4), shiftEvery: z.number().int().positive().optional() }).optional(),
+        pg: z.object({ table: z.string().min(1), rows: z.number().int().min(1).max(1_000_000), query: z.string().min(1), indexes: z.array(z.string().min(1)).default([]) }).optional(),
+      })
+      .optional(),
   })
   .superRefine((p, ctx) => {
     if (["fix", "add", "failure"].includes(p.format) && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: `a ${p.format} problem needs a start design` });

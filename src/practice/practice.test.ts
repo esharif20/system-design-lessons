@@ -6,7 +6,7 @@ import { loadProblems } from "@/src/problems/load";
 import { engine } from "@/src/sim";
 import { ApproachCard } from "./ApproachCard";
 import { capstones } from "./data";
-import { filterProblems, type Summary } from "./filter";
+import { countFor, matches, NO_FILTER, parseFilter, statusOf, toQuery, type Filter, type Row } from "./filter";
 import { linkTerms } from "./linkTerms";
 import { parseProgress, record, EMPTY_PROGRESS } from "./progress";
 import { layout } from "./roadmap";
@@ -42,15 +42,33 @@ describe("progress", () => {
 });
 
 describe("problem filter", () => {
-  const list: Summary[] = [
-    { id: "a", title: "A", pattern: "P1", tier: "warmup", minutes: 5 },
-    { id: "b", title: "B", pattern: "P2", tier: "core", minutes: 10 },
-  ];
-  it("filters by pattern, tier and time together", () => {
-    expect(filterProblems(list, { pattern: "", tier: "", minutes: 0 })).toHaveLength(2);
-    expect(filterProblems(list, { pattern: "P2", tier: "", minutes: 0 }).map((p) => p.id)).toEqual(["b"]);
-    expect(filterProblems(list, { pattern: "", tier: "warmup", minutes: 5 }).map((p) => p.id)).toEqual(["a"]);
-    expect(filterProblems(list, { pattern: "P2", tier: "", minutes: 5 })).toEqual([]);
+  const row = (id: string, over: Partial<Row> = {}): Row => ({ id, title: id, pattern: "P1", tier: "warmup", minutes: 5, format: "fix", approaches: [], status: "new", solved: false, ...over });
+  const rows = [row("a"), row("b", { pattern: "P2", tier: "core", minutes: 10, status: "due" })];
+  const ids = (f: Partial<Filter>) => rows.filter((r) => matches(r, { ...NO_FILTER, ...f })).map((r) => r.id);
+
+  it("filters by every group together", () => {
+    expect(ids({})).toEqual(["a", "b"]);
+    expect(ids({ pattern: "P2", status: "due" })).toEqual(["b"]);
+    expect(ids({ tier: "warmup", time: "5" })).toEqual(["a"]);
+    expect(ids({ pattern: "P2", time: "5" })).toEqual([]);
+    expect(countFor(rows, { ...NO_FILTER, tier: "core" }, "status", "new")).toBe(0);
+  });
+
+  it("round-trips through the URL", () => {
+    const f = { ...NO_FILTER, status: "due", time: "10" };
+    expect(toQuery(f)).toBe("?status=due&time=10");
+    expect(parseFilter(new URLSearchParams(toQuery(f)))).toEqual(f);
+    expect(toQuery(NO_FILTER)).toBe("");
+  });
+
+  it("ranks due over solved over tried over new", () => {
+    const solved = { solved: ["x"], seen: {} };
+    expect(statusOf("x", new Set(["x"]), solved, {})).toBe("due");
+    expect(statusOf("x", new Set(), solved, { x: true })).toBe("solved");
+    // A question's pass is only in the last-attempt record.
+    expect(statusOf("y", new Set(), solved, { y: false })).toBe("solved");
+    expect(statusOf("y", new Set(), solved, { y: true })).toBe("tried");
+    expect(statusOf("y", new Set(), solved, {})).toBe("new");
   });
 });
 
