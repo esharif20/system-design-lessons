@@ -5,9 +5,9 @@ import { bindStep } from "@/src/scene/bind";
 const blocks = ch02.blocks.map((b) => ({ block: b, steps: b.scene.steps.filter((s) => s.whatIf || s.predict) })).filter((x) => x.steps.length);
 
 describe("chapter 2 what-ifs and predicts", () => {
-  it("has the agreed what-ifs (Neon added browser) and five predicts", () => {
+  it("has the agreed what-ifs (Neon added split and browser) and five predicts", () => {
     const steps = blocks.flatMap((b) => b.steps);
-    expect(steps.filter((s) => s.whatIf).map((s) => s.id)).toEqual(["ims", "connected", "browser", "tables", "datalog"]);
+    expect(steps.filter((s) => s.whatIf).map((s) => s.id)).toEqual(["ims", "connected", "split", "browser", "tables", "datalog"]);
     expect(steps.filter((s) => s.predict).map((s) => s.id).sort()).toEqual(["ids", "locality", "recursive", "split", "wins"]);
   });
 

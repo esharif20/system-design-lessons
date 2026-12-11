@@ -203,7 +203,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 4.3: Splitting one name field into two
 
-**Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side runs ALTER (a quick flash) and then UPDATE (a slow sweep over every row). A slider sets how many old rows are left.
+**Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side shows real rows: ALTER adds empty columns quickly, then a backfill switch sweeps UPDATE over every row. A slider sets how many rows the table holds, and the backfill time follows (our example rate).
 
 **Text.** Your profiles now need first_name and last_name. With documents you write the new fields and add read-time code for old profiles. With tables you add the column, which is usually fast, but backfilling every row is slow on any database.
 
