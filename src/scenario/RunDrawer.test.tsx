@@ -132,3 +132,10 @@ it("asks the same guesses before a probe and shows them inside its result", asyn
   expect(stored.map((p: { probeId?: string; skipped: boolean }) => [p.probeId ?? null, p.skipped])).toEqual([[null, true], ["cache-down", false]]);
 });
 
+
+it("puts Run for real beside Run my design (GH-92)", () => {
+  const graph = boardToGraph(drawn).graph;
+  render(<RunDrawer scenario={toView(scenario)} graph={graph} onBottleneck={() => {}} />);
+  const real = screen.getByRole("button", { name: "Run for real" });
+  expect(real.previousElementSibling?.textContent).toBe("Run my design");
+});

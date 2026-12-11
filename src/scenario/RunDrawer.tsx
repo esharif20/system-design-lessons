@@ -8,6 +8,7 @@ import { ErrorNotice } from "./Notice";
 import { GuessRow, PredictPanel, type Guess } from "./PredictPanel";
 import { actualOf, askedFor, loadPredictions, predictionOp, savePrediction, type LocalPrediction } from "./runs";
 import { checkRunnable, friendlyWarnings } from "./runCheck";
+import { DesignRunButton } from "@/src/practice/lab/DesignRun";
 import { RealCache } from "./RealCache";
 import { RunResults, Verdict } from "./RunResults";
 import { createSimClient, type SimClient } from "./simClient";
@@ -128,6 +129,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
         <Listbox label="Test case" className="w-full sm:w-0 sm:min-w-40 sm:flex-1" value={caseId} onChange={(v) => { setCaseId(v); setState(null); setRefusal(null); onBottleneck(null); }} options={scenario.testCases.map((t) => ({ value: t.id, label: t.label }))} />
         <div className="flex gap-3 sm:contents">
           <button type="button" onClick={run} disabled={busy || asking !== null} className={primary("md", "flex-1 sm:flex-none")}>{busy ? "Running" : "Run my design"}</button>
+          <DesignRunButton graph={graph} testCases={[tcNow]} traffic={scenario.lab?.cache} probes={scenario.probes} labelOf={labelOf} disabled={busy || asking !== null} />
           <button type="button" aria-expanded={open} aria-controls="run-results-body" onClick={() => show(!open)} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-3 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink sm:min-h-10 sm:pointer-coarse:min-h-11">{open ? "Hide results" : "Show results"}</button>
         </div>
       </div>
