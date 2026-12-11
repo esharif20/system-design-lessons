@@ -23,3 +23,8 @@
   - **API gateway** (`api_gateway`): auth, routing and checks at the edge, with a small service time and a per-request price.
   - **Worker** (`worker`): a pool of queue consumers. It drains a queue's backlog at instances × concurrency jobs at a time.
   - **Rate limiter** (`rate_limiter`): a token bucket. Requests over its rate fail at once and count as errors (HTTP 429), so overload shows in the error rate, not in latency.
+- **Call**: a claim a learner commits to before a run (breaking point, first to fail, smallest fix). It is scored against the run. `src/practice/calls/ledger.ts`.
+- **Calibration**: the mean score and bias of a learner's calls; bias is how far they over- or underestimate capacity.
+- **Breaking point**: the lowest load multiplier at which any check on a design fails.
+- **Smallest fix**: after a constraint shift, the fewest graph changes that pass both the new and the original case.
+- **Disguised twin**: a slice that teaches an existing lesson in an unfamiliar setting, with the pattern hidden until the reveal.

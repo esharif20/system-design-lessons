@@ -25,3 +25,10 @@ What the app is and why: `docs/design.md`. Decisions: `docs/adr/`. Costs: `docs/
 - Every AI call goes through the budget ledger: reserve the worst case, call, settle the exact cost.
 - Money: provider prices and sim costs are US dollars; the ledger stores integer microdollars; people see pounds (`src/contracts/money.ts`).
 - Book passages never enter the repo, CI logs or traces (ADR 0008).
+
+## Calls (M16)
+
+The product's niche is **call it, then run it**: a learner commits a claim about their own design, and the simulator marks it.
+- `src/practice/calls/`: the call ledger and calibration score. These are pure and stored in the browser under `sdm:calls`, with no database table.
+- The call-it screen runs sweeps in the sim worker and reuses `src/slices/sweep.ts` and `src/slices/patch.ts`.
+- Review stays optional, after the run. Code marks every rubric line a run can settle; the AI marks only the rest (ADR 0005).
