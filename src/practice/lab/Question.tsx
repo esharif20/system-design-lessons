@@ -4,12 +4,13 @@
 import type { ReactNode } from "react";
 import { primary } from "@/src/ui/Button";
 
-export function Question({ question, guess, run = "Run it", onRun, busy = false, note }: { question: ReactNode; guess: ReactNode; run?: string; onRun: () => void; busy?: boolean; note?: ReactNode }) {
+// `labelled`: false when the guess control carries its own "Your guess" label.
+export function Question({ question, guess, run = "Run it", onRun, busy = false, note, labelled = true }: { question: ReactNode; guess: ReactNode; run?: string; onRun: () => void; busy?: boolean; note?: ReactNode; labelled?: boolean }) {
   return (
     <div className="grid gap-4">
       <p className="t-body text-ink">{question}</p>
       <div className="grid gap-1.5">
-        <p className="t-label text-ink" aria-hidden>Your guess</p>
+        {labelled && <p className="t-label text-ink" aria-hidden>Your guess</p>}
         {guess}
       </div>
       <button type="button" onClick={onRun} disabled={busy} className={primary()}>{run}</button>

@@ -1,7 +1,9 @@
 // "Your approach": which known design this is, what it trades off, and the probe numbers for it.
+import type { DesignGraph } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import { renderTemplate, type ProblemFeedback } from "@/src/problems/feedback";
 import type { ModelFeedback } from "@/src/problems/model";
+import { BreakReplay } from "@/src/scenario/BreakReplay";
 import { grouped } from "@/src/scenario/runs";
 import { Prose } from "./Prose";
 import { CompareButton, plain } from "./Reveal";
@@ -16,7 +18,8 @@ const LINE = {
 const count = (n: number) => (Number.isInteger(n) ? grouped(n) : n.toLocaleString("en-GB", { maximumFractionDigits: 1 }));
 
 // Simulator problems bring probes and run notes; count problems (GH-65) bring checks and gaps instead.
-export function ApproachCard({ feedback: f, unchanged, terms, onCompare }: { feedback: ProblemFeedback | ModelFeedback; unchanged: boolean; terms: Terms; onCompare?: (approachId: string) => void }) {
+// `replay` (GH-90): the design that ran and the parts each probe takes down, so a probe plays on it.
+export function ApproachCard({ feedback: f, unchanged, terms, onCompare, replay }: { feedback: ProblemFeedback | ModelFeedback; unchanged: boolean; terms: Terms; onCompare?: (approachId: string) => void; replay?: { graph: DesignGraph; downOf: (probeId: string) => string[]; labelOf?: (id: string) => string } }) {
   const model = "checks" in f;
   const title = f.title ?? (model ? "A data model of your own" : unchanged ? "The design you started with" : "A design of your own");
   return (
@@ -69,6 +72,9 @@ export function ApproachCard({ feedback: f, unchanged, terms, onCompare }: { fee
                     {p.skipped ? "does not apply to this design" : p.passed ? "holds" : "breaks"}
                   </span>
                 </p>
+                {p.result && replay && f.results[0] && (
+                  <div className="mt-2"><BreakReplay graph={replay.graph} before={f.results[0]} after={p.result} down={replay.downOf(p.id)} label={p.label} labelOf={replay.labelOf} /></div>
+                )}
                 {p.result && (
                   <p className="t-caption num mt-1">
                     {Object.entries(p.result.ops).map(([op, m]) => `${op}: p99 ${Math.round(m.p99Ms)} ms, errors ${Math.round(m.errorRate * 1000) / 10}%`).join(" · ")}

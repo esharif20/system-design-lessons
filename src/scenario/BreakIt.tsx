@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { citation } from "@/src/explainer/parse";
 import { applyProbe, caseConflict, downNodes, missingTargets } from "@/src/sim/probe";
+import { BreakReplay } from "./BreakReplay";
 import { TYPE_LABEL } from "./componentMeta";
 import { ms, pct, probeReport, ratePct, type ProbeReport } from "./runs";
 import type { ViewProbe } from "./view";
@@ -30,7 +31,7 @@ type Props = {
 
 
 export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) => id, beforeRun, onResult, children, prompt, locked = false }: Props) {
-  const [runs, setRuns] = useState<ProbeRun[]>([]);
+  const [runs, setRuns] = useState<(ProbeRun & { after: SimResult; down: string[] })[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (probes.length === 0) return null;
@@ -42,8 +43,9 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
     try {
       const p = applyProbe(graph, testCase, probe);
       const after = await run(p.graph, p.testCase);
-      const done = { probe, report: probeReport(before, after, labelOf, downNodes(graph, probe)) };
-      setRuns((rs) => [done, ...rs.filter((r) => r.probe.id !== probe.id)]);
+      const down = downNodes(graph, probe);
+      const done = { probe, report: probeReport(before, after, labelOf, down) };
+      setRuns((rs) => [{ ...done, after, down }, ...rs.filter((r) => r.probe.id !== probe.id)]);
       onResult?.(done, after);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The probe run failed.");
@@ -80,13 +82,13 @@ export function BreakIt({ probes, graph, testCase, before, run, labelOf = (id) =
       {prompt}
       {error && <p role="alert" className="mt-2 text-sm text-orange-800">{error}</p>}
       <div aria-live="polite">
-        {runs.map((r) => <ProbeResult key={r.probe.id} run={r} labelOf={labelOf} extra={children?.(r)} />)}
+        {runs.map((r) => <ProbeResult key={r.probe.id} run={r} labelOf={labelOf} extra={children?.(r)} replay={<BreakReplay graph={graph} before={before} after={r.after} down={r.down} label={r.probe.label} labelOf={labelOf} />} />)}
       </div>
     </section>
   );
 }
 
-function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun; labelOf: (id: string) => string; extra?: React.ReactNode }) {
+function ProbeResult({ run: { probe, report }, labelOf, extra, replay }: { run: ProbeRun; labelOf: (id: string) => string; extra?: React.ReactNode; replay?: React.ReactNode }) {
   const { before: b, after: a, flips } = report;
   const broke = flips.filter((f) => !f.now).length;
   const fixed = flips.length - broke;
@@ -105,6 +107,7 @@ function ProbeResult({ run: { probe, report }, labelOf, extra }: { run: ProbeRun
       </summary>
       <div className="border-t border-neutral-200 px-3 pb-3 pt-2">
         {extra}
+        {replay}
         <p className="text-sm font-medium">{report.line}</p>
         <table className="mt-2 w-full max-w-xl text-left text-[13px] sm:text-sm">
           <caption className="sr-only">Your design before and after: {probe.label}</caption>

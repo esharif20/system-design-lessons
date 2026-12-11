@@ -328,7 +328,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                     <span className="num">{sec.n}</span>{sec.title}
                   </button>
                   {/* Featured book examples stay findable when their section is closed. */}
-                  {!open && outline.blocks.map((b, bk) => b.featured && own.some(({ x }) => x.scene?.block === bk) && (
+                  {!open && outline.blocks.map((b, bk) => b.featured && items.find((x) => x.scene?.block === bk)?.section === si && (
                     <button key={b.scene.id} type="button" className="scn-tree-feature" onClick={() => { go(own.find(({ x }) => x.scene?.block === bk)!.k); setTreeOpen(false); }}>
                       Book example: {b.title}
                     </button>
@@ -336,7 +336,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                   {open && (
                     <ol className="scn-tree-steps">
                       {own.map(({ x, k }, n) => {
-                        const startsBlock = x.scene && (n === 0 || own[n - 1].x.scene?.block !== x.scene.block);
+                        // A block's title shows once per section, at its first step there.
+                        const startsBlock = x.scene && own.findIndex((o) => o.x.scene?.block === x.scene!.block) === n;
                         const b = x.scene ? outline.blocks[x.scene.block] : undefined;
                         return (
                           <li key={x.key}>
@@ -380,7 +381,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
                 {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{(item.scene && block.scene.steps[item.scene.step].opLabels?.[op]) || OP_LABEL[op]}</li>)}
-                <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>
+                {/* Where the numbers come from: said once, on the scene's first step (owner: no repeats). */}
+                {!(i > 0 && items[i - 1].scene?.block === item.scene?.block) && <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>}
               </ul>
               <div className="scn-buttons">
                 <button
@@ -416,7 +418,8 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
             </p>
             <h2 className="scn-step-title">{step ? step.title : item.lesson.title}</h2>
-            <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} />
+            {/* Once per lesson step, like the book passage: never the same chip on consecutive steps. */}
+            {!(i > 0 && items[i - 1].lesson.id === item.lesson.id) && <PracticeChip stepId={item.lesson.id} sections={sections} terms={terms} scenarios={scenarios} tries={tries[item.lesson.id]} before={i > 0 ? { stepId: items[i - 1].lesson.id, tries: tries[items[i - 1].lesson.id] } : undefined} />}
             {step?.card && <div className="scn-card"><span className="scn-card-label">{step.card.label}</span><p>{step.card.text}</p></div>}
             {written?.whatIf && !asking && <WhatIfShowing whatIf={written.whatIf} choice={choice} />}
             {written?.predict && (

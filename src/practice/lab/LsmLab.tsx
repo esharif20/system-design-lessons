@@ -106,6 +106,12 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
           </details>
         </div>
         <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
+          {started && guided && run && (played || run.config.engine === "btree") && (
+            <div className="grid gap-1 " aria-live="polite">
+              <p className="t-body text-ink">{ampWords(run.result.counters.writeAmp)}</p>
+              <p className="t-ui text-muted">{ampGuessLine(guess, run.result.counters.writeAmp)}</p>
+            </div>
+          )}
           {state.status === "dead" || state.status === "error" ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{state.message}</p>
           ) : !started ? (
@@ -116,12 +122,6 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
             <Replay key={runKey(run)} run={run} ops={workload.ops} reduced={reduced} onEnd={setPlayed} />
           ) : (
             <p className="t-ui text-muted">Running the workload…</p>
-          )}
-          {started && guided && run && (played || run.config.engine === "btree") && (
-            <div className="grid gap-1 border-t border-grid-fine pt-3" aria-live="polite">
-              <p className="t-body text-ink">{ampWords(run.result.counters.writeAmp)}</p>
-              <p className="t-ui text-muted">{ampGuessLine(guess, run.result.counters.writeAmp)}</p>
-            </div>
           )}
           {/* The cards keep their place while a run replays, so the panel does not jump when it ends. */}
           {state.status !== "dead" && state.status !== "error" && (run && (played || run.config.engine === "btree") ? <Counters k={run.result.counters} nums={nums} before={before} engine={run.config.engine} /> : <Counters k={null} nums={null} before={null} engine={config.engine} />)}

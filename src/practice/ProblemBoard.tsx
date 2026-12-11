@@ -1,6 +1,7 @@
 "use client";
 // The problem's board in the practice workspace (GH-83): the lessons' whiteboard and palette, a run
 // bar of requirement chips, the results drawer and the approaches, in one screen.
+import { downNodes } from "@/src/sim/probe";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type Problem, type SimResult } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
@@ -301,7 +302,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         {feedback.guess?.guess && feedback.guess.actual && (
           <p className="t-ui">You guessed <span className="num">{Math.round(feedback.guess.guess.p99Ms)} ms</span> for the p99 and {label(feedback.guess.guess.nodeId)} as the busiest; it was <span className="num">{Math.round(feedback.guess.actual.p99Ms)} ms</span> and {label(feedback.guess.actual.nodeId)}.</p>
         )}
-        {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} />}
+        {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} replay={{ graph: feedback.graph, labelOf: label, downOf: (id) => { const p = problem.approaches.flatMap((a) => a.probes).find((x) => x.id === id); return p ? downNodes(feedback.graph, p) : []; } }} />}
       </div>
     </ResultsDrawer>
   ) : error ? (
