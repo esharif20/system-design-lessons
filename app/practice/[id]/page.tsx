@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { TIER_LABEL } from "@/src/practice/filter";
@@ -11,47 +10,62 @@ import { ProblemBoard } from "@/src/practice/ProblemBoard";
 import { SpotQuestion } from "@/src/practice/SpotQuestion";
 import { TutorProvider } from "@/src/practice/tutorClient";
 import { Prose } from "@/src/practice/Prose";
+import type { Frame } from "@/src/practice/workspace/Workspace";
 import { citation } from "@/src/explainer/parse";
+import { loadProblems } from "@/src/problems/load";
 
 type Params = Promise<{ id: string }>;
 
 export const metadata: Metadata = { title: "Practice problem" };
 
+// Previous and next follow the catalogue's order: pattern by pattern, then by file name.
+function neighbours(id: string): Pick<Frame, "prev" | "next"> {
+  const all = loadProblems().map(({ id, title }) => ({ id, title }));
+  const i = all.findIndex((p) => p.id === id);
+  return { ...(i > 0 ? { prev: all[i - 1] } : {}), ...(i >= 0 && i < all.length - 1 ? { next: all[i + 1] } : {}) };
+}
+
 async function Problem({ params }: { params: Params }) {
   const page = problemPage((await params).id);
   if (!page) notFound();
   const { problem, pattern, terms } = page;
-  return (
-    <div className="mx-auto grid w-full max-w-(--frame) gap-6 px-[clamp(16px,2.5vw,40px)] pb-16 pt-6 lg:pt-10">
-      <header className="grid gap-3">
-        <p className="t-ui"><Link href="/practice" className="text-accent underline">All practice</Link></p>
-        <h1 className="t-h1">{problem.title}</h1>
-        <p className="t-caption">{pattern.title} · {TIER_LABEL[problem.tier]} · <span className="num">{problem.minutes}</span> minutes</p>
-        <div className="t-body max-w-[68ch]"><Prose md={problem.briefMd} terms={terms} /></div>
+  const frame: Frame = {
+    id: problem.id,
+    title: problem.title,
+    pattern: pattern.title,
+    tier: TIER_LABEL[problem.tier],
+    minutes: problem.minutes,
+    ...neighbours(problem.id),
+    brief: (
+      <div className="grid gap-5">
+        <div className="t-body text-[16px] leading-[1.6]"><Prose md={problem.briefMd} terms={terms} /></div>
         <p className="t-caption">{problem.refs.map(citation).join("; ")}</p>
-      </header>
-      {/* Keyed so that moving between problems starts afresh, with a new tutor session. */}
-      <TutorProvider key={problem.id} problemId={problem.id}>
+        <Limits limits={problem.limitsMd} terms={terms} />
+      </div>
+    ),
+  };
+  return (
+    // Keyed so that moving between problems starts afresh, with a new tutor session.
+    <TutorProvider key={problem.id} problemId={problem.id}>
       {problem.predict ? (
-        <PredictQuestion key={problem.id} problem={problem} terms={terms} fix={problem.approaches.length > 0 ? <ProblemBoard problem={problem} terms={terms} /> : undefined} />
+        <PredictQuestion key={problem.id} problem={problem} terms={terms} frame={frame} fix={problem.approaches.length > 0 ? <ProblemBoard problem={problem} terms={terms} frame={frame} /> : undefined} />
       ) : problem.spot ? (
-        <SpotQuestion key={problem.id} problem={problem} terms={terms} />
+        <SpotQuestion key={problem.id} problem={problem} terms={terms} frame={frame} />
       ) : problem.grading === "model" ? (
-        <ModelBoard key={problem.id} problem={problem} terms={terms} />
+        <ModelBoard key={problem.id} problem={problem} terms={terms} frame={frame} />
       ) : (
-        <ProblemBoard key={problem.id} problem={problem} terms={terms} />
+        <ProblemBoard key={problem.id} problem={problem} terms={terms} frame={frame} />
       )}
-      </TutorProvider>
-      <Limits limits={problem.limitsMd} terms={terms} />
-    </div>
+    </TutorProvider>
   );
 }
 
-// params is read inside Suspense so the shell can be served instantly, as on the scenario page.
+// params is read inside Suspense so the shell can be served instantly, as on the scenario page. The
+// workspace covers the whole window, so the page itself never scrolls.
 export default function ProblemPage({ params }: { params: Params }) {
   return (
-    <main className="flex-1 overflow-x-clip bg-[#f3f5f9]">
-      <Suspense fallback={<p className="t-ui p-8 text-muted">Loading the problem</p>}>
+    <main className="flex-1 bg-[#f3f5f9]">
+      <Suspense fallback={<div className="fixed inset-0 z-40 bg-[#f3f5f9]"><p className="t-ui p-8 text-muted">Loading the problem</p></div>}>
         <Problem params={params} />
       </Suspense>
     </main>

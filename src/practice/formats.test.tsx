@@ -50,7 +50,8 @@ describe("predict the p99", () => {
     expect(result.textContent).toMatch(/times the mean/);
     expect(result.querySelector("svg")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Now fix it" })).toBeTruthy();
-    expect(screen.getByText("the fix board")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fix the design" }));
+    expect(screen.getByText("the fix board")).toBeTruthy(); // the fix replaces the question's workspace
     expect(recordAttempt).toHaveBeenCalledTimes(1);
     expect(vi.mocked(recordAttempt).mock.calls[0][0]).toMatchObject({ itemKind: "problem", itemId: problem.id, patternIds: [problem.pattern, ...problem.secondary], seed: 0 });
   }, 60_000);
