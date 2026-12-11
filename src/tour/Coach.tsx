@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMedia } from "@/src/home/useMedia";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
-import { place, union, type Rect } from "./place";
+import { place, union, type Rect, type Side } from "./place";
 
 const PAD = 8;
 const same = (a: readonly Rect[], b: readonly Rect[]) => a.length === b.length && a.every((r, i) => Math.abs(r.x - b[i].x) + Math.abs(r.y - b[i].y) + Math.abs(r.w - b[i].w) + Math.abs(r.h - b[i].h) < 1);
@@ -29,8 +29,17 @@ function useRects(selectors: readonly string[]): Rect[] {
   return rects;
 }
 
-export function Coach({ targets, dim = true, path = false, reduced, children }: {
+// A pane can reach the edge of the screen; its ring stays inside it.
+function onScreen(r: Rect | null): Rect | null {
+  if (!r) return null;
+  const [x, y] = [Math.max(r.x, 3), Math.max(r.y, 3)];
+  return { x, y, w: Math.max(0, Math.min(r.x + r.w, window.innerWidth - 3) - x), h: Math.max(0, Math.min(r.y + r.h, window.innerHeight - 3) - y) };
+}
+
+export function Coach({ targets, beside, prefer, dim = true, path = false, reduced, children }: {
   targets: readonly string[];
+  beside?: readonly string[]; // what the card keeps clear of, where that is not the target itself
+  prefer?: Side;
   dim?: boolean;
   path?: boolean; // draw the way from the first target to the second
   reduced: boolean;
@@ -38,6 +47,7 @@ export function Coach({ targets, dim = true, path = false, reduced, children }: 
 }) {
   const wide = useMedia("(min-width: 1024px)");
   const rects = useRects(targets);
+  const keep = union(useRects(beside ?? targets));
   const at = union(rects);
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 352, h: 220 });
@@ -48,8 +58,9 @@ export function Coach({ targets, dim = true, path = false, reduced, children }: 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const ring = at && { x: at.x - PAD, y: at.y - PAD, w: at.w + 2 * PAD, h: at.h + 2 * PAD };
-  const pos = wide ? place(ring, size, { w: window.innerWidth, h: window.innerHeight }) : null;
+  const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
+  const ring = onScreen(padded(at));
+  const pos = wide ? place(padded(keep), size, { w: window.innerWidth, h: window.innerHeight }, prefer) : null;
   const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
   const [a, b] = rects;
   return (

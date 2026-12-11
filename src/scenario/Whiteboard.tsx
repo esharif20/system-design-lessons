@@ -311,7 +311,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       {/* Beside Excalidraw's zoom and undo buttons, in rem as they are, so they never overlap at a larger
           root size. Where it shows its compact bottom bar instead, above that bar. */}
       {!locked && (
-        <div className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
+        <div data-board-tools className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
           {readBack && (
             <button type="button" aria-pressed={readOn} onClick={toggleRead} className={`min-h-9 rounded-lg border px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 ${readOn ? "border-accent bg-accent text-paper" : "border-neutral-200 bg-white"}`}>
               What I understood{readBack.cards.length > 0 && <span className={`ms-1.5 rounded-full px-1.5 text-[11px] ${readOn ? "bg-paper text-accent" : "bg-accent text-paper"}`}>{readBack.cards.length}</span>}
@@ -378,6 +378,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
               {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
               {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
               <span
+                data-badge={b.sdmId}
                 className="absolute right-0 top-0 flex -translate-y-[calc(100%+6px)] items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
                 style={{ borderColor: tone, color: tone }}
                 title="Utilisation at the busiest test case"

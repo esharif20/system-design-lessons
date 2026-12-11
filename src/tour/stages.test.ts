@@ -92,6 +92,7 @@ describe("the coach card", () => {
     expect(place({ x: 600, y: 100, w: 200, h: 100 }, card, view).y).toBeGreaterThan(200);
     expect(place({ x: 600, y: 700, w: 200, h: 150 }, card, view).y).toBeLessThan(500);
     expect(place({ x: 0, y: 60, w: 400, h: 800 }, card, view).x).toBeGreaterThan(400);
+    expect(place({ x: 20, y: 600, w: 600, h: 40 }, card, view, "right").x).toBeGreaterThan(620);
     const p = place({ x: 1400, y: 840, w: 30, h: 30 }, card, view);
     expect(p.x + card.w).toBeLessThanOrEqual(view.w);
   });

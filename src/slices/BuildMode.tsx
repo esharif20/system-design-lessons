@@ -242,7 +242,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
+    <div data-touring={tour.on || undefined} className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
       <header className={`flex shrink-0 items-center gap-3 border-b border-grid-major bg-paper py-2 ${EDGE}`}>
         <Link href="/practice/slices" className="flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline">← Slices</Link>
         <p className="t-ui hidden min-w-0 truncate font-medium md:block">{doc.title}</p>
@@ -252,7 +252,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <Guide
           tour={tour} graph={graph} elements={elements} board={board} cases={doc.cases} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
           onRun={run} onCall={openCall} onEnd={endTour}
-          onPane={(p) => { setTab(p); if (p === "board") setRefit((n) => n + 1); }}
+          onPane={setTab} onFit={() => setRefit((n) => n + 1)}
         />
       )}
       {/* Phones: one pane at a time. */}

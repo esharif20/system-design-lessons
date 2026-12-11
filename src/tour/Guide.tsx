@@ -30,21 +30,27 @@ export type GuideProps = {
   onCall: () => void;
   onEnd: () => void;
   onPane: (pane: Pane) => void;
+  onFit: () => void; // bring the whole drawing into view
 };
 
 const box = (id: string) => `[data-box="${id}"]`;
+const badge = (id: string) => `[data-badge="${id}"]`;
 const TARGETS: Partial<Record<Stage, string[]>> = {
   parts: Object.keys(NAME).map(box),
   understood: ["[data-read-back] section"],
   run: ["[data-run]"],
   p99: ['[data-check="p99_below"]'],
-  boxes: [box("db")],
+  boxes: [box("db"), badge("db")],
   cost: ['[data-check="monthly_cost_below"]'],
   checks: ["[data-checks]"],
-  break: [box("app"), box("cache")],
-  broken: [box("db")],
+  break: [box("app"), box("cache"), badge("cache")],
+  broken: [box("db"), badge("db")],
   call: ["#call-it"],
 };
+// Where the card would otherwise cover a box the step is about, it goes under these instead.
+const BESIDE: Partial<Record<Stage, string[]>> = { parts: [box("client"), box("app")], understood: [box("client"), box("app"), '[data-chip="el_lb"]'], break: [box("client"), box("lb")] };
+// Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
+const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } [data-touring] [data-read-back] section { top: 0.5rem; z-index: 1; } }`;
 const TITLE: Record<Stage, string> = {
   parts: "The parts", connect: "Connect them", understood: "What I understood", run: "Run it", p99: "How slow is slow?", boxes: "How busy is each box?",
   cost: "What does it cost?", checks: "Did it hold?", break: "Break it", broken: "Without the cache", mend: "Putting it back", call: "Call it",
@@ -79,7 +85,7 @@ function Figure({ text, reduced }: { text: string; reduced: boolean }) {
   );
 }
 
-export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, busy, error, onRun, onCall, onEnd, onPane }: GuideProps) {
+export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, busy, error, onRun, onCall, onEnd, onPane, onFit }: GuideProps) {
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const pressing = usePressing();
   const ready = board !== null && graph.nodes.length > 0;
@@ -99,6 +105,11 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
     go(s, s === "broken" ? (facts ?? undefined) : undefined);
     onPane(paneOf(s));
   };
+
+  // The card's height and the results change the board's room from stage to stage.
+  const fit = useRef(onFit);
+  useEffect(() => { fit.current = onFit; }, [onFit]);
+  useEffect(() => { if (ready) fit.current(); }, [ready, stage]);
 
   const drawing = ready && stage === "connect";
   useEffect(() => {
@@ -167,7 +178,7 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
       action = next("That is right", "run");
       break;
     case "run":
-      text = busy ? waiting : <>Press <b>Run the checks</b>. It sends {rps} requests a second through your arrows, in a real simulator in this browser.</>;
+      text = busy ? waiting : <>Press <b>Run <span className="max-sm:hidden">the </span>checks</b>. It sends {rps} requests a second through your arrows, in a real simulator in this browser.</>;
       break;
     case "break":
       text = "Your design holds. Now see what the cache was doing: take its arrow away and send the same load.";
@@ -190,7 +201,8 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
   }
 
   return (
-    <Coach targets={targets} path={drawing && !pressing} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+    <Coach targets={targets} beside={stage === "connect" && link.to === "db" ? [box("lb"), box("app")] : BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+      <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">
           <p className="t-caption shrink-0">Step <span className="num">{stepOf(stage)}</span> of <span className="num">{STEPS}</span></p>
