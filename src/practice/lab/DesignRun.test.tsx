@@ -26,6 +26,7 @@ const g = DesignGraph.parse({
   ],
 });
 const tc = TestCase.parse({ id: "t", label: "Normal day", seed: 1, load: { rps: 300, durationS: 10, operations: [{ name: "get", share: 0.9, kind: "read" }, { name: "put", share: 0.1, kind: "write" }] } });
+const SMALL = { requests: 5000, simMaxRequests: 5000 };
 const labelOf = (id: string) => ({ c: "Users", app: "API", cache: "Redis", db: "Postgres" })[id] ?? id;
 
 it("is off until the board has a client wired to something", () => {
@@ -37,7 +38,7 @@ it("is off until the board has a client wired to something", () => {
 });
 
 it("replays the learner's board and puts the model beside the engines, in plain words", async () => {
-  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} />);
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
   const table = await screen.findByRole("table", {}, { timeout: 5000 });
   expect(document.querySelector("[data-design-replay]")).toBeTruthy();
   expect(table.textContent).toContain("Redis");
@@ -48,7 +49,7 @@ it("replays the learner's board and puts the model beside the engines, in plain 
 });
 
 it("runs again with a fault and shows the after state", async () => {
-  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} />);
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
   await screen.findByRole("table", {}, { timeout: 5000 });
   fireEvent.click(screen.getByRole("radio", { name: /Slow Postgres/ }));
   expect(await screen.findByText(/After: Postgres slowed 10×/, {}, { timeout: 5000 })).toBeTruthy();
@@ -59,7 +60,7 @@ it("offers the scenario's own Break it probes as faults, played on the learner's
   const { toView } = await import("@/src/scenario/view");
   const s = toView(loadScenario("ddia-1e.1.home-timeline"));
   const graph = s.references.find((r) => r.id === "hybrid")!.graph;
-  render(<DesignRunPanel graph={graph} testCases={[s.testCases[0]]} probes={s.probes} />);
+  render(<DesignRunPanel size={SMALL} graph={graph} testCases={[s.testCases[0]]} probes={s.probes} />);
   await screen.findByRole("table", {}, { timeout: 8000 });
   fireEvent.click(screen.getByRole("radio", { name: /Kill the cache/ }));
   expect(await screen.findByText(/^After: .* killed$/, {}, { timeout: 8000 })).toBeTruthy();
@@ -67,7 +68,7 @@ it("offers the scenario's own Break it probes as faults, played on the learner's
 
 it("says what the board left out of the run and takes the learner to each one", async () => {
   const shown: string[] = [];
-  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} leftOut={[{ elementId: "box", label: 'box "Redis"', why: "drawn, not a component from the palette" }, { elementId: "loose", label: "an arrow", why: "not attached to a component at both ends" }]} onShowElement={(id) => shown.push(id)} />);
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} leftOut={[{ elementId: "box", label: 'box "Redis"', why: "drawn, not a component from the palette" }, { elementId: "loose", label: "an arrow", why: "not attached to a component at both ends" }]} onShowElement={(id) => shown.push(id)} />);
   expect(screen.getByText("2 drawn things are not in this run")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: 'box "Redis"' }));
   expect(shown).toEqual(["box"]);
