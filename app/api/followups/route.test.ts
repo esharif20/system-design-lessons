@@ -63,3 +63,13 @@ describe("POST /api/followups", () => {
     expect((await followUpsRoute(post({ sessionId }), { ...ctx, getUser: async () => null })).status).toBe(401);
   });
 });
+
+describe("POST /api/followups, unfinished design", () => {
+  it("still asks from the design's shape when the design cannot run", async () => {
+    const { ctx, sessionId } = await setup();
+    const lone = { version: 1, nodes: [{ id: "q", type: "queue", profile: "generic", params: {} }], edges: [] };
+    const res = await followUpsRoute(post({ sessionId, graph: lone }), ctx);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { questions: { id: string }[] }).questions.map((q) => q.id)).toContain("queue");
+  });
+});

@@ -52,7 +52,7 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
   return (
     <div className={`grid w-full flex-1 content-start gap-4 py-4 lg:content-stretch lg:grid-cols-[minmax(0,min(37rem,45%))_minmax(0,1fr)] ${EDGE}`}>
       {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
-      <section className={`${CARD} lg:flex lg:flex-col lg:[justify-content:safe_center]`} aria-label="Brief" data-pane="brief">
+      <section className={`${CARD} lg:flex lg:flex-col ${step === "brief" ? "lg:[justify-content:safe_center]" : "lg:justify-start"}`} aria-label="Brief" data-pane="brief">
         {step === "brief" ? <BriefPanel scenario={scenario} /> : (
           <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
             <summary className="t-title flex min-h-11 cursor-pointer items-center justify-between">{scenario.title}<span aria-hidden className="text-muted group-open:rotate-180">▾</span></summary>

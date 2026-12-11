@@ -41,7 +41,13 @@ export async function followUpQuestions(deps: ReviewDeps, userId: string, body: 
     attempt.graph = body.graph;
     // Same seeds and budget as the grade, so the numbers quoted match what the grader sees.
     if (body.graph.nodes.length && scenario.grading !== "model") {
-      attempt.runs = scenario.testCases.map((tc) => ({ label: tc.label, result: deps.sim.simulate(body.graph!, tc, { seed: tc.seed, maxRequests: SIM_LIMITS.server.maxRequests }) }));
+      // An unfinished design (no client, nothing connected) may not run; its questions then come
+      // from the design's shape and the fallbacks.
+      try {
+        attempt.runs = scenario.testCases.map((tc) => ({ label: tc.label, result: deps.sim.simulate(body.graph!, tc, { seed: tc.seed, maxRequests: SIM_LIMITS.server.maxRequests }) }));
+      } catch {
+        attempt.runs = [];
+      }
     }
   }
   if (body.model && scenario.workload?.length) attempt.counts = countCosts(body.model, scenario.workload);
