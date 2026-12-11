@@ -302,7 +302,7 @@
 @media (min-width: 960px) { .tour-body { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: stretch; } }
 
 .tour-board { position: relative; overflow: hidden; border: 1px solid var(--grid-major); border-radius: 10px; background: var(--paper); min-height: 40svh; }
-@media (min-width: 960px) { .tour-board { min-height: 60svh; } }
+@media (min-width: 960px) { .tour-board { min-height: calc(100svh - 130px); } }
 .tour-canvas { position: absolute; inset: 0; pointer-events: none; }
 /* a tour board is a picture: no menu, zoom or help chrome over it */
 .tour-canvas .layer-ui__wrapper { display: none !important; }

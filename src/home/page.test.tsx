@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Home from "@/app/page";
 import { loadProblems } from "@/src/problems/load";
+import { realSystems } from "@/src/practice/data";
 import { homeCounts } from "./counts";
 import { fmtMs } from "./heroModel";
 import { RPS_RANGE, liveStats } from "./miniSim";
@@ -13,7 +14,7 @@ describe("homepage markup", () => {
   it("has the headline, the tour button and the proof line from live counts", () => {
     expect(html).toContain("Design the system. Then run it");
     expect(html).toContain("Take the tour");
-    expect(html).toContain(`aria-label="1 book · ${homeCounts().scenarios} live scenarios · ${loadProblems().length} practice problems · free"`);
+    expect(html).toContain(`aria-label="${realSystems().length} real systems · 1 book · ${homeCounts().scenarios} live scenarios · ${loadProblems().length} practice problems · free"`);
   });
   it("leads with the product: the hero links into the URL shortener slice", () => {
     expect(html).toMatch(/<a [^>]*href="\/practice\/slices\/url-shortener\/redirect-storm\?level=mid"[^>]*>Call it on the URL shortener<\/a>/);
