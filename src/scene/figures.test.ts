@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fleetMetrics, reliability } from "@/content/ddia-1e/ch01/scenes/reliability";
 import { TONES } from "./tones";
 import { latency, latencyMetrics } from "@/content/ddia-1e/ch01/scenes/latency";
-import { FleetGrid, fleetClock, MAX_BAYS, TICKS } from "./primitives/fleet";
+import { FleetGrid, fleetClock, LABEL_DY, LABEL_PX, MAX_BAYS, soFarLabel, SUB_DY, SUB_PX, TICKS, tickLabel } from "./primitives/fleet";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -92,5 +92,25 @@ describe("time bars on a phone", () => {
     const html = renderToStaticMarkup(createElement(TimeBars, { spec, metrics: maintainabilityMetrics }));
     const key = html.split('class="scn-time-key"')[1];
     for (const seg of bound[keyed.indexOf(true)].segs) expect(key).toContain(seg.text);
+  });
+});
+
+describe("disk fleet clock line", () => {
+  it("sits above the rack's back corner, clear of the bays", () => {
+    expect(LABEL_DY + LABEL_PX / 2).toBeLessThan(0);
+    expect(SUB_DY + SUB_PX / 2).toBeLessThan(0);
+    const html = renderToStaticMarkup(createElement("svg", null, createElement(FleetGrid, { x: 0, y: 0, w: 4, d: 4, h: 1, faces: TONES.storage, still: true, fleet: { disks: 10_000, perDay: 1 } })));
+    const top = Math.min(...[...html.matchAll(/<path d="M([-\d.]+) ([-\d.]+)/g)].map((m) => +m[2]));
+    const ys = [...html.matchAll(/<text[^>]*\by="([-\d.]+)"/g)].map((m) => +m[1]);
+    expect(Math.max(...ys)).toBeLessThan(top);
+    expect(tickLabel("Day", 0, 1)).toBe("Day 1 · 1 dies");
+    expect(soFarLabel(1234)).toBe("1,234 so far");
+  });
+});
+
+describe("cell text", () => {
+  it("leaves a margin in its cell, so neighbouring long values never touch", async () => {
+    const { cellFont } = await import("./primitives/cells");
+    for (const t of ["178.36", "28.18", "SUM", "handkerchief"]) expect(cellFont(t) * 0.58 * t.length).toBeLessThanOrEqual(24 * 0.8);
   });
 });

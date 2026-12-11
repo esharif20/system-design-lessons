@@ -282,7 +282,7 @@ export const reliability: SceneSpec = {
       flags: [{ at: "svc2", text: "One part is misbehaving", level: "warn" }],
       tags: { svc: "still answers" },
       chips: [{ id: "expect", label: "Expectations still met (of 4)", metric: "expectations", format: "int" }],
-      camera: { focus: ["users", "svc", "svc1", "svc2", "ok-result", "ok-odd", "ok-fast", "ok-secure"], phoneFocus: ["svc", "ok-result", "ok-odd", "ok-fast", "ok-secure"], phoneShow: ["svc", "svc2"] },
+      camera: { focus: ["users", "svc", "svc1", "svc2", "ok-result", "ok-odd", "ok-fast", "ok-secure"], phoneFocus: ["svc", "ok-result", "ok-odd", "ok-fast", "ok-secure"], phoneShow: ["svc"] },
       card: { label: "Four expectations", text: "The right result. Survives odd use. Fast enough. Keeps strangers out." },
       body: [
         "Your app has real users now, and one of its parts has started to misbehave.",

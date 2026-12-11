@@ -56,3 +56,33 @@ describe("nextMeasured", () => {
     expect(nextMeasured(prev, new Map(), []).size).toBe(0);
   });
 });
+
+// Neon's recheck: on a phone, every block the step draws sits inside the stage frame (a block cut by
+// the edge reads as broken), and on desktop too for steps whose top block was clipped.
+import { screenBox } from "./geometry";
+import { frameAndPlace } from "./labels";
+describe("blocks stay inside the frame", () => {
+  const named: [string, string, "phone" | "desktop"][] = [
+    ["reliability", "working", "phone"],
+    ["btree", "update", "phone"],
+    ["btree", "update", "desktop"],
+    ["sstable", "pointers", "phone"],
+    ["sstable", "collide", "phone"],
+  ];
+  it.each(named)("%s/%s at %s", (scene, id, where) => {
+    const block = SCENE_BLOCKS.find((b) => b.scene.id === scene)!;
+    const k = block.scene.steps.findIndex((s) => s.id === id);
+    const spec = block.scene.steps[k];
+    const step = bindStep(spec, block.metrics(spec.control?.start ?? block.base ?? 1), undefined, block.series?.() ?? {});
+    const { entities, links } = block.scene;
+    const view = where === "phone" ? phoneView(step, entities) : step;
+    const focus = where === "phone" ? phoneFocusOf(step, entities) : step.camera.focus;
+    const { viewBox: vb } = frameAndPlace({ entities, links, view, focus, stage: where === "phone" ? PHONE_STAGE : DESKTOP_STAGE });
+    const out = view.show.filter((eid) => {
+      const b = screenBox(entities.find((e) => e.id === eid)!);
+      const tol = 4;
+      return b.x < vb.x - tol || b.y < vb.y - tol || b.x + b.w > vb.x + vb.w + tol || b.y + b.h > vb.y + vb.h + tol;
+    });
+    expect(out).toEqual([]);
+  });
+});

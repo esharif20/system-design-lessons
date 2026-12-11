@@ -45,6 +45,13 @@ export function fleetClock({ disks, perDay }: FleetView): FleetClock {
 
 const fmt = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
 
+// The clock's two lines sit above the rack's back corner: the rack only falls away below it, so
+// nothing there can overlap them, and below the front corner they ran off the stage's foot.
+export const LABEL_DY = -38, LABEL_PX = 13, SUB_DY = -22, SUB_PX = 11;
+export const tickLabel = (unit: string, t: number, n: number): string =>
+  `${unit} ${t + 1} · ${n > 0 ? `${fmt.format(n)} ${n === 1 ? "dies" : "die"}` : "none die"}`;
+export const soFarLabel = (sofar: number): string => `${fmt.format(sofar)} so far`;
+
 export function FleetGrid({ x, y, w, d, h, faces, still, fleet }: { x: number; y: number; w: number; d: number; h: number; faces: Faces; still: boolean; fleet?: FleetView }) {
   const clock = fleetClock(fleet ?? { disks: 10_000, perDay: 10_000 / (30 * 365) });
   const cols = Math.min(10, clock.bays), rows = Math.ceil(clock.bays / cols);
@@ -64,7 +71,8 @@ export function FleetGrid({ x, y, w, d, h, faces, still, fleet }: { x: number; y
   const at = still ? restAt : -1;
   let total = 0;
   const sofar = clock.deaths.map((n) => (total += n));
-  const [lx, ly] = project(x + w / 2, y + d, base / 2);
+  const bh0 = Math.min(0.35, h / 3);
+  const [lx, ly] = project(x, y, Math.min(0.3, h / 3) + bh0); // the back corner, on top of the bays
   return (
     <g data-fleet={clock.bays} data-unit={clock.unit}>
       <Footprint x={x} y={y} w={w} d={d} faces={faces} />
@@ -94,8 +102,9 @@ export function FleetGrid({ x, y, w, d, h, faces, still, fleet }: { x: number; y
         if (still && t !== restAt) return null;
         const vis = (k: number) => (k === t ? 1 : 0);
         return (
-          <text key={t} x={lx} y={ly + 36} textAnchor="middle" fontSize={13} fontWeight={600} fill={n > 0 ? BAD : INK} opacity={still || t === 0 ? 1 : 0} data-tick={t}>
-            {clock.unit} {t + 1}: {n > 0 ? `${fmt.format(n)} ${n === 1 ? "disk dies" : "disks die"}` : "no deaths"} · {fmt.format(sofar[t])} so far
+          <text key={t} x={lx} y={ly + LABEL_DY} textAnchor="middle" fontSize={LABEL_PX} fontWeight={600} fill={n > 0 ? BAD : INK} opacity={still || t === 0 ? 1 : 0} data-tick={t}>
+            <tspan>{tickLabel(clock.unit, t, n)}</tspan>
+            <tspan x={lx} y={ly + SUB_DY} fontSize={SUB_PX} fontWeight={400}>{soFarLabel(sofar[t])}</tspan>
             {!still && <animate attributeName="opacity" values={Array.from({ length: TICKS }, (_, k) => vis(k)).join(";")} keyTimes={keyTimes} dur={dur} calcMode="discrete" repeatCount="indefinite" />}
           </text>
         );
