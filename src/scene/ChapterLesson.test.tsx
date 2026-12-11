@@ -68,7 +68,7 @@ describe("chapter 1 page", () => {
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(current()).toBe(first);
     fireEvent.click(screen.getByRole("button", { name: /Book example: Twitter's home timelines/ }));
-    expect(current()).toBe("Two operations, very different volumes");
+    expect(current()).toBe("Twitter's load: two operations, very different volumes");
   });
 
   it("leaves arrow keys to a focused slider, and up and down to the page", () => {
