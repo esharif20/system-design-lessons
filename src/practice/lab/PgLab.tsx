@@ -75,7 +75,8 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
       {guided && state.status === "idle" ? (
         <div className="grid max-w-[40rem] gap-3 p-4">
           <Question
-            question={<>{nf.format(lab.rows)} rows of <span className="font-mono text-sm">{table?.label ?? lab.table}</span>, and no <Jargon term="index" gloss /> yet. To answer the query below, how many rows will Postgres read?</>}
+            labelled={false}
+            question={<>{nf.format(lab.rows)} rows of {table?.label ?? lab.table}, and no <Jargon term="index" gloss /> yet. To answer the query below, how many rows will Postgres read?</>}
             guess={<Choice label="Your guess" value={guess} onChange={setGuess} options={[{ value: "returned", label: "Only the rows it returns" }, { value: "some", label: "Some of the table" }, { value: "all", label: `Every row: all ${nf.format(lab.rows)}` }]} />}
             run={`Load Postgres and run (${PG_DOWNLOAD})`}
             onRun={() => open(lab.table, lab.rows)}
