@@ -38,7 +38,7 @@ export function reportMarkdown(rows: readonly Row[], reportDir = process.cwd()):
           r.style,
           r.png ? `![${r.id}](${path.relative(reportDir, r.png)})` : "–",
           r.readBack.join(", ") || "–",
-          say(r.diff) || "same",
+          say(r.diff, r.labels) || "same",
           verdictText(r.expected),
           verdictText(r.actual),
           `${r.taps.total} (${r.taps.accepted} + ${r.taps.manual})`,

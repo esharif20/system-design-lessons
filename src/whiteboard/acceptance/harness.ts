@@ -45,9 +45,14 @@ function elementOfNode(s: Scene): Map<string, string> {
 
 // Both graphs named the same way: nodes by element id, edges by their ends (and a count when an
 // arrow is drawn twice), labels dropped. Identical meaning gives an identical graph.
-export function canonical(g: DesignGraph, nodeName: (id: string) => string = (id) => id): DesignGraph {
+// An edge listing no operation, or every one, carries every request: both are written as no list.
+export function canonical(g: DesignGraph, nodeName: (id: string) => string = (id) => id, allOps: readonly string[] = []): DesignGraph {
+  const every = (ops?: string[]) => !ops || ops.length === 0 || (allOps.length > 0 && allOps.every((o) => ops.includes(o)));
   const nodes = g.nodes.map((n) => ({ ...n, id: nodeName(n.id), label: undefined })).sort((a, b) => (a.id < b.id ? -1 : 1));
-  const named = g.edges.map((e) => ({ ...e, from: nodeName(e.from), to: nodeName(e.to) }));
+  const named = g.edges.map((e) => {
+    const { ops, ...rest } = e;
+    return { ...rest, from: nodeName(e.from), to: nodeName(e.to), ...(every(ops) ? {} : { ops: [...ops!].sort() }) } as GraphEdge;
+  });
   const sortKey = (e: GraphEdge) => `${e.from}>${e.to}|${(e.ops ?? []).join(",")}|${e.async}|${e.order}`;
   named.sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0));
   const count = new Map<string, number>();
@@ -67,7 +72,7 @@ export function canonical(g: DesignGraph, nodeName: (id: string) => string = (id
 // What the learner meant, as a board of palette components with the same converter applied, so the
 // converter's own rules (cache-aside after a cache call) hold on both sides. A profile left out of
 // the intent means "whichever": the read board's own profile is used, else the type's first.
-export function intendedGraph(intent: Intent, canon: (id: string) => string, profileHint: ReadonlyMap<string, GraphNode> = new Map()): { graph: DesignGraph; warnings: string[] } {
+export function intendedGraph(intent: Intent, canon: (id: string) => string, profileHint: ReadonlyMap<string, GraphNode> = new Map(), allOps: readonly string[] = []): { graph: DesignGraph; warnings: string[] } {
   const els: El[] = [];
   for (const n of intent.nodes) {
     const id = canon(n.elementId);
@@ -76,11 +81,11 @@ export function intendedGraph(intent: Intent, canon: (id: string) => string, pro
     els.push({ id, type: "rectangle", customData: { sdm: { id, type: n.type, profile, params: n.params } } });
   }
   intent.edges.forEach((e, i) => {
-    const { from, to, ...rest } = e;
-    els.push({ id: `intent-edge-${i}`, type: "arrow", startBinding: { elementId: canon(from) }, endBinding: { elementId: canon(to) }, customData: { sdm: { id: `intent-edge-${i}`, ...rest } } });
+    const { from, to, ops, ...rest } = e;
+    els.push({ id: `intent-edge-${i}`, type: "arrow", startBinding: { elementId: canon(from) }, endBinding: { elementId: canon(to) }, customData: { sdm: { id: `intent-edge-${i}`, ...rest, ...(ops?.length ? { ops } : {}) } } });
   });
   const r = canvasToGraph(els);
-  return { graph: canonical(r.graph), warnings: r.warnings };
+  return { graph: canonical(r.graph, undefined, allOps), warnings: r.warnings };
 }
 
 // ---- accepting by intent ----------------------------------------------------------------------------------
@@ -122,7 +127,7 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
       const want = edges(from, to);
       return want.some((e) => {
         const p = sug.patch;
-        if (p.ops && [...p.ops].sort().join() !== [...(e.ops ?? [])].sort().join()) return false;
+        if (p.ops && (!e.ops || [...p.ops].sort().join() !== e.ops.join())) return false;
         if (p.async !== undefined && p.async !== e.async) return false;
         if (p.order !== undefined && p.order !== e.order) return false;
         if (p.missOf !== undefined && !e.missOf) return false;
@@ -233,6 +238,7 @@ export type Row = {
   rightShare: number;
   stage: Stage | "none";
   note: string;
+  labels: Record<string, string>; // element id -> what the learner wrote, for the report
 };
 
 export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
@@ -240,7 +246,7 @@ export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
 export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean } = {}): Row {
   const base = { id: d.id, scenario: d.intent.scenario, style: d.intent.style, heldOut: d.intent.heldOut, png: d.png, ...(d.generated ? { generated: true } : {}) };
   const empty: Diff = { missingNodes: [], extraNodes: [], nodeAttrs: [], missingEdges: [], extraEdges: [], edgeAttrs: [] };
-  const broken = (stage: Stage, note: string): Row => ({ ...base, error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
+  const broken = (stage: Stage, note: string): Row => ({ ...base, labels: {}, error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
   if (d.error) return broken("draw→scene", d.error);
   const s0 = scene(d.elements);
   const canon0 = canonOf(s0);
@@ -263,14 +269,15 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
 
   // The intended graph, with the read board's profiles where the intent names none.
   const ignore = new Set(d.intent.ignore.map(canon0));
-  const firstPass = intendedGraph(d.intent, canon0);
+  const allOps = sc.ops.map((o) => o.name);
+  const firstPass = intendedGraph(d.intent, canon0, new Map(), allOps);
   const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops);
   const s1 = scene(after);
   const nodeEl = elementOfNode(s1);
   const canon1 = canonOf(s1);
   const readRaw = boardToGraph(after);
-  const read = canonical(readRaw.graph, (id) => canon1(nodeEl.get(id) ?? id));
-  const intended = intendedGraph(d.intent, canon0, new Map(read.nodes.map((n) => [n.id, n])));
+  const read = canonical(readRaw.graph, (id) => canon1(nodeEl.get(id) ?? id), allOps);
+  const intended = intendedGraph(d.intent, canon0, new Map(read.nodes.map((n) => [n.id, n])), allOps);
 
   // Tier 1.3: notes, titles and legends never become nodes, edges or cards.
   const ignoredRead = [
@@ -279,7 +286,7 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   ];
   // Tier 1.4: the converter every entry point calls agrees with the plain converter.
   const plain = canvasToGraph(after.filter((e) => !(e.type === "text" && e.containerId)) as El[]);
-  const entryPoints = JSON.stringify(canonical(plain.graph)) === JSON.stringify(canonical(readRaw.graph));
+  const entryPoints = JSON.stringify(canonical(plain.graph, undefined, allOps)) === JSON.stringify(canonical(readRaw.graph, undefined, allOps));
   // Tier 1.1: every drawn thing is in the run, offered as a card, or left out with a reason.
   const inRun = new Set<string>([...nodeEl.values(), ...readRaw.graph.edges.map((e) => e.id)]);
   for (const e of s1.live) if (e.type === "arrow" && readRaw.graph.edges.some((g) => g.id === String(sdmOf(e)?.id ?? e.id))) inRun.add(e.id);
@@ -321,23 +328,34 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
     const tapped = new Set(judged.filter((j) => j.right).flatMap(({ suggestion: x }) => ("elementId" in x ? [canon1(x.elementId)] : []).concat("arrowId" in x ? [x.arrowId] : [])));
     const lostAfterTap = dif.missingNodes.filter((id) => tapped.has(id));
     stage = lostAfterTap.length ? "accept→graph" : "scene→reader";
-    note = describe(dif) || "same graph, different verdict";
+    note = describe(dif, labels0(d.intent, canon0, s0)) || "same graph, different verdict";
   }
   let real: Row["real"];
   if (opts.real && sc.testCases[0] && stage === "none") {
     real = realRun(read, intended.graph, sc.testCases[0]);
-    if (!real.ok) {
+    if (!real.ok && real.missing.length && real.missing.every((id) => dif.missingNodes.includes(id))) {
+      // The run never had them: the reader lost them, and the verdict only happened to agree.
+      stage = "scene→reader";
+      note = `same verdict, but missing ${real.missing.length} intended node(s): ${describe(dif, labels0(d.intent, canon0, s0))}`;
+    } else if (!real.ok) {
       stage = "sim→engines";
       note = real.missing.length ? `Run for real lost ${real.missing.join(", ")}` : `Run for real: ${real.arrived.toFixed(0)} arrived of ${real.offered} offered`;
     }
   }
-  if (stage === "none" && diffSize(dif)) note = `verdict holds; graph differs: ${describe(dif)}`;
-  return { ...base, tier1, readBack, diff: dif, expected, actual, verdictMatches, temptingFails, real, taps, offered: judged.length, rightShare: judged.length ? right / judged.length : 1, stage, note };
+  if (stage === "none" && diffSize(dif)) note = `verdict holds; graph differs: ${describe(dif, labels0(d.intent, canon0, s0))}`;
+  const labels: Record<string, string> = {};
+  for (const n of d.intent.nodes) labels[canon0(n.elementId)] = n.label ?? s0.textOf.get(canon0(n.elementId)) ?? n.type;
+  return { ...base, labels, tier1, readBack, diff: dif, expected, actual, verdictMatches, temptingFails, real, taps, offered: judged.length, rightShare: judged.length ? right / judged.length : 1, stage, note };
 }
 
-export function describe(d: Diff): string {
+const labels0 = (intent: Intent, canon: (id: string) => string, s: Scene): Record<string, string> =>
+  Object.fromEntries(intent.nodes.map((n) => [canon(n.elementId), n.label ?? s.textOf.get(canon(n.elementId)) ?? n.type]));
+
+// Ids said as the learner's labels: "Cache", "App>Cache".
+export function describe(d: Diff, labels: Record<string, string> = {}): string {
   const parts: string[] = [];
-  const say = (xs: string[], what: string) => xs.length && parts.push(`${what} ${xs.slice(0, 3).join(", ")}${xs.length > 3 ? ` +${xs.length - 3}` : ""}`);
+  const name = (id: string) => id.split("#")[0].split(">").map((x) => labels[x] ?? x).join("→") + (id.includes("#") ? ` (${id.split("#")[1]})` : "");
+  const say = (xs: string[], what: string) => xs.length && parts.push(`${what} ${xs.slice(0, 4).map(name).join(", ")}${xs.length > 4 ? ` +${xs.length - 4}` : ""}`);
   say(d.missingNodes, "missing node");
   say(d.extraNodes, "extra node");
   say(d.nodeAttrs, "node attrs");
