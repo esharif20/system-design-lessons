@@ -180,8 +180,8 @@ export const btree: SceneSpec = {
       control: { id: "branching", label: "Branching factor", min: 6, max: 500, scale: "log", input: "branching", unit: "children per page" },
       chips: [
         { id: "levels", label: "Levels", metric: "levels", format: "int" },
-        { id: "leaves", label: "Leaf pages at 4 levels", metric: "leaf.pages", format: "int" },
-        { id: "tb", label: "Capacity at 4 levels, TB", metric: "cap.tb", format: "int" },
+        { id: "leaves", label: "Leaf pages", metric: "leaf.pages", format: "int" },
+        { id: "tb", label: "Capacity, TB", metric: "cap.tb", format: "int" },
       ],
       predict: {
         question: "With 4 KB pages and a branching factor of 500, how many levels does a tree need to hold 256 TB?",

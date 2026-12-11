@@ -37,6 +37,7 @@ export const SEC = {
   SORT: ref("Sort Order in Column Storage"),
   WRITING: ref("Writing to Column-Oriented Storage"),
   CUBES: ref("Aggregation: Data Cubes and Materialized Views"),
+  SUMMARY: ref("Summary"),
 } as const;
 
 // The packet rate every chapter 3 flow uses: it sets how many packets are drawn and is never shown.

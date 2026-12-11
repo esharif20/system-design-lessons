@@ -101,3 +101,20 @@ describe("chapter 1 page", () => {
     expect(glued[0].nextSibling!.textContent).toBe(" records a second, or ");
   });
 });
+
+describe("inline code in lesson text", () => {
+  it("renders backticks as code, never literally", () => {
+    const { container } = render(<p><Rich text="Call `db_set` then `tail -n 1`." terms={terms} /></p>);
+    expect([...container.querySelectorAll("code")].map((c) => c.textContent)).toEqual(["db_set", "tail -n 1"]);
+    expect(container.textContent).toBe("Call db_set then tail -n 1.");
+  });
+
+  it("chapter 3's first step shows the book note without backticks", () => {
+    const s3 = parseLesson(readFileSync("content/ddia-1e/ch03/lesson.md", "utf8"));
+    const book = s3[0].steps[0].book;
+    expect(book).toContain("`");
+    const { container } = render(<p><Rich text={book} terms={loadTerms("ddia-1e", 3)} /></p>);
+    expect(container.textContent).not.toContain("`");
+    expect(container.querySelector("code")).not.toBeNull();
+  });
+});
