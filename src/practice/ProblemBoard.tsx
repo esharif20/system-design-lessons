@@ -42,6 +42,10 @@ async function initialElements(key: string, start: DesignGraph | undefined): Pro
   return convertToExcalidrawElements(graphToElements(start, { labels: true }) as never) as unknown[];
 }
 
+// The approaches are the answers: they open once the design passes, or when the learner asks. A
+// failed run keeps them hidden (it used to reveal them all, even on the untouched start design).
+export const showApproaches = (passed: boolean | undefined, asked: boolean): boolean => passed === true || asked;
+
 export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Terms }) {
   const reduced = useReducedMotion();
   const { seed, values, record } = useAttempt(problem);
@@ -233,8 +237,8 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       ) : null}
       {!feedback?.value.passed && <StuckButton problemId={problem.id} design={() => (graph.nodes.length ? { graph } : null)} values={values} terms={terms} />}
 
-      {/* A problem with no approaches has nothing to reveal. */}
-      {problem.approaches.length === 0 ? null : feedback || revealed ? (
+      {/* A problem with no approaches has nothing to reveal; the rest stay hidden until solved or asked for. */}
+      {problem.approaches.length === 0 ? null : showApproaches(feedback?.value.passed, revealed) ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} onCompare={onCompare} />
       ) : (
         <button type="button" onClick={() => { setRevealed(true); check(); }} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
