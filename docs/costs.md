@@ -76,3 +76,7 @@ Used once per milestone batch and for redesign critiques only.
 - Neon Free (London, eu-west-2) suspends compute when idle and autoscales it within the free plan's limits; it stops at its limits instead of billing.
 - So hosting is £0 and every penny of the £6 is AI spend, held by the ledger caps above (monthly £6, daily £0.50). Provider-side spend limits in the Anthropic and Google consoles are a second guard.
 - One-off: the Neon book index, 1.8p (10 December 2026).
+
+## Deployments
+
+Only the `production` branch deploys (`git.deploymentEnabled.main: false` in vercel.json, 11 Dec 2026). Preview builds of main had used up the free daily deployment limit and blocked a release. No cost change.
