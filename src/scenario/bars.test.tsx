@@ -14,3 +14,8 @@ it("shows the returned bar and marks code-graded lines", () => {
   expect(container.textContent?.match(/What a pass looks like/g)).toHaveLength(1);
   expect(screen.getByText("marked by code")).toBeTruthy();
 });
+
+it("a disguised twin builds its reveal line from the slice it points at", async () => {
+  const { revealLineFor } = await import("./view");
+  expect(revealLineFor("URL shortener", "Cache the hot links")).toBe("This was the URL shortener's lesson: Cache the hot links.");
+});
