@@ -107,7 +107,7 @@ export const history: SceneSpec = {
       id: "codd",
       lesson: "2.1",
       name: "Relational",
-      title: "The relational model and its long reign",
+      title: "Tables: the model that has led for decades",
       tag: "setup",
       show: ERAS,
       // The arrow reads "then", with no packets. Relational's rows are lit all at once, reached by
@@ -118,9 +118,9 @@ export const history: SceneSpec = {
       highlight: ["rel"],
       camera: { focus: ERAS },
       body: [
-        "Edgar Codd proposed the relational model in 1970: tables holding unordered rows.",
-        "Sceptics doubted it could run fast. By the mid-1980s it ruled structured data.",
-        "When the book was written, it had led for 25 to 30 years.",
+        "The obvious choice is the **relational model**, which Edgar Codd proposed in 1970: tables holding unordered rows.",
+        "Sceptics doubted it could run fast, yet by the mid-1980s it ruled structured data.",
+        "When the book was written it had led for 25 to 30 years. So why look anywhere else?",
       ],
       callout: { kind: "key", text: "The relational model hid storage details behind a clean interface, and it generalised far beyond its first use." },
       changed: [{ sign: "+", text: "A timeline of models, relational in the lead" }],
@@ -129,7 +129,7 @@ export const history: SceneSpec = {
       id: "nosql",
       lesson: "2.2",
       name: "NoSQL",
-      title: "The birth of NoSQL",
+      title: "NoSQL: other stores beside the tables",
       opLabels: { read: "Query" },
       tag: "setup",
       // Peers, not a pipeline: one app reads each store for the work it suits.
@@ -140,11 +140,12 @@ export const history: SceneSpec = {
       highlight: ["docdb", "graphdb"],
       camera: { focus: ["papp", ...FORK] },
       body: [
-        "NoSQL started in 2009 as a Twitter hashtag for one meetup. Its topic was open-source databases that were distributed and not relational.",
-        "It names no particular technology; people later reread it as \"Not Only SQL\".",
-        "Different needs suit different stores, so the book expects relational and non-relational databases to be used side by side.",
+        "By the 2010s, relational databases faced a new rival movement.",
+        "**NoSQL** began in 2009 as the Twitter hashtag of a meetup on databases that were open source, distributed and non-relational; it names no technology.",
+        "Your app could use several kinds of store at once, each picked for its job.",
+        "But first: why might tables fit your profiles badly?",
       ],
-      callout: { kind: "key", text: "NoSQL is a movement with several motives, and polyglot persistence is the likely outcome." },
+      callout: { kind: "key", text: "NoSQL is a movement with several motives, and **polyglot persistence** is the likely outcome." },
       changed: [{ sign: "+", text: "Non-relational stores beside the relational one, all used by one app" }],
     }),
     step({

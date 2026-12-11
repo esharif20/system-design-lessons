@@ -41,11 +41,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4), opening. A timeline from 1970 to the 2010s. Tables appear in 1970 and grow into the main lane. Challenger lanes (network and hierarchical, object, XML) rise beside it and fade out one after another.
 
-**Text.** Edgar Codd proposed the **relational model** in 1970: data as relations (tables) holding unordered tuples (rows). Sceptics at first thought no one could build it to run fast. Yet by the mid-1980s it ruled structured data, and when the book was written it had led for 25 to 30 years.
+**Text.** The obvious place for your profiles is the **relational model**, which Edgar Codd proposed in 1970: tables holding unordered rows. Sceptics doubted it could run fast, yet by the mid-1980s it ruled structured data. When the book was written it had led for 25 to 30 years.
 
 **Key idea.** The relational model hid storage details behind a clean interface, and it generalised far beyond its first use.
 
-**Book example.** It grew out of 1960s and 1970s mainframe business processing: transactions such as sales, banking, airline bookings and warehouse stock, and batch jobs such as invoices, payroll and reports. Rival databases made developers think about how data sat inside the database; the relational model's aim was to hide that. Challengers came and went: network and hierarchical models in the 1970s and early 1980s, object databases from the late 1980s into the early 1990s, XML databases from the early 2000s (only niche use). Each was hyped and none lasted. Meanwhile relational databases spread to publishing, discussion sites, social networks, online shops, games and SaaS tools.
+**Book example.** It grew out of business data processing on 1960s and 1970s mainframes: transactions such as sales, banking and airline bookings, and batch jobs such as invoices and payroll. Challengers came and went: network and hierarchical models, object databases from the late 1980s into the early 1990s, XML databases in the early 2000s. Meanwhile relational databases spread to publishing, social networks, online shops, games and SaaS tools.
 
 **Ref.** DDIA 1e, ch. 2, Relational Model Versus Document Model.
 
@@ -53,11 +53,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** A hashtag bubble, #NoSQL, pops up in 2009 and spreads into a crowd of database logos. Four labelled arrows push it: scale, open source, special queries, schema frustration.
 
-**Text.** By the 2010s, relational databases faced a new rival movement. **NoSQL** started life in 2009 as a Twitter hashtag for a meetup. The meetup was about open-source, distributed databases that were not relational. It names no particular technology, and people later reread it as "Not Only SQL". Different needs suit different stores, so the book expects relational and non-relational databases to keep being used side by side.
+**Text.** By the 2010s, relational databases faced a new rival movement. **NoSQL** began in 2009 as the Twitter hashtag of a meetup on databases that were open source, distributed and non-relational, and it names no particular technology. Your app could use several kinds of store at once, each picked for its job.
 
-**Key idea.** NoSQL is a movement with several motives, not one technology, and **polyglot persistence** is the likely outcome.
+**Key idea.** NoSQL is a movement with several motives, and **polyglot persistence** is the likely outcome.
 
-**Book example.** The book lists four forces behind NoSQL: scale beyond what relational databases manage easily (huge datasets or heavy write throughput); a preference for free, open-source software over commercial products; query patterns the relational model handles badly; and frustration with rigid schemas, wanting a more dynamic and expressive model. Using several kinds of store, each picked for its job, is what polyglot persistence means.
+**Book example.** The book lists four forces behind NoSQL: scale beyond what relational databases manage easily, a preference for free and open-source software, query patterns the relational model handles badly, and frustration with rigid schemas. People later reread the name as "Not Only SQL".
 
 **Ref.** DDIA 1e, ch. 2, The Birth of NoSQL.
 
@@ -65,11 +65,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2). A profile card (photo, name, jobs, schools, links) on the left. It shreds into tables on the right: users, positions, education and contact_info joined by user_id, plus regions and industries lookups.
 
-**Text.** When the book was written, most application code was object-oriented, but SQL stores tables, rows and columns, so a translation layer sits between them. That gap is the **impedance mismatch**. ORM frameworks cut the boilerplate, but they cannot make the two models the same.
+**Text.** Your code holds a profile as one object, but tables split it into rows across several tables. That gap between objects and tables is the **impedance mismatch**. ORM frameworks cut the boilerplate without closing it.
 
-**Key idea.** Object code and relational tables do not line up, and some translation is always needed.
+**Key idea.** Object code and relational tables do not line up, so some translation is always needed.
 
-**Book example.** The book's example is a résumé, Bill Gates's LinkedIn profile. A unique user_id identifies it, and first_name and last_name appear once, so they are plain columns. Jobs, schooling and contact details can repeat, so each is a **one-to-many relationship**. SQL offers three ways to hold them. Separate tables with a foreign key back to users was the usual normalised design before SQL:1999. Later SQL standards added structured and XML types that can be queried and indexed inside a row (to varying degrees in Oracle, DB2, SQL Server and PostgreSQL), and DB2, MySQL and PostgreSQL also offer a JSON type. The third way stores the list as JSON or XML text that only the application understands, so the database usually cannot look inside it. ActiveRecord and Hibernate are the named ORMs. The term "impedance mismatch" comes from electronics, where mismatched circuits reflect signal (a footnote).
+**Book example.** The book's résumé is Bill Gates's LinkedIn profile: first and last name appear once, but jobs, schooling and contact details repeat, each a **one-to-many relationship**. Before SQL:1999 these went in separate tables; later standards and databases added structured, XML and JSON types that can be queried inside a row, or the list can be stored as text only the app understands. ActiveRecord and Hibernate are the named ORMs.
 
 **Ref.** DDIA 1e, ch. 2, The Object-Relational Mismatch.
 
@@ -77,11 +77,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2). The tables fold back into a single JSON document. A read arrow fetches it in one hop, against several lookups (or one big join) on the table side. The nested fields redraw as a tree.
 
-**Text.** A résumé is mostly self-contained, so one JSON document suits it well. Everything sits together, so one query fetches the whole profile. The nesting makes the one-to-many tree visible. The book returns to the claimed advantage of having no schema later in the chapter.
+**Text.** Your profile is mostly self-contained, so one JSON document suits it. One query fetches the whole thing, and the nesting shows the one-to-many tree at a glance.
 
 **Key idea.** For self-contained, tree-shaped data, the **document model** gives better locality: one read instead of many.
 
-**Book example.** The JSON version has user_id 251, the names, a summary, region_id "us:91", industry_id 131, a photo URL, two positions (co-chair of the Gates Foundation; co-founder and chairman of Microsoft), two schools (Harvard 1973 to 1975, and Lakeside School in Seattle) and contact links to a blog and Twitter. MongoDB, RethinkDB, CouchDB and Espresso are document databases, and JSON is much simpler than XML. Fetching the table version takes either one query per table or a messy join across them all. Some developers feel JSON narrows the impedance mismatch, though the book flags problems with JSON as an encoding for chapter 4.
+**Book example.** MongoDB, RethinkDB, CouchDB and Espresso are document databases, and JSON is much simpler than XML. Some developers feel JSON narrows the impedance mismatch, though the book flags problems with JSON as an encoding for chapter 4. The book returns to the claimed advantage of having no schema later in the chapter.
 
 **Ref.** DDIA 1e, ch. 2, The Object-Relational Mismatch.
 
@@ -89,11 +89,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `normalise` (S3). Many résumé cards point at one box, region_id → "Greater Seattle Area". A rename event fires: with IDs only that one box changes; with copied text, every card's copy has to change, and a few stay stale.
 
-**Text.** The résumé stores region_id and industry_id, not the words "Greater Seattle Area" and "Philanthropy". The words then live in one place and everything else points at them. Because people never read the ID, nothing ever forces it to change. Removing duplicates like this is **normalisation**.
+**Text.** Your profile stores region_id, not the words "Greater Seattle Area". The words live in one place and everything else points at them. Nobody reads the ID, so nothing forces it to change. Removing duplicates like this is **normalisation**.
 
 **Key idea.** Store human-meaningful text once and refer to it by ID, so a change is one write, not many.
 
-**Book example.** Picking from a standard list rather than typing free text gives consistent spelling, no confusion between cities that share a name, a single place to rename (say, after a political change), translation into the reader's language, and better search: a search for philanthropists in Washington state can find this profile because the region list knows Seattle is in Washington. Copies of human text must all be updated when it changes, which costs writes and risks copies that disagree. A footnote adds that the formal normal forms matter little in practice: if a value that could live in one place is repeated, the schema is not normalised. The book sets the normalisation debate aside until Part III.
+**Book example.** A standard list also gives consistent spelling, no mix-ups between cities that share a name, translation into the reader's language and better search: a search for philanthropists in Washington state can find this profile because the list knows Seattle is in Washington. A footnote adds that formal normal forms matter little in practice: if a value that could live in one place is repeated, the schema is not normalised. The book sets the normalisation debate aside until Part III.
 
 **Ref.** DDIA 1e, ch. 2, Many-to-One and Many-to-Many Relationships.
 
@@ -101,11 +101,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `normalise` (S3). Many profiles point at one region and one industry. On the relational side, a **join** arrow resolves them inside the database. On the document side, the app makes a second query, or reads a small cached list held in its own memory.
 
-**Text.** Normalising creates a **many-to-one relationship**: many people live in one region. Relational databases resolve these with joins as a matter of course. When the book was written, many document stores joined badly or not at all. The application then had to join with extra queries.
+**Text.** Many profiles point at one region: a **many-to-one relationship**. Relational databases join these as a matter of course. When the book was written, many document stores joined badly or not at all, so the app had to do it.
 
 **Key idea.** Without joins in the database, the join work moves into application code.
 
-**Book example.** A region or industry list is probably small and slow to change, so an app might keep it in memory. Even so, the joining has moved out of the database and into the app. A footnote gives the picture when the book was written: RethinkDB supported joins, MongoDB did not, and CouchDB allowed them only in predeclared views.
+**Book example.** A region or industry list is probably small and slow to change, so an app might keep it in memory, but the joining has still moved out of the database. A footnote gives the picture when the book was written: RethinkDB supported joins, MongoDB did not, and CouchDB allowed them only in predeclared views.
 
 **Ref.** DDIA 1e, ch. 2, Many-to-One and Many-to-Many Relationships.
 
@@ -113,11 +113,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `normalise` (S3). Dotted rectangles mark the parts that could each be one document. New features arrive: a company becomes its own page with a logo, and a recommendation links one user to another. Arrows start crossing between the rectangles.
 
-**Text.** A first version may fit neatly into separate documents. Then features arrive that link things together. Each new link is a reference across documents, and references need joins.
+**Text.** Your first version fits neatly into one document per profile. Then organisations get their own pages and users recommend each other. Each new link reaches outside one document, and links across documents need joins.
 
 **Key idea.** Data tends to become more interconnected as an app grows, so plan for **many-to-many** relationships.
 
-**Book example.** The book extends the résumé in two ways. First, organisations and schools become entities rather than strings, each with its own page, logo and news feed, and résumés link to them; a LinkedIn screenshot shows a company name as a link, not plain text (Figure 2-3). Second, users can recommend each other, and a recommendation shows the recommender's name and photo; if they change their photo, it must change on every recommendation, so the recommendation must reference their profile. Figure 2-4 marks the parts that could each be one document. Links to companies, schools and other people reach outside each document, so they need joins.
+**Book example.** In the book, a LinkedIn screenshot shows a company name as a link rather than plain text (Figure 2-3). A recommendation shows the recommender's name and photo, so if they change their photo every recommendation must show it, which means referencing their profile. Figure 2-4 marks the parts that could each be one document.
 
 **Ref.** DDIA 1e, ch. 2, Many-to-One and Many-to-Many Relationships.
 
