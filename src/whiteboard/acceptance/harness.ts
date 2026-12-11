@@ -23,10 +23,12 @@ const sdmOf = (e: El | undefined) => e?.customData?.sdm as Record<string, unknow
 // The element an id stands for: a bound label stands for its shape, an outline or kit mark for its
 // component's main shape. Intent ids and bindings are both read through this, so a learner who
 // pointed at a kit component's outline and one who pointed at its shape mean the same thing.
-export function canonOf(s: Scene): (id: string) => string {
+// same: ids the intent says are one thing (a node and the copies drawn to mean more of it).
+export function canonOf(s: Scene, same: ReadonlyMap<string, string> = new Map()): (id: string) => string {
   const bySdmId = new Map<string, string>();
   for (const e of s.live) if (e.type !== "arrow" && isComponent(e)) bySdmId.set(String(sdmOf(e)!.id ?? e.id), e.id);
   return function canon(id: string): string {
+    if (same.has(id)) return same.get(id)!;
     const e = s.byId.get(id);
     if (!e) return id;
     if (s.owner.has(id)) return s.owner.get(id)!;
@@ -94,10 +96,11 @@ export function intendedGraph(intent: Intent, canon: (id: string) => string, pro
 // Capacity counts only where the drawing states it: a param set on a palette component, or a count
 // on the box's label ("App x4"). The rest of the intent's params are what the learner had in mind but
 // never put on the board, so no reader could recover them; they are reported, not expected.
-export function statedOnly(intent: Intent, s: Scene, canon: (id: string) => string): { intent: Intent; unstated: { elementId: string; param: string; value: number }[] } {
+type Unstated = { elementId: string; param: string; value: number; ops?: string[] };
+export function statedOnly(intent: Intent, s: Scene, canon: (id: string) => string): { intent: Intent; unstated: Unstated[] } {
   const texts = new Map<string, string[]>();
   for (const [id, t] of s.textOf) texts.set(canon(id), [...(texts.get(canon(id)) ?? []), t]);
-  const unstated: { elementId: string; param: string; value: number }[] = [];
+  const unstated: Unstated[] = [];
   const nodes = intent.nodes.map((n) => {
     const id = canon(n.elementId);
     const sdmParams = (sdmOf(s.byId.get(id))?.params as Record<string, number> | undefined) ?? {};
@@ -105,12 +108,30 @@ export function statedOnly(intent: Intent, s: Scene, canon: (id: string) => stri
     const counted = [...(texts.get(id) ?? []), ...(sdmLabel ? [sdmLabel] : [])].map((t) => readCount(t, n.type as ComponentType)).filter((c) => c !== null);
     const params: Record<string, number> = {};
     for (const [k, v] of Object.entries(n.params)) {
-      if (k in sdmParams || counted.some((c) => c!.param === k && c!.n === v)) params[k] = v;
+      const copies = n.copies?.length ? n.copies.length + 1 : 0;
+      if (k in sdmParams || counted.some((c) => c!.param === k && c!.n === v) || copies === v) params[k] = v;
       else unstated.push({ elementId: id, param: k, value: v });
     }
     return { ...n, params };
   });
-  return { intent: { ...intent, nodes }, unstated };
+  // The same for routing: an arrow says which operations it carries only through its label (or ops
+  // set on a palette arrow). Ops on an unlabelled arrow are the learner's thought, not the drawing.
+  const ends = (a: El) => [a.startBinding, a.endBinding].map((b) => (b && s.byId.has(b.elementId) ? canon(b.elementId) : undefined));
+  const arrows = s.live.filter((a) => a.type === "arrow" || a.type === "line");
+  const edges = intent.edges.map((e) => {
+    if (!e.ops?.length) return e;
+    const [f, t] = [canon(e.from), canon(e.to)];
+    const drawn = arrows.filter((a) => {
+      const [x, y] = ends(a);
+      return (x === f || x === t || y === f || y === t) && [x, y].every((v) => v === undefined || v === f || v === t);
+    });
+    if (drawn.some((a) => s.textOf.has(a.id) || (sdmOf(a)?.ops as string[] | undefined)?.length)) return e;
+    unstated.push({ elementId: `${f}>${t}`, param: "ops", value: NaN, ops: e.ops });
+    const { ops: _o, ...rest } = e;
+    void _o;
+    return rest;
+  });
+  return { intent: { ...intent, nodes, edges }, unstated };
 }
 
 // ---- accepting by intent ----------------------------------------------------------------------------------
@@ -129,6 +150,8 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
   const node = new Map(intended.nodes.map((n) => [n.id, n]));
   const edges = (from?: string, to?: string) => intended.edges.filter((e) => (from === undefined || e.from === from) && (to === undefined || e.to === to));
   const touched = "elementId" in sug && sug.kind !== "bind" ? [canon(sug.elementId)] : [canon((sug as { arrowId: string }).arrowId), ...(sug.kind === "bind" ? [canon(sug.elementId)] : [])];
+  // Leaving out a reply arrow the learner did not mean as a call is right; anything else on it is not.
+  if (sug.kind === "drop" && ignore.has(canon(sug.arrowId))) return true;
   if (touched.some((id) => ignore.has(id))) return false;
   switch (sug.kind) {
     case "node":
@@ -159,6 +182,8 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
         return true;
       });
     }
+    case "line":
+      return edges(canon(sug.from), canon(sug.to)).length > 0;
     case "flip":
     case "drop": {
       const a = s.byId.get(sug.arrowId);
@@ -173,7 +198,7 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
 
 // Offers, taps and the board after them. Accepting can unlock a card (a box becomes a component, so
 // an arrow to it can now be attached), so the reader is asked again until it offers nothing new.
-export function acceptByIntent(elements: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, ops: readonly Op[]): { elements: El[]; judged: Judged[] } {
+export function acceptByIntent(elements: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, ops: readonly Op[], same: ReadonlyMap<string, string> = new Map()): { elements: El[]; judged: Judged[] } {
   let cur = [...elements];
   const judged: Judged[] = [];
   const seen = new Set<string>();
@@ -182,7 +207,7 @@ export function acceptByIntent(elements: readonly El[], intended: DesignGraph, i
     if (!fresh.length) break;
     for (const x of fresh) {
       seen.add(keyOf(x));
-      const right = judge(x, cur, intended, ignore, canonOf);
+      const right = judge(x, cur, intended, ignore, (sc) => canonOf(sc, same));
       judged.push({ suggestion: x, right, round });
       if (right) cur = accept(cur, [x]);
     }
@@ -225,18 +250,18 @@ export function verdictOf(graph: DesignGraph, tc: TestCase): Verdict {
 const sameVerdict = (a: Verdict, b: Verdict) => JSON.stringify(a.checks) === JSON.stringify(b.checks) && a.bottleneck.join() === b.bottleneck.join();
 
 // Run for real on the read graph: every intended node walked, and the clients send the offered load.
+// Each request of an operation takes every client edge that carries it, so the calls along client
+// edges add up to the offered rate times the edges each operation takes.
 export function realRun(graph: DesignGraph, intended: DesignGraph, tc: TestCase): { missing: string[]; offered: number; arrived: number; ok: boolean } {
   const run = runForReal(graph, tc, tc.seed, { requests: 4000, simMaxRequests: 1000 });
   const have = new Set(run.nodes.map((n) => n.id));
   const missing = intended.nodes.map((n) => n.id).filter((id) => !have.has(id));
   const clients = new Set(graph.nodes.filter((n) => n.type === "client").map((n) => n.id));
-  const firstHop = graph.edges.filter((e) => clients.has(e.from)).map((e) => e.to);
-  const arrived = run.nodes.filter((n) => firstHop.includes(n.id)).reduce((t, n) => t + n.arrived.reads + n.arrived.writes, 0);
-  const offered = run.rps;
-  // One first hop per client takes the whole load; a client calling two services sends it to each.
-  const per = clients.size ? firstHop.length / clients.size : 0;
-  const ok = !missing.length && (per === 0 ? intended.nodes.length === 0 : Math.abs(arrived / per - offered) <= Math.max(1, offered * 0.02));
-  return { missing, offered, arrived, ok };
+  const out = graph.edges.filter((e) => clients.has(e.from));
+  const arrived = out.reduce((t, e) => t + (run.edgesBefore[e.id] ?? 0), 0);
+  const offered = tc.load.operations.reduce((t, o) => t + run.rps * o.share * out.filter((e) => !e.ops || e.ops.includes(o.name)).length, 0);
+  const ok = !missing.length && Math.abs(arrived - offered) <= Math.max(1, offered * 0.03);
+  return { missing, offered: Math.round(offered), arrived, ok };
 }
 
 // ---- one drawing, every stage ---------------------------------------------------------------------------
@@ -275,7 +300,9 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   const broken = (stage: Stage, note: string): Row => ({ ...base, labels: {}, unstated: [], error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
   if (d.error) return broken("draw→scene", d.error);
   const s0 = scene(d.elements);
-  const canon0 = canonOf(s0);
+  // Copies are interchangeable: whichever the reader picks stands for the node the intent names.
+  const same = new Map(d.intent.nodes.flatMap((n) => (n.copies ?? []).map((c) => [c, n.elementId] as const)));
+  const canon0 = canonOf(s0, same);
   const unknown = [...d.intent.nodes.map((n) => n.elementId), ...d.intent.edges.flatMap((e) => [e.from, e.to]), ...d.intent.ignore].filter((id) => !s0.byId.has(id));
   if (unknown.length) return broken("draw→scene", `intent names elements not in the export: ${unknown.slice(0, 4).join(", ")}`);
   let sc: ReturnType<Scenarios>;
@@ -299,10 +326,10 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   const meant = stated.intent;
   const allOps = sc.ops.map((o) => o.name);
   const firstPass = intendedGraph(meant, canon0, new Map(), allOps);
-  const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops);
+  const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops, same);
   const s1 = scene(after);
   const nodeEl = elementOfNode(s1);
-  const canon1 = canonOf(s1);
+  const canon1 = canonOf(s1, same);
   const readRaw = boardToGraph(after);
   const read = canonical(readRaw.graph, (id) => canon1(nodeEl.get(id) ?? id), allOps);
   const intended = intendedGraph(meant, canon0, new Map(read.nodes.map((n) => [n.id, n])), allOps);
@@ -310,7 +337,8 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   // Tier 1.3: notes, titles and legends never become nodes, edges or cards.
   const ignoredRead = [
     ...read.nodes.map((n) => n.id).filter((id) => ignore.has(id)),
-    ...offeredAtFirst.flatMap((x) => ("elementId" in x && x.kind !== "bind" ? [canon0(x.elementId)] : [canon0((x as { arrowId: string }).arrowId)])).filter((id) => ignore.has(id)),
+    // A card to leave a reply arrow out is not reading it into the run.
+    ...offeredAtFirst.filter((x) => x.kind !== "drop").flatMap((x) => ("elementId" in x && x.kind !== "bind" ? [canon0(x.elementId)] : [canon0((x as { arrowId: string }).arrowId)])).filter((id) => ignore.has(id)),
   ];
   // Tier 1.4: the converter every entry point calls agrees with the plain converter.
   const plain = canvasToGraph(after.filter((e) => !(e.type === "text" && e.containerId)) as El[]);
@@ -373,7 +401,8 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   if (stage === "none" && diffSize(dif)) note = `verdict holds; graph differs: ${describe(dif, labels0(d.intent, canon0, s0))}`;
   const labels: Record<string, string> = {};
   for (const n of d.intent.nodes) labels[canon0(n.elementId)] = n.label ?? s0.textOf.get(canon0(n.elementId)) ?? n.type;
-  const unstated = stated.unstated.map((u) => `${labels[u.elementId] ?? u.elementId} ${u.param}=${u.value}`);
+  const said = (id: string) => id.split(">").map((x) => labels[x] ?? x).join("→");
+  const unstated = stated.unstated.map((u) => (u.ops ? `${said(u.elementId)} ops=${u.ops.join("+")}` : `${said(u.elementId)} ${u.param}=${u.value}`));
   return { ...base, labels, unstated, tier1, readBack, diff: dif, expected, actual, verdictMatches, temptingFails, real, taps, offered: judged.length, rightShare: judged.length ? right / judged.length : 1, stage, note };
 }
 

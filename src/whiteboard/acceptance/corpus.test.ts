@@ -12,7 +12,7 @@ import { loadCorpus } from "./intent";
 import { reportMarkdown, summary } from "./report";
 import { resolveScenario } from "./scenario";
 
-const TIER2_OPEN = 0; // of 8 visible drawings, batch 1, before reader fixes
+const TIER2_OPEN = 8; // of 8 visible drawings, batch 1 (0 before the GH-98 reader fixes)
 
 // Held-out drawings run only when the Lead asks (ACCEPT_HELDOUT=1), so they never steer reader fixes.
 const drawings = loadCorpus().filter((d) => d.intent.heldOut === false || process.env.ACCEPT_HELDOUT === "1");
