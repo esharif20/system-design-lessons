@@ -181,11 +181,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2), compare view. Left: a document loaded whole in one fetch. Right: the same data **shredded** into tables. Then a many-to-many feature arrives, and the document side sprouts app-side join code.
 
-**Text.** If data is a tree loaded all at once, documents keep code simple, and **shredding** it into tables adds clumsy schemas. If the app needs many-to-many links, documents lose their appeal: you either denormalise and keep the copies consistent yourself, or join in the app, which is usually slower. Neither model wins in general.
+**Text.** If your profile is a tree loaded all at once, documents keep code simple, and **shredding** it into tables makes the schema clumsy. Once you need many-to-many links, you either keep copies consistent yourself or join in the app, usually slower. Neither model wins in general.
 
 **Key idea.** The relationships in your data decide which model gives simpler code.
 
-**Book example.** The book keeps to data-model differences here and leaves fault tolerance and concurrency for chapters 5 and 7. Documents offer schema flexibility, locality and a closer fit to app objects; relational answers with stronger joins and better handling of many-to-one and many-to-many links. One document limitation: you cannot point straight at a nested item, only say something like "the second position of user 251", much like an access path, which is fine while nesting stays shallow. An analytics app that logs which events happened when may never need many-to-many. For highly interconnected data, documents are awkward, relational is acceptable, and graphs are the most natural.
+**Book example.** You cannot point straight at an item nested in a document, only say something like "the second position of user 251", which is fine while nesting stays shallow. An analytics app that records which events happened when may never need many-to-many. For highly interconnected data, documents are awkward, relational is acceptable, and graphs are the most natural.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -193,11 +193,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). Two record stacks. On the write side a gate checks each record against the schema as it is stored. On the read side records go in as they are, and a reader function makes sense of each shape when it is read.
 
-**Text.** Calling document databases "schemaless" misleads, because the code reading the data still expects a structure. The real difference is when the structure applies. **Schema-on-read** leaves it implicit and interprets data when it is read. Schema-on-write makes it explicit and checks every write.
+**Text.** Calling document databases "schemaless" misleads, because the code reading a profile still expects certain fields. The real difference is when the structure applies. **Schema-on-read** applies it when data is read; schema-on-write checks every write.
 
-**Key idea.** Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write or your code assumes it on read.
+**Key idea.** Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write.
 
-**Book example.** Most document databases, and JSON support in relational databases, enforce no schema; XML support often allows optional validation. Without a schema, any keys and values can be added, and readers get no guarantee about which fields exist. The book compares schema-on-read to dynamic (runtime) type checking and schema-on-write to static (compile-time) checking. Like that argument, there is no single right answer.
+**Book example.** Most document databases, and JSON support in relational databases, enforce no schema; XML support often allows optional validation. The book compares schema-on-read to dynamic, runtime type checking and schema-on-write to static, compile-time checking, an argument with no single right answer.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -205,11 +205,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side runs ALTER (a quick flash) and then UPDATE (a slow sweep over every row). A slider sets how many old rows are left.
 
-**Text.** With documents you start writing the new fields and add read-time code for old records. With a relational schema you add the column and backfill it. ALTER TABLE is usually fast. Rewriting every row is slow on any database, so you can leave the new column empty and fill it on read, just as documents do.
+**Text.** Your profiles now need first_name and last_name. With documents you write the new fields and add read-time code for old profiles. With tables you add the column, which is usually fast, but backfilling every row is slow on any database.
 
 **Key idea.** Schema changes need not mean downtime; backfilling every row is the slow part on any database.
 
-**Book example.** The document fix is a small check: if a user has a name but no first_name, take the first word (with a comment saying documents written before 8 December 2013 lack the field). The relational fix is ALTER TABLE users ADD COLUMN first_name, then an UPDATE using split_part in PostgreSQL or substring_index in MySQL. Most relational systems run the ALTER in milliseconds. MySQL was the notable exception: it copied the whole table, which could mean minutes or hours of downtime on a big table, though tools exist to work around it.
+**Book example.** The document fix is a small check: if a user has a name but no first_name, take the first word, noting that documents written before 8 December 2013 lack the field. The relational fix is ALTER TABLE then an UPDATE using split_part in PostgreSQL or substring_index in MySQL. MySQL was the notable exception for fast ALTER: it copied the whole table, which could mean minutes or hours of downtime.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -217,11 +217,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). A stream of records in many shapes, some from a partner system outside your control, flows past the write gate, which would have to reject most of them. On the read side each shape is handled as it comes.
 
-**Text.** Schema-on-read helps when records really do differ in shape. When every record should look the same, a schema records that shape and makes the database hold to it.
+**Text.** Schema-on-read helps when records really differ in shape. When every record should look the same, a schema records that shape and makes the database hold to it.
 
-**Key idea.** Use schema-on-read for heterogeneous data, and an explicit schema when records share one shape.
+**Key idea.** Use schema-on-read for varied data, and an explicit schema when records share one shape.
 
-**Book example.** The book gives two cases where a schema hurts more than it helps: too many kinds of object to give each its own table, and structure set by external systems you do not control and that may change at any moment. Schema evolution gets fuller treatment in chapter 4.
+**Book example.** The book gives two cases where a schema hurts more than it helps: too many kinds of object to give each its own table, and structure set by external systems that may change at any time. Schema evolution gets fuller treatment in chapter 4.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -229,11 +229,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. Then a one-field update rewrites the entire document, and a growing document has to move.
 
-**Text.** A document is stored as one continuous encoded string, so rendering a whole profile is one fetch. That **data locality** only pays when you need most of the document. The database usually reads all of it, even for one field, and updates usually rewrite all of it.
+**Text.** Your profile is stored as one continuous string, so rendering it takes one fetch. That **data locality** only pays when you need most of the document, since the database usually reads and rewrites all of it.
 
-**Key idea.** Keep documents small and avoid writes that grow them; locality helps only whole-document reads.
+**Key idea.** Keep documents small and avoid writes that grow them.
 
-**Book example.** Documents are stored as JSON, XML or a binary form such as MongoDB's BSON. Only updates that keep the encoded size the same are easy to do in place. These limits, the book says, sharply narrow where document databases are useful. Locality is not unique to documents: Google's Spanner lets a schema nest child rows inside a parent table, Oracle has multi-table index cluster tables, and Bigtable's column families (used in Cassandra and HBase) exist to manage locality too.
+**Book example.** Documents are stored as JSON, XML or a binary form such as MongoDB's BSON, and only updates that keep the encoded size the same are easy to do in place. Locality is not unique to documents: Google's Spanner can nest child rows inside a parent table, Oracle has multi-table index cluster tables, and Bigtable's column families, used in Cassandra and HBase, manage locality too.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -241,11 +241,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** Two lanes, relational and document, drift together. JSON and XML columns appear on the relational side, and joins on the document side, until they overlap in a hybrid band.
 
-**Text.** Relational databases gained XML and then JSON support, with indexing and querying inside documents. Some document databases gained joins. A database that handles document-like data and relational queries lets each app use the mix it needs.
+**Text.** Relational databases gained XML and then JSON support, and some document databases gained joins. Your app need not choose purely: a database that does both lets you use the mix you need.
 
 **Key idea.** Mixing relational and document features is a good direction for databases.
 
-**Book example.** As of the book's 2017 text: most relational databases except MySQL had XML support since the mid-2000s; PostgreSQL 9.3, MySQL 5.7 and IBM DB2 10.5 added comparable JSON support; RethinkDB has relational-style joins; and some MongoDB drivers resolve references automatically, which is really a client-side join, probably slower because of extra round trips. A footnote points out that Codd's original paper already allowed "nonsimple domains", nested relations inside a row, more than 30 years before SQL gained JSON and XML support.
+**Book example.** As of the book's 2017 text, PostgreSQL 9.3, MySQL 5.7 and IBM DB2 10.5 had added JSON support, and RethinkDB had relational-style joins. Some MongoDB drivers resolve references automatically, which is really a client-side join and probably slower. A footnote notes that Codd's 1970 paper already allowed nested relations inside a row, which it called "nonsimple domains".
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 

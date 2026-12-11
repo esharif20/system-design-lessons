@@ -205,7 +205,7 @@ export const history: SceneSpec = {
         "The other fix took paths away from programmers altogether.",
       ],
       callout: { kind: "watch", text: "Hand-chosen access paths are fast on old hardware, but they make queries and schema changes brittle." },
-      changed: [{ sign: "+", text: "Records with several parents, reached by walking pointers" }],
+      changed: [{ sign: "+", text: "Pointer links, and a path walked from the root" }],
     }),
     step({
       id: "optimiser",
@@ -238,12 +238,12 @@ export const history: SceneSpec = {
       ],
       body: [
         "A relational table is just a set of rows: read any rows by any condition, or add one to any table.",
-        "The **query optimiser** picks the access path for you, so the new index in the second pane changes only its route.",
+        "The **query optimiser** picks the access path for you, so in the After a new index tab only its route changes.",
         "Old queries get faster without being rewritten.",
         "So where do your documents sit between these two?",
       ],
       callout: { kind: "key", text: "One optimiser, written once, serves every application on the database, and in the long run it beats access paths coded by hand." },
-      changed: [{ sign: "+", text: "A new index; only the optimiser's route moves" }],
+      changed: [{ sign: "+", text: "An index box, and a new route to the rows" }],
     }),
     step({
       id: "documents",
@@ -270,7 +270,7 @@ export const history: SceneSpec = {
       id: "converging",
       lesson: "4.6",
       name: "Converging",
-      title: "The two models are converging",
+      title: "Tables and documents are converging",
       tag: "insight",
       show: ["rel", "docdb"],
       // Features, not data: each arrow names what one model borrowed from the other.
@@ -282,7 +282,8 @@ export const history: SceneSpec = {
       body: [
         "Relational databases gained XML and then JSON support, with indexing and querying inside documents.",
         "Some document databases gained joins.",
-        "A database that handles both lets each app use the mix it needs.",
+        "Your app need not choose purely; a database that does both lets you use the mix you need.",
+        "But how will your app ask for its data?",
       ],
       callout: { kind: "good", text: "Mixing relational and document features is a good direction for databases." },
       changed: [{ sign: "~", text: "Each model borrows the other's strengths" }],

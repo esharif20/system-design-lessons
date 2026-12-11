@@ -91,8 +91,8 @@ export const layers: SceneSpec = {
       tags: { doc: "easy: one fetch", tbl: "easy: joins", graph: "easy: links" },
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [
-        "The stage stores the same objects three ways: as a document, as tables and as a graph.",
-        "Each makes some tasks easy and fast, and others clumsy or slow; no model is neutral.",
+        "Each of the three shapes on stage makes some tasks easy and fast, and others clumsy or slow.",
+        "No model is neutral, so the one you pick shapes what your app can do.",
         "So which should hold your users' profiles? Start with the one that has led for decades.",
       ],
       callout: { kind: "key", text: "Pick the data model to suit the application: it decides which operations come easily." },
