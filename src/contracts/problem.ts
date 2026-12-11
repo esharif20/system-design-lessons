@@ -58,6 +58,29 @@ const recognise = { matches: z.array(Tag).min(1), unless: z.array(Tag).default([
 // this id, so expectations and claims name it like any other.
 export const COUNTS_CASE = "counts";
 
+// Problems graded in the Postgres lab (grading "lab", GH-86) have one pseudo test case too: their
+// lab checks, under this id.
+export const LAB_CASE = "lab";
+
+// A pass bar on what EXPLAIN (ANALYZE, BUFFERS) reports for the problem's query: rows read, 8 kB pages
+// touched, and a plan step that must (or must not) appear. Counts only, never times.
+export const LabCheck = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    label: z.string().min(1),
+    rowsReadMax: z.number().nonnegative().optional(),
+    pagesMax: z.number().nonnegative().optional(),
+    node: z.string().min(1).optional(), // e.g. "Index Only Scan": the plan must contain it
+    notNode: z.string().min(1).optional(), // e.g. "Seq Scan": the plan must not contain it
+  })
+  .refine((c) => c.rowsReadMax !== undefined || c.pagesMax !== undefined || c.node || c.notNode, "a lab check needs a bar");
+export type LabCheck = z.infer<typeof LabCheck>;
+
+// A design in a lab problem: the indexes (or materialised views) it builds, and the query it runs when
+// it answers from a view rather than the table.
+export const LabDesign = z.object({ indexes: z.array(z.string().min(1)), query: z.string().min(1).optional() });
+export type LabDesign = z.infer<typeof LabDesign>;
+
 // A pass bar on one operation's count, as the `code` of a scenario requirement: at most `max`.
 export const CountCheck = z.object({ id: z.string().regex(/^[a-z0-9-]+$/), label: z.string().min(1), op: z.string(), metric: z.enum(COUNT_METRICS), max: z.number().nonnegative() });
 export type CountCheck = z.infer<typeof CountCheck>;
@@ -81,6 +104,7 @@ export const Approach = z.object({
   title: z.string().min(1),
   graph: DesignGraph.optional(), // simulator problems
   model: DataModel.optional(), // count problems
+  lab: LabDesign.optional(), // lab problems
   ...recognise,
   tradeoffsMd: z.string().min(1), // when it wins, when it loses, what it costs: our words
   expect: z.array(Expect).min(1),
@@ -110,6 +134,7 @@ export const WrongDesign = z.object({
   title: z.string().min(1),
   graph: DesignGraph.optional(),
   model: DataModel.optional(),
+  lab: LabDesign.optional(),
   ...recognise,
   whyMd: z.string().min(1), // why it fails, quoting only what `claims` verify
   claims: z.array(Claim).min(1),
@@ -163,7 +188,9 @@ export const Problem = z
     format: z.enum(["predict", "fix", "add", "pick", "failure", "key"]),
     // "sim": designs are graphs run by the simulator. "model": designs are data models counted against
     // `workload` (src/sim/counts.ts) and checked against `checks`, as chapter 2's scenarios are.
-    grading: z.enum(["sim", "model"]).default("sim"),
+    // "lab": designs are index choices run in the Postgres lab (lab.pg) and checked against `labChecks`.
+    grading: z.enum(["sim", "model", "lab"]).default("sim"),
+    labChecks: z.array(LabCheck).default([]),
     domain: Domain.optional(),
     workload: Workload.optional(),
     checks: z.array(CountCheck).default([]),
@@ -199,7 +226,18 @@ export const Problem = z
     if (p.format === "predict" && !p.predict) ctx.addIssue({ code: "custom", path: ["predict"], message: "a predict problem needs bands" });
     if (p.format === "predict" && !p.start) ctx.addIssue({ code: "custom", path: ["start"], message: "a predict problem needs a start design" });
     const model = p.grading === "model";
-    if (!model && p.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator problem needs a test case" });
+    const labbed = p.grading === "lab";
+    if (labbed) {
+      if (!p.lab?.pg) ctx.addIssue({ code: "custom", path: ["lab"], message: "a lab problem needs lab.pg" });
+      if (p.labChecks.length === 0) ctx.addIssue({ code: "custom", path: ["labChecks"], message: "a lab problem needs checks" });
+      if (p.start || p.spot || p.predict || p.testCases.length || p.domain || p.workload) ctx.addIssue({ code: "custom", message: "a lab problem has no start design, question, test cases or data model" });
+      for (const [list, key] of [[p.approaches, "approaches"], [p.wrong, "wrong"]] as const) {
+        list.forEach((d, i) => {
+          if (!d.lab || d.graph || d.model) ctx.addIssue({ code: "custom", path: [key, i], message: `${d.id} needs a lab design and no graph or data model` });
+        });
+      }
+    }
+    if (!model && !labbed && p.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator problem needs a test case" });
     if (model) {
       if (!p.domain || !p.workload) return ctx.addIssue({ code: "custom", path: ["domain"], message: "a count problem needs a domain and a workload" });
       if (p.checks.length === 0) ctx.addIssue({ code: "custom", path: ["checks"], message: "a count problem needs checks" });
@@ -216,14 +254,14 @@ export const Problem = z
       });
     }
     // Each design is a graph on a simulator problem and a data model, true to the domain, on a count one.
-    for (const [list, key] of [[p.approaches, "approaches"], [p.wrong, "wrong"]] as const) {
+    for (const [list, key] of labbed ? [] : ([[p.approaches, "approaches"], [p.wrong, "wrong"]] as const)) {
       list.forEach((d, i) => {
         if (model ? !d.model || d.graph : !d.graph || d.model) ctx.addIssue({ code: "custom", path: [key, i], message: `${d.id} needs ${model ? "a data model and no graph" : "a graph and no data model"}` });
         if (model && d.model && p.domain) for (const gap of domainGaps(d.model, p.domain)) ctx.addIssue({ code: "custom", path: [key, i, "model"], message: `${d.id}: ${gap}` });
       });
     }
-    const cases = new Map<string, { invariants: { id: string }[] }>(model ? [[COUNTS_CASE, { invariants: p.checks }]] : p.testCases.map((t) => [t.id, t]));
-    const mainCase = model ? COUNTS_CASE : p.testCases[0]?.id;
+    const cases = new Map<string, { invariants: { id: string }[] }>(model ? [[COUNTS_CASE, { invariants: p.checks }]] : labbed ? [[LAB_CASE, { invariants: p.labChecks }]] : p.testCases.map((t) => [t.id, t]));
+    const mainCase = model ? COUNTS_CASE : labbed ? LAB_CASE : p.testCases[0]?.id;
     const invariantIds = (tc: string) => new Set(cases.get(tc)?.invariants.map((i) => i.id) ?? []);
     p.predict?.bands.forEach((b, i) => {
       if (!cases.has(b.testCase)) ctx.addIssue({ code: "custom", path: ["predict", "bands", i], message: `unknown test case ${b.testCase}` });

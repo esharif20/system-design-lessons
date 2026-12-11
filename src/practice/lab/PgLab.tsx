@@ -15,14 +15,16 @@ export type PgLabSpec = { table: string; rows: number; query: string; indexes: s
 export type PgQuery = { label: string; sql: string };
 
 // `autoload`: start Postgres on mount, for a learner who already pressed load on this page.
-export function PgLab({ lab, queries, custom = false, autoload = false, onRun, onLoaded, title = "Run it for real", onClose }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; autoload?: boolean; onRun?: (run: PgRun, query: string) => void; onLoaded?: () => void; title?: string; onClose?: () => void }) {
+// `queryOf`: a lab problem's design may answer from a view, so the query follows the indexes chosen.
+export function PgLab({ lab, queries, custom = false, autoload = false, queryOf, onRun, onLoaded, title = "Run it for real", onClose }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; autoload?: boolean; queryOf?: (indexes: string[]) => string; onRun?: (run: PgRun, query: string) => void; onLoaded?: () => void; title?: string; onClose?: () => void }) {
   const { state, run, running, error, open, explain } = usePgRun();
-  const [query, setQuery] = useState(lab.query);
+  const [picked, setQuery] = useState(lab.query);
   // Sorted, so the right answer is not always in the same place.
   const [candidates, setCandidates] = useState<string[]>(() => [...lab.indexes].sort());
   const [on, setOn] = useState<string[]>([]);
   const [history, setHistory] = useState<{ label: string; run: PgRun }[]>([]);
   const table = TABLES[lab.table];
+  const query = queryOf ? queryOf(on) : picked;
   const ready = state.status === "ready";
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, onRun, o
             {queries && queries.length > 1 ? (
               <label className="t-label grid gap-1.5 text-ink">
                 Query
-                <select value={query} onChange={(e) => setQuery(e.target.value)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-2 text-sm">
+                <select value={picked} onChange={(e) => setQuery(e.target.value)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-2 text-sm">
                   {queries.map((q) => <option key={q.sql} value={q.sql}>{q.label}</option>)}
                 </select>
               </label>

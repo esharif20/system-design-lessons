@@ -42,6 +42,28 @@ export const TABLES: Record<string, LabTable> = {
       INSERT INTO restaurants SELECT i, 'place ' || i, 51.3 + ((i::bigint * 7919) % 100003) / 100003.0 * 0.4, -0.5 + ((i::bigint * 104729) % 100019) / 100019.0 * 0.6
         FROM generate_series(1, ${rows}) AS i;`,
   },
+  // A sales fact table: 50 stores, 10,000 sales a day for 20 days from 1 March 2025, in date order.
+  sales: {
+    id: "sales",
+    label: "sales: one row per sale, 50 stores, 20 days",
+    columns: "id, sale_date, store_id, product_id, amount_pence",
+    maxRows: 1_000_000,
+    build: (rows) => `
+      CREATE TABLE sales (id int PRIMARY KEY, sale_date date NOT NULL, store_id int NOT NULL, product_id int NOT NULL, amount_pence int NOT NULL);
+      INSERT INTO sales SELECT i, date '2025-03-01' + (i - 1) / ${Math.max(1, Math.round(rows / 20))}, (i::bigint * 7919) % 50, (i::bigint * 104729) % 5000, 50 + (i * 37) % 4950
+        FROM generate_series(1, ${rows}) AS i;`,
+  },
+  // Accounts looked up by a long handle: 200 characters, so few fit on an 8 kB page.
+  accounts: {
+    id: "accounts",
+    label: "accounts: one row per account, 200-character handles",
+    columns: "id, handle, joined",
+    maxRows: 200_000,
+    build: (rows) => `
+      CREATE TABLE accounts (id int PRIMARY KEY, handle text NOT NULL, joined date NOT NULL);
+      INSERT INTO accounts SELECT i, 'user-' || lpad(((i::bigint * 7919) % ${rows})::text, 195, '0'), date '2020-01-01' + i % 1500
+        FROM generate_series(1, ${rows}) AS i;`,
+  },
 };
 
 // Only one connection and no parallel workers or JIT, so plans depend on the data alone. A statistics
@@ -57,24 +79,35 @@ export async function setupTable(db: PGlite, table: string, rows: number) {
   await db.exec(`VACUUM ANALYZE ${t.id}`);
 }
 
-// An index statement the lab accepts: CREATE [UNIQUE] INDEX name ON table ... Anything else is refused,
-// so free play stays about indexes.
+// A statement the lab accepts: CREATE [UNIQUE] INDEX name ON table ..., or CREATE MATERIALIZED VIEW name
+// AS SELECT ... FROM table ... (a stored copy of a query's answer). Anything else is refused, so the lab
+// stays about where data is kept.
 const INDEX_RE = /^\s*create\s+(unique\s+)?index\s+([a-z_][a-z0-9_]*)\s+on\s+([a-z_][a-z0-9_]*)\b[^;]*;?\s*$/i;
-export function parseIndex(sql: string): { name: string; table: string } | null {
+const VIEW_RE = /^\s*create\s+materialized\s+view\s+([a-z_][a-z0-9_]*)\s+as\s+select\b[^;]*?\bfrom\s+([a-z_][a-z0-9_]*)\b[^;]*;?\s*$/i;
+export function parseIndex(sql: string): { name: string; table: string; view?: true } | null {
   const m = INDEX_RE.exec(sql);
-  return m ? { name: m[2].toLowerCase(), table: m[3].toLowerCase() } : null;
+  if (m) return { name: m[2].toLowerCase(), table: m[3].toLowerCase() };
+  const v = VIEW_RE.exec(sql);
+  return v ? { name: v[1].toLowerCase(), table: v[2].toLowerCase(), view: true } : null;
 }
 
-// Drops every index on the table except its primary key, then builds the chosen ones.
+// Drops every materialised view and every index on the table except its primary key, then builds the
+// chosen ones. The lab's database only ever holds one table.
 export async function setIndexes(db: PGlite, table: string, ddl: string[]) {
   const bad = ddl.find((s) => parseIndex(s)?.table !== table);
   if (bad !== undefined) throw new RangeError(`not an index on ${table}: ${bad}`);
+  const views = await db.query<{ name: string }>("SELECT matviewname AS name FROM pg_matviews WHERE schemaname = 'public'");
+  for (const { name } of views.rows) await db.exec(`DROP MATERIALIZED VIEW ${name}`);
   const { rows } = await db.query<{ name: string }>(
     `SELECT indexrelid::regclass::text AS name FROM pg_index WHERE indrelid = $1::regclass AND NOT indisprimary`,
     [table],
   );
   for (const { name } of rows) await db.exec(`DROP INDEX ${name}`);
-  for (const s of ddl) await db.exec(s);
+  for (const s of ddl) {
+    await db.exec(s);
+    const p = parseIndex(s)!;
+    if (p.view) await db.exec(`VACUUM ANALYZE ${p.name}`);
+  }
   await db.exec(`ANALYZE ${table}`);
 }
 

@@ -1,0 +1,230 @@
+{
+  "id": "which-index-holds-the-row",
+  "title": "Which index holds the row?",
+  "pattern": "P6",
+  "secondary": [],
+  "tier": "core",
+  "minutes": 8,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "An orders table has 200,000 rows. The hot query shows a customer's 10 most recent orders, with date and total. A customer has about 20.\n\nPick an index that reads only that customer's orders, needs no sort, and answers without visiting the table at all.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 124,
+      "section": "Storing values within the index"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 125,
+      "section": "Storing values within the index"
+    },
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 125,
+      "section": "Multi-column indexes"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "reads-matches",
+      "label": "At most 20 rows read: that customer's orders",
+      "rowsReadMax": 20
+    },
+    {
+      "id": "no-sort",
+      "label": "No sort step: the index is already in date order",
+      "notNode": "Sort"
+    },
+    {
+      "id": "index-only",
+      "label": "Answered from the index, without the table",
+      "node": "Index Only Scan"
+    }
+  ],
+  "approaches": [
+    {
+      "id": "by-customer",
+      "rank": 1,
+      "title": "An index on customer",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX orders_customer ON orders (customer_id)"
+        ]
+      },
+      "matches": [
+        "index:orders_customer"
+      ],
+      "unless": [
+        "index:orders_customer_date",
+        "index:orders_covering"
+      ],
+      "tradeoffsMd": "Finds the customer's 20 orders straight away. Each one is then fetched from the table, and all 20 are sorted by date to keep the newest 10. Cheap to keep up: one small index.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "reads-matches"
+          ],
+          "fail": [
+            "no-sort",
+            "index-only"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "customer-date",
+      "rank": 2,
+      "title": "An index on customer, then date",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX orders_customer_date ON orders (customer_id, created_at)"
+        ]
+      },
+      "matches": [
+        "index:orders_customer_date"
+      ],
+      "unless": [
+        "index:orders_covering"
+      ],
+      "tradeoffsMd": "A concatenated index: within one customer, entries are in date order, so Postgres reads them backwards and stops after 10, with no sort. It still visits the table for each total.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "reads-matches",
+            "no-sort"
+          ],
+          "fail": [
+            "index-only"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 125,
+          "section": "Multi-column indexes"
+        }
+      ]
+    },
+    {
+      "id": "covering",
+      "rank": 3,
+      "title": "A covering index: customer, date, and the total included",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX orders_covering ON orders (customer_id, created_at) INCLUDE (total_pence)"
+        ]
+      },
+      "matches": [
+        "index:orders_covering"
+      ],
+      "tradeoffsMd": "The query is covered: everything it asks for is in the index, in order, so the table is never visited. The price is a copy of every total in the index, written again on every insert and every change of total.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "reads-matches",
+            "no-sort",
+            "index-only"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 125,
+          "section": "Storing values within the index"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "none",
+      "title": "No index: the heap alone",
+      "lab": {
+        "indexes": []
+      },
+      "matches": [
+        "index:none"
+      ],
+      "whyMd": "The rows sit in a heap in no useful order, so finding one customer's orders means reading all 200,000 and sorting what is left.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "reads-matches",
+            "no-sort",
+            "index-only"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 124,
+          "section": "Storing values within the index"
+        }
+      ]
+    },
+    {
+      "id": "by-total",
+      "title": "An index on the total",
+      "lab": {
+        "indexes": [
+          "CREATE INDEX orders_total ON orders (total_pence)"
+        ]
+      },
+      "matches": [
+        "index:orders_total"
+      ],
+      "unless": [
+        "index:orders_customer",
+        "index:orders_customer_date",
+        "index:orders_covering"
+      ],
+      "whyMd": "An index on total holds the total, but it is ordered by total, not by customer. Postgres cannot find customer 42 in it, so it reads the whole table.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "reads-matches",
+            "no-sort",
+            "index-only"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is real Postgres (PGlite) in your browser: one connection, everything in memory. Rows read and pages touched are what matter here; the times are not a server's.",
+    "Postgres keeps pages of 8 kB; the book's examples use 4 KB. The table sizes and key lengths are our example values, not the book's.",
+    "Postgres has no clustered index that stays clustered, so the InnoDB-style choice from the chapter is not offered here."
+  ],
+  "explainChecks": [
+    "An index entry either holds the row or points to it in the heap; following the pointer is an extra read per row.",
+    "A covering index holds every column the query needs, so the table is not visited.",
+    "Every copy kept in an index is more to write and more space."
+  ],
+  "lab": {
+    "pg": {
+      "table": "orders",
+      "rows": 200000,
+      "query": "SELECT created_at, total_pence FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10",
+      "indexes": []
+    }
+  }
+}

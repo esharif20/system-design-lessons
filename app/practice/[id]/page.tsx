@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { TIER_LABEL } from "@/src/practice/filter";
 import { problemPage } from "@/src/practice/data";
 import { Limits } from "@/src/practice/Limits";
+import { LabBoard } from "@/src/practice/lab/LabBoard";
 import { ModelBoard } from "@/src/practice/ModelBoard";
 import { PredictQuestion } from "@/src/practice/PredictQuestion";
 import { ProblemBoard } from "@/src/practice/ProblemBoard";
@@ -51,6 +52,8 @@ async function Problem({ params }: { params: Params }) {
         <PredictQuestion key={problem.id} problem={problem} terms={terms} frame={frame} fix={problem.approaches.length > 0 ? <ProblemBoard problem={problem} terms={terms} frame={frame} /> : undefined} />
       ) : problem.spot ? (
         <SpotQuestion key={problem.id} problem={problem} terms={terms} frame={frame} />
+      ) : problem.grading === "lab" ? (
+        <LabBoard key={problem.id} problem={problem} terms={terms} frame={frame} />
       ) : problem.grading === "model" ? (
         <ModelBoard key={problem.id} problem={problem} terms={terms} frame={frame} />
       ) : (
