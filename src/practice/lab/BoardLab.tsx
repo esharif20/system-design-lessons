@@ -57,10 +57,10 @@ export function CacheLabButton({ problem, node, board, seed = 1, onParams }: { p
         ref={dialog}
         onClose={() => setOpen(false)}
         aria-label="Cache lab"
-        className="m-auto w-[min(64rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
+        className="m-auto w-[min(64rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
       >
         {open && (
-          <CacheLab traffic={traffic} seed={seed} initial={{ capacity: start.capacity, policy: start.policy }} modelRate={modelHitRate(node)} onUseMeasured={use} onClose={() => setOpen(false)} />
+          <CacheLab traffic={traffic} seed={seed} initial={{ capacity: start.capacity, policy: start.policy }} modelRate={modelHitRate(node)} onUseMeasured={use} onClose={() => setOpen(false)} stickyFooter />
         )}
       </dialog>
     </div>

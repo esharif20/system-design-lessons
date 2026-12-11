@@ -8,7 +8,7 @@ import { DEAD } from "./useCacheRun";
 export type PgState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ready"; loadMs: number; setupMs: number }
+  | { status: "ready"; ms: number } // click to a table that answers, measured on the page
   | { status: "error" | "dead"; message: string };
 
 export type PgRun = { indexes: string[]; explained: Explained; indexMs: number };
@@ -50,8 +50,9 @@ export function usePgRun() {
     (table: string, rows: number) => {
       setState({ status: "loading" });
       setRun(null);
+      const t = performance.now();
       send({ type: "open", table, rows }, (r) => {
-        if (r.type === "ready") setState({ status: "ready", loadMs: r.loadMs, setupMs: r.setupMs });
+        if (r.type === "ready") setState({ status: "ready", ms: performance.now() - t });
         else if (r.type === "error") setState({ status: "error", message: r.error });
       });
     },

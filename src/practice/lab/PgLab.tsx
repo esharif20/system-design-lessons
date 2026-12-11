@@ -97,7 +97,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
               {candidates.length === 0 && <p className="t-caption">No indexes yet: Postgres can only read the whole table.</p>}
               {custom && <AddIndex table={lab.table} onAdd={(ddl) => { setCandidates((c) => (c.includes(ddl) ? c : [...c, ddl])); setOn((xs) => [...xs, ddl]); }} />}
             </fieldset>
-            {state.status === "ready" && <p className="t-caption">Postgres started in {secs(state.loadMs)} and built the table in {secs(state.setupMs)}.</p>}
+            {state.status === "ready" && <p className="t-caption">Postgres started and built the table in {secs(state.ms)}.</p>}
           </div>
 
           <div className="grid min-w-0 content-start gap-4" aria-busy={running} aria-live="polite">
@@ -164,15 +164,15 @@ function Result({ run, history, rows, running }: { run: PgRun; history: { label:
         <table className="t-caption w-full text-left">
           <caption className="t-label mb-1 text-left text-ink">Your last runs</caption>
           <thead>
-            <tr><th className="font-medium">Indexes</th><th className="font-medium">Plan</th><th className="text-right font-medium">Rows read</th><th className="text-right font-medium">Pages</th></tr>
+            <tr><th className="font-medium">Indexes</th><th className="font-medium">Plan</th><th className="ps-3 text-right font-medium">Rows read</th><th className="ps-3 text-right font-medium">Pages</th></tr>
           </thead>
           <tbody className="font-mono text-ink">
             {history.map((h, i) => (
               <tr key={i} className="border-t border-grid-fine">
                 <td className="py-1 pe-2 break-all">{h.label}</td>
                 <td className="py-1 pe-2">{scanOf(h.run.explained.plan)}</td>
-                <td className="py-1 text-right tabular-nums">{nf.format(h.run.explained.rowsRead)}</td>
-                <td className="py-1 text-right tabular-nums">{nf.format(h.run.explained.pages)}</td>
+                <td className="py-1 ps-3 text-right tabular-nums">{nf.format(h.run.explained.rowsRead)}</td>
+                <td className="py-1 ps-3 text-right tabular-nums">{nf.format(h.run.explained.pages)}</td>
               </tr>
             ))}
           </tbody>
