@@ -225,3 +225,14 @@ describe("what if and predict (GH-73, GH-74)", () => {
     ]);
   });
 });
+
+describe("lesson text with our own model sentences", () => {
+  it("reports 'In this model' sentences as ours and judges the rest under the step's section", () => {
+    const md = "# C\n\n## Section 1: Load\n\n### Step 1.1: A step\n\n**Text.** Reads outnumber writes. In this model the store is 40% busy.\n\n**Key idea.** Reads win.\n\n**Book example.** Twitter.\n\n**Ref.** DDIA 1e, ch. 1, Describing Load.\n";
+    const claims = lessonClaims({ book: "ddia-1e", chapter: 1, dir: "d", lessonMd: md });
+    expect(claims.map((c) => [c.id, c.text, c.ref?.section, c.ours ?? false])).toEqual([
+      ["lesson:1.1", "A step\nReads outnumber writes.\nReads win.\nTwitter.", "Describing Load", false],
+      ["lesson:1.1:model", "In this model the store is 40% busy.", "Describing Load", true],
+    ]);
+  });
+});

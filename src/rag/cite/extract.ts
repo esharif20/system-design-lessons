@@ -63,9 +63,14 @@ export function lessonClaims(c: ChapterContent): Claim[] {
     const head = /^([\d.]+):\s*(.*)$/m.exec(block);
     if (!head) continue;
     const field = (name: string) => new RegExp(`^\\*\\*${name}\\.\\*\\*\\s*([\\s\\S]*?)(?=\\n\\*\\*[A-Z][\\w ]*\\.\\*\\*|\\n---|\\n## |$)`, "m").exec(block)?.[1].trim();
-    const text = [head[2], field("Text"), field("Key idea"), field("Book example")].filter(Boolean).join("\n");
+    // Sentences opening "In this model" describe our simulator or our worked example, not the book:
+    // they are reported as ours, and the rest of the step is judged against its section.
+    const { book, model } = splitModel(sentencesOf(field("Text") ?? ""));
+    const text = [head[2], book.join(" "), field("Key idea"), field("Book example")].filter(Boolean).join("\n");
     const refLine = block.split("\n").find((l) => l.startsWith("**Ref.**"));
-    out.push({ id: `lesson:${head[1]}`, file: `${c.dir}/lesson.md`, step: head[1], chapter: c.chapter, kind: "text", text, ref: refLine ? { section: parseRefLine(refLine) } : undefined });
+    const ref = refLine ? { section: parseRefLine(refLine) } : undefined;
+    out.push({ id: `lesson:${head[1]}`, file: `${c.dir}/lesson.md`, step: head[1], chapter: c.chapter, kind: "text", text, ref });
+    if (model.length) out.push({ id: `lesson:${head[1]}:model`, file: `${c.dir}/lesson.md`, step: head[1], chapter: c.chapter, kind: "text", text: model.join(" "), ref, ours: true });
   }
   return out;
 }

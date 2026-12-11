@@ -27,8 +27,8 @@ lane q: GH-61 GH-60 GH-63 GH-69 GH-70 GH-71 (done)
 lane L: GH-73 GH-74 (done)
 lane c2: GH-75 (done)
 lane k: GH-76 GH-77 (done)
-lane c3l: GH-78
-lane c3s: GH-79
+lane c3l: GH-78 (done)
+lane c3s: GH-79 (done)
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -310,7 +310,9 @@ Lesson step ids (fixed; titles free). Scenes bind `covers` to these:
 - 7 Transaction processing or analytics: 7.1 OLTP versus OLAP, 7.2 data warehousing, 7.3 stars and snowflakes
 - 8 Column-oriented storage: 8.1 store by column, 8.2 compression, 8.3 memory bandwidth and vectorised processing, 8.4 sort order, 8.5 writing, 8.6 data cubes and materialised views
 - 9 Summary: 9.1
-GH-78 (lane c3l, lane-builder): owns content/ddia-1e/ch03/{lesson.md,terms.json}, content/ddia-1e/book.json (ch3 status, last commit). Verify `pnpm vitest run src/content src/rag/cite`.
+GH-78 (lane c3l, lane-builder): owns content/ddia-1e/ch03/{lesson.md,terms.json}, (book.json ch3 stays "coming"; the Lead flips it to "live" and its content.test at release). Verify `pnpm vitest run src/content src/rag/cite`.
 GH-79 (lane c3s, lane-builder): owns content/ddia-1e/ch03/{scenes/**,chapter.ts}, src/scene/** (sole owner), src/scene/chapters.ts. Gate 1: primitive list before kit work. Gate 2: what-if/predict list before authoring. Verify `pnpm vitest run src/scene src/rag/cite && pnpm tsc --noEmit`.
 GH-80 (held): storage count model + PR1-PR10; extends src/sim/counts.ts and ModelBoard; waits on the owner's choice for the third builder.
 Cite ch3 once per landing (first run uncached, up to ~50p). After both land: independent faithfulness audit (Opus, report in .hidden/), one Neon pass, then ask the owner before production.
+
+M11 released 11 Dec 2026: main 4d58467 to production (chapter 3 live, Safari arrow-key crash fix, practice reveal fix, folded book passage).
