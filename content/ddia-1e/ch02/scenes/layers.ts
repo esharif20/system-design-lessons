@@ -7,6 +7,8 @@ import { CH2_METRICS, CH2_NOTE, step } from "./step";
 const MANY = { book: "ddia-1e", chapter: 2, section: "Many-to-One and Many-to-Many Relationships" };
 const MISMATCH = { book: "ddia-1e", chapter: 2, section: "The Object-Relational Mismatch" };
 const MODELS = { book: "ddia-1e", chapter: 2, section: "Data Models and Query Languages" };
+const MAPREDUCE = { book: "ddia-1e", chapter: 2, section: "MapReduce Querying" };
+const RECURSIVE = { book: "ddia-1e", chapter: 2, section: "Graph Queries in SQL" };
 const SUMMARY = { book: "ddia-1e", chapter: 2, section: "Summary" };
 
 const entities: Entity[] = [
@@ -48,6 +50,17 @@ const links: Link[] = [
   { id: "o-tbl", from: "objects", to: "tbl", ops: ["write"], bend: "direct" },
   { id: "o-graph", from: "objects", to: "graph", ops: ["write"] },
 ];
+
+// A task on the languages step: the models that answer it easily are lit and keep their arrow; every
+// model says in a few words how it would go.
+const FLOOR = { doc: "o-doc", tbl: "o-tbl", graph: "o-graph" } as const;
+type Model = keyof typeof FLOOR;
+const task = (fits: Model[], tags: Record<Model, string>, linkTags: Partial<Record<(typeof FLOOR)[Model], string>>) => ({
+  highlight: fits,
+  links: Object.fromEntries(Object.entries(FLOOR).map(([model, link]) => [link, fits.includes(model as Model) ? "active" : "idle"] as const)),
+  tags,
+  linkTags,
+});
 
 const STACK = ["world", "objects", "model", "bytes", "signals"];
 
@@ -110,6 +123,32 @@ export const layers: SceneSpec = {
       tags: { objects: "your code" },
       linkTags: { "o-doc": "MapReduce, $group", "o-tbl": "SQL", "o-graph": "Cypher, SPARQL, Datalog" },
       highlight: ["doc", "tbl", "graph"],
+      whatIf: {
+        label: "Task",
+        base: "All",
+        options: [
+          {
+            id: "profile", label: "Profile", ref: MISMATCH,
+            note: "Fetch one whole profile. A document holds it in one place, so one query reads it; tables need several queries or a join across them.",
+            ...task(["doc"], { doc: "one fetch", tbl: "joins", graph: "many hops" }, { "o-doc": "find one profile", "o-tbl": "SELECT … JOIN" }),
+          },
+          {
+            id: "report", label: "Report", ref: MAPREDUCE,
+            note: "Count sightings per month. SQL does it with GROUP BY, and MongoDB's aggregation pipeline with a $match stage and then a $group stage.",
+            ...task(["tbl", "doc"], { doc: "two stages", tbl: "group rows", graph: "poor fit" }, { "o-doc": "$match, $group", "o-tbl": "GROUP BY month" }),
+          },
+          {
+            id: "friends", label: "Friends", ours: true,
+            note: "Find a user's friends of friends. A graph query follows two friendship links; in tables each link is another join of the friendships table, and documents leave the joining to your code.",
+            ...task(["graph"], { doc: "joins in code", tbl: "self-joins", graph: "two hops" }, { "o-tbl": "JOIN, JOIN", "o-graph": "follow two links" }),
+          },
+          {
+            id: "emigrants", label: "US→EU", ref: RECURSIVE,
+            note: "Find people born in the US who now live in Europe. The number of place-within-place hops is not known in advance: Cypher says it in a short pattern, while SQL needs a recursive query several times as long.",
+            ...task(["graph"], { doc: "poor fit", tbl: "WITH RECURSIVE", graph: "any depth" }, { "o-tbl": "long recursive SQL", "o-graph": "[:WITHIN*0..]" }),
+          },
+        ],
+      },
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [
         "Your app would ask each model in its own language: SQL for tables, MapReduce or the aggregation pipeline for documents.",
