@@ -14,7 +14,7 @@ const entities: Entity[] = [
   { id: "olap", kind: "app_server", at: onScreen(250, -140, 2, 2), label: "Analytics", priority: 4,
     explain: { line: "Few queries, each scanning millions of rows", why: ["Business analysts send them, not end users.", "Disk bandwidth is often what limits them."], ref: SEC.SUMMARY } },
   { id: "cols", kind: "cells", variant: "column", cells: 4, rows: 1, at: onScreen(250, 110, 1.2, 4.2), label: "Column files", priority: 5,
-    explain: { line: "Each column stored, and compressed, on its own", why: ["A scan reads only the columns it needs.", "Compact encoding cuts the bytes read from disk."], ref: SEC.SUMMARY } },
+    explain: { line: "Each column stored, and compressed, on its own", why: ["A scan reads only the columns it needs.", "Compact encoding cuts the bytes read from disk."], ref: SEC.COLUMNS } },
 ];
 
 const links: Link[] = [
