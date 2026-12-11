@@ -59,10 +59,10 @@ export function HitChart({ rates, total, points, requests, marks, measured }: { 
               <text x={M.l - 6} y={y(t)} dy="0.32em" textAnchor="end" className="fill-muted text-[11px] tabular-nums">{pct(t)}</text>
             </g>
           ))}
-          {x.ticks(4).map((t) => (
+          {x.ticks(4).map((t, i, all) => (
             <g key={`x${t}`}>
               <line x1={x(t)} x2={x(t)} y1={H - M.b} y2={H - M.b + 4} className="stroke-grid-major" />
-              <text x={x(t)} y={H - M.b + 16} textAnchor="middle" className="fill-muted text-[11px] tabular-nums">{nf.format(t)}</text>
+              <text x={x(t)} y={H - M.b + 16} textAnchor={i === all.length - 1 && t === requests ? "end" : "middle"} className="fill-muted text-[11px] tabular-nums">{nf.format(t)}</text>
             </g>
           ))}
           <text x={(M.l + W - M.r) / 2} y={H - 4} textAnchor="middle" className="fill-ink text-[11px]">Reads replayed</text>
