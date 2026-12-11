@@ -227,7 +227,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 4.5: Locality cuts both ways
 
-**Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. Then a one-field update rewrites the entire document, and a growing document has to move.
+**Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. The document is drawn as bytes on disk between its neighbours. An edit that keeps its size is written in place; one that grows it moves the whole document to free space, leaving the old copy dead.
 
 **Text.** Your profile is stored as one continuous string, so rendering it takes one fetch. That **data locality** only pays when you need most of the document, since the database usually reads and rewrites all of it.
 

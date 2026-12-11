@@ -359,7 +359,7 @@ export const reliability: SceneSpec = {
       body: [
         "Your fleet keeps growing, and every machine is full of disks.",
         "Each disk's mean time to failure (MTTF) is 10 to 50 years, which sounds safe.",
-        "With {fleet.n} disks at a 30-year MTTF, one dies about every {fleet.gap.30|days}: watch the bays go red.",
+        "In this model {fleet.n} disks at a 30-year MTTF lose one about every {fleet.gap.30|days}: watch the bays go red.",
         "Drag the fleet from 10 disks to 100,000: a rare event becomes a daily chore. How do you keep serving users through that?",
       ],
       callout: { kind: "key", text: "At scale, hardware faults stop being rare and become routine." },
