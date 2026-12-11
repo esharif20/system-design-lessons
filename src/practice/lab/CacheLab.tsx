@@ -1,18 +1,25 @@
 "use client";
-// The cache lab panel: a real LRU, LFU or FIFO cache replays a seeded key stream and the run plays
-// back as a strip of recent requests, a hit-rate line settling against the model's figure, and an
-// eviction count. Every number on it is a seeded count, so it reads the same on every machine.
+// The cache lab panel. A real LRU, LFU or FIFO cache replays a seeded key stream. Guided (free play
+// and practice), it asks one plain question first: the learner guesses the hit rate, presses Run, and
+// reads the answer in words before the chart. Then they change one thing at a time and see it against
+// the run before. Every number is a seeded count, so it reads the same on every machine.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { POLICIES, STRIP, type CacheInput, type Policy } from "@/src/labs/cache";
-import { compareLine, labInput, pct, type CacheTraffic } from "@/src/labs/measured";
+import { glossOf } from "@/src/labs/glossary";
+import { compareLine, LAB_REQUESTS, labInput, type CacheTraffic } from "@/src/labs/measured";
+import { guessLine, hitWords, pct } from "@/src/labs/words";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import Counter from "@/src/ui/bits/Counter";
+import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { primary } from "@/src/ui/Button";
 import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
+import { HitChart, type HitMark } from "./HitChart";
+import { Jargon } from "./Jargon";
 import { useCacheRun, type CacheRun } from "./useCacheRun";
 
 const POINTS = 60;
 // What a Zipf skew means to someone who has not met the word.
-export const ZIPF_GLOSS = "a few hot keys, a long tail";
+export const ZIPF_GLOSS = glossOf("Zipf");
 const PLAY_MS = 1100;
 const nf = new Intl.NumberFormat("en-GB");
 
@@ -23,14 +30,20 @@ const POLICY_WHY: Record<Policy, string> = {
   fifo: "Evicts the key added first, however often it is read.",
 };
 
-// Sizes the stepper walks: 1, 1.5, 2, 3, 5 and 7 in each power of ten, so a cache of 10 keys and one
-// of 100,000 are both a few presses away. Any exact size can be typed.
+// Popularity, shifts and seed sit under "More settings": they change the traffic, not the cache.
+const SKEWS = [0, 0.6, 0.8, 1, 1.2, 1.5];
+const SHIFTS = [0, 20_000, 50_000, 100_000];
+const SEEDS = [1, 2, 3, 4, 5];
+
+// Sizes the slider walks: 1, 1.5, 2, 3, 5 and 7 in each power of ten, so a cache of 10 keys and one
+// of 100,000 are both a short drag away. Any exact size can be typed.
 export function cacheSizes(keyspace: number): number[] {
   const out: number[] = [];
   for (let p = 1; p <= keyspace; p *= 10) for (const m of [1, 1.5, 2, 3, 5, 7]) if (m * p <= keyspace) out.push(m * p);
   if (out.at(-1) !== keyspace) out.push(keyspace);
   return out;
 }
+const nearest = (sizes: number[], v: number) => sizes.reduce((b, s, i) => (Math.abs(s - v) < Math.abs(sizes[b] - v) ? i : b), 0);
 
 export type CacheLabProps = {
   traffic: CacheTraffic;
@@ -44,24 +57,32 @@ export type CacheLabProps = {
   title?: string;
   onClose?: () => void;
   stickyFooter?: boolean; // in a scrolling dialog, keep the result and "Use measured" in reach
+  guided?: boolean; // ask for a guess before the first run; a challenge's brief is its own question
 };
 
-export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose, stickyFooter = false }: CacheLabProps) {
+export function CacheLab({ traffic: given, initial, seed: givenSeed = 1, modelRate = null, target, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose, stickyFooter = false, guided = target === undefined }: CacheLabProps) {
   const reduced = useReducedMotion();
-  const base = labInput(traffic, null, seed, initial);
+  const base = labInput(given, null, givenSeed, initial);
   const [policy, setPolicy] = useState<Policy>(base.policy);
   const [capacity, setCapacity] = useState(base.capacity);
+  const [over, setOver] = useState<{ skew?: number; shiftEvery?: number; seed?: number }>({});
+  const [guess, setGuess] = useState(50);
+  const [started, setStarted] = useState(!guided);
+  const traffic = useMemo(() => ({ ...given, skew: over.skew ?? given.skew, shiftEvery: over.shiftEvery === undefined ? given.shiftEvery : over.shiftEvery || undefined }), [given, over.skew, over.shiftEvery]);
+  const seed = over.seed ?? givenSeed;
   const { state, run, start } = useCacheRun(POINTS);
   const input = useMemo(() => labInput(traffic, null, seed, { capacity, policy }), [traffic, seed, capacity, policy]);
   const sizes = useMemo(() => cacheSizes(traffic.keyspace), [traffic.keyspace]);
-  const nums = useMemo(() => (run ? { rate: run.trace.result.hitRate, hits: run.trace.result.hits, ev: run.trace.evictionsSoFar.at(-1) ?? 0 } : null), [run]);
+  const nums = useMemo(() => (run ? { rate: run.trace.result.hitRate, db: run.trace.result.measured - run.trace.result.hits, ev: run.trace.evictionsSoFar.at(-1) ?? 0 } : null), [run]);
   const before = usePrevious(nums);
+  const lastRun = usePreviousRun(run);
 
-  // Re-run shortly after a control settles; the three policies run together for the comparison.
+  // Once running, re-run shortly after a control settles; the three policies run together for the comparison.
   useEffect(() => {
+    if (!started) return;
     const t = setTimeout(() => start([input, ...POLICIES.filter((p) => p !== input.policy).map((p) => ({ ...input, policy: p }))]), 120);
     return () => clearTimeout(t);
-  }, [input, start]);
+  }, [input, start, started]);
 
   useEffect(() => {
     if (run) onRun?.(run);
@@ -69,7 +90,13 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
 
   const frame = usePlayback(run, reduced);
   const measured = run?.trace.result.hitRate;
-  const settled = run && frame >= POINTS;
+  const settled = !!run && frame >= POINTS;
+  const share = pctOf(capacity, traffic.keyspace);
+
+  const marks: HitMark[] = [];
+  if (target !== undefined) marks.push({ kind: "target", rate: target, label: `target ${pct(target)}` });
+  if (modelRate !== null) marks.push({ kind: "model", rate: modelRate, label: `model assumes ${pct(modelRate)}` });
+  if (guided) marks.push({ kind: "guess", rate: guess / 100, label: `your guess ${guess}%` });
 
   return (
     <section aria-label="Cache lab" data-lab="cache" className="@container min-w-0 rounded-[10px] border border-grid-major bg-paper">
@@ -86,21 +113,38 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
       </header>
 
       <div className="grid gap-5 p-4 @3xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
-        <div data-lab-controls className="grid min-w-0 content-start gap-4">
-          <Choice label="Eviction policy" value={policy} onChange={setPolicy} options={POLICIES.map((p) => ({ value: p, label: POLICY_NAME[p] }))} hint={POLICY_WHY[policy]} />
-          <ValueStepper
-            label="Cache size"
-            values={sizes}
-            value={capacity}
-            show={(v) => `${nf.format(v)} keys`}
-            parse={(t) => {
-              const n = Math.round(Number(t.replace(/[^0-9.]/g, "")));
-              return Number.isFinite(n) && n >= 1 ? Math.min(traffic.keyspace, n) : null;
-            }}
-            onChange={setCapacity}
-            hint={`${pctOf(capacity, traffic.keyspace)} of the ${nf.format(traffic.keyspace)} keys in the traffic. Type a size, or step.`}
-          />
-          <Traffic traffic={traffic} />
+        <div data-lab-controls className="grid min-w-0 content-start gap-5">
+          {!started ? (
+            <div className="grid gap-4">
+              <p className="t-body text-ink">
+                Your cache holds {share} of the {nf.format(traffic.keyspace)} keys. How many reads will it answer?
+                {modelRate !== null && <span className="text-muted"> The model assumes {pct(modelRate)}.</span>}
+              </p>
+              <div className="grid gap-1.5">
+                <p className="t-label text-ink" aria-hidden>Your guess</p>
+                <ElasticSlider value={guess} onChange={(v) => setGuess(Math.round(v))} maxValue={100} isStepped stepSize={1} formatValue={(v) => `${Math.round(v)}%`} ariaLabel="Your guess at the hit rate" bounce={reduced ? 0 : 0.5} maxStretch={reduced ? 0 : 50} className="w-full" />
+              </div>
+              <button type="button" onClick={() => setStarted(true)} className={primary()}>Run it</button>
+            </div>
+          ) : (
+            <>
+              <p className="t-label text-ink">{guided ? "Now change one thing" : "Change one thing"}</p>
+              <SizeControl sizes={sizes} value={capacity} keyspace={traffic.keyspace} onChange={setCapacity} reduced={reduced} />
+              <Choice label="Eviction policy" value={policy} onChange={setPolicy} options={POLICIES.map((p) => ({ value: p, label: POLICY_NAME[p] }))} hint={POLICY_WHY[policy]} />
+            </>
+          )}
+          <details className="group border-t border-grid-fine pt-3">
+            <summary className="t-label flex min-h-11 cursor-pointer list-none items-center justify-between text-ink">
+              More settings
+              <span aria-hidden className="text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none">⌄</span>
+            </summary>
+            <div className="mt-2 grid gap-4">
+              <Traffic traffic={traffic} />
+              <ValueStepper label="Popularity skew" values={SKEWS} value={traffic.skew} show={(v) => (v === 0 ? "Even" : `Zipf ${v}`)} onChange={(v) => setOver((o) => ({ ...o, skew: v }))} hint="Higher: the hot keys take a bigger share of the reads." />
+              <ValueStepper label="Shifts" values={SHIFTS} value={traffic.shiftEvery ?? 0} show={(v) => (v ? `Every ${nf.format(v)} reads` : "None")} onChange={(v) => setOver((o) => ({ ...o, shiftEvery: v }))} hint="How often a new set of keys becomes popular." />
+              <ValueStepper label="Seed" values={SEEDS} value={seed} show={(v) => `${v}`} onChange={(v) => setOver((o) => ({ ...o, seed: v }))} hint="Another seed draws the same kind of traffic with different keys." />
+            </div>
+          </details>
         </div>
 
         <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
@@ -108,8 +152,9 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
             <p role="alert" className="t-ui rounded-lg border border-bad/30 bg-paper p-3 text-bad">{state.message}</p>
           ) : (
             <>
+              <Answer run={run} settled={settled} started={started} guided={guided} guess={guess / 100} last={lastRun} reduced={reduced} />
+              <HitChart rates={run ? run.trace.windowHitRate : []} total={run ? frame : 0} points={POINTS} requests={LAB_REQUESTS} marks={marks} measured={settled ? measured : undefined} />
               <Strip run={run} frame={frame} />
-              <HitLine run={run} frame={frame} modelRate={modelRate} target={target} />
               <Counters run={run} frame={frame} before={before} />
             </>
           )}
@@ -127,7 +172,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
                 <Others run={run} />
               </>
             ) : (
-              <p className="t-ui text-muted">Measuring the hit rate…</p>
+              <p className="t-ui text-muted">{started ? "Measuring the hit rate…" : "Make your guess, then run it."}</p>
             )}
           </div>
           {onUseMeasured && (
@@ -146,13 +191,76 @@ const pctOf = (a: number, b: number) => {
   return `${p >= 10 ? Math.round(p) : p >= 1 ? p.toFixed(1) : p.toFixed(2)}%`;
 };
 
+// The run before this one, so the answer can say what the last change did.
+function usePreviousRun(run: CacheRun | null) {
+  const last = useRef<CacheRun | null>(null);
+  const shown = useRef<CacheRun | null>(null);
+  if (run !== shown.current) {
+    last.current = shown.current;
+    shown.current = run;
+  }
+  return last.current;
+}
+
+// The cache size: an elastic slider over the listed sizes for a quick drag, and a box for an exact one.
+function SizeControl({ sizes, value, keyspace, onChange, reduced }: { sizes: number[]; value: number; keyspace: number; onChange: (v: number) => void; reduced: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const n = Math.round(Number(draft.replace(/[^0-9.]/g, "")));
+    setDraft(null);
+    if (Number.isFinite(n) && n >= 1) onChange(Math.min(keyspace, n));
+  };
+  return (
+    <div className="grid gap-1.5">
+      <p className="t-label text-ink" aria-hidden>Cache size</p>
+      <ElasticSlider value={nearest(sizes, value)} onChange={(i) => onChange(sizes[Math.round(i)])} maxValue={sizes.length - 1} isStepped stepSize={1} formatValue={() => `${nf.format(value)} keys`} ariaLabel="Cache size" bounce={reduced ? 0 : 0.5} maxStretch={reduced ? 0 : 50} className="w-full" />
+      <label className="t-caption flex items-center gap-2">
+        <span>Or type an exact size</span>
+        <input inputMode="numeric" aria-label="Exact cache size" value={draft ?? nf.format(value)} onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} className="num min-h-9 w-0 min-w-0 flex-1 rounded-md border border-grid-major bg-paper px-2 text-base text-ink sm:text-sm" />
+      </label>
+      <p className="t-caption">{pctOf(value, keyspace)} of the {nf.format(keyspace)} keys in the traffic.</p>
+    </div>
+  );
+}
+
+// The answer in words, first: the hit rate as a headline, a plain sentence, the guess against it, and
+// what the last change did.
+function Answer({ run, settled, started, guided, guess, last, reduced }: { run: CacheRun | null; settled: boolean; started: boolean; guided: boolean; guess: number; last: CacheRun | null; reduced: boolean }) {
+  if (!started) return <p className="t-ui text-muted">Guess, then press Run: the answer comes here in words first, then the chart.</p>;
+  if (!run || !settled) return <p className="t-ui text-muted" aria-live="polite">Replaying {nf.format(LAB_REQUESTS)} reads…</p>;
+  const r = run.trace.result.hitRate;
+  const was = last?.trace.result.hitRate;
+  const changed = last && (last.input.capacity !== run.input.capacity || last.input.policy !== run.input.policy || last.input.skew !== run.input.skew || last.input.shiftEvery !== run.input.shiftEvery || last.input.seed !== run.input.seed);
+  return (
+    <div className="grid gap-1" aria-live="polite">
+      <p className="flex items-baseline gap-1 text-ink">
+        <span className="sr-only">{pct(r)}</span>
+        <span aria-hidden className="inline-flex items-baseline">
+          <Counter value={Math.round(r * 100)} fontSize={40} fontWeight={600} textColor="var(--color-ink, #171717)" tabular intro={false} motionBlur={false} duration={reduced ? 0 : 0.6} bounce={0} />
+          <span className="text-2xl font-semibold">%</span>
+        </span>
+        <span className="t-caption ms-2"><Jargon term="hit rate" /></span>
+      </p>
+      <p className="t-body text-ink">{hitWords(r)}</p>
+      {guided && <p className="t-ui text-muted">{guessLine(guess, r)}</p>}
+      {changed && was !== undefined && (
+        <p className="t-ui text-muted">
+          Last run: {pct(was)} with {nf.format(last.input.capacity)} keys and {POLICY_NAME[last.input.policy]}.{" "}
+          <span className={r > was ? "text-good" : r < was ? "text-bad" : ""}>{r === was ? "No change." : `${r > was ? "Up" : "Down"} ${Math.abs(Math.round(r * 100) - Math.round(was * 100))} points.`}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Traffic({ traffic }: { traffic: CacheTraffic }) {
   return (
-    <dl className="t-caption grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-grid-fine pt-3">
+    <dl className="t-caption grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>Traffic</dt>
-      <dd className="text-ink">{nf.format(200_000)} reads, seeded</dd>
+      <dd className="text-ink">{nf.format(LAB_REQUESTS)} reads, seeded</dd>
       <dt>Popularity</dt>
-      <dd className="text-ink">{traffic.skew === 0 ? "Even: every key alike" : `Zipf, skew ${traffic.skew}: ${ZIPF_GLOSS}`}</dd>
+      <dd className="text-ink">{traffic.skew === 0 ? "Even: every key alike" : <><Jargon term="Zipf">Zipf</Jargon>{`, skew ${traffic.skew}: ${ZIPF_GLOSS}`}</>}</dd>
       <dt>Shifts</dt>
       <dd className="text-ink">{traffic.shiftEvery ? `New popular keys every ${nf.format(traffic.shiftEvery)} reads` : "None: the same keys stay popular"}</dd>
     </dl>
@@ -184,68 +292,33 @@ function Strip({ run, frame }: { run: CacheRun | null; frame: number }) {
   const cells = run ? run.trace.strips.subarray(w * STRIP, (w + 1) * STRIP) : null;
   return (
     <div>
-      <p className="t-label mb-2 flex justify-between text-ink">
+      <p className="t-label mb-2 flex flex-wrap justify-between gap-x-3 text-ink">
         <span>Latest reads</span>
         <span className="t-caption">
-          <span className="me-1 inline-block size-2.5 rounded-[2px] bg-accent align-middle" />hit
-          <span className="ms-3 me-1 inline-block size-2.5 rounded-[2px] bg-grid-major align-middle" />miss
+          <span className="me-1 inline-block size-2.5 rounded-[2px] bg-accent align-middle" />hit: from the cache
+          <span className="ms-3 me-1 inline-block size-2.5 rounded-[2px] bg-grid-major align-middle" />miss: to the database
         </span>
       </p>
       <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px] @md:grid-cols-[repeat(48,minmax(0,1fr))]" aria-hidden>
         {Array.from({ length: STRIP }, (_, i) => (
-          <span key={i} className={`h-5 rounded-[2px] transition-colors duration-150 ${cells ? (cells[i] ? "bg-accent" : "bg-grid-major") : "animate-pulse bg-grid-fine"}`} />
+          <span key={i} className={`h-4 rounded-[2px] transition-colors duration-150 motion-reduce:transition-none ${cells ? (cells[i] ? "bg-accent" : "bg-grid-major") : "bg-grid-fine"}`} />
         ))}
       </div>
     </div>
   );
 }
 
-// Hit rate per window. The first half warms the cache and is not scored.
-function HitLine({ run, frame, modelRate, target }: { run: CacheRun | null; frame: number; modelRate: number | null; target?: number }) {
-  const W = 600;
-  const H = 150;
-  const y = (r: number) => H - 8 - r * (H - 16);
-  const pts = run ? run.trace.windowHitRate.slice(0, frame) : [];
-  const step = W / (POINTS - 1);
-  const d = pts.map((r, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)},${y(r).toFixed(1)}`).join("");
-  const measured = run?.trace.result.hitRate;
-  return (
-    <figure className="m-0">
-      <figcaption className="t-label mb-2 flex justify-between text-ink">
-        <span>Hit rate as it runs</span>
-        <span className="flex gap-3">
-          {target !== undefined && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-ink align-middle" />{`target ${pct(target)}`}</span>}
-          {modelRate !== null && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-gold align-middle" />model&rsquo;s {pct(modelRate)}</span>}
-        </span>
-      </figcaption>
-      {/* The plot stretches to the panel's width; its labels are HTML so they never stretch with it. */}
-      <div className="relative pe-10">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-36 w-full" role="img" aria-label={measured !== undefined ? `Hit rate settles at ${pct(measured)}` : "Running"}>
-          <rect x={0} y={0} width={W / 2} height={H} className="fill-grid-fine/60" />
-          {[0, 0.5, 1].map((r) => <line key={r} x1={0} x2={W} y1={y(r)} y2={y(r)} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
-          {target !== undefined && <line data-target-line x1={0} x2={W} y1={y(target)} y2={y(target)} className="stroke-ink" strokeWidth={1.5} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
-          {modelRate !== null && <line x1={0} x2={W} y1={y(modelRate)} y2={y(modelRate)} className="stroke-gold" strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
-          <path d={d} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          {frame >= POINTS && measured !== undefined && <line x1={W / 2} x2={W} y1={y(measured)} y2={y(measured)} className="stroke-ink" strokeWidth={1} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        <span className="t-caption absolute start-1.5 top-1 text-[11px]">warm-up, not scored</span>
-        {[0, 0.5, 1].map((r) => (
-          <span key={r} aria-hidden className="t-caption absolute end-0 -translate-y-1/2 text-[11px] tabular-nums" style={{ top: `${(y(r) / H) * 100}%` }}>{pct(r)}</span>
-        ))}
-      </div>
-    </figure>
-  );
-}
-
-function Counters({ run, frame, before }: { run: CacheRun | null; frame: number; before: { rate: number; hits: number; ev: number } | null }) {
+// Three numbers that matter: the hit rate, the reads still reaching the database, and the evictions.
+function Counters({ run, frame, before }: { run: CacheRun | null; frame: number; before: { rate: number; db: number; ev: number } | null }) {
   const i = Math.max(0, Math.min(POINTS, frame) - 1);
   const ev = run ? (run.trace.evictionsSoFar[i] ?? 0) : 0;
   const done = run && frame >= POINTS;
+  const db = run ? run.trace.result.measured - run.trace.result.hits : 0;
   const n = (v: number) => nf.format(v);
   return (
     <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
       <Tile label="Hit rate" hint="Reads the cache answered, after the warm-up." value={done ? pct(run.trace.result.hitRate) : "…"} now={done ? run.trace.result.hitRate : undefined} before={before?.rate} better="higher" format={pct} />
-      <Tile label="Hits counted" hint="Reads that never reached the database." value={done ? n(run.trace.result.hits) : "…"} now={done ? run.trace.result.hits : undefined} before={before?.hits} better="higher" format={n} />
+      <Tile label="Reads to the database" hint="Misses after the warm-up: the load your database still takes." value={done ? n(db) : "…"} now={done ? db : undefined} before={before?.db} better="lower" format={n} />
       <Tile label="Evictions" hint="Keys thrown out to make room." value={run ? n(ev) : "…"} now={done ? ev : undefined} before={before?.ev} better="lower" format={n} />
     </dl>
   );

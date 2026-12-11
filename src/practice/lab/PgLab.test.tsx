@@ -64,3 +64,14 @@ it("adds only an index of the learner's own on the lab's table", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ type: "run", indexes: ["CREATE INDEX mine ON orders (customer_id)"] }));
 });
+
+it("guided: asks how many rows first, then says what Postgres read in words", async () => {
+  render(<PgLab guided lab={{ table: "orders", rows: 200_000, query: "SELECT id, total_pence FROM orders WHERE customer_id = 42", indexes: [INDEX] }} />);
+  expect(screen.getByText(/how many rows will Postgres read\?/)).toBeTruthy();
+  expect(FakeWorker.created).toBe(0);
+  fireEvent.click(screen.getByRole("radio", { name: "Every row: all 200,000" }));
+  fireEvent.click(screen.getByRole("button", { name: /Load Postgres and run/ }));
+  await screen.findByText("Postgres read every one of the 200,000 rows to return 20: the whole table.");
+  expect(screen.getByText(/Your guess was right\./)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Seq Scan" })).toBeTruthy();
+});

@@ -6,7 +6,10 @@
 import { useEffect, useId, useState } from "react";
 import { parseIndex, TABLES, type PlanStep } from "@/src/labs/pg";
 import { primary } from "@/src/ui/Button";
+import { rowsGuessRight, rowsWords, type RowsGuess } from "@/src/labs/words";
 import { Choice, Tile, usePrevious } from "./controls";
+import { Jargon } from "./Jargon";
+import { Question } from "./Question";
 import { usePgRun, type PgRun } from "./usePgRun";
 
 const nf = new Intl.NumberFormat("en-GB");
@@ -18,7 +21,10 @@ export type PgQuery = { label: string; sql: string };
 
 // `autoload`: start Postgres on mount, for a learner who already pressed load on this page.
 // `queryOf`: a lab problem's design may answer from a view, so the query follows the indexes chosen.
-export function PgLab({ lab, queries, custom = false, autoload = false, queryOf, onRun, onLoaded, title = "Run it for real", onClose }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; autoload?: boolean; queryOf?: (indexes: string[]) => string; onRun?: (run: PgRun, query: string) => void; onLoaded?: () => void; title?: string; onClose?: () => void }) {
+// `guided`: before Postgres loads, ask how many rows the query will read, with no index yet.
+export function PgLab({ lab, queries, custom = false, autoload = false, queryOf, onRun, onLoaded, title = "Run it for real", onClose, guided = false }: { lab: PgLabSpec; queries?: PgQuery[]; custom?: boolean; autoload?: boolean; queryOf?: (indexes: string[]) => string; onRun?: (run: PgRun, query: string) => void; onLoaded?: () => void; title?: string; onClose?: () => void; guided?: boolean }) {
+  const [guess, setGuess] = useState<RowsGuess>("some");
+  const asked = guided;
   const { state, run, running, error, open, explain } = usePgRun();
   const [picked, setQuery] = useState(lab.query);
   // Sorted, so the right answer is not always in the same place.
@@ -66,7 +72,18 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
         )}
       </header>
 
-      {state.status === "idle" || state.status === "loading" ? (
+      {guided && state.status === "idle" ? (
+        <div className="grid max-w-[40rem] gap-3 p-4">
+          <Question
+            question={<>{nf.format(lab.rows)} rows of <span className="font-mono text-sm">{table?.label ?? lab.table}</span>, and no <Jargon term="index" gloss /> yet. To answer the query below, how many rows will Postgres read?</>}
+            guess={<Choice label="Your guess" value={guess} onChange={setGuess} options={[{ value: "returned", label: "Only the rows it returns" }, { value: "some", label: "Some of the table" }, { value: "all", label: `Every row: all ${nf.format(lab.rows)}` }]} />}
+            run={`Load Postgres and run (${PG_DOWNLOAD})`}
+            onRun={() => open(lab.table, lab.rows)}
+            note="Nothing downloads until you press it. A phone may take a few seconds."
+          />
+          <pre className="overflow-x-auto rounded-lg bg-ink p-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-paper">{query}</pre>
+        </div>
+      ) : state.status === "idle" || state.status === "loading" ? (
         <div className="grid gap-3 p-4">
           <p className="t-ui text-ink">
             {nf.format(lab.rows)} rows of <span className="font-mono text-sm">{table?.label ?? lab.table}</span>, built the same way on every machine.
@@ -107,11 +124,28 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
 
           <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={running} aria-live="polite">
             {error && <p role="alert" className="t-ui text-bad">{error}</p>}
+            {run && asked && <Answer run={run} rows={lab.rows} guess={history.length <= 1 ? guess : null} />}
             {run ? <Result run={run} history={history} rows={lab.rows} running={running} before={before} /> : <p className="t-ui text-muted">Running EXPLAIN…</p>}
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+// The answer in words first: rows read against rows returned, and the guess against it. After the
+// first run the guess has done its job and the words follow each change instead.
+function Answer({ run, rows, guess }: { run: PgRun; rows: number; guess: RowsGuess | null }) {
+  const e = run.explained;
+  const seq = scanOf(e.plan) === "Seq Scan";
+  return (
+    <div className="grid gap-1">
+      <p className="t-body text-ink">{rowsWords(e.rowsRead, e.rowsReturned, rows)}</p>
+      <p className="t-ui text-muted">
+        {seq ? <>It chose a <Jargon term="Seq Scan" gloss />. Now build an index on the left and run it again.</> : <>It used {scanOf(e.plan) === "Index Only Scan" ? "the index alone" : "an index"}, touching {nf.format(e.pages)} <Jargon term="page">pages</Jargon>.</>}
+        {guess && <> {rowsGuessRight(guess, e.rowsRead, e.rowsReturned, rows) ? "Your guess was right." : "Not what you guessed."}</>}
+      </p>
+    </div>
   );
 }
 

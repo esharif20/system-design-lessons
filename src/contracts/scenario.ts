@@ -183,6 +183,11 @@ export const ScenarioPublic = z
   referenceSolutions: z.array(ReferenceSolution).min(1),
   probes: z.array(Probe).default([]), // sim scenarios only: "Break it" on the learner's own design
   concepts: z.array(z.object({ term: z.string(), ref: PageRef })),
+  // GH-90: traffic for the real cache lab on the run step (same shape as Problem.lab.cache), only
+  // where the scenario's own numbers make a keyspace and skew honest.
+  lab: z
+    .object({ cache: z.object({ keyspace: z.number().int().min(1).max(1_000_000), skew: z.number().min(0).max(4), shiftEvery: z.number().int().positive().optional() }).optional() })
+    .optional(),
 })
   .superRefine((s, ctx) => {
     if (s.grading === "sim" && s.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator scenario needs a test case" });

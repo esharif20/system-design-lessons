@@ -339,3 +339,4 @@ M12 released 11 Dec 2026: main 15e7f05 to production; migrations 0008 (attempt.h
 ## M13 (owner 11 Dec 2026, after M12 release)
 lane lx: GH-90 (lane-builder; skills frontend). Owns src/labs/**, src/practice/lab/**, app/labs/**, src/scenario/** run step files, content/ddia-1e/ch0{1,2}/scenarios/** lab fields only.
 lane q: GH-91 (lane-builder-standard; skills frontend). Owns new files src/labs/queue*, src/practice/lab/QueueLab*, useQueueRun.ts only.
+lane c1: Neon diagram critique ch1 then ch2 then ch3 (lane-builder; skills frontend motion). Owns content/ddia-1e/ch0{1,2,3}/** except scenarios/, src/scene/** kit and models (not ChapterLesson.tsx's PracticeChip: Lead).

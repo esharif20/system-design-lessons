@@ -18,6 +18,7 @@ class FakeWorker {
 
 beforeEach(() => {
   vi.stubGlobal("Worker", FakeWorker);
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
   window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} })) as never;
   localStorage.clear();
 });
@@ -33,7 +34,7 @@ it("solves a cache challenge on the measured count and remembers it", async () =
   expect(screen.getByText(/find a size that really gets 80%/)).toBeTruthy();
   await screen.findByText(/Model|Measured 7\d%/, undefined, { timeout: 3000 });
   expect(screen.queryByText("Solved.")).toBeNull();
-  const size = screen.getByLabelText("Cache size");
+  const size = screen.getByLabelText("Exact cache size");
   fireEvent.change(size, { target: { value: "20000" } });
   fireEvent.blur(size);
   await screen.findByText("Solved.", undefined, { timeout: 3000 });
@@ -48,4 +49,17 @@ it("starts the LFU challenge on LFU, so it is not solved before the learner acts
   expect(screen.queryByText("Solved.")).toBeNull();
   fireEvent.click(screen.getByRole("radio", { name: "LRU" }));
   await screen.findByText("Solved.", undefined, { timeout: 3000 });
+});
+
+it("opens one lab at a time from its card, and keeps it in the hash", () => {
+  render(<LabsIndex />);
+  const cards = within(screen.getByRole("navigation", { name: "Labs" }));
+  for (const t of ["Caches", "Indexes", "Storage engines"]) expect(cards.getByRole("button", { name: new RegExp(`^${t}`) })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Cache lab" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Postgres lab" })).toBeNull();
+  fireEvent.click(cards.getByRole("button", { name: /^Indexes/ }));
+  expect(screen.getByRole("region", { name: "Postgres lab" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Cache lab" })).toBeNull();
+  expect(location.hash).toBe("#indexes");
+  expect(cards.getByRole("button", { name: /^Indexes/ }).getAttribute("aria-pressed")).toBe("true");
 });

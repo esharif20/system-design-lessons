@@ -47,6 +47,9 @@ it("runs the real cache, compares it with the model, and hands the measured rate
   const node = cache({ hitRate: 0.9, instances: 2, capacityKeys: 1_000 });
   const { rerender } = render(<CacheLabButton problem={problem} node={node} board="b" onParams={onParams} />);
   fireEvent.click(screen.getByRole("button", { name: "Run it for real" }));
+  // Guided: one plain question and a guess before the first run.
+  expect(screen.getByText(/Your cache holds 10% of the 10,000 keys\. How many reads will it answer\?/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Run it" }));
   const expected = traceCache({ policy: "lru", capacity: 1_000, keyspace: 10_000, skew: 1, requests: 200_000, seed: 1 }, 0).result.hitRate;
   const pct = `${Math.round(expected * 100)}%`;
   await waitFor(() => expect(screen.getByText(`Model assumed 90%; measured ${pct} with your size and LRU.`)).toBeTruthy(), { timeout: 3000 });
@@ -62,5 +65,6 @@ it("says so plainly when the Worker dies", async () => {
   FakeWorker.dies = true;
   render(<CacheLabButton problem={problem} node={cache({})} board="b" onParams={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Run it for real" }));
+  fireEvent.click(screen.getByRole("button", { name: "Run it" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/stopped the lab/), { timeout: 3000 });
 });
