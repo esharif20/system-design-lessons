@@ -126,10 +126,10 @@ describe("workspace layout", () => {
     expect(screen.getByRole("button", { name: "Close the inspector" })).toBeTruthy();
   });
 
-  it("has Brief, Board and Result tabs for phones", () => {
+  it("has Problem, Board and Result tabs for phones", () => {
     render(<Shell />);
     const phone = within(screen.getByRole("tablist", { name: "Workspace" })).getAllByRole("tab");
-    expect(phone.map((t) => t.textContent)).toEqual(["Brief", "Board", "Result"]);
+    expect(phone.map((t) => t.textContent)).toEqual(["Problem", "Board", "Result"]);
   });
 });
 

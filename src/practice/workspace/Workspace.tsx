@@ -3,7 +3,7 @@
 // Brief, Hints, Approaches and Runs; the board in the centre with the palette as a rail; a bar docked
 // under the board (the run bar, or a question in the formats that ask one); a results drawer after a
 // run; the inspector floating on the right only while something is selected. On phones the three
-// parts are tabs (Brief, Board, Result) with a sticky bottom bar, and the inspector is a bottom sheet.
+// parts are tabs (Problem, Board, Result) with a sticky bottom bar, and the inspector is a bottom sheet.
 // Every panel stays mounted when hidden, so a hint or a half-typed answer survives a tab switch.
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
@@ -40,10 +40,11 @@ const subscribe = (cb: () => void) => {
 export const useDesktop = () => useSyncExternalStore(subscribe, () => (window.matchMedia ? window.matchMedia(DESKTOP).matches : true), () => true);
 
 const TAB_LABEL: Record<Tab, string> = { brief: "Brief", hints: "Hints", approaches: "Approaches", runs: "Runs" };
-const PHONE_LABEL: Record<PhoneTab, string> = { brief: "Brief", board: "Board", result: "Result" };
+// "Problem", not "Brief": the panel under it has its own Brief tab, and two in a row read as a mistake.
+const PHONE_LABEL: Record<PhoneTab, string> = { brief: "Problem", board: "Board", result: "Result" };
 
 // Arrow keys move along a tab list and choose, as in the ARIA tabs pattern.
-function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark, nested = false }: { label: string; tabs: readonly T[]; value: T; onChange: (t: T) => void; idOf: (t: T) => string; mark?: (t: T) => ReactNode; nested?: boolean }) {
+function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark, nested = false, names }: { label: string; tabs: readonly T[]; value: T; onChange: (t: T) => void; idOf: (t: T) => string; mark?: (t: T) => ReactNode; nested?: boolean; names: Record<T, string> }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   function key(e: KeyboardEvent, i: number) {
     const last = tabs.length - 1;
@@ -54,7 +55,7 @@ function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark, nest
     refs.current[tabs[to]]?.focus();
   }
   return (
-    // Nested under the phone's Brief | Board | Result tabs, the panel's own tabs become a segmented
+    // Nested under the phone's Problem | Board | Result tabs, the panel's own tabs become a segmented
     // switch, so a phone never shows two underlined tab rows on top of each other.
     <div role="tablist" aria-label={label} className={`flex shrink-0 gap-1 border-b border-grid-major px-3 ${nested ? "max-lg:mx-4 max-lg:mt-3 max-lg:gap-0.5 max-lg:rounded-lg max-lg:border max-lg:bg-[#f3f5f9] max-lg:p-0.5" : ""}`}>
       {tabs.map((t, i) => {
@@ -73,7 +74,7 @@ function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark, nest
             onKeyDown={(e) => key(e, i)}
             className={`-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${on ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"} ${nested ? `max-lg:mb-0 max-lg:min-h-9 max-lg:flex-1 max-lg:justify-center max-lg:rounded-md max-lg:border-b-0 ${on ? "max-lg:bg-paper max-lg:shadow-[0_0_0_1px_var(--grid-major)]" : ""}` : ""}`}
           >
-            {TAB_LABEL[t as Tab] ?? PHONE_LABEL[t as PhoneTab] ?? t}
+            {names[t]}
             {mark?.(t)}
           </button>
         );
@@ -162,7 +163,7 @@ export function Workspace({
     <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]" data-workspace>
       <TopBar frame={frame} ws={ws} collapsible />
       <div className="bg-paper lg:hidden">
-        <Tabs label="Workspace" tabs={["brief", "board", "result"] as PhoneTab[]} value={phone} onChange={ws.setPhone} idOf={phoneId} mark={(t) => (t === "result" && drawer ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null)} />
+        <Tabs label="Workspace" tabs={["brief", "board", "result"] as PhoneTab[]} value={phone} onChange={ws.setPhone} idOf={phoneId} names={PHONE_LABEL} mark={(t) => (t === "result" && drawer ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null)} />
       </div>
       {/* On phones the Brief tab covers the board rather than replacing it, so the board keeps its size
           and fits the design when it is first drawn. */}
@@ -173,7 +174,7 @@ export function Workspace({
           className={`min-h-0 w-full flex-col border-grid-major bg-paper max-lg:absolute max-lg:inset-0 max-lg:z-10 lg:w-[360px] lg:shrink-0 lg:border-e ${phone === "brief" ? "flex" : "hidden"} ${ws.open ? "lg:flex" : "lg:hidden"}`}
         >
           {/* A lone Brief needs no tab row. */}
-          {tabs.length > 1 && <Tabs nested label="Problem panel" tabs={tabs} value={tabs.includes(ws.tab) ? ws.tab : "brief"} onChange={ws.setTab} idOf={tabId} mark={(t) => (t === "approaches" && approachesLocked ? <Lock /> : null)} />}
+          {tabs.length > 1 && <Tabs nested label="Problem panel" tabs={tabs} value={tabs.includes(ws.tab) ? ws.tab : "brief"} onChange={ws.setTab} idOf={tabId} names={TAB_LABEL} mark={(t) => (t === "approaches" && approachesLocked ? <Lock /> : null)} />}
           {tabs.map((t) => (
             <div key={t} id={`${tabId(t)}-panel`} role={tabs.length > 1 ? "tabpanel" : undefined} aria-labelledby={tabs.length > 1 ? tabId(t) : undefined} aria-label={tabs.length > 1 ? undefined : TAB_LABEL[t]} hidden={t !== (tabs.includes(ws.tab) ? ws.tab : "brief")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 ${phoneBar ? "max-lg:pb-24" : ""}`}>
               {panels[t]}
