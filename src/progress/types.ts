@@ -13,6 +13,9 @@ export const AttemptInput = z.object({
   seed: z.number().int().min(0).max(1_000_000),
   passed: z.boolean(),
   ms: z.number().int().min(0).max(MAX_MS),
+  // Highest hint rung reached on this attempt (absent or 0: none; GH-85, owner yes 11 Dec 2026). A pass on
+  // rung 3 or higher counts as hard for review timing.
+  hints: z.number().int().min(0).max(5).optional(),
   createdAt: z.iso.datetime(),
 });
 export type AttemptInput = z.infer<typeof AttemptInput>;
