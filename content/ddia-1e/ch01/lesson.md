@@ -336,11 +336,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A stacked timeline bar for a software project. A thin "initial build" slice at the left; a long "maintenance" slab on the right, with icons: bug fixes, operations, failure investigation, new platforms, new features, repaying debt. A "legacy system" box with a grumpy face sits at the end.
 
-**Text.** Most of the cost of software is in keeping it alive. Few people enjoy legacy systems. So build things that will not become legacy for the next person.
+**Text.** Your app is live, and most of what it will cost comes from here on. Bugs, failures, new platforms, features and technical debt all land on your team. Nobody enjoys inheriting a legacy system, so build yours not to become one.
 
 **Key idea.** Design now to cut the pain of maintenance later.
 
-**Book example.** The book lists maintenance work as fixing bugs, keeping systems running, investigating failures, adapting to new platforms, adding use cases, repaying technical debt and adding features. It names three principles to guard against legacy pain: operability, simplicity and evolvability. Simplicity means a system that is easy to understand, not a simple user interface; evolvability also goes by extensibility, modifiability or plasticity.
+**Book example.** The book's three design principles against legacy pain are operability, simplicity and evolvability. Simplicity here means a system that is easy to understand, not a simple user interface; evolvability also goes by extensibility, modifiability or plasticity.
 
 **Ref.** DDIA 1e, ch. 1, Maintainability.
 
@@ -348,11 +348,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** An operations console. Left, a list of duties (monitor, diagnose, patch, plan capacity, deploy). Right, a row of toggles that make duties easy: "dashboard visible", "automation hooks", "node can be drained", "sane defaults", "manual override". The learner turns each on and a "routine toil" tile falls.
 
-**Text.** **Operability** means making the operations team's routine work easy. Good visibility, safe defaults and predictable behaviour let them spend time on harder problems. Automation helps, but humans still set it up.
+**Text.** Someone has to run your app day to day. **Operability** means making that routine work easy: good monitoring, safe defaults and predictable behaviour. Then people have time for the hard problems.
 
 **Key idea.** Make routine tasks easy so people can do the hard ones.
 
-**Book example.** The book quotes the view that good operations can make up for weak software, but good software cannot survive bad operations; and automation still needs people to set it up and check it. It lists ten duties of an operations team, and says there are more: watch health and restore service, trace the causes of failures and slowdowns, keep software and platforms patched, track how systems affect each other, plan for problems such as capacity before they arrive, set up deployment and configuration practice, carry out big moves such as a platform migration, keep the system secure as its configuration changes, define processes that keep production predictable, and keep what the organisation knows as people come and go. Helpful system traits include monitoring, automation support, no dependence on single machines, clear documentation ("if I do X, Y happens"), good defaults with the freedom to override, self-healing with manual control, and no surprises.
+**Book example.** The book quotes the view that good operations can often work around bad software, while even good software fails to run reliably when operations are poor. It counts ten duties of an operations team, among them tracking how systems affect each other, carrying out platform migrations and keeping what the organisation knows as people come and go. Helpful traits include no dependence on single machines, clear documentation of what happens if you do X, and self-healing with manual override.
 
 **Ref.** DDIA 1e, ch. 1, Operability: Making Life Easy for Operations.
 
@@ -360,11 +360,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A tangle of boxes joined by crossing arrows ("big ball of mud"). The learner taps "introduce abstraction" and a clean box with a small API swallows part of the tangle, and the arrow count falls. A tile labelled "arrows to understand" drops.
 
-**Text.** Complexity slows everyone, raises costs and hides bugs. Making things simpler need not mean fewer features. It can mean removing complexity that comes from the implementation rather than the problem.
+**Text.** As your app grows, complexity slows everyone, raises cost and hides bugs. Making it simpler need not mean fewer features. It means removing complexity that comes from the implementation rather than the problem.
 
 **Key idea.** **Simplicity** comes from removing accidental complexity, mainly through good abstractions.
 
-**Book example.** Symptoms: an exploding state space, tightly coupled modules, tangled dependencies, inconsistent naming, performance hacks and special cases. A good abstraction can be reused, so each improvement to it helps everything built on top. A high-level language hides machine code and registers. SQL hides on-disk structures, other clients' concurrent requests and crash recovery. The book admits that finding good abstractions for distributed systems is hard.
+**Book example.** Symptoms of complexity include an exploding state space, tight coupling between modules, tangled dependencies, inconsistent naming, performance hacks and special cases. The book's examples of abstraction: a high-level language hides machine code and registers, and SQL hides on-disk structures, other clients' concurrent requests and crash recovery. It admits that good abstractions are hard to find for distributed systems.
 
 **Ref.** DDIA 1e, ch. 1, Simplicity: Managing Complexity.
 
@@ -372,11 +372,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A system diagram with a "requirements" ticker running beside it: new law, new platform, new feature, new user type. Each item arrives and a change flows through the diagram. In a tangled version the change ripples everywhere; in a simple, well-abstracted version it touches one box.
 
-**Text.** Requirements never stay still. **Evolvability** is how easily you can change a data system to fit. It follows from simplicity and good abstractions.
+**Text.** Requirements never stay still. **Evolvability** is how easily you can change your app to fit them, and it grows out of simplicity and good abstractions.
 
 **Key idea.** Simple systems with clean abstractions are easier to change.
 
-**Book example.** The book asks how you would "refactor" Twitter's home timeline from approach 1 (merge at read) to approach 2 (mailboxes). Requirements keep moving: you learn new facts, unexpected uses appear, priorities and regulations change, users ask for features, platforms are replaced and growth forces new architecture. It points to agile working, test-driven development and refactoring, usually applied to a few files, and looks for ways to get the same agility at the scale of a whole data system.
+**Book example.** The book asks how you would move Twitter's home timelines from merging at read time to filling timelines in advance. Requirements shift as you learn new facts, as unexpected uses appear, as priorities, regulations and platforms change, and as growth forces new architecture. Agile methods such as test-driven development and refactoring usually work on a few files; the book looks for the same agility across a whole data system.
 
 **Ref.** DDIA 1e, ch. 1, Evolvability: Making Change Easy.
 

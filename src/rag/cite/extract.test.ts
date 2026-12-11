@@ -153,6 +153,8 @@ describe("loadChapters on the real content", () => {
       "scene:latency:spread:model",
       "scene:latency:tail:model",
       "scene:latency:throughput:model",
+      "scene:maintainability:evolve:model",
+      "scene:maintainability:simplicity:model",
       "scene:reliability:chaos:model",
       "scene:reliability:disks:model",
       "scene:reliability:fault:model",
