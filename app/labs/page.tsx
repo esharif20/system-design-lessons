@@ -9,8 +9,8 @@ export default function LabsPage() {
       <div className="mx-auto grid w-full max-w-(--frame) gap-8 px-[clamp(16px,2.5vw,40px)] pb-16 pt-6 lg:pt-8">
         <header className="grid gap-2">
           <h1 className="t-h2">Labs</h1>
-          <p className="t-lede max-w-[62ch]">The simulator models how long things take. These labs run the real algorithms on your machine and count what they do: which keys a cache keeps, which rows Postgres reads, what a storage engine writes.</p>
-          <p className="t-caption">The real algorithm, on your machine; not real Redis, a database server or RocksDB.</p>
+          <p className="t-lede max-w-[62ch]">The simulator models how long things take. These labs run the real algorithms on your machine and count what they do: which keys a cache keeps, which rows Postgres reads.</p>
+          <p className="t-caption">The real algorithm, on your machine; not real Redis, and not a database server.</p>
         </header>
         <LabsIndex />
       </div>
