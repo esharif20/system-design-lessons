@@ -14,7 +14,10 @@ import { buildTimeline, nextScheduled, pickScheduled, windowFor } from "./schedu
 
 // `down`: the call failed because a node on it was down (a failure window), not because it was
 // turned away or broke downstream. A cache-aside read treats that as a miss (see runSeq).
-type Done = (ok: boolean, missed: boolean, down?: boolean) => void;
+// `ms`: the call's service time without station waits (service, network, miss penalties, the
+// slowest of parallel calls): a queue consumer's busy time, so a saturated station behind it shows
+// as its own utilisation, not the queue's (as in the analytical layer).
+type Done = (ok: boolean, missed: boolean, down: boolean, ms: number) => void;
 type Job = { svc: number; done: Action };
 type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
 type Msg = { t0: number; op: Op; depth: number };
@@ -30,7 +33,7 @@ type NodeState = {
   backlog: (Msg | undefined)[];
   bh: number;
   free: number;
-  consumerWork: number; // processing ms of messages enqueued in the window
+  consumerWork: number; // service ms (no downstream station waits) of messages enqueued in the window
   // `lost`: unit indexes out of service (a failure of some instances); the node keeps serving.
   windows: { from: number; to: number; down: boolean; factor: number; lost?: Set<number> }[];
   tokens: number; // rate limiters: the bucket
@@ -142,7 +145,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     const n = s.n;
     if (depth > MAX_DEPTH) {
       cycle = true;
-      cb(false, false);
+      cb(false, false, false, 0);
       return;
     }
     let factor = 1;
@@ -150,7 +153,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     for (const w of s.windows) {
       if (now >= w.from && now < w.to) {
         if (w.down) {
-          cb(false, false, true);
+          cb(false, false, true, 0);
           return;
         }
         factor *= w.factor;
@@ -163,15 +166,14 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       if (inWindow(now)) s.offered++;
       if (s.tokens < 1) {
         if (inWindow(now)) s.rejected++;
-        cb(false, false); // HTTP 429: fails at once, no service time
+        cb(false, false, false, 0); // HTTP 429: fails at once, no service time
         return;
       }
       s.tokens -= 1;
     }
     if (n.type === "search_index" && op.kind === "write" && inWindow(now)) s.writes++;
-    const after = () => afterService(s, op, depth, cb);
     if (n.units === 0) {
-      after();
+      afterService(s, op, depth, cb, 0);
       return;
     }
     // Route: pick a unit class by share, then a unit uniformly (random split keeps each unit Poisson).
@@ -202,7 +204,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         }
       }
       if (!alive.length) {
-        cb(false, false, true);
+        cb(false, false, true, 0);
         return;
       }
       ui = alive[Math.floor(s.routeRng() * alive.length)];
@@ -214,23 +216,25 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       s.calls++;
     }
     if (ser) ser.work(nodeIndex.get(id)!, ci, now, svc / (cl.count * n.servers));
+    const after = () => afterService(s, op, depth, cb, svc);
     if (u.busy < n.servers) start(u, svc, after);
-    else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false);
+    else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false, false, 0);
     else u.q.push({ svc, done: after });
   };
 
-  const afterService = (s: NodeState, op: Op, depth: number, cb: Done) => {
+  // `svc`: this node's own service time; the downstream calls' wait-free time is added to it.
+  const afterService = (s: NodeState, op: Op, depth: number, cb: Done, svc: number) => {
     const n = s.n;
     if (isCacheLike(n.type)) {
-      if (op.kind === "read" && s.hitRng() < n.hitRate) cb(true, false);
-      else if (n.missPenaltyMs > 0) heap.push(now + n.missPenaltyMs, () => runSeq(n.id, op, depth, (ok) => cb(ok, true)));
-      else runSeq(n.id, op, depth, (ok) => cb(ok, true));
+      if (op.kind === "read" && s.hitRng() < n.hitRate) cb(true, false, false, svc);
+      else if (n.missPenaltyMs > 0) heap.push(now + n.missPenaltyMs, () => runSeq(n.id, op, depth, (ok, ms) => cb(ok, true, false, svc + n.missPenaltyMs + ms)));
+      else runSeq(n.id, op, depth, (ok, ms) => cb(ok, true, false, svc + ms));
     } else if (n.type === "queue") {
-      cb(true, false);
+      cb(true, false, false, svc); // replies on enqueue
       s.backlog.push({ t0: now, op, depth });
       consume(s);
     } else {
-      runSeq(n.id, op, depth, (ok) => cb(ok, false));
+      runSeq(n.id, op, depth, (ok, ms) => cb(ok, false, false, svc + ms));
     }
   };
 
@@ -244,13 +248,14 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         s.bh = 0;
       }
       s.free--;
-      const began = now;
-      runSeq(s.n.id, m.op, m.depth, () => {
+      // The consumer stays blocked for the whole downstream call (waits included), so lag grows
+      // behind a saturated station; its busy time is the wait-free service (`ms`).
+      runSeq(s.n.id, m.op, m.depth, (_ok, ms) => {
         if (inWindow(m.t0)) {
           lags.push(now - m.t0);
-          s.consumerWork += now - began;
+          s.consumerWork += ms;
         }
-        if (ser) ser.lag(nodeIndex.get(s.n.id)!, m.t0, now - m.t0, (now - began) / s.n.consumers);
+        if (ser) ser.lag(nodeIndex.get(s.n.id)!, m.t0, now - m.t0, ms / s.n.consumers);
         s.free++;
         consume(s);
       });
@@ -263,25 +268,29 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let allOk = true;
     let anyMiss = false;
     let anyDown = false;
-    const one: Done = (ok, missed, down) => {
+    let slowest = 0; // the caller waits for the slowest of the fanout copies
+    const one: Done = (ok, missed, down, ms) => {
       allOk &&= ok;
       anyMiss ||= missed;
-      anyDown ||= !ok && !!down;
-      if (--pending === 0) cb(allOk, anyMiss, anyDown);
+      anyDown ||= !ok && down;
+      slowest = Math.max(slowest, ms);
+      if (--pending === 0) cb(allOk, anyMiss, anyDown, e.rttMs + slowest);
     };
     for (let i = 0; i < e.fanout; i++) {
-      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed, down) => heap.push(now + half, () => one(ok, missed, down))));
+      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed, down, ms) => heap.push(now + half, () => one(ok, missed, down, ms))));
       else callNode(e.to, op, depth + 1, one);
     }
   };
 
   const noop: Done = () => {};
-  const runSeq = (nodeId: string, op: Op, depth: number, cb: (ok: boolean) => void) => {
+  // `cb`'s `ms`: the groups' wait-free time, each group its slowest synchronous call (see Done).
+  const runSeq = (nodeId: string, op: Op, depth: number, cb: (ok: boolean, ms: number) => void) => {
     const groups = groupsFor(model, nodeId, op.name);
     if (groups.length === 0) {
-      cb(true);
+      cb(true, 0);
       return;
     }
+    let total = 0;
     let hits: Map<string, boolean> | undefined;
     // Edges a later cache-aside edge depends on: if the cache on one is down, the read goes to the
     // miss edge's target instead of failing, as cache-aside code falls back to the store (GH-66).
@@ -289,16 +298,18 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let gi = 0;
     const next = () => {
       if (gi >= groups.length) {
-        cb(true);
+        cb(true, total);
         return;
       }
       const group = groups[gi++];
       let pending = 1; // held until every call in the group is launched
       let allOk = true;
+      let slowest = 0;
       const finish = () => {
         if (--pending === 0) {
+          total += slowest;
           if (allOk) next();
-          else cb(false);
+          else cb(false, total);
         }
       };
       for (const e of group) {
@@ -308,8 +319,9 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           continue;
         }
         pending++;
-        callEdge(e, op, depth, (ok, missed, down) => {
-          const fallThrough = !ok && !!down && lookups.has(e.id);
+        callEdge(e, op, depth, (ok, missed, down, ms) => {
+          slowest = Math.max(slowest, ms);
+          const fallThrough = !ok && down && lookups.has(e.id);
           allOk &&= ok || fallThrough;
           (hits ??= new Map()).set(e.id, !missed && !fallThrough);
           finish();

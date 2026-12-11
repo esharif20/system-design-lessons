@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph } from "@/src/contracts";
 import { load } from "./__fixtures__/graphs";
-import { analyse } from "./index";
+import { analyse, monteCarlo, simulate } from "./index";
 
 // client -> app -> queue (8 consumers) -> worker (20 ms) -> db (5 ms).
 const pipeline = (workerConcurrency: number): DesignGraph =>
@@ -45,5 +45,39 @@ describe("queue consumers behind a saturated worker", () => {
 
   it("still grows the queue lag when the worker is saturated", () => {
     expect(saturated.queueLagMs!.p99Ms).toBeGreaterThan(healthy.queueLagMs!.p99Ms);
+  });
+});
+
+// The DES blocks each consumer for the whole downstream call (waits included), so lag grows, but
+// counts only the wait-free service as its busy time. The worker shows at 100% (blocked consumers
+// throttle what reaches it); the queue's load matches the analytical service demand.
+describe("queue consumers behind a saturated worker (DES)", () => {
+  const tc = load(200, 100, 10);
+  const opts = { maxRequests: 20000 };
+  const saturated = simulate(pipeline(2), tc, opts);
+  const healthy = simulate(pipeline(8), tc, opts);
+  const expected = analyse(pipeline(2), tc).nodes.find((n) => n.id === "q")!.utilisation;
+  const node = (r: typeof saturated, id: string) => r.nodes.find((n) => n.id === id)!;
+
+  it("marks the worker, not the queue, as the bottleneck", () => {
+    expect(node(saturated, "worker").utilisation).toBeGreaterThan(0.95);
+    expect(node(saturated, "worker").bottleneck).toBe(true);
+    expect(node(saturated, "q").bottleneck).toBe(false);
+  });
+
+  it("keeps the queue near the analytical service-based load", () => {
+    expect(Math.abs(node(saturated, "q").utilisation - expected) / expected).toBeLessThan(0.1);
+    expect(Math.abs(node(healthy, "q").utilisation - expected) / expected).toBeLessThan(0.1);
+  });
+
+  it("still grows the queue lag when the worker is saturated", () => {
+    expect(saturated.queueLagMs!.p99Ms).toBeGreaterThan(10 * healthy.queueLagMs!.p99Ms);
+  });
+
+  it("carries over to Monte Carlo", () => {
+    const mc = monteCarlo(pipeline(2), tc, { runs: 3, maxRequests: 5000 });
+    expect(node(mc, "worker").bottleneck).toBe(true);
+    expect(node(mc, "q").bottleneck).toBe(false);
+    expect(node(mc, "q").utilisation).toBeLessThan(1);
   });
 });
