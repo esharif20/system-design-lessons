@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadScenario } from "@/src/content";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { boardToGraph, type BoardElement } from "./board";
@@ -9,6 +9,12 @@ import { BoardScreen } from "./BoardScreen";
 import { RunDrawer } from "./RunDrawer";
 import { toView } from "./view";
 import type { WhiteboardProps } from "./Whiteboard";
+
+// The Break it replay draws with the scene kit, which measures its stage.
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+});
 
 const scenario = loadScenario("ddia-1e.1.home-timeline");
 const design = scenario.referenceSolutions.find((r) => r.id === "hybrid")!.graph;

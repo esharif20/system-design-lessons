@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadScenario } from "@/src/content";
 import { monteCarlo } from "@/src/sim";
 import { BreakIt } from "./BreakIt";
 import { toView } from "./view";
+
+// The Break it replay draws with the scene kit, which measures its stage.
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+});
 
 afterEach(cleanup);
 const scenario = toView(loadScenario("ddia-1e.1.home-timeline"));
@@ -61,4 +67,18 @@ it("turns a probe off on a test case that already breaks the same thing, and say
   expect(burst.disabled).toBe(true);
   expect(burst.textContent).toContain("This test case already has a load spike");
   expect((screen.getByRole("button", { name: /Kill the cache/ }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("plays the probe on the learner's own design, above the table; reduced motion shows the after state", async () => {
+  window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} })) as never;
+  const g = graphOf("hybrid");
+  render(<BreakIt probes={scenario.probes} graph={g} testCase={tc} before={monteCarlo(g, tc, OPTS)} run={async (graph, t) => monteCarlo(graph, t, OPTS)} labelOf={(id) => `[${id}]`} />);
+  fireEvent.click(screen.getByRole("button", { name: /Kill the cache/ }));
+  const table = await screen.findByRole("table");
+  const replay = table.closest("details")!.querySelector("[data-break-replay]")!;
+  expect(replay).toBeTruthy();
+  expect(replay.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(replay as HTMLElement).getByText("After: Kill the cache")).toBeTruthy();
+  expect((within(replay as HTMLElement).getByRole("slider", { name: "Replay position" }) as HTMLInputElement).value).toBe("100");
+  expect(within(replay as HTMLElement).getByRole("group", { name: "Replay speed" })).toBeTruthy();
 });
