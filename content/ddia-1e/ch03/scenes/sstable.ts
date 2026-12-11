@@ -162,7 +162,7 @@ export const sstable: SceneSpec = {
             cells: mergeView(k),
             tags: { merger: clash ? "newest copy wins" : "copy the smallest key" },
             chips: [],
-            ref: SEC.SSTABLES,
+            ours: true as const, // our step-by-step walk through Fig 3-4's merge
           };
         }),
       },

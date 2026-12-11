@@ -146,7 +146,7 @@ export const compare: SceneSpec = {
             cells: { lwal: { n: 1 }, sst: { n: 3, lit: [1] } },
             tags: { sst: "rewritten once" },
             chips: [{ id: "l", label: "LSM bytes so far (example)", metric: "l.one", format: "int" }],
-            ref: SEC.LSM_GOOD,
+            ours: true,
           },
         ],
       },
