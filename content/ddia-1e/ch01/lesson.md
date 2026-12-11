@@ -50,7 +50,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.2: Fault versus failure
 
-**Scene.** Three server boxes behind a load balancer. One box turns red (a **fault**). Requests re-route to the other two and the user-facing "service" tile stays green. Rewind, then repeat with all three boxes red: now the service tile turns red (a **failure**).
+**Scene.** Three server boxes behind a load balancer. One box turns red (a **fault**). Requests re-route to the other two and the user-facing "service" tile stays green. Then two boxes are red and the learner drags the traffic: once it passes what the last server can carry, errors flow back to users while a server still runs (a **failure**).
 
 **Text.** Your app runs on three servers behind a load balancer. One dying server is a **fault**, and users never notice it. When all three die, users see errors: a **failure** of the whole service. A system that survives some kinds of fault is **fault-tolerant**, and none survives every kind.
 

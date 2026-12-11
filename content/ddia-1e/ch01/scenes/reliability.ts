@@ -32,8 +32,26 @@ export function fleetMetrics(disks: number): Metrics {
   return m;
 }
 
+const RPS = 600; // example request rate: it sets how many packets are drawn and is never shown as a number
+
+// The failure step's slider is the traffic, in % of one server's capacity (our example). With `up`
+// servers left, each runs at load/up; whatever is beyond their capacity fails.
+export function loadMetrics(pct: number): Metrics {
+  const load = pct / 100;
+  const m: Metrics = { "load.pct": load };
+  for (const up of [3, 2, 1, 0]) {
+    const served = up === 0 ? 0 : Math.min(1, up / load);
+    m[`load.util.${up}`] = up === 0 ? 0 : load / up;
+    m[`load.err.${up}`] = 1 - served;
+    m[`load.ok.${up}`] = RPS * served; // packet rates: how many replies and errors to draw
+    m[`load.fail.${up}`] = RPS * (1 - served);
+    m[`load.failing.${up}`] = served < 1 ? 1 : 0;
+  }
+  return m;
+}
+
 export const reliabilityMetrics: Metrics = {
-  rps: 600, // example request rate: it sets how many packets are drawn and is never shown as a number
+  rps: RPS,
   expectations: 4, // correct, tolerant of odd use, fast enough, secure
   servers: SERVERS,
   "up.all": SERVERS,
@@ -41,6 +59,7 @@ export const reliabilityMetrics: Metrics = {
   "up.none": 0,
   "util.all": perServer(SERVERS),
   "util.one": perServer(SERVERS - 1),
+  "up.3": 3, "up.2": 2, "up.1": 1, "up.0": 0,
   "up.two": 1, // what-if: two servers down (example)
   "util.two": perServer(1), // the same example load on the one server left
   "hardware.down": 1, // what-if: a hardware fault takes out one machine
@@ -53,12 +72,39 @@ export const reliabilityMetrics: Metrics = {
   "disks.perYear": DISKS / LIFE_YEARS,
   "disks.perDay": DISKS / (LIFE_YEARS * 365),
   ...fleetMetrics(DISKS), // the disks step's slider replaces these with its own fleet size
+  ...loadMetrics(150), // and the failure step's slider these, with its traffic
   "bug.down": SERVERS, // every copy runs the same code
   "cascade.a": 0.6, // examples: each slow service queues work for the next
   "cascade.b": 1.3,
   "cascade.c": 2.6,
   "hardware.high": 0.25, // hardware is involved in 10 to 25% of outages
   "backups": 0,
+};
+
+const SERVERS_ON = ["s1", "s2", "s3"];
+// The failure step with `up` servers alive: the first 3 - up are down.
+const loadView = (up: number) => {
+  const down = SERVERS_ON.slice(0, 3 - up), live = SERVERS_ON.slice(3 - up);
+  return {
+    down,
+    links: { "u-lb": "active", "lb-u": "warn", "lb-s1": up >= 3 ? "active" : "cut", "lb-s2": up >= 2 ? "active" : "cut", "lb-s3": up >= 1 ? "active" : "cut" } as const,
+    flows: [
+      { link: "u-lb", op: "read" as const, rate: "rps" },
+      { link: "lb-u", op: "reply" as const, rate: `load.ok.${up}` },
+      { link: "lb-u", op: "fail" as const, rate: `load.fail.${up}` },
+      ...live.map((id) => ({ link: `lb-${id}`, op: "read" as const, rate: `load.ok.${up}` })),
+    ],
+    util: Object.fromEntries(live.map((id) => [id, `load.util.${up}`])),
+    flags: [
+      ...down.map((at) => ({ at, text: "Down", level: "bad" as const })),
+      { at: "lb", text: "Failure: {load.err." + up + "|pct} errors", level: "bad" as const, when: `load.failing.${up}` },
+    ],
+    chips: [
+      { id: "up", label: "Servers up (of 3, example)", metric: `up.${up}`, format: "int" as const, level: up === 3 ? "ok" as const : up === 0 ? "bad" as const : "warn" as const },
+      { id: "busy", label: "Each live server's load", metric: `load.util.${up}`, format: "pct" as const, levelFrom: `load.util.${up}` },
+      { id: "err", label: "Requests failing", metric: `load.err.${up}`, format: "pct" as const, levelFrom: `load.util.${up}` },
+    ],
+  };
 };
 
 const fleetStep = (y: number) => ({
@@ -256,32 +302,29 @@ export const reliability: SceneSpec = {
       id: "failure",
       lesson: "2.2",
       name: "A failure",
-      title: "All three break, and users see errors",
+      title: "Faults add up, and users see errors",
       tag: "problem",
       show: ["users", "lb", "s1", "s2", "s3"],
-      down: ["s1", "s2", "s3"],
-      links: { "u-lb": "active", "lb-u": "cut", "lb-s1": "cut", "lb-s2": "cut", "lb-s3": "cut" },
-      flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "fail", rate: "rps" }],
-      util: {},
-      flags: [
-        { at: "lb", text: "Failure: nothing left to serve users", level: "bad" },
-        { at: "s1", text: "Down", level: "bad" },
-        { at: "s2", text: "Down", level: "bad" },
-        { at: "s3", text: "Down", level: "bad" },
-      ],
-      chips: [
-        { id: "up", label: "Servers up (of 3, example)", metric: "up.none", format: "int", level: "bad" },
-        { id: "served", label: "Users served", metric: "served.none", format: "pct", level: "bad" },
-      ],
-      camera: { focus: ["users", "lb", "s1", "s2", "s3"], phoneFocus: ["lb", "s2"] },
+      ...loadView(1),
+      control: { id: "traffic", label: "Traffic, % of one server's capacity (example)", min: 50, max: 300, scale: "linear", input: "traffic", unit: "percent", start: 150 },
+      camera: { focus: ["users", "lb", "s1", "s2", "s3"], phoneFocus: ["lb", "s2", "s3"] },
       body: [
-        "Servers 2 and 3 die too, and the load balancer has nowhere left to send requests.",
-        "Users get errors: the faults have added up to a **failure** of the whole service.",
+        "Two servers are down, and one still runs: drag the traffic and watch the error rate.",
+        "In this model, once traffic passes the live servers' capacity, the excess fails and users get errors.",
+        "That is a **failure**: the service as a whole stops giving users what they need, even with a server still up.",
         "A system that survives some kinds of fault is **fault-tolerant**, and none survives every kind.",
-        "So which faults are worth preparing for, and how do you know the preparation works?",
       ],
       callout: { kind: "watch", text: "Failure is a user's word. A fault is the system's." },
-      changed: [{ sign: "~", text: "Every server marked down; replies to users fail" }],
+      whatIf: {
+        label: "Servers up",
+        base: "One left",
+        options: [
+          { id: "three", label: "All three", ref: REL, note: "No faults: three servers share the traffic, so even 300% of one server's capacity fits.", ...loadView(3) },
+          { id: "two", label: "Two left", ref: REL, note: "One fault. Two servers cope up to 200% of one server's capacity; above that, requests start failing.", ...loadView(2) },
+          { id: "none", label: "None left", ref: REL, note: "Nothing is left to answer, so every request fails at any traffic.", ...loadView(0) },
+        ],
+      },
+      changed: [{ sign: "+", text: "A traffic slider; errors flow back to users once load passes what the live servers can carry" }],
     },
     {
       id: "chaos",
@@ -649,5 +692,6 @@ export const reliabilityBlock: SceneBlock = {
   scene: reliability,
   title: "Reliability",
   covers: ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"],
-  metrics: (disks: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(disks) }),
+  // The value is whichever slider the step has: fleet size on the disks step, traffic on the failure step.
+  metrics: (v: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(v), ...loadMetrics(v) }),
 };
