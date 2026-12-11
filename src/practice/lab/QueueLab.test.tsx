@@ -79,3 +79,23 @@ it("offers free play and three challenges", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "One hot key" }));
   expect(screen.getByText(/Will adding consumers fix it/, { selector: "legend" })).toBeTruthy();
 });
+
+it("plays the run back, and an action lands at the moment it is pressed", async () => {
+  window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (f: (t: number) => void) => setTimeout(() => f((now += 100)), 5) as unknown as number);
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+  render(<QueueLab />);
+  fireEvent.click(await screen.findByRole("button", { name: "Run without guessing" }, wait));
+  await screen.findByRole("button", { name: "Pause" });
+  await waitFor(() => expect(Number(screen.getByText(/ s of 60 s/).textContent!.split(" ")[0])).toBeGreaterThan(3), wait);
+  fireEvent.click(screen.getByRole("button", { name: "Add a consumer" }));
+  expect(answer()).toBe(""); // still playing
+  await waitFor(() => expect(sent.at(-1)!.events).toHaveLength(1), wait);
+  const { at } = sent.at(-1)!.events[0];
+  expect(at).toBeGreaterThan(3);
+  expect(at).toBeLessThan(60);
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+});

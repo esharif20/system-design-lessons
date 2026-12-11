@@ -362,12 +362,12 @@ function Stage({ sample: s, scale }: { sample: QueueSample; scale: number[] }) {
 
 function Counts({ sample: s }: { sample: QueueSample }) {
   const waiting = s.lag.reduce((a, b) => a + b, 0);
-  const tile = (label: string, value: number, hint: string, suffix = "") => (
+  const tile = (label: string, value: number, hint: string, suffix = "", decimals = 0) => (
     <div key={label} className="rounded-lg border border-grid-fine px-3 py-2">
       <dt className="t-caption text-ink">{label}</dt>
       <dd className="m-0">
         <span className="num flex items-baseline gap-1 text-lg text-ink">
-          <Counter value={value} locale="en-GB" fontSize={18} textColor="var(--ink)" tabular intro={false} motionBlur={false} duration={0.25} bounce={0} />
+          <Counter value={value} decimals={decimals} locale="en-GB" fontSize={18} textColor="var(--ink)" tabular intro={false} motionBlur={false} duration={0.25} bounce={0} />
           {suffix}
         </span>
         <span className="t-caption block">{hint}</span>
@@ -378,7 +378,7 @@ function Counts({ sample: s }: { sample: QueueSample }) {
     <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
       {tile("Waiting", waiting, "Messages not yet committed.")}
       {tile("Processed now", s.throughput, "In the last second.", "/s")}
-      {tile("Delay, p99", Math.round(s.p99), "Send to processed, last 2 s.", "ms")}
+      {s.p99 >= 1000 ? tile("Delay, p99", Math.round(s.p99 / 100) / 10, "Send to processed, last 2 s.", "s", 1) : tile("Delay, p99", Math.round(s.p99), "Send to processed, last 2 s.", "ms")}
       {tile("Processed twice", s.duplicates, "Redelivered after a crash.")}
       {tile("Dead letters", s.dlq, "Set aside after 3 tries.")}
     </dl>
