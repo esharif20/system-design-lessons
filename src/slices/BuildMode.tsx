@@ -15,6 +15,7 @@ import { primary } from "@/src/ui/Button";
 import { checkLine, type BuildDoc } from "./doc";
 import { DesignDoc } from "./DesignDoc";
 import { ModeSwitch } from "./ModeSwitch";
+import { WhatAboutB } from "./WhatAboutB";
 import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./versions";
 
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
@@ -97,6 +98,9 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PhoneTab>("doc");
   const mounted = useSyncExternalStore(noop, () => true, () => false);
+  const [bOpen, setBOpen] = useState(false);
+  const show = useRef<(nodeId: string) => void>(() => {});
+  const onShowNode = useCallback((fn: (nodeId: string) => void) => { show.current = fn; }, []);
   const sim = useRef<SimClient | null>(null);
   useEffect(() => {
     sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
@@ -108,8 +112,8 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
     labelOf.current = label;
   }, []);
   const port = useMemo(
-    () => ({ api, sessionId: null, estimates: {}, submitted: false, ensureSession: () => Promise.reject(new Error("Build mode keeps no session")), onSubmitted: () => {}, onGraph }),
-    [api, onGraph],
+    () => ({ api, sessionId: null, estimates: {}, submitted: false, ensureSession: () => Promise.reject(new Error("Build mode keeps no session")), onSubmitted: () => {}, onGraph, onShowNode }),
+    [api, onGraph, onShowNode],
   );
 
   const runnable = graph.nodes.some((n) => n.type === "client") && graph.edges.length > 0;
@@ -142,6 +146,9 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           : latest ? <>v<span className="num">{latest.n}</span> {latest.passed ? "held every check" : `met ${latest.met} of ${latest.total} checks`}{stale ? ". The board has changed since." : "."}</>
           : <>Runs <span className="num">{doc.cases.length}</span> cases, <span className="num">{doc.checks.reduce((t, c) => t + c.checks.length, 0)}</span> checks.</>}
       </p>
+      {scenario.pairs.length > 0 && (
+        <button type="button" onClick={() => setBOpen((o) => !o)} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 rounded-lg border border-grid-major bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
+      )}
       <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />
       <button type="button" onClick={run} disabled={busy || !runnable} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : "Run the checks"}</button>
     </div>
@@ -192,6 +199,13 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           )}
         </div>
         <div className={`${tab === "runs" ? "block" : "hidden"} min-h-0 w-full overflow-y-auto bg-paper p-5 lg:hidden`}>{runsPane("phone")}</div>
+        {/* GH-97: B on this board, in a drawer over the right of the screen so the board stays in view. */}
+        {bOpen && scenario.product && scenario.slice && (
+          <div id="what-about-b" className="fixed inset-x-0 bottom-[4.5rem] top-auto z-40 max-h-[75dvh] overflow-y-auto border-t border-grid-major bg-[#f3f5f9] p-3 shadow-[0_-8px_30px_rgba(20,24,31,0.14)] lg:inset-x-auto lg:bottom-[4.5rem] lg:right-4 lg:top-20 lg:max-h-none lg:w-[30rem] lg:rounded-[12px] lg:border">
+            <div className="mb-2 flex justify-end"><button type="button" onClick={() => setBOpen(false)} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>
+            <WhatAboutB pairs={scenario.pairs} graph={graph} cases={doc.cases} sliceBase={`slice.${scenario.product.id}.${scenario.slice.id}`} seed={scenario.variant?.seed ?? 1} level={doc.level} labelOf={(id) => labelOf.current(id)} onShow={(id) => show.current(id)} />
+          </div>
+        )}
       </div>
       {runBar}
     </div>
