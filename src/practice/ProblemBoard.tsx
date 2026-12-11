@@ -24,6 +24,8 @@ import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
 import { CacheLabButton } from "./lab/BoardLab";
 import { DesignRunButton } from "./lab/DesignRun";
+import { LeftOutNote } from "./lab/DesignRunLeftOut";
+import { leftOut } from "@/src/labs/design/leftOut";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
@@ -123,6 +125,8 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
 
   useEffect(() => () => { worker.current?.terminate(); compareWorker.current?.terminate(); }, []);
 
+  const stray = useMemo(() => leftOut(elements), [elements]);
+  const showElement = useCallback((id: string) => handle.current?.focus(id), []);
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
 
   // With no graph: only the numbers the wrong designs' text quotes.
@@ -360,14 +364,14 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         bar={
           <RunBar
             chips={states} testCases={v.testCases} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} stale={stale}
-            note={refusal ? <p role="status" className="t-caption text-bad">{refusal}</p> : boardWarnings.length ? <p className="t-caption">{boardWarnings[0]}</p> : null}
+            note={refusal ? <p role="status" className="t-caption text-bad">{refusal}</p> : stray.length ? <LeftOutNote items={stray} onShow={showElement} /> : boardWarnings.length ? <p className="t-caption">{boardWarnings[0]}</p> : null}
             extra={<>
               <button type="button" onClick={() => void reset()} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>
-              <DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} />
+              <DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} leftOut={stray} onShowElement={showElement} />
             </>}
           />
         }
-        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} extra={<DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} />} />}
+        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking} disabled={asking !== null} label={asking ? "Answer above" : undefined} ran={!!feedback} extra={<DesignRunButton graph={graph} testCases={v.testCases} traffic={problem.lab?.cache} seed={seed || 1} labelOf={label} disabled={asking !== null} leftOut={stray} onShowElement={showElement} />} />}
         drawer={drawer}
       />
       {compared && shown && (
