@@ -112,7 +112,7 @@ export function failUnrouted(graph: DesignGraph, tc: TestCase, r: SimResult): Si
   const ops = { ...r.ops };
   for (const op of bad) if (ops[op]) ops[op] = { ...ops[op], errorRate: 1, throughputRps: 0 };
   const errorShare = tc.load.operations.reduce((s, o) => s + o.share * (bad.includes(o.name) ? 1 : (ops[o.name]?.errorRate ?? 0)), 0);
-  const invariants = evaluateInvariants(tc, ops, r.monthlyCostUsd).map((res, i) => {
+  const invariants = evaluateInvariants(tc, ops, r.monthlyCostUsd, r.queueLagMs).map((res, i) => {
     const inv = tc.invariants[i];
     if (inv.kind === "p99_below" && (inv.op ? bad.includes(inv.op) : true)) return { ...res, pass: false, label: `${res.label}: no requests got through` };
     if (inv.kind === "error_rate_below") return { ...res, actual: Math.round(errorShare * 1e6) / 1e6, pass: errorShare < inv.max };

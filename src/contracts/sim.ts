@@ -48,6 +48,9 @@ export const Invariant = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("error_rate_below"), max: z.number().min(0).max(1) }),
   z.object({ id: z.string(), kind: z.literal("throughput_at_least"), rps: z.number().positive() }),
   z.object({ id: z.string(), kind: z.literal("monthly_cost_below"), usd: z.number().positive() }),
+  // Judged on SimResult.queueLagMs.p99Ms. A design with no queue has no lag to judge and passes;
+  // the latency checks still hold it to account.
+  z.object({ id: z.string(), kind: z.literal("queue_lag_below"), ms: z.number().positive() }),
 ]);
 export type Invariant = z.infer<typeof Invariant>;
 

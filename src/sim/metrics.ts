@@ -67,7 +67,7 @@ export function saturationWarnings(nodes: NodeMetrics[]): string[] {
   return nodes.filter((n) => n.utilisation >= 1).map((n) => `saturated: ${n.id}`);
 }
 
-export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>, monthlyCostUsd: number): InvariantResult[] {
+export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>, monthlyCostUsd: number, queueLagMs?: { p99Ms: number }): InvariantResult[] {
   const list = Object.entries(ops);
   const totalCount = list.reduce((s, [, o]) => s + o.count, 0);
   // An operation whose every request failed has no latency or throughput to judge: the p99 of requests
@@ -91,6 +91,10 @@ export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>,
       }
       case "monthly_cost_below":
         return { id: inv.id, pass: monthlyCostUsd < inv.usd, actual: round(monthlyCostUsd, 2), threshold: inv.usd, label: `monthly cost below $${inv.usd}` };
+      case "queue_lag_below": {
+        const actual = queueLagMs?.p99Ms ?? 0;
+        return { id: inv.id, pass: actual < inv.ms, actual: round(actual), threshold: inv.ms, label: `queue lag p99 below ${inv.ms} ms${queueLagMs ? "" : " (no queue in this design)"}` };
+      }
     }
   });
 }
