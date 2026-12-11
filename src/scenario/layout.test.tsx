@@ -60,7 +60,7 @@ const MEASURE = `
     const r = p.getBoundingClientRect(), s = getComputedStyle(p), [min, max] = content(p);
     return { name: p.dataset.pane, left: r.left, right: r.right, empty: Math.max(0, min - r.left - parseFloat(s.paddingLeft)) + Math.max(0, r.right - parseFloat(s.paddingRight) - max) };
   });
-  const line = document.querySelector("[data-pane=brief] p:not(:first-child), [data-pane=brief] details p");
+  const line = document.querySelector("[data-pane=brief] [data-brief-body] p, [data-pane=brief] p:not(:first-child), [data-pane=brief] details p");
   const timer = document.querySelector('[aria-label="Time left"]');
   const out = document.createElement("pre");
   out.id = "measure";

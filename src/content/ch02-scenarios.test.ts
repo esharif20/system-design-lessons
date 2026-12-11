@@ -112,7 +112,7 @@ describe.each(ids)("scenario %s", (id) => {
   });
 
   it("says its numbers are ours, and cites chapter 2 by a known section", () => {
-    expect(s.briefMd).toContain("example values of ours, not the book's");
+    expect(`${s.briefMd}\n${s.contextMd}`).toContain("example values of ours, not the book's"); // GH-87: the context card carries it
     for (const r of refs) for (const ref of r.refs) expect(SECTIONS).toContain(ref.section);
     for (const r of refs) for (const ref of r.refs) expect(ref).toMatchObject({ book: BOOK, chapter: 2 });
     for (const c of s.concepts) expect(termNames).toContain(c.term);
