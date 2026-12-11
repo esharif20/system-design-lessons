@@ -11,7 +11,7 @@
   },
   {
     "term": "index",
-    "definitionMd": "Extra data kept beside the primary data as a signpost to where things are. It speeds up reads, slows down writes, and never changes what a query returns.",
+    "definitionMd": "Extra data kept beside the primary data as a signpost to where things are. A well-chosen one speeds up reads; every one slows down writes, and never changes what a query returns.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
@@ -41,7 +41,7 @@
   },
   {
     "term": "compaction",
-    "definitionMd": "Rewriting log segments to throw away duplicate keys and keep only each key's most recent value, usually merging several segments as it goes.",
+    "definitionMd": "Rewriting log segments to throw away duplicate keys and keep only each key's most recent value, and can merge several segments in the same pass.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
@@ -75,7 +75,7 @@
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
-      "page": 112,
+      "page": 113,
       "section": "SSTables and LSM-Trees"
     }
   },
@@ -201,7 +201,7 @@
   },
   {
     "term": "secondary index",
-    "definitionMd": "An extra index on another column. Its keys are not unique, so each key maps to several rows.",
+    "definitionMd": "An extra index on another column. Its keys need not be unique, so one key can map to many rows.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
@@ -265,7 +265,7 @@
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
-      "page": 126,
+      "page": 127,
       "section": "Other Indexing Structures"
     }
   },
@@ -275,7 +275,7 @@
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
-      "page": 127,
+      "page": 128,
       "section": "Other Indexing Structures"
     }
   },
@@ -375,7 +375,7 @@
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
-      "page": 137,
+      "page": 138,
       "section": "Column-Oriented Storage"
     }
   },
@@ -391,7 +391,7 @@
   },
   {
     "term": "run-length encoding",
-    "definitionMd": "Storing a sparse bitmap as alternating counts of zeros and ones instead of one bit per row.",
+    "definitionMd": "Storing a run of repeated values as one value and a count. Used on sparse bitmaps (as alternating counts of zeros and ones) and on sorted columns.",
     "ref": {
       "book": "ddia-1e",
       "chapter": 3,
