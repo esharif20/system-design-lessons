@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesignGraph } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { toView } from "@/src/scenario/view";
+import { fmt } from "./BuildMode";
 import { buildDoc } from "./doc";
 
 vi.mock("server-only", () => ({}));
@@ -44,4 +45,11 @@ describe("build mode", () => {
     expect(items[1].textContent).toMatch(/v1/);
     expect(screen.getByRole("button", { name: "Run for real" })).toBeTruthy();
   }, 60_000);
+});
+
+describe("a check's number", () => {
+  it("carries its unit, a served rate included", () => {
+    expect(fmt("throughput_at_least", 7929.4)).toBe("7,929/s");
+    expect(fmt("error_rate_below", 0.0123)).toBe("1.23%");
+  });
 });
