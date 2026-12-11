@@ -133,3 +133,38 @@ describe("ticketing, event page under a rush", () => {
     }
   });
 });
+
+describe("ride requests at a stadium", () => {
+  const seeds = Array.from({ length: variantCount(VARIANTS["slice.ride-hailing.stadium-requests.mid"]) }, (_, i) => i + 1);
+  const at = (seed: number) => loadScenario(variantId(sliceId("ride-hailing", "stadium-requests", "senior"), seed));
+  const graph = (s: ReturnType<typeof at>, id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
+
+  it("has at most nine seeds", () => expect(seeds.length).toBeLessThanOrEqual(9));
+
+  it.each(seeds)("seed %i: dropping the crowd fails on errors alone", (seed) => {
+    const s = at(seed);
+    for (const tc of s.testCases) {
+      const failed = simulate(graph(s, "shed"), tc, { maxRequests: 5000 }).invariants.filter((i) => !i.pass).map((i) => i.id);
+      expect(failed).toContain("errors");
+    }
+  }, 60_000);
+
+  // No invariant grades queue lag yet, so the trade the slice teaches is checked here.
+  it("a queue turns the surge into a wait, and one consumer makes it far longer", () => {
+    const s = at(1);
+    const tc = s.testCases[0];
+    const lag = (g: DesignGraph) => simulate(g, tc, { maxRequests: 50_000 }).queueLagMs!.p99Ms;
+    const slow = structuredClone(graph(s, "queued"));
+    slow.nodes.find((n) => n.type === "queue")!.params = { partitions: 48, consumers: 1 };
+    expect(lag(graph(s, "queued"))).toBeLessThan(60_000);
+    expect(lag(slow)).toBeGreaterThan(2 * lag(graph(s, "queued")));
+  }, 60_000);
+
+  it("every seed's numbers reach the learner's text and the hidden file loads", () => {
+    for (const seed of seeds) {
+      const s = at(seed);
+      expect(s.simScale!.noteMd).toContain(`${s.testCases[0].load.rps.toLocaleString("en-GB")} requests`);
+      expect(() => loadHidden(variantId(sliceId("ride-hailing", "stadium-requests", "staff"), seed))).not.toThrow();
+    }
+  });
+});
