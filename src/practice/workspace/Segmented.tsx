@@ -5,13 +5,14 @@ import { useRef, type KeyboardEvent } from "react";
 
 export type Option<T extends string> = { value: T; label: string; hint?: string };
 
-export function Segmented<T extends string>({ label, options, value, onChange, size = "md", describe = true }: {
+export function Segmented<T extends string>({ label, options, value, onChange, size = "md", describe = true, wrap = false }: {
   label: string; // the group's accessible name
   options: readonly Option<T>[];
   value: T | undefined; // undefined: nothing chosen yet, the first option takes focus
   onChange: (v: T) => void;
   size?: "sm" | "md";
   describe?: boolean; // show the chosen option's hint under the row
+  wrap?: boolean; // for long labels: they wrap, one to a row on phones, instead of being cut
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const at = Math.max(0, options.findIndex((o) => o.value === value));
@@ -29,8 +30,8 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
   }
 
   return (
-    <div className="grid gap-1.5">
-      <div role="radiogroup" aria-label={label} className={`${options.length > 3 ? "grid grid-cols-2 gap-0.5" : "flex"} w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
+    <div className={wrap ? "grid w-full gap-1.5 sm:w-auto" : "grid gap-1.5"}>
+      <div role="radiogroup" aria-label={label} className={`${wrap ? "grid gap-0.5 sm:grid-cols-2" : options.length > 3 ? "grid grid-cols-2 gap-0.5" : "flex"} w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
         {options.map((o, i) => {
           const on = o.value === value;
           return (
@@ -44,7 +45,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
               title={o.hint}
               onClick={() => onChange(o.value)}
               onKeyDown={(e) => key(e, i)}
-              className={`min-w-0 flex-1 truncate rounded-md px-2 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none ${size === "sm" ? "min-h-8 text-[13px] pointer-coarse:min-h-11" : "min-h-9 text-sm pointer-coarse:min-h-11"} ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}
+              className={`min-w-0 flex-1 ${wrap ? "py-1.5" : "truncate"} rounded-md px-2 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none ${size === "sm" ? "min-h-8 text-[13px] pointer-coarse:min-h-11" : "min-h-9 text-sm pointer-coarse:min-h-11"} ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}
             >
               {o.label}
             </button>
