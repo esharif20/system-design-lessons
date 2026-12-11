@@ -75,8 +75,9 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
   );
 }
 
-export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, labelOf = (id) => id, onClose, leftOut = [], onShowElement }: {
+export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, labelOf = (id) => id, onClose, leftOut = [], onShowElement, size }: {
   graph: DesignGraph;
+  size?: { requests: number; simMaxRequests: number }; // tests: a smaller run
   leftOut?: readonly LeftOutItem[];
   onShowElement?: (elementId: string) => void;
   probes?: Probes;
@@ -93,14 +94,14 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
   const [caseId, setCaseId] = useState(testCases[0]?.id ?? "");
   const [faultId, setFaultId] = useState<string>("none");
   const { state, run, start, retry } = useDesignRun();
-  const latest = useRef({ choices, testCases, traffic });
-  latest.current = { choices, testCases, traffic };
+  const latest = useRef({ choices, testCases, traffic, size });
+  latest.current = { choices, testCases, traffic, size };
 
   useEffect(() => {
     const { choices, testCases, traffic } = latest.current;
     const testCase = testCases.find((t) => t.id === caseId) ?? testCases[0];
     const fault: DesignFault | undefined = choices.find((c) => c.id === faultId)?.fault;
-    if (testCase) start(snap, testCase, seed, { traffic, fault });
+    if (testCase) start(snap, testCase, seed, { traffic, fault, ...latest.current.size });
   }, [snap, caseId, faultId, seed, start]);
 
   return (

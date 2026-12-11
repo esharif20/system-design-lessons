@@ -97,7 +97,7 @@ function outGroups(edges: GraphEdge[], from: string, op: string): GraphEdge[][] 
 }
 
 // onProgress: 0 to 1, about twenty times over the walk (the first 70%), then after each model run.
-export type RunOptions = { traffic?: CacheTraffic; fault?: DesignFault; requests?: number; policy?: Partial<Record<string, Policy>>; onProgress?: (share: number) => void };
+export type RunOptions = { traffic?: CacheTraffic; fault?: DesignFault; requests?: number; policy?: Partial<Record<string, Policy>>; onProgress?: (share: number) => void; simMaxRequests?: number };
 
 export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number, opts: RunOptions = {}): DesignRun {
   const traffic: Traffic = opts.traffic ? { ...opts.traffic, assumed: false } : { ...DEFAULT_TRAFFIC, assumed: true };
@@ -270,9 +270,10 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     }),
   };
   opts.onProgress?.(0.7);
-  const model = simulate(graph, tc, { seed });
+  const sim = { seed, ...(opts.simMaxRequests ? { maxRequests: opts.simMaxRequests } : {}) };
+  const model = simulate(graph, tc, sim);
   opts.onProgress?.(0.85);
-  const measuredResult = simulate(measuredGraph, tc, { seed });
+  const measuredResult = simulate(measuredGraph, tc, sim);
   opts.onProgress?.(1);
 
   const edgeRates = (p: number) => Object.fromEntries(graph.edges.map((e) => [e.id, rate(p, edgeCounts[p].get(e.id) ?? 0)]));
