@@ -19,6 +19,9 @@ const entities: Entity[] = [
     explain: { line: "Hand-written code that checks animals one by one", why: ["This is imperative code: it spells out each step in order.", "The computer must follow that order, which limits shortcuts."], ref: QUERY } },
   { id: "animals", kind: "table", rows: 6, at: [8.2, 8.4], label: "animals", priority: 4,
     explain: { line: "A table of animals, including some sharks", why: ["Each row is one animal with its family.", "Both approaches are trying to pick out the sharks."], ref: QUERY } },
+  // Step 5.2: the animals as a strip of rows the learner can query (names ours; sharks at 0, 3 and 6).
+  { id: "strip", kind: "cells", variant: "log", cells: 8, scale: 1.15, at: [7.6, 8.4], label: "animals rows", priority: 4,
+    explain: { line: "Eight rows of the animals table, one cell each", why: ["Three of them are sharks.", "How many rows a query reads, and on how many cores, sets how long it takes."], ref: QUERY } },
   // The browser example: a navigation list styled by a CSS rule or by DOM code.
   { id: "css", kind: "code", rows: 1, at: [1, 5.2], label: "CSS rule", priority: 3,
     explain: { line: "One styling rule describing what should look highlighted", why: ["CSS says which elements match, and the browser does the rest.", "When the page changes, the styling updates by itself."], ref: WEB } },
@@ -62,6 +65,9 @@ const links: Link[] = [
   { id: "core1", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: -0.4 },
   { id: "core2", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: 0.4 },
   { id: "loop-animals", from: "loop", to: "animals", ops: ["read"], bend: "direct" },
+  { id: "loop-strip", from: "loop", to: "strip", ops: ["read"], bend: "direct" },
+  { id: "lane1", from: "opt", to: "strip", ops: ["read"], bend: "direct", offset: -0.4 },
+  { id: "lane2", from: "opt", to: "strip", ops: ["read"], bend: "direct", offset: 0.4 },
   { id: "css-page", from: "css", to: "pagecss", ops: ["write"], bend: "direct" },
   { id: "dom-page", from: "dom", to: "pagedom", ops: ["write"], bend: "direct" },
   { id: "s1-reduce", from: "s1", to: "reduce", ops: ["write"] },
@@ -73,6 +79,19 @@ const links: Link[] = [
   { id: "obs-groupby", from: "obs", to: "groupby", ops: ["read"], bend: "direct" },
   { id: "groupby-monthly", from: "groupby", to: "monthly", ops: ["write"], bend: "direct" },
 ];
+
+// Step 5.2's strip and its arithmetic (ours): a full scan reads all 8 rows, shared among the cores a
+// declarative query may use; the loop runs on one core whatever you add; an index on family jumps
+// straight to the 3 sharks.
+const STRIP = ["Shark", "Whale", "Ray", "Shark", "Seal", "Cod", "Shark", "Eel"];
+const STRIP_SHARKS = [0, 3, 6];
+export const winsMetrics = (cores: number) => ({
+  "wins.cores": cores,
+  "wins.loop": STRIP.length, // row reads, one after another
+  "wins.scan": Math.ceil(STRIP.length / cores), // the same reads, split across cores
+  "wins.index": STRIP_SHARKS.length,
+  "wins.rows": STRIP.length,
+});
 
 // The sharks among the animals: rows 1 and 4 (after the database moves rows: 0 and 3).
 const SHARKS = [1, 4];
@@ -130,7 +149,7 @@ export const declarative: SceneSpec = {
       title: "What the database can do with your query",
       opLabels: { read: "Query" },
       tag: "insight",
-      show: ["sql", "opt", "animals"],
+      show: ["loop", "strip"],
       predict: {
         question: "Why can a database more safely speed up or parallelise a SQL query than a hand-written loop?",
         options: [{ id: "pattern", label: "SQL says what is wanted, not the order of steps" }, { id: "hardware", label: "SQL runs on faster machines" }, { id: "short", label: "SQL text is quicker to parse" }],
@@ -138,39 +157,56 @@ export const declarative: SceneSpec = {
         why: "A declarative query gives only the pattern of results, so the database is free to choose the method, the order and how to split the work.",
         ref: QUERY,
       },
-      camera: { focus: ["sql", "opt", "animals"] },
-      panes: [
-        {
-          label: "Imperative loop",
-          show: ["loop", "animals"],
-          links: { "loop-animals": "warn" },
-          flows: [],
-          util: {},
-          // The loop is not broken: the database just cannot tell whether it depends on the order,
-          // so it must leave the rows where they are.
-          scan: { animals: { mode: "loop", match: SHARKS } },
-          tags: { animals: "rows must stay put" },
-          flags: [{ at: "loop", text: "Might depend on the order", level: "warn" }],
-        },
-        {
-          label: "Declarative SQL",
-          show: ["sql", "opt", "animals"],
-          // Two lanes into the table: the same query split across two cores, over rows it moved.
-          links: { "sql-opt": "active", core1: "active", core2: "active" },
-          flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "core1", op: "read", rate: "rps" }, { link: "core2", op: "read", rate: "rps" }],
-          util: {},
-          scan: { animals: { mode: "sweep", match: MOVED } },
-          tags: { animals: "rows moved", opt: "2 cores at once" },
-        },
+      camera: { focus: ["loop", "strip"] },
+      // Base: the hand-written loop, one row after another on one core.
+      links: { "loop-strip": "warn" },
+      cells: { strip: { text: STRIP, lit: STRIP_SHARKS, head: 7 } },
+      tags: { loop: "one core, row by row" },
+      chips: [
+        { id: "reads", label: "Row reads one after another", metric: "wins.loop", format: "int", level: "warn" },
+        { id: "cores", label: "Cores it can use", metric: "wins.cores", format: "int" },
       ],
+      control: { id: "cores", label: "CPU cores", min: 1, max: 4, scale: "linear", input: "cores", unit: "cores", start: 1 },
+      whatIf: {
+        label: "Run the query as",
+        base: "A JavaScript loop",
+        options: [
+          {
+            id: "scan", label: "SQL, full scan", ref: QUERY,
+            note: "SQL fixes no order, so the database may split the scan across the cores you allow: the longest share is {wins.scan} rows, one after another (our example).",
+            show: ["sql", "opt", "strip"],
+            links: { "sql-opt": "active", lane1: "active", lane2: "active" },
+            flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "lane1", op: "read", rate: "rps" }, { link: "lane2", op: "read", rate: "rps" }],
+            cells: { strip: { text: STRIP, lit: STRIP_SHARKS } },
+            tags: { opt: "cores in use: {wins.cores}" },
+            chips: [
+              { id: "reads", label: "Row reads one after another", metric: "wins.scan", format: "int" },
+              { id: "cores", label: "Cores it can use", metric: "wins.cores", format: "int" },
+            ],
+          },
+          {
+            id: "index", label: "SQL, index on family", ref: QUERY,
+            note: "The same query, unchanged: the optimiser sees an index on family and jumps straight to the sharks.",
+            show: ["sql", "opt", "strip"],
+            links: { "sql-opt": "active", lane1: "active" },
+            flows: [{ link: "sql-opt", op: "read", rate: "rps" }, { link: "lane1", op: "read", rate: "rps" }],
+            cells: { strip: { text: STRIP, lit: STRIP_SHARKS, head: 6, jump: true } },
+            tags: { opt: "uses the index" },
+            chips: [
+              { id: "reads", label: "Rows read", metric: "wins.index", format: "int" },
+              { id: "cores", label: "Cores it can use", metric: "wins.cores", format: "int" },
+            ],
+          },
+        ],
+      },
       body: [
         "Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under your old queries.",
         "SQL promises no order, so the database may reorganise rows freely.",
-        "With a loop, it cannot tell whether your code relies on the order.",
-        "A result pattern, unlike a fixed sequence of steps, is also easier to run in parallel across cores.",
+        "With a loop, it cannot tell whether your code relies on the order, so it runs as written, on one core.",
+        "Add cores and switch to SQL: a result pattern splits across cores, and an index needs no change to your query.",
       ],
       callout: { kind: "key", text: "Declarative languages leave room to optimise and to run in parallel." },
-      changed: [{ sign: "~", text: "Rows shuffle to reclaim disk space" }],
+      changed: [{ sign: "+", text: "The animals as rows; a cores slider and loop, scan or index switches" }],
     }),
     step({
       id: "browser",
@@ -281,7 +317,7 @@ export const declarativeBlock: SceneBlock = {
   title: "The sharks: declarative queries",
   covers: ["5.1", "5.2", "5.3", "5.4", "5.5"],
   featured: true,
-  metrics: () => CH2_METRICS,
+  metrics: (cores: number) => ({ ...CH2_METRICS, ...winsMetrics(cores) }),
   source: "book",
   sourceNote: CH2_NOTE,
 };
