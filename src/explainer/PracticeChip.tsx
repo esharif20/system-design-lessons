@@ -7,12 +7,14 @@ import type { LessonSection } from "@/src/scene/lesson";
 import { linkIndex, type Practice, type Try } from "./links";
 import type { Terms } from "./parse";
 
-export function PracticeChip({ stepId, sections, terms, scenarios, tries = [] }: { stepId: string; sections: LessonSection[]; terms: Terms; scenarios: Practice[]; tries?: Try[] }) {
+// `before`: the previous lesson step and its tries. A chip it already offered is not repeated here.
+export function PracticeChip({ stepId, sections, terms, scenarios, tries = [], before }: { stepId: string; sections: LessonSection[]; terms: Terms; scenarios: Practice[]; tries?: Try[]; before?: { stepId: string; tries?: Try[] } }) {
   const index = useMemo(() => linkIndex(sections, terms, scenarios), [sections, terms, scenarios]);
-  const practice = index.practiceFor(stepId);
+  const seen = new Set(before ? [...index.practiceFor(before.stepId).map((p) => p.id), ...(before.tries ?? []).map((t) => t.id)] : []);
+  const practice = index.practiceFor(stepId).filter((p) => !seen.has(p.id));
   const chips = [
     ...practice.map((p) => ({ id: p.id, href: p.href, label: `Practise this: ${p.title}`, tone: "border-accent text-accent" })),
-    ...tries.map((t) => ({ id: t.id, href: t.href, label: `Try it: ${t.title} · ${t.minutes} min`, tone: "border-rule text-ink" })),
+    ...tries.filter((t) => !seen.has(t.id)).map((t) => ({ id: t.id, href: t.href, label: `Try it: ${t.title} · ${t.minutes} min`, tone: "border-rule text-ink" })),
   ];
   if (!chips.length) return null;
   return (
