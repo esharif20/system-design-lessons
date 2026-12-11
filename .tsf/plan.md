@@ -335,3 +335,4 @@ GH-88 (lane labs, 11 Dec 2026): LSM engine lab (src/labs/lsm.ts) ships PR3 write
 Release gate (M12): ch2 cite 0 failing (story lane, 11 Dec). ch3 cite after the ch3 story pass.
 GH-87 (lane pw): src/contracts/scenario.ts (ScenarioHidden facts tag/assume, followUps), content/ddia-1e/ch0{1,2}/scenarios/**, src/scenario/** clarify/reason/review steps, src/practice/workspace/** drawer follow-up. Story lane must not touch scenarios/.
 GH-87 cite ch1 329/0, ch2 298/0 (Lead, 11 Dec).
+Release gate (M12): owner yes for migration 0009 (ai_session.clarify_done_at) asked 11 Dec; apply 0008 + 0009 to prod Neon before the deploy.
