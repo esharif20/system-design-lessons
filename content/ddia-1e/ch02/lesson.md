@@ -181,11 +181,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2), compare view. Left: a document loaded whole in one fetch. Right: the same data **shredded** into tables. Then a many-to-many feature arrives, and the document side sprouts app-side join code.
 
-**Text.** If data is a tree loaded all at once, documents keep code simple, and **shredding** it into tables adds clumsy schemas. If the app needs many-to-many links, documents lose their appeal: you either denormalise and keep the copies consistent yourself, or join in the app, which is usually slower. Neither model wins in general.
+**Text.** If your profile is a tree loaded all at once, documents keep code simple, and **shredding** it into tables makes the schema clumsy. Once you need many-to-many links, you either keep copies consistent yourself or join in the app, usually slower. Neither model wins in general.
 
 **Key idea.** The relationships in your data decide which model gives simpler code.
 
-**Book example.** The book keeps to data-model differences here and leaves fault tolerance and concurrency for chapters 5 and 7. Documents offer schema flexibility, locality and a closer fit to app objects; relational answers with stronger joins and better handling of many-to-one and many-to-many links. One document limitation: you cannot point straight at a nested item, only say something like "the second position of user 251", much like an access path, which is fine while nesting stays shallow. An analytics app that logs which events happened when may never need many-to-many. For highly interconnected data, documents are awkward, relational is acceptable, and graphs are the most natural.
+**Book example.** You cannot point straight at an item nested in a document, only say something like "the second position of user 251", which is fine while nesting stays shallow. An analytics app that records which events happened when may never need many-to-many. For highly interconnected data, documents are awkward, relational is acceptable, and graphs are the most natural.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -193,11 +193,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). Two record stacks. On the write side a gate checks each record against the schema as it is stored. On the read side records go in as they are, and a reader function makes sense of each shape when it is read.
 
-**Text.** Calling document databases "schemaless" misleads, because the code reading the data still expects a structure. The real difference is when the structure applies. **Schema-on-read** leaves it implicit and interprets data when it is read. Schema-on-write makes it explicit and checks every write.
+**Text.** Calling document databases "schemaless" misleads, because the code reading a profile still expects certain fields. The real difference is when the structure applies. **Schema-on-read** applies it when data is read; schema-on-write checks every write.
 
-**Key idea.** Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write or your code assumes it on read.
+**Key idea.** Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write.
 
-**Book example.** Most document databases, and JSON support in relational databases, enforce no schema; XML support often allows optional validation. Without a schema, any keys and values can be added, and readers get no guarantee about which fields exist. The book compares schema-on-read to dynamic (runtime) type checking and schema-on-write to static (compile-time) checking. Like that argument, there is no single right answer.
+**Book example.** Most document databases, and JSON support in relational databases, enforce no schema; XML support often allows optional validation. The book compares schema-on-read to dynamic, runtime type checking and schema-on-write to static, compile-time checking, an argument with no single right answer.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -205,11 +205,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side runs ALTER (a quick flash) and then UPDATE (a slow sweep over every row). A slider sets how many old rows are left.
 
-**Text.** With documents you start writing the new fields and add read-time code for old records. With a relational schema you add the column and backfill it. ALTER TABLE is usually fast. Rewriting every row is slow on any database, so you can leave the new column empty and fill it on read, just as documents do.
+**Text.** Your profiles now need first_name and last_name. With documents you write the new fields and add read-time code for old profiles. With tables you add the column, which is usually fast, but backfilling every row is slow on any database.
 
 **Key idea.** Schema changes need not mean downtime; backfilling every row is the slow part on any database.
 
-**Book example.** The document fix is a small check: if a user has a name but no first_name, take the first word (with a comment saying documents written before 8 December 2013 lack the field). The relational fix is ALTER TABLE users ADD COLUMN first_name, then an UPDATE using split_part in PostgreSQL or substring_index in MySQL. Most relational systems run the ALTER in milliseconds. MySQL was the notable exception: it copied the whole table, which could mean minutes or hours of downtime on a big table, though tools exist to work around it.
+**Book example.** The document fix is a small check: if a user has a name but no first_name, take the first word, noting that documents written before 8 December 2013 lack the field. The relational fix is ALTER TABLE then an UPDATE using split_part in PostgreSQL or substring_index in MySQL. MySQL was the notable exception for fast ALTER: it copied the whole table, which could mean minutes or hours of downtime.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -217,11 +217,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `schema` (S5). A stream of records in many shapes, some from a partner system outside your control, flows past the write gate, which would have to reject most of them. On the read side each shape is handled as it comes.
 
-**Text.** Schema-on-read helps when records really do differ in shape. When every record should look the same, a schema records that shape and makes the database hold to it.
+**Text.** Schema-on-read helps when records really differ in shape. When every record should look the same, a schema records that shape and makes the database hold to it.
 
-**Key idea.** Use schema-on-read for heterogeneous data, and an explicit schema when records share one shape.
+**Key idea.** Use schema-on-read for varied data, and an explicit schema when records share one shape.
 
-**Book example.** The book gives two cases where a schema hurts more than it helps: too many kinds of object to give each its own table, and structure set by external systems you do not control and that may change at any moment. Schema evolution gets fuller treatment in chapter 4.
+**Book example.** The book gives two cases where a schema hurts more than it helps: too many kinds of object to give each its own table, and structure set by external systems that may change at any time. Schema evolution gets fuller treatment in chapter 4.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -229,11 +229,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. Then a one-field update rewrites the entire document, and a growing document has to move.
 
-**Text.** A document is stored as one continuous encoded string, so rendering a whole profile is one fetch. That **data locality** only pays when you need most of the document. The database usually reads all of it, even for one field, and updates usually rewrite all of it.
+**Text.** Your profile is stored as one continuous string, so rendering it takes one fetch. That **data locality** only pays when you need most of the document, since the database usually reads and rewrites all of it.
 
-**Key idea.** Keep documents small and avoid writes that grow them; locality helps only whole-document reads.
+**Key idea.** Keep documents small and avoid writes that grow them.
 
-**Book example.** Documents are stored as JSON, XML or a binary form such as MongoDB's BSON. Only updates that keep the encoded size the same are easy to do in place. These limits, the book says, sharply narrow where document databases are useful. Locality is not unique to documents: Google's Spanner lets a schema nest child rows inside a parent table, Oracle has multi-table index cluster tables, and Bigtable's column families (used in Cassandra and HBase) exist to manage locality too.
+**Book example.** Documents are stored as JSON, XML or a binary form such as MongoDB's BSON, and only updates that keep the encoded size the same are easy to do in place. Locality is not unique to documents: Google's Spanner can nest child rows inside a parent table, Oracle has multi-table index cluster tables, and Bigtable's column families, used in Cassandra and HBase, manage locality too.
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -241,11 +241,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** Two lanes, relational and document, drift together. JSON and XML columns appear on the relational side, and joins on the document side, until they overlap in a hybrid band.
 
-**Text.** Relational databases gained XML and then JSON support, with indexing and querying inside documents. Some document databases gained joins. A database that handles document-like data and relational queries lets each app use the mix it needs.
+**Text.** Relational databases gained XML and then JSON support, and some document databases gained joins. Your app need not choose purely: a database that does both lets you use the mix you need.
 
 **Key idea.** Mixing relational and document features is a good direction for databases.
 
-**Book example.** As of the book's 2017 text: most relational databases except MySQL had XML support since the mid-2000s; PostgreSQL 9.3, MySQL 5.7 and IBM DB2 10.5 added comparable JSON support; RethinkDB has relational-style joins; and some MongoDB drivers resolve references automatically, which is really a client-side join, probably slower because of extra round trips. A footnote points out that Codd's original paper already allowed "nonsimple domains", nested relations inside a row, more than 30 years before SQL gained JSON and XML support.
+**Book example.** As of the book's 2017 text, PostgreSQL 9.3, MySQL 5.7 and IBM DB2 10.5 had added JSON support, and RethinkDB had relational-style joins. Some MongoDB drivers resolve references automatically, which is really a client-side join and probably slower. A footnote notes that Codd's 1970 paper already allowed nested relations inside a row, which it called "nonsimple domains".
 
 **Ref.** DDIA 1e, ch. 2, Relational Versus Document Databases Today.
 
@@ -257,11 +257,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). Left: an imperative loop walks the animals list one item at a time, pushing sharks into a result. Right: one line of SQL, and an optimiser box chooses how to run it.
 
-**Text.** **Imperative** code tells the computer which steps to take, in order. A **declarative query language** such as SQL states the pattern of results you want, and how to sort, group or aggregate them. The database decides how to find them: which indexes, which join methods, which order.
+**Text.** Your app has to ask the database for data. **Imperative** code tells the computer which steps to take, in order. A **declarative query language** such as SQL states only the result you want, and the database picks indexes, join methods and order.
 
 **Key idea.** Declarative queries describe the result and leave the method to the optimiser.
 
-**Book example.** The book shows "find the sharks" three ways: a JavaScript function that loops over animals and pushes each one whose family is Sharks; relational algebra, where the selection operator sigma picks animals with family = Sharks; and SQL, SELECT * FROM animals WHERE family = 'Sharks', which closely follows the algebra. IMS and CODASYL used imperative APIs; a footnote adds that apps typically iterated over records in COBOL, one at a time.
+**Book example.** The book also writes the shark query in relational algebra, where the selection operator sigma picks animals with family = Sharks, and SQL follows it closely. IMS and CODASYL used imperative APIs; a footnote adds that apps typically walked records one at a time in COBOL.
 
 **Ref.** DDIA 1e, ch. 2, Query Languages for Data.
 
@@ -269,11 +269,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). The database quietly moves rows around to reclaim space. The SQL query still returns the right sharks. The loop, which may have relied on the old order, gets a cross. Then the work splits across several cores. The declarative query splits easily; the loop, with its fixed order of steps, resists splitting.
 
-**Text.** Declarative queries are shorter and easier to work with. The bigger gain is that the engine stays hidden, so its makers can speed it up while old queries keep working. Because SQL promises no order, the database can reorganise data freely.
+**Text.** Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under old queries. SQL promises no order, so the database may reorganise rows freely. A result pattern is also easier to run in parallel than a fixed sequence of steps.
 
 **Key idea.** Declarative languages leave room to optimise and to run in parallel.
 
-**Book example.** A database reclaiming disk space may move records and change their order. SQL never promised an order, so nothing breaks. With imperative code the database cannot know whether the code depends on the order, so it cannot move the data safely. SQL's narrower power is exactly what gives the engine its freedom. When the book was written, CPUs gained speed by adding cores rather than by raising clock speed. Imperative code fixes an order of steps and is hard to spread over cores or machines, while a declarative query states only the result, so the database may run it in parallel.
+**Book example.** SQL's narrower power is exactly what gives the engine its freedom. When the book was written, CPUs got faster by adding cores rather than by raising clock speed.
 
 **Ref.** DDIA 1e, ch. 2, Query Languages for Data.
 
@@ -281,11 +281,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6), web panel. An ocean-animals page whose navigation has Sharks marked selected. The CSS rule matches its title in one sweep. The DOM loop walks the tree node by node. Then the user clicks Whales: CSS moves the blue highlight, but the loop leaves Sharks blue.
 
-**Text.** The same contrast shows up in a browser. One CSS rule says "a p directly inside an li with class selected gets a blue background". The imperative version in JavaScript is long, hard to read and buggy.
+**Text.** Your app's web page shows the same split. One CSS rule says a p directly inside the selected li gets a blue background. The JavaScript version walks the page node by node, and it is long, hard to read and buggy.
 
-**Key idea.** Declarative patterns stay correct as things change and get faster for free; imperative code does neither.
+**Key idea.** Declarative patterns stay correct as things change and get faster for free.
 
-**Book example.** The page about ocean animals lists Sharks (great white, tiger, hammerhead) and Whales (blue, humpback, fin), with Sharks marked selected. CSS uses the selector li.selected > p; XSL uses the XPath li[@class='selected']/p; both are declarative. The DOM version loops over every li, checks its class, loops over its children, checks each is a p element and sets a style attribute. It has two serious problems. If the selected class moves, the blue stays until the page reloads, whereas the browser drops a CSS rule's effect by itself. And faster APIs such as getElementsByClassName or document.evaluate mean rewriting the code, while browser makers can speed up CSS and XPath without breaking pages. The book draws the same lesson for databases.
+**Book example.** In the JavaScript version, if the selected class moves, the blue stays until the page reloads, whereas the browser drops a CSS rule's effect by itself. Faster APIs such as getElementsByClassName or document.evaluate mean rewriting that code, while browser makers can speed up CSS and XPath without breaking pages. CSS writes the rule as li.selected > p, and XSL's XPath equivalent, li[@class='selected']/p, is declarative too.
 
 **Ref.** DDIA 1e, ch. 2, Declarative Queries on the Web.
 
@@ -293,11 +293,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6), MapReduce panel. Two December 1995 shark sightings (3 animals and 4) each emit a "1995-12" key. The framework groups them by key, and reduce adds [3, 4] to give 7.
 
-**Text.** **MapReduce** crunches very large datasets in bulk, spread over many machines. You supply two pure functions, map and reduce, and the framework calls them repeatedly. It is neither fully declarative nor fully imperative.
+**Text.** Suppose your app logs every shark sighting and needs a count per month, across many machines. **MapReduce** splits that into two pure functions, map and reduce, which the framework calls over and over. It is neither fully declarative nor fully imperative.
 
-**Key idea.** Purity lets the framework place, reorder and retry map and reduce calls freely, including after a crash.
+**Key idea.** Because map and reduce are pure, the database can schedule them freely and rerun them after a crash.
 
-**Book example.** Google popularised MapReduce; MongoDB and CouchDB offered a limited form for read-only queries across many documents, and chapter 10 covers it fully. Map and reduce are borrowed from functional programming, where they are also called collect and fold or inject. A marine biologist logs every sighting and wants sharks counted per month. In PostgreSQL that is a GROUP BY over date_trunc('month', ...), which rounds a timestamp down to the start of its month, summing num_animals for the Sharks family. In MongoDB, a declarative filter (a MongoDB extension to MapReduce) picks shark documents, map emits a year-month key with each sighting's count, the framework groups by key, reduce sums each group, and the output goes to a collection called monthlySharkReport. Pure means using only the inputs: no extra database queries and no side effects. Even so, they can do real work, such as string parsing and calculations.
+**Book example.** Google popularised MapReduce, and MongoDB and CouchDB offered a limited form for read-only queries; chapter 10 covers it fully. In PostgreSQL the same report is a GROUP BY over date_trunc('month', ...), summing num_animals for the Sharks family. Map and reduce come from functional programming, where they are also called collect and fold or inject.
 
 **Ref.** DDIA 1e, ch. 2, MapReduce Querying.
 
@@ -305,11 +305,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). The same shark count is redrawn as a two-stage **aggregation pipeline**, $match and then $group, beside the SQL GROUP BY. The two stages line up with SQL's WHERE and GROUP BY.
 
-**Text.** Writing two carefully matched functions is harder than writing one query, and it gives the optimiser less to work with. So MongoDB added a declarative language, the aggregation pipeline, for the same job.
+**Text.** Two carefully matched functions are harder to write than one query, and give the optimiser less to work with. So MongoDB added a declarative **aggregation pipeline** for the same job.
 
-**Key idea.** A NoSQL system can end up reinventing SQL in disguise.
+**Key idea.** A NoSQL query language can drift back towards SQL's features under a different syntax.
 
-**Book example.** MapReduce is a low-level model for running work across a cluster. SQL can be compiled into a pipeline of MapReduce jobs (chapter 10), but many distributed SQL engines do not use MapReduce at all, and nothing ties SQL to one machine. Running JavaScript inside a query is not unique to MapReduce either: some SQL databases accept JavaScript functions. MongoDB 2.2 added the aggregation pipeline. The shark query becomes a $match on family followed by a $group by $year and $month with a $sum of animals. Its power is roughly a subset of SQL's, written as JSON instead of English-like sentences, which the book calls a matter of taste.
+**Book example.** MongoDB 2.2 added the aggregation pipeline, whose power is roughly a subset of SQL's, written as JSON instead of English-like sentences; the book calls that a matter of taste. SQL can be compiled into MapReduce jobs, but many distributed SQL engines skip MapReduce entirely, and nothing ties SQL to one machine.
 
 **Ref.** DDIA 1e, ch. 2, MapReduce Querying.
 
@@ -321,11 +321,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). Points and lines: a social graph, a web of linked pages and a road map. Then one graph mixes kinds of thing (people, places, events, comments), with edges of different kinds between them.
 
-**Text.** Documents suit trees and records with few links. Tables handle a few many-to-many links well enough. Once links dominate the data, a graph is the more natural fit. A graph has **vertices** (things) and **edges** (relationships between them).
+**Text.** Your profiles now link to places, events and each other, and the links outnumber the records. Once links dominate, a graph fits better than documents or tables. A graph has **vertex** things joined by **edge** relationships.
 
 **Key idea.** The more connected your data, the more a graph fits.
 
-**Book example.** Vertices are also called nodes or entities; edges are relationships or arcs. Examples: social graphs of who knows whom, the web graph of pages and links, and road or rail networks of junctions and lines. Known algorithms run on them: shortest path for car navigation, and PageRank for ranking web pages by popularity. A graph need not hold one kind of thing: In the book's account, Facebook keeps a single graph whose vertices are people, places, events, check-ins and comments, with edges for friendships, where a check-in happened, who commented on what and who attended which event.
+**Book example.** Vertices are also called nodes or entities, and edges relationships or arcs. Familiar graphs include social graphs, the web graph and road or rail networks, with known algorithms such as shortest path for navigation and PageRank for ranking web pages. In the book's account, Facebook keeps one graph whose vertices are people, places, events, check-ins and comments.
 
 **Ref.** DDIA 1e, ch. 2, Graph-Like Data Models.
 
@@ -333,11 +333,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). The chapter's example graph, Figure 2-5: Lucy (born in Idaho), Alain (born in Beaune, France), married to each other and living in London. Location vertices nest upwards through WITHIN edges, for example Idaho within the United States within North America.
 
-**Text.** The graph sections share one small example graph. It shows two people, Lucy, who comes from Idaho, and Alain, who comes from Beaune in France. They are married and live in London.
+**Text.** Take two people your app might hold: Lucy, from Idaho, and Alain, from Beaune in France. They have married and settled in London.
 
-**Key idea.** One example graph serves every graph model and language that follows, so they can be compared like for like.
+**Key idea.** The graph sections all use this one example.
 
-**Book example.** The graph could come from a social network or a family-history database. The book covers two kinds of graph model: the **property graph** and the **triple-store**. When it was written, Neo4j, Titan and InfiniteGraph implemented the first, and Datomic and AllegroGraph the second. It covers three declarative graph languages: Cypher, SPARQL and Datalog. Imperative options exist too, such as the Gremlin query language and graph-processing frameworks like Pregel (chapter 10).
+**Book example.** The graph could come from a social network or a family-history database. The book covers two kinds of graph model, the **property graph** and the **triple-store**: when it was written, Neo4j, Titan and InfiniteGraph implemented the first, and Datomic and AllegroGraph the second. Imperative options exist too, such as Gremlin and graph-processing frameworks like Pregel (chapter 10).
 
 **Ref.** DDIA 1e, ch. 2, Graph-Like Data Models.
 
@@ -345,11 +345,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph-in-sql` (S8). One vertex expands into its parts: an ID, outgoing edges, incoming edges and properties. One edge expands into ID, tail, head, label and properties. Then both collapse into two tables, vertices and edges, with an index on each end of the edges.
 
-**Text.** In a property graph, each vertex has an ID, its outgoing and incoming edges, and a set of key-value properties. Each edge has an ID, a tail vertex (where it starts), a head vertex (where it ends), a label and its own properties. You can picture the whole store as two relational tables.
+**Text.** In a property graph, each vertex has an ID, its edges in and out, and key-value properties. Each edge has an ID, a tail vertex, a head vertex, a label and properties. The whole graph fits in two relational tables.
 
 **Key idea.** Any vertex may link to any other, and you can follow edges both ways.
 
-**Book example.** The book's two-table schema stores vertices as vertex_id with a PostgreSQL json properties column. Edges hold edge_id, tail_vertex and head_vertex (both referencing vertices), a label and json properties. It indexes both tail_vertex and head_vertex. Three things follow: no schema limits which kinds of vertex may be linked; with indexes on both ends you can walk a path forwards or backwards; and different labels let one graph hold many kinds of fact while staying tidy.
+**Book example.** The book's schema gives each vertex a PostgreSQL json properties column, and indexes both tail_vertex and head_vertex. Three things follow: no schema limits which kinds of vertex may link, you can walk a path forwards or backwards, and different labels keep many kinds of fact tidy in one graph.
 
 **Ref.** DDIA 1e, ch. 2, Property Graphs.
 
@@ -357,11 +357,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). The example graph highlights its quirks: French départements and régions beside US states (the text adds counties), a country inside a country, and Lucy's home given as a city but her birthplace only as a state. Then allergen vertices are added, linked to people and foods.
 
-**Text.** A graph copes with structure that differs from place to place, and with facts known at different levels of detail. Adding a new kind of fact means adding vertices and edges, not reshaping tables. That makes graphs good for evolving apps.
+**Text.** Places divide differently from country to country, and Lucy's home is known to the city while her birthplace is known only to the state. A traditional relational schema struggles with that unevenness; a graph takes it in its stride.
 
 **Key idea.** Graphs handle irregular structure and extend easily as features arrive.
 
-**Book example.** The book points to three things a traditional relational schema finds hard here. Countries divide differently: France into départements and régions, the US into counties and states. History has quirks such as a country within a country. And detail varies: Lucy's home is a city, her birthplace only a state. It then imagines recording food allergies: a vertex per allergen, edges from people to their allergens, and links from allergens to the foods that contain them. A query can then find what each person can safely eat.
+**Book example.** The book imagines recording food allergies: a vertex per allergen, edges from people to their allergens, and links from allergens to the foods that contain them. A query could then find what each person can safely eat.
 
 **Ref.** DDIA 1e, ch. 2, Property Graphs.
 
@@ -369,11 +369,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). A MATCH pattern lights up: from a person, a BORN_IN edge, then WITHIN edges repeated upwards to the United States; and a LIVES_IN edge, then WITHIN edges up to Europe. Lucy matches. A toggle switches between two query plans.
 
-**Text.** **Cypher** is Neo4j's declarative language for property graphs. You draw the pattern with arrows: (Idaho) -[:WITHIN]-> (USA) makes or matches an edge. WITHIN*0.. means "follow WITHIN zero or more times", like * in a regular expression. The question here: who was born in the US and now lives in Europe?
+**Text.** Your question is who was born in the US and now lives in Europe. Neo4j's declarative language, **Cypher**, draws the pattern with arrows, and WITHIN*0.. follows WITHIN zero or more times.
 
 **Key idea.** In Cypher you state the path pattern, and the engine chooses how to search for it.
 
-**Book example.** Cypher is named after a character in The Matrix and has nothing to do with cryptography. The book's CREATE statement adds North America, the United States and Idaho as locations, with type properties continent, country and state, plus Lucy as a person, then links Idaho WITHIN USA WITHIN North America and Lucy BORN_IN Idaho. The emigrants query matches people with a BORN_IN path to the United States and a LIVES_IN path to Europe, and returns their names. The engine could scan every person and check both paths. Or, with an index on name, it could start at the US and Europe vertices, walk incoming WITHIN edges down to every place inside them, then follow incoming BORN_IN and LIVES_IN edges to people. The query does not change either way.
+**Book example.** Cypher is named after a character in The Matrix and has nothing to do with cryptography. The engine could scan every person and check both paths, or start at the US and Europe vertices and walk incoming edges down to people. The query does not change either way.
 
 **Ref.** DDIA 1e, ch. 2, The Cypher Query Language.
 
@@ -381,11 +381,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph-in-sql` (S8). The two tables again. Each recursive step adds one more layer of joins, and a line counter climbs: 4 lines of Cypher against 29 of SQL. A street level is added to the hierarchy: the recursive query copes, and a query with a fixed number of joins does not.
 
-**Text.** You can store a graph in tables, but querying it is harder. You don't know in advance how many WITHIN hops lie between a place and its country, so the number of joins isn't fixed. SQL handles this with a **recursive common table expression**, but it is clumsy.
+**Text.** You can keep a graph in relational tables, but querying it is harder. No one knows in advance how many WITHIN hops lie between a place and its country, so SQL needs a **recursive common table expression**, which is clumsy.
 
 **Key idea.** Use a model that suits the queries: 4 lines in one language can be 29 in another.
 
-**Book example.** A LIVES_IN edge might point at a street, city, district, region or state, each sitting some levels below a country. Since SQL:1999, WITH RECURSIVE expresses paths of varying length; the book lists PostgreSQL, IBM DB2, Oracle and SQL Server as supporting it. The SQL version builds four sets: in_usa (start from the vertex named United States and keep adding places with a within edge into the set), in_europe likewise, born_in_usa (people with a born_in edge into in_usa) and lives_in_europe. A final join keeps the people in both. That is the book's 4 lines against 29.
+**Book example.** A LIVES_IN edge might point at a street, city, district, region or state. WITH RECURSIVE has been standard since SQL:1999, and the book lists PostgreSQL, IBM DB2, Oracle and SQL Server as supporting it. The SQL version builds sets of places in the US and in Europe, then people born in one and living in the other, and joins them.
 
 **Ref.** DDIA 1e, ch. 2, Graph Queries in SQL.
 
@@ -393,11 +393,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). Each edge and property of the example graph turns into a three-part statement. Turtle lines then assemble the graph from them.
 
-**Text.** A triple-store holds every fact as subject, predicate, object, as in (Jim, likes, bananas). If the object is a plain value, the triple is a property, such as (lucy, age, 33). If the object is another vertex, the triple is an edge, such as (lucy, marriedTo, alain). It is mostly the property graph in other words.
+**Text.** A triple-store holds every fact as subject, predicate, object. If the object is a plain value the triple is a property; if it is another vertex, the triple is an edge. It is mostly the property graph, said another way.
 
 **Key idea.** Triples express the same graph with one uniform statement shape.
 
-**Book example.** The book writes the example in Turtle, a subset of Notation3 (N3). Vertices appear as _:lucy, _:idaho and so on; these names mean nothing outside the file and only show which triples share a vertex. "a :Person" gives a type, and semicolons let several statements share one subject, which makes Turtle readable. Datomic is a triple-store that makes no claim to belong to the semantic web; a footnote says it technically stores 5-tuples, the two extra fields being versioning metadata.
+**Book example.** The book writes the example in Turtle, a subset of Notation3 (N3), where names such as _:lucy only show which triples share a vertex. Semicolons let several statements share one subject, which keeps Turtle readable. Datomic is a triple-store that makes no claim to the semantic web; a footnote says it stores 5-tuples, with two extra fields for versioning.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -405,11 +405,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). The same triples shown twice, as compact Turtle and as long RDF/XML. A converter arrow joins them. Predicates grow namespace prefixes so that two datasets' "within" never clash.
 
-**Text.** The semantic web aimed to have sites publish machine-readable data alongside human pages, in **RDF**, forming a web of data. The hype peaked in the early 2000s. When the book was written, there was still no sign of it working in practice. Triples still make a good internal data model.
+**Text.** The semantic web hoped sites would publish machine-readable data in **RDF**, forming one web of data. The hype peaked in the early 2000s, and when the book was written it had still not worked in practice. Triples still make a good internal data model.
 
 **Key idea.** Judge triples on their own merits, separately from the semantic web's hype.
 
-**Book example.** RDF was meant to let different websites publish in one format so their data could be merged automatically, a "database of everything". The book faults its hubris, its tangle of acronyms and its over-complex standards, yet credits the project with useful work. RDF/XML says the same as Turtle far more verbosely, and tools such as Apache Jena convert between formats. Subjects, predicates and objects are often URIs, so your within and someone else's within never collide when datasets are combined. The namespace need not resolve to anything; the book's examples use the urn:example: prefix, declared once at the top of the file.
+**Book example.** The book faults the semantic web's hubris, its tangle of acronyms and its over-complex standards, yet credits it with useful work. RDF/XML says the same as Turtle far more verbosely, and tools such as Apache Jena convert between them. Subjects, predicates and objects are often URIs, so one dataset's within never collides with another's when they are merged.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -417,11 +417,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). The emigrants question in SPARQL lights up the same paths as Cypher: ?person bornIn, then within*, then the name "United States".
 
-**Text.** **SPARQL**, pronounced "sparkle", queries triple-stores built on the RDF data model. It came before Cypher, and Cypher borrowed its pattern matching, so the two look alike. The emigrants query is even shorter in SPARQL.
+**Text.** **SPARQL**, pronounced "sparkle", queries triple-stores that use RDF. Cypher borrowed its pattern matching from the older SPARQL, so the two read alike, and the emigrants query is even shorter in SPARQL.
 
-**Key idea.** Because RDF uses predicates for both properties and edges, one syntax matches both.
+**Key idea.** RDF uses predicates for both properties and edges, so one syntax matches both.
 
-**Book example.** The SPARQL query selects ?personName where ?person has that name, ?person :bornIn / :within* / :name "United States", and ?person :livesIn / :within* / :name "Europe". Variables begin with a question mark. The Cypher path from BORN_IN through WITHIN*0.. becomes :bornIn / :within*. Matching a property, such as a vertex named United States, uses the same syntax as matching an edge. The letters stand for SPARQL Protocol and RDF Query Language. The book rates it a strong tool inside applications, whether or not the semantic web ever arrives.
+**Book example.** Variables begin with a question mark. The letters stand for SPARQL Protocol and RDF Query Language. The book rates it a strong tool inside applications, whether or not the semantic web ever arrives.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -429,11 +429,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9), side panel. Side by side: CODASYL's fixed nesting, ordered child lists and cursor paths, against a graph with free links, direct jumps to any vertex by ID or index, and declarative queries.
 
-**Text.** A graph database can look like the old network model. It differs in four ways that matter: no schema limits what links to what; any vertex can be reached directly; nothing is stored in order; and queries can be declarative.
+**Text.** A graph database can look like the old network model, but it differs in four ways. No schema limits what links to what, any vertex can be fetched directly, nothing is stored in order, and queries can be declarative.
 
 **Key idea.** Graphs keep CODASYL's many-to-many power and drop its rigidity.
 
-**Book example.** Graph databases keep CODASYL's links but drop its constraints. Queries show the biggest gap. CODASYL offered only imperative code, which was awkward to write and fragile when the schema changed. Graph databases allow imperative traversal too, but most also offer declarative languages such as Cypher and SPARQL. Access differs as well. CODASYL meant walking a path to a record, while a graph vertex can be fetched by its ID or found through an index. Ordering is a third gap. CODASYL kept a record's children in sequence, which shaped storage and made every insert pick a position. Graphs store no order, and queries sort their results. Last, a CODASYL schema fixed which record types could nest inside which, while any graph vertex may link to any other.
+**Book example.** CODASYL offered only imperative code, awkward to write and fragile when the schema changed; graph databases allow imperative traversal too, but most also offer Cypher or SPARQL. CODASYL also kept a record's children in sequence, so every insert had to pick a position, while graphs leave sorting to queries.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -441,11 +441,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). Datalog facts as predicate(subject, object). Rules fire in rounds: within_recursive climbs from North America to the USA to Idaho (Figure 2-6). Then the migrated rule joins the paths and answers Lucy.
 
-**Text.** **Datalog** is older than SPARQL and Cypher, and later languages build on it. A fact is written predicate(subject, object). Rules define new predicates from facts and from other rules, including themselves, so a complex query is built up one small piece at a time.
+**Text.** **Datalog** is older than SPARQL and Cypher, and later languages build on it. A fact is written predicate(subject, object), and rules define new predicates from facts and other rules, so a complex query is built one small piece at a time.
 
-**Key idea.** Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data.
+**Key idea.** Datalog rules combine and reuse like functions, so a complex query grows piece by piece: awkward for one-offs, strong for complex data.
 
-**Book example.** Academics studied Datalog in the 1980s. Datomic used it, and Cascalog implemented it for querying large datasets in Hadoop. It is a subset of Prolog; a footnote says Datomic and Cascalog write it as Clojure S-expressions, while the book uses Prolog syntax for readability. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
+**Book example.** Academics studied Datalog in the 1980s; Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog, and in a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact.
 
 **Ref.** DDIA 1e, ch. 2, The Foundation: Datalog.
 
@@ -457,11 +457,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4), summary frame. The hierarchical lane gives way to relational. Then NoSQL splits two ways: documents (self-contained, few links) and graphs (anything linked to anything).
 
-**Text.** Data began as one big tree, which handled many-to-many badly, so the relational model arrived. Later, some applications fitted the relational model badly too. NoSQL later went two ways: documents for self-contained records, and graphs for data where anything may relate to anything. All three are in wide use, each good in its own domain.
+**Text.** IMS kept data as one tree, and many-to-many links were hard in it, so the relational model arrived. Some apps fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything relates to anything. When the book was written, all three were in wide use.
 
 **Key idea.** No single model fits every job. You can emulate one model in another, but the result is usually awkward.
 
-**Book example.** Graph data can live in a relational database, but awkwardly, which is why different systems exist for different purposes. Document and graph stores usually do not enforce a schema, which makes it easier to adapt to changing requirements. But the application still assumes some structure, so the real question is whether the schema is explicit (on write) or implicit (on read).
+**Book example.** Graph data can live in a relational database, but awkwardly, which is why different systems exist for different purposes. Document and graph stores usually enforce no schema, though the app still assumes one, explicit on write or implicit on read.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
@@ -469,11 +469,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), closing frame. The model floor lights up with each query language met in this chapter, grouped by the model it serves.
 
-**Text.** Each data model comes with its own way of querying it. The chapter met SQL; MapReduce and MongoDB's aggregation pipeline; and, for graphs, Cypher, SPARQL and Datalog. CSS and XSL/XPath are not database languages, but they show the same declarative idea.
+**Text.** Your app would ask each model in its own language: SQL for tables, MapReduce or the aggregation pipeline for documents, and Cypher, SPARQL or Datalog for graphs. CSS and XSL/XPath are not database languages, but they show the same declarative idea.
 
 **Key idea.** Choose the model and its query language together, to suit the job.
 
-**Book example.** The summary groups the languages by model: SQL for relational data, MapReduce and the aggregation pipeline for MongoDB's documents, and three declarative languages for graphs. It mentions CSS and XSL/XPath again for their interesting parallels with database queries.
+**Book example.** The book's summary groups the languages by data model, and returns to CSS and XSL/XPath only for their parallels with database queries.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
@@ -481,11 +481,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), last frame. Three more models flicker at the edge of the model floor (genomes, physics data, text search), then the floor dims and hands over to the bytes floor below, which is chapter 3.
 
-**Text.** Many data models go unmentioned in this chapter. The book gives three examples of specialised needs. Chapter 3 then turns to the trade-offs of implementing the models covered here.
+**Text.** The book names three needs these models don't cover: genome search, particle physics data and full-text search. Chapter 3 then goes down a layer, to how databases store data as bytes.
 
 **Key idea.** Specialised data can need specialised tools beyond the relational, document and graph models.
 
-**Book example.** Genome researchers run sequence-similarity searches, matching one very long DNA string against a large database of similar strings, which none of these databases handle, hence specialist software such as GenBank. Particle physics has needed analysis at huge scale for a long time. When the book was written, the Large Hadron Collider held hundreds of petabytes, so it needed custom systems to keep hardware affordable. And full-text search is arguably a model of its own, often used beside databases. Search indexes come up briefly in chapter 3 and again in Part III.
+**Book example.** Genome researchers match one very long DNA string against a large database of similar ones, which needs specialist software such as GenBank. When the book was written, the Large Hadron Collider held hundreds of petabytes and needed custom systems to keep hardware affordable. Full-text search is arguably a model of its own, often used beside databases, and comes up in chapter 3 and Part III.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 

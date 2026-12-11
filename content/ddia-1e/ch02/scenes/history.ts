@@ -205,7 +205,7 @@ export const history: SceneSpec = {
         "The other fix took paths away from programmers altogether.",
       ],
       callout: { kind: "watch", text: "Hand-chosen access paths are fast on old hardware, but they make queries and schema changes brittle." },
-      changed: [{ sign: "+", text: "Records with several parents, reached by walking pointers" }],
+      changed: [{ sign: "+", text: "Pointer links, and a path walked from the root" }],
     }),
     step({
       id: "optimiser",
@@ -238,12 +238,12 @@ export const history: SceneSpec = {
       ],
       body: [
         "A relational table is just a set of rows: read any rows by any condition, or add one to any table.",
-        "The **query optimiser** picks the access path for you, so the new index in the second pane changes only its route.",
+        "The **query optimiser** picks the access path for you, so in the After a new index view only its route changes.",
         "Old queries get faster without being rewritten.",
         "So where do your documents sit between these two?",
       ],
       callout: { kind: "key", text: "One optimiser, written once, serves every application on the database, and in the long run it beats access paths coded by hand." },
-      changed: [{ sign: "+", text: "A new index; only the optimiser's route moves" }],
+      changed: [{ sign: "+", text: "An index box, and a new route to the rows" }],
     }),
     step({
       id: "documents",
@@ -270,7 +270,7 @@ export const history: SceneSpec = {
       id: "converging",
       lesson: "4.6",
       name: "Converging",
-      title: "The two models are converging",
+      title: "Tables and documents are converging",
       tag: "insight",
       show: ["rel", "docdb"],
       // Features, not data: each arrow names what one model borrowed from the other.
@@ -282,7 +282,8 @@ export const history: SceneSpec = {
       body: [
         "Relational databases gained XML and then JSON support, with indexing and querying inside documents.",
         "Some document databases gained joins.",
-        "A database that handles both lets each app use the mix it needs.",
+        "Your app need not choose purely; a database that does both lets you use the mix you need.",
+        "But how will your app ask for its data?",
       ],
       callout: { kind: "good", text: "Mixing relational and document features is a good direction for databases." },
       changed: [{ sign: "~", text: "Each model borrows the other's strengths" }],
@@ -291,7 +292,7 @@ export const history: SceneSpec = {
       id: "arc",
       lesson: "7.1",
       name: "The arc",
-      title: "One tree, then tables, then two new directions",
+      title: "Your app's data, through fifty years of models",
       tag: "recap",
       show: ARC,
       // A timeline, not a pipeline: no packets, the arrows read "then", and each era carries its year.
@@ -300,9 +301,10 @@ export const history: SceneSpec = {
       tags: { "a-ims": "1968", "a-rel": "1970", "a-doc": "2009, NoSQL", "a-graph": "2009, NoSQL" },
       camera: { focus: ARC },
       body: [
-        "IMS kept data as a single tree. Many-to-many links were hard to express in it, which motivated the relational model.",
-        "Some applications fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything may relate to anything.",
-        "When the book was written, all three were popular, and each suited different kinds of data.",
+        "IMS kept data as one tree, and many-to-many links were hard in it, so the relational model arrived.",
+        "Some apps fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything relates to anything.",
+        "Your profiles touched all three: a tree of jobs, a region in a table, and links like a graph.",
+        "When the book was written, all three were in wide use.",
       ],
       callout: { kind: "key", text: "No single model fits every job; emulating one in another is usually awkward." },
       changed: [{ sign: "+", text: "The whole arc as a timeline, from IMS in 1968 to documents and graphs in 2009" }],
