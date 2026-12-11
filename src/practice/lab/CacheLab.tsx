@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { POLICIES, STRIP, type CacheInput, type Policy } from "@/src/labs/cache";
 import { compareLine, labInput, pct, type CacheTraffic } from "@/src/labs/measured";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { primary } from "@/src/ui/Button";
 import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
 import { useCacheRun, type CacheRun } from "./useCacheRun";
 
@@ -119,7 +120,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
             <Others run={run} />
           </div>
           {onUseMeasured && (
-            <button type="button" onClick={() => onUseMeasured(run.input, measured)} disabled={measuredInUse} className="min-h-11 rounded-lg bg-accent px-4 text-sm font-semibold text-paper transition-colors hover:bg-accent-hover disabled:bg-grid-major disabled:text-muted">
+            <button type="button" onClick={() => onUseMeasured(run.input, measured)} disabled={measuredInUse} className={primary()}>
               {measuredInUse ? "Measured rate in use" : `Use measured (${pct(measured)})`}
             </button>
           )}

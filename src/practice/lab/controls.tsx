@@ -4,7 +4,7 @@
 // slider or checkbox. Metric tiles say in plain words what a number means and colour only what
 // changed since the last run, so a glance shows what the last change did.
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Segmented } from "@/src/practice/workspace/Segmented";
+import { ACTIVE_CHOICE } from "@/src/ui/Button";
 
 // Short options sit in one segmented row; long ones (a query's description) stack, one per line, so
 // none is cut short.
@@ -13,34 +13,40 @@ export function Choice<T extends string>({ label, options, value, onChange, hint
   return (
     <div className="grid gap-2">
       <p className="t-label text-ink" aria-hidden>{label}</p>
-      {long ? <Stacked label={label} options={options} value={value} onChange={onChange} /> : <Segmented label={label} options={options} value={value} onChange={onChange} describe={false} />}
+      <Options label={label} options={options} value={value} onChange={onChange} stacked={long} />
       {hint && <p className="t-caption">{hint}</p>}
     </div>
   );
 }
 
-function Stacked<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+// A radio group drawn as buttons, in the site's active blue: one row, or one option per line.
+// Arrow keys move and choose, as in the ARIA radio group pattern.
+function Options<T extends string>({ label, options, value, onChange, stacked }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; stacked: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const key = (e: KeyboardEvent, i: number) => {
-    const to = e.key === "ArrowDown" || e.key === "ArrowRight" ? (i + 1) % options.length : e.key === "ArrowUp" || e.key === "ArrowLeft" ? (i - 1 + options.length) % options.length : null;
+    const to = e.key === "ArrowDown" || e.key === "ArrowRight" ? (i + 1) % options.length : e.key === "ArrowUp" || e.key === "ArrowLeft" ? (i - 1 + options.length) % options.length : e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
     onChange(options[to].value);
     refs.current[to]?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-0.5 rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5">
+    <div role="radiogroup" aria-label={label} className={`${stacked ? "grid" : "flex"} gap-0.5 rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
       {options.map((o, i) => {
         const on = o.value === value;
         return (
-          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => key(e, i)} className={`flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11 ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}>
-            <span aria-hidden className={`size-2 shrink-0 rounded-full ${on ? "bg-accent" : "bg-grid-major"}`} />
+          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => key(e, i)} className={`min-h-10 min-w-0 rounded-md px-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11 ${stacked ? "text-left" : "flex-1"} ${on ? ACTIVE_CHOICE : "text-muted hover:bg-paper hover:text-ink"}`}>
             {o.label}
           </button>
         );
       })}
     </div>
   );
+}
+
+// A pair or so of buttons that switch a view, for use outside a form row (the LSM lab's get).
+export function Toggle<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return <Options label={label} options={options} value={value} onChange={onChange} stacked={false} />;
 }
 
 // Steps through `values` in order. With `parse`, the readout is also a text box for an exact value

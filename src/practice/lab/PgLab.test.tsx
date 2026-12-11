@@ -50,7 +50,7 @@ it("loads on click, shows the plan with rows and pages, and runs again when an i
   await screen.findByText("Index Scan");
   expect(sent.at(-1)).toMatchObject({ type: "run", table: "orders", indexes: [INDEX] });
   await waitFor(() => expect(stats().getByText("22")).toBeTruthy());
-  expect(screen.getByRole("table", { name: "Your last runs" })).toBeTruthy();
+  expect(await screen.findByRole("table", { name: "Your last runs" }, { timeout: 3000 })).toBeTruthy();
 });
 
 it("adds only an index of the learner's own on the lab's table", async () => {

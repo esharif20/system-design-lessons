@@ -5,6 +5,7 @@
 // is, WASM in memory.
 import { useEffect, useId, useState } from "react";
 import { parseIndex, TABLES, type PlanStep } from "@/src/labs/pg";
+import { primary } from "@/src/ui/Button";
 import { Choice, Tile, usePrevious } from "./controls";
 import { usePgRun, type PgRun } from "./usePgRun";
 
@@ -70,7 +71,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
           <p className="t-ui text-ink">
             {nf.format(lab.rows)} rows of <span className="font-mono text-sm">{table?.label ?? lab.table}</span>, built the same way on every machine.
           </p>
-          <button type="button" disabled={state.status === "loading"} onClick={() => open(lab.table, lab.rows)} className="min-h-11 justify-self-start rounded-lg bg-accent px-4 text-sm font-semibold text-paper transition-colors hover:bg-accent-hover disabled:bg-grid-major disabled:text-muted">
+          <button type="button" disabled={state.status === "loading"} onClick={() => open(lab.table, lab.rows)} className={primary("md", "justify-self-start")}>
             {state.status === "loading" ? "Starting Postgres and building the table…" : `Load Postgres (${PG_DOWNLOAD} download)`}
           </button>
           <p className="t-caption">Nothing downloads until you press it. A phone may take a few seconds.</p>

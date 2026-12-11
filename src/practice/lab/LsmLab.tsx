@@ -8,7 +8,7 @@ import type { LsmSettings } from "@/src/contracts";
 import type { LsmConfig, LsmCounters, LsmEvent, LsmResult, LsmWorkload, Lookup, ProbeStep, RunShape } from "@/src/labs/lsm";
 import { toConfig } from "@/src/labs/lsmGrade";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
-import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
+import { Choice, Tile, Toggle, usePrevious, ValueStepper } from "./controls";
 import { useLsmRun, type LsmRun } from "./useLsmRun";
 
 const POINTS = 40;
@@ -308,12 +308,8 @@ function LookupPanel({ lookups, bloom, reduced, onStep }: { lookups: Lookup[]; b
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="t-label text-ink">Watch one get</p>
         {lookups.length > 1 && (
-          <div role="radiogroup" aria-label="Key to look up" className="flex rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5">
-            {(["absent", "present"] as const).map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={which === v} onClick={() => setWhich(v)} className={`min-h-9 rounded-md px-3 text-[13px] font-medium pointer-coarse:min-h-11 ${which === v ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}>
-                {v === "absent" ? "A key never written" : "A key that exists"}
-              </button>
-            ))}
+          <div className="min-w-0 sm:w-80">
+            <Toggle label="Key to look up" value={which} onChange={setWhich} options={[{ value: "absent", label: "A key never written" }, { value: "present", label: "A key that exists" }]} />
           </div>
         )}
       </div>
