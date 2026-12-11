@@ -4,15 +4,17 @@ const FRACTIONS: [number, number, string][] = [
   [1, 2, "one in two"], [3, 5, "three in five"], [2, 3, "two in three"], [3, 4, "three in four"], [4, 5, "four in five"], [9, 10, "nine in ten"],
 ];
 
-// The nearest simple fraction: 0.74 is "three in four".
+const TENTHS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+
+// The nearest honest phrase: a simple fraction when the share is within two points of it (0.74 is
+// "three in four"), otherwise the tenth below it with "about", so a share is never overstated (0.85
+// is "about eight in ten", not "nine in ten").
 export function inWords(share: number): string {
   if (share >= 0.97) return "almost every";
   if (share <= 0.03) return "almost no";
-  if (share < 0.075) return "very few";
-  if (share > 0.95) return "nineteen in twenty";
-  let best = FRACTIONS[0];
-  for (const f of FRACTIONS) if (Math.abs(f[0] / f[1] - share) < Math.abs(best[0] / best[1] - share)) best = f;
-  return best[2];
+  for (const [a, b, w] of FRACTIONS) if (Math.abs(a / b - share) <= 0.02) return w;
+  const tenth = Math.floor(share * 10);
+  return tenth === 0 ? "fewer than one in ten" : `about ${TENTHS[tenth]} in ten`;
 }
 
 export const pct = (r: number) => `${Math.round(r * 100)}%`;
