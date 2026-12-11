@@ -14,10 +14,10 @@ import { readView, saveView, subscribeView, type View } from "./cards/view";
 import { CatalogueFilters } from "./CatalogueFilters";
 import { CataloguePath, type LearnIt } from "./CataloguePath";
 import { CatalogueUpNext, problemHref, type Next } from "./CatalogueUpNext";
-import { FORMAT_LABEL, isSolved, matches, NO_FILTER, parseFilter, STATUS_LABEL, statusOf, TIER_LABEL, toQuery, type Filter, type Row, type Status, type Summary } from "./filter";
+import { FORMAT_LABEL, isSolved, matches, NO_FILTER, parseFilter, STATUS_LABEL, statusOf, systemStatus, TIER_LABEL, toQuery, type Filter, type Row, type Status, type Summary, type System } from "./filter";
 import { parseProgress, readRaw, subscribe } from "./progress";
 
-type Props = { patterns: Pattern[]; problems: Summary[]; learn?: LearnIt };
+type Props = { patterns: Pattern[]; problems: Summary[]; systems?: System[]; learn?: LearnIt };
 
 // The URL is only known in the browser, so the prerendered page shows the unfiltered list.
 export function Catalogue(props: Props) {
@@ -41,7 +41,7 @@ const STATUS_STYLE: Record<Status, { text: string; dot: string }> = {
 
 type Seen = { snap: Snapshot; last: Record<string, boolean>; now: Date };
 
-function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Filter }) {
+function Index({ patterns, problems, systems = [], learn = {}, filter }: Props & { filter: Filter }) {
   const progress = parseProgress(useSyncExternalStore(subscribe, readRaw, () => null));
   const [seen, setSeen] = useState<Seen | null>(null);
   const [version, setVersion] = useState(0);
@@ -66,6 +66,7 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
   const rows: Row[] = problems.map((p) => ({ ...p, status: statusOf(p.id, dueIds, progress, seen?.last ?? {}), solved: isSolved(p.id, progress, seen?.last ?? {}) }));
   const shown = rows.filter((p) => matches(p, filter));
   const numberOf = new Map(problems.map((p, i) => [p.id, i + 1]));
+  const real = systems.map((s) => ({ ...s, status: systemStatus(s.id, seen?.last ?? {}) }));
   const found = (p: Summary) => p.approaches.filter((a) => progress.seen[p.id]?.includes(a)).length;
 
   const meta = (p: Summary) => `${title.get(p.pattern)} · ${TIER_LABEL[p.tier]} · ${p.minutes} minutes`;
@@ -115,6 +116,23 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
           )}
         </CatalogueUpNext>
       </div>
+
+      {real.length > 0 && (
+        <section aria-labelledby="systems-title" className="grid gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id="systems-title" className="t-h3">Real systems</h2>
+            <Link href="/practice/slices" className="t-label inline-flex min-h-11 items-center text-accent underline lg:min-h-8">All levels and build mode</Link>
+          </div>
+          <ProblemCards
+            label="Real system cards"
+            rows={real}
+            numberOf={new Map(real.map((s, i) => [s.id, i + 1]))}
+            category={(s) => s.product}
+            href={(id) => real.find((s) => s.id === id)!.href}
+            upNext={seen ? real.find((s) => s.status !== "solved")?.id : undefined}
+          />
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div role="group" aria-label="Show" className="grid grid-cols-2 gap-1 rounded-lg bg-[#e4e8f0] p-1 lg:hidden">
@@ -168,7 +186,7 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
 
           {layout === "cards" ? (
             <div className="mt-3">
-              <ProblemCards rows={shown} numberOf={numberOf} category={(p) => title.get(p)} href={(id) => problemHref(id, due.get(id) ?? 0)} upNext={next?.problemId} />
+              <ProblemCards rows={shown} numberOf={numberOf} category={(p) => title.get(p.pattern)} href={(id) => problemHref(id, due.get(id) ?? 0)} upNext={next?.problemId} />
               {shown.length === 0 && <p className="t-ui rounded-[10px] border border-grid-major bg-paper p-4 text-muted">No problems match. Try fewer filters.</p>}
             </div>
           ) : (

@@ -3,11 +3,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Pattern, Problem } from "@/src/contracts";
 import { loadTerms } from "@/src/content";
+import { listSlices } from "@/src/content/slices";
 import { publicTerms, type PublicTerm } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
 import { loadPatterns, loadProblem, loadProblems } from "@/src/problems/load";
-import { sketchOf } from "./cards/sketch";
-import type { Summary } from "./filter";
+import { sliceHref } from "@/src/slices/route";
+import { sketchGraph, sketchOf } from "./cards/sketch";
+import type { Summary, System } from "./filter";
 
 export type Capstone = { href: string; title: string; chapter: number };
 
@@ -35,6 +37,17 @@ export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
     patterns: loadPatterns(),
     problems: loadProblems().map((p) => ({ id: p.id, title: p.title, pattern: p.pattern, tier: p.tier, minutes: p.minutes, format: p.format, approaches: p.approaches.map((a) => a.id), sketch: sketchOf(p) })),
   };
+}
+
+// The interview slices, drawn like the problems: the weakest reference, which gives away least.
+export function realSystems(): System[] {
+  return listSlices().map((s) => ({
+    id: s.id,
+    title: s.slice!.title,
+    product: s.product!.title,
+    href: sliceHref(s.product!.id, s.slice!.id),
+    sketch: sketchGraph([...s.referenceSolutions].sort((a, b) => a.rank - b.rank)[0].graph!),
+  }));
 }
 
 // PDF page numbers never reach the browser (ADR 0008 amendment). Refs sit at several depths and new
