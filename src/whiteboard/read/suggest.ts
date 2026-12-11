@@ -11,7 +11,8 @@ import { aliasOf } from "./aliases";
 export type Op = { name: string; kind: "read" | "write" };
 
 export type Suggestion =
-  | { kind: "node"; elementId: string; type: ComponentType; profile: string; label: string; why: string }
+  // source "ai": offered by the label model (read/ai.ts) for a label no rule could place.
+  | { kind: "node"; elementId: string; type: ComponentType; profile: string; label: string; why: string; source?: "ai" }
   | { kind: "bind"; arrowId: string; end: "start" | "end"; elementId: string; why: string }
   | { kind: "edge"; arrowId: string; patch: { ops?: string[]; async?: boolean; order?: number; missOf?: string }; why: string }
   // copies: boxes drawn again to mean more of the same; accepting folds them into elementId.

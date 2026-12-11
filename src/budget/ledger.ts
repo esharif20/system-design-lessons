@@ -14,7 +14,7 @@ export { dayKey, monthKey, spendMicros } from "./spend";
 export type ReserveInput = {
   userId: string | null;
   owner: boolean;
-  purpose: "clarify" | "review" | "grade" | "ask" | "tutor"; // a book ingest uses admitIngest and recordIngest
+  purpose: "clarify" | "review" | "grade" | "ask" | "tutor" | "labels"; // a book ingest uses admitIngest and recordIngest
   model: string;
   worstCaseMicros: number;
 };
