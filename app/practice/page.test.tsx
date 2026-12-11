@@ -77,7 +77,7 @@ describe("/practice", () => {
     expect(screen.getByRole("button", { name: /^Caching/ }).textContent).toContain("1 of 1 solved");
   });
 
-  it("shows a card for each problem, with its diagram, status and the up next outline", async () => {
+  it("shows a card for each problem, with its drawing, status and the up next outline", async () => {
     window.localStorage.setItem("sdm:practice", JSON.stringify({ solved: ["p99-is-not-the-mean"], seen: {} }));
     await open(false, "", "cards");
     const cards = () => within(screen.getByRole("list", { name: "Problem cards" })).getAllByRole("link");
