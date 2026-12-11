@@ -299,7 +299,7 @@ function LookupPanel({ lookups, bloom, reduced, onStep }: { lookups: Lookup[]; b
   const plural = (c: number, one: string, many = `${one}s`) => `${c} ${c === 1 ? one : many}`;
   const parts = [
     n("range") && `${plural(n("range"), "SSTable")} ruled out by key range`,
-    bloom && n("filter") && `${n("filter")} by a bloom filter`,
+    bloom && n("filter") && (n("range") ? `${n("filter")} by a bloom filter` : `${plural(n("filter"), "SSTable")} ruled out by a bloom filter`),
     n("false") && `${plural(n("false"), "false maybe")} (a wasted read)`,
     n("read") && `${plural(n("read"), "SSTable")} read with no filter to ask`,
   ].filter(Boolean);
@@ -308,7 +308,7 @@ function LookupPanel({ lookups, bloom, reduced, onStep }: { lookups: Lookup[]; b
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="t-label text-ink">Watch one get</p>
         {lookups.length > 1 && (
-          <div className="min-w-0 sm:w-80">
+          <div className="w-full min-w-0 sm:w-80">
             <Toggle label="Key to look up" value={which} onChange={setWhich} options={[{ value: "absent", label: "A key never written" }, { value: "present", label: "A key that exists" }]} />
           </div>
         )}
