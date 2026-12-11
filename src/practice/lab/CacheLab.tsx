@@ -11,6 +11,8 @@ import { Choice, Tile, usePrevious, ValueStepper } from "./controls";
 import { useCacheRun, type CacheRun } from "./useCacheRun";
 
 const POINTS = 60;
+// What a Zipf skew means to someone who has not met the word.
+export const ZIPF_GLOSS = "a few hot keys, a long tail";
 const PLAY_MS = 1100;
 const nf = new Intl.NumberFormat("en-GB");
 
@@ -35,6 +37,7 @@ export type CacheLabProps = {
   initial?: Partial<Pick<CacheInput, "capacity" | "policy">>;
   seed?: number;
   modelRate?: number | null; // the simulator's assumption, drawn as a dashed line
+  target?: number; // a challenge's goal, drawn as a dashed line so the aim is visible on the chart
   onUseMeasured?: (run: CacheInput, hitRate: number) => void;
   measuredInUse?: boolean;
   onRun?: (run: CacheRun) => void; // challenges read the counts from here
@@ -43,7 +46,7 @@ export type CacheLabProps = {
   stickyFooter?: boolean; // in a scrolling dialog, keep the result and "Use measured" in reach
 };
 
-export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose, stickyFooter = false }: CacheLabProps) {
+export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose, stickyFooter = false }: CacheLabProps) {
   const reduced = useReducedMotion();
   const base = labInput(traffic, null, seed, initial);
   const [policy, setPolicy] = useState<Policy>(base.policy);
@@ -106,7 +109,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
           ) : (
             <>
               <Strip run={run} frame={frame} />
-              <HitLine run={run} frame={frame} modelRate={modelRate} />
+              <HitLine run={run} frame={frame} modelRate={modelRate} target={target} />
               <Counters run={run} frame={frame} before={before} />
             </>
           )}
@@ -141,7 +144,7 @@ function Traffic({ traffic }: { traffic: CacheTraffic }) {
       <dt>Traffic</dt>
       <dd className="text-ink">{nf.format(200_000)} reads, seeded</dd>
       <dt>Popularity</dt>
-      <dd className="text-ink">{traffic.skew === 0 ? "Even: every key alike" : `Zipf, skew ${traffic.skew}`}</dd>
+      <dd className="text-ink">{traffic.skew === 0 ? "Even: every key alike" : `Zipf, skew ${traffic.skew}: ${ZIPF_GLOSS}`}</dd>
       <dt>Shifts</dt>
       <dd className="text-ink">{traffic.shiftEvery ? `New popular keys every ${nf.format(traffic.shiftEvery)} reads` : "None: the same keys stay popular"}</dd>
     </dl>
@@ -190,7 +193,7 @@ function Strip({ run, frame }: { run: CacheRun | null; frame: number }) {
 }
 
 // Hit rate per window. The first half warms the cache and is not scored.
-function HitLine({ run, frame, modelRate }: { run: CacheRun | null; frame: number; modelRate: number | null }) {
+function HitLine({ run, frame, modelRate, target }: { run: CacheRun | null; frame: number; modelRate: number | null; target?: number }) {
   const W = 600;
   const H = 150;
   const y = (r: number) => H - 8 - r * (H - 16);
@@ -202,13 +205,17 @@ function HitLine({ run, frame, modelRate }: { run: CacheRun | null; frame: numbe
     <figure className="m-0">
       <figcaption className="t-label mb-2 flex justify-between text-ink">
         <span>Hit rate as it runs</span>
-        {modelRate !== null && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-gold align-middle" />model&rsquo;s {pct(modelRate)}</span>}
+        <span className="flex gap-3">
+          {target !== undefined && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-ink align-middle" />{`target ${pct(target)}`}</span>}
+          {modelRate !== null && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-gold align-middle" />model&rsquo;s {pct(modelRate)}</span>}
+        </span>
       </figcaption>
       {/* The plot stretches to the panel's width; its labels are HTML so they never stretch with it. */}
       <div className="relative pe-10">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-36 w-full" role="img" aria-label={measured !== undefined ? `Hit rate settles at ${pct(measured)}` : "Running"}>
           <rect x={0} y={0} width={W / 2} height={H} className="fill-grid-fine/60" />
           {[0, 0.5, 1].map((r) => <line key={r} x1={0} x2={W} y1={y(r)} y2={y(r)} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+          {target !== undefined && <line data-target-line x1={0} x2={W} y1={y(target)} y2={y(target)} className="stroke-ink" strokeWidth={1.5} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
           {modelRate !== null && <line x1={0} x2={W} y1={y(modelRate)} y2={y(modelRate)} className="stroke-gold" strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
           <path d={d} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           {frame >= POINTS && measured !== undefined && <line x1={W / 2} x2={W} y1={y(measured)} y2={y(measured)} className="stroke-ink" strokeWidth={1} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />}

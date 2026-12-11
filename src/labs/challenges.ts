@@ -7,7 +7,7 @@ import type { CacheTraffic } from "./measured";
 import type { Explained, PlanStep } from "./pg";
 
 export type CacheOutcome = { input: CacheInput; result: CacheResult; others: { input: CacheInput; result: CacheResult }[] };
-export type CacheChallenge = { id: string; title: string; brief: string; traffic: CacheTraffic; initial?: Partial<Pick<CacheInput, "policy" | "capacity">>; passed: (o: CacheOutcome) => boolean; done: (o: CacheOutcome) => string };
+export type CacheChallenge = { id: string; title: string; brief: string; traffic: CacheTraffic; target?: number; initial?: Partial<Pick<CacheInput, "policy" | "capacity">>; passed: (o: CacheOutcome) => boolean; done: (o: CacheOutcome) => string };
 
 export type PgSpec = { table: string; rows: number; query: string; indexes: string[] };
 export type PgChallenge = { id: string; title: string; brief: string; lab: PgSpec; passed: (e: Explained) => boolean; done: (e: Explained) => string };
@@ -23,6 +23,7 @@ export const CACHE_CHALLENGES: CacheChallenge[] = [
     title: "Size it for 80%",
     brief: "The model assumes 80% of reads hit. With LRU, find a size that really gets 80% on this traffic.",
     traffic: { keyspace: 100_000, skew: 1 },
+    target: 0.8, // drawn on the chart; `passed` is the check
     passed: (o) => o.input.policy === "lru" && o.result.hitRate >= 0.8,
     done: (o) => `${nf.format(o.input.capacity)} keys, ${share(o.input.capacity, o.input.keyspace)} of the keyspace, gets ${pct(o.result.hitRate)}. A cache much smaller than the data catches most reads when a few keys are popular.`,
   },
@@ -40,6 +41,7 @@ export const CACHE_CHALLENGES: CacheChallenge[] = [
     title: "Traffic with no favourites",
     brief: "Every key is equally likely now. Get the hit rate to 50%.",
     traffic: { keyspace: 100_000, skew: 0 },
+    target: 0.5,
     passed: (o) => o.result.hitRate >= 0.5,
     done: (o) => `It took ${nf.format(o.input.capacity)} keys, about half of them. With no popular keys, the hit rate is roughly the share of keys the cache holds, whatever the policy.`,
   },
