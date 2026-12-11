@@ -8,6 +8,7 @@ import { z } from "zod";
 import { COMPONENT_TYPES, ComponentType } from "@/src/contracts/components";
 import type { CanvasElement } from "../types";
 import { aliasOf } from "./aliases";
+import { keyOf } from "./candidates";
 import { isComponent, scene, type El, type Suggestion } from "./suggest";
 import { norm, unresolvedBoxes } from "./unresolved";
 
@@ -92,10 +93,13 @@ export function aiSuggestions(elements: readonly CanvasElement[], answers: Reado
   return out;
 }
 
-// The rules' cards with the model's merged in: an AI card replaces the fallback guess on its box.
-export function withAi(rules: readonly Suggestion[], ai: readonly Suggestion[]): Suggestion[] {
-  const replaced = new Set(ai.map((x) => (x as { elementId: string }).elementId));
-  return [...rules.filter((r) => !(r.kind === "node" && replaced.has(r.elementId))), ...ai];
+// The rules' cards with the model's merged in: an AI card replaces the fallback guess on its box until
+// the learner says no to it (its key in `rejected`), and then the rules' guess comes back, so a wrong
+// answer costs one tap and never hides a right card.
+export function withAi(rules: readonly Suggestion[], ai: readonly Suggestion[], rejected: ReadonlySet<string> = new Set()): Suggestion[] {
+  const live = ai.filter((x) => !rejected.has(keyOf(x)));
+  const replaced = new Set(live.map((x) => (x as { elementId: string }).elementId));
+  return [...rules.filter((r) => !(r.kind === "node" && replaced.has(r.elementId))), ...live];
 }
 
 // ---- asking, with a cache --------------------------------------------------------------------------

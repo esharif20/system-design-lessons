@@ -138,7 +138,7 @@ export function useBoardReadBack<T extends CanvasElement>({ elements, graph, ops
       clearTimeout(later);
     };
   }, [elements, interview, ran]);
-  const suggestions = useMemo(() => withAi(rules, aiSuggestions(elements, answers, rules)), [elements, answers, rules]);
+  const suggestions = useMemo(() => withAi(rules, aiSuggestions(elements, answers, rules), rejected), [elements, answers, rules, rejected]);
   const marks = useMemo(() => readBoard(elements, graph, stableOps), [elements, graph, stableOps]);
   const paths = useMemo(() => pathPreview(graph, stableOps, labelOf), [graph, stableOps, labelOf]);
   const visible = shown(suggestions, rejected, { interview, ran });

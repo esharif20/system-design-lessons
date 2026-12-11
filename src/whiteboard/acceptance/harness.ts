@@ -13,6 +13,20 @@ import { keyOf } from "../read/candidates";
 import { accept, isComponent, readCount, scene, suggest, type El, type Op, type Scene, type Suggestion } from "../read/suggest";
 import type { ComponentType } from "@/src/contracts";
 import type { Drawing, Intent } from "./intent";
+import { aiSuggestions, labelItems, withAi, type LabelAnswer, type LabelReply, type LabelRequest } from "../read/ai";
+import { norm } from "../read/unresolved";
+
+// A stand-in for /api/labels (GH-99): tests pass a mocked model, never a real one.
+export type LabelModel = (req: LabelRequest) => LabelReply;
+
+// The reader's cards, with the label model's when one is given: asked once per label, like the page.
+function cardsFor(els: readonly El[], ops: readonly Op[], model?: LabelModel, cache: Map<string, LabelAnswer> = new Map(), rejected: ReadonlySet<string> = new Set()): Suggestion[] {
+  const rules = suggest(els, { ops });
+  if (!model) return rules;
+  const ask = labelItems(els).items.filter((i) => !cache.has(norm(i.label)));
+  if (ask.length) for (const a of model({ items: ask }).answers) cache.set(norm(a.label), a);
+  return withAi(rules, aiSuggestions(els, cache, rules), rejected);
+}
 
 export type Stage = "draw→scene" | "scene→reader" | "accept→graph" | "graph→sim" | "sim→engines";
 
@@ -203,12 +217,13 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
 
 // Offers, taps and the board after them. Accepting can unlock a card (a box becomes a component, so
 // an arrow to it can now be attached), so the reader is asked again until it offers nothing new.
-export function acceptByIntent(elements: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, ops: readonly Op[], same: ReadonlyMap<string, string> = new Map()): { elements: El[]; judged: Judged[] } {
+export function acceptByIntent(elements: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, ops: readonly Op[], same: ReadonlyMap<string, string> = new Map(), model?: LabelModel): { elements: El[]; judged: Judged[] } {
   let cur = [...elements];
   const judged: Judged[] = [];
   const seen = new Set<string>();
+  const cache = new Map<string, LabelAnswer>();
   for (let round = 0; round < 8; round++) {
-    const fresh = suggest(cur, { ops }).filter((x) => !seen.has(keyOf(x)));
+    const fresh = cardsFor(cur, ops, model, cache, seen).filter((x) => !seen.has(keyOf(x)));
     if (!fresh.length) break;
     for (const x of fresh) {
       seen.add(keyOf(x));
@@ -305,7 +320,7 @@ export const MODEL_LIMITS: Record<string, string> = {
 
 export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
 
-export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean } = {}): Row {
+export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean; labels?: LabelModel } = {}): Row {
   const base = { id: d.id, scenario: d.intent.scenario, style: d.intent.style, heldOut: d.intent.heldOut, png: d.png, ...(d.generated ? { generated: true } : {}) };
   const empty: Diff = { missingNodes: [], extraNodes: [], nodeAttrs: [], missingEdges: [], extraEdges: [], edgeAttrs: [] };
   const broken = (stage: Stage, note: string): Row => ({ ...base, labels: {}, unstated: [], error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
@@ -325,7 +340,7 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
 
   // Tier 1.2: reading changes nothing by itself, and the raw board only holds palette components.
   const before = JSON.stringify(d.elements);
-  const offeredAtFirst = suggest(d.elements, { ops: sc.ops });
+  const offeredAtFirst = cardsFor(d.elements, sc.ops, opts.labels);
   const pure = JSON.stringify(d.elements) === before && JSON.stringify(accept(d.elements, [])) === before;
   const raw = canvasToGraph(d.elements.filter((e) => !(e.type === "text" && e.containerId)));
   const rawNodeEls = elementOfNode(s0);
@@ -337,7 +352,7 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   const meant = stated.intent;
   const allOps = sc.ops.map((o) => o.name);
   const firstPass = intendedGraph(meant, canon0, new Map(), allOps);
-  const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops, same);
+  const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops, same, opts.labels);
   const s1 = scene(after);
   const nodeEl = elementOfNode(s1);
   const canon1 = canonOf(s1, same);

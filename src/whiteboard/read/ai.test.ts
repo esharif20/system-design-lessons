@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasElement } from "../types";
 import { aiSuggestions, CACHE_KEY, labelItems, labelReader, withAi, type LabelAnswer } from "./ai";
-import { shown } from "./candidates";
+import { keyOf, shown } from "./candidates";
 import { accept, suggest } from "./suggest";
 
 const memory = () => {
@@ -111,5 +111,15 @@ describe("labelReader", () => {
     expect(labelReader(async () => reply, store).answers.size).toBe(0);
     store.setItem(CACHE_KEY, JSON.stringify({ brain: { label: "Brain", type: "mainframe", reason: "x" } }));
     expect(labelReader(async () => reply, store).answers.size).toBe(0);
+  });
+});
+
+describe("withAi", () => {
+  it("brings the rules' guess back once the AI card is rejected", () => {
+    const rules = suggest(board());
+    const ai = aiSuggestions(board(), answers({ label: "Brain", type: "database", reason: "x" }), rules);
+    const types = (r: ReadonlySet<string>) => withAi(rules, ai, r).filter((s) => s.kind === "node" && s.elementId === "m").map((s) => s.kind === "node" && s.type);
+    expect(types(new Set())).toEqual(["database"]);
+    expect(types(new Set([keyOf(ai[0])]))).toEqual(["app_server"]);
   });
 });
