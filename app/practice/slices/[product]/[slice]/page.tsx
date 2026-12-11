@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { loadScenario } from "@/src/content";
+import { loadHidden } from "@/src/content/hidden";
+import { sliceId } from "@/src/content/slices";
+import { ScenarioShell } from "@/src/scenario/ScenarioShell";
+import { variantId } from "@/src/scenario/variants";
+import { toView } from "@/src/scenario/view";
+import { BuildMode } from "@/src/slices/BuildMode";
+import { buildDoc } from "@/src/slices/doc";
+import { sliceHref, sliceQuery } from "@/src/slices/route";
+
+type Params = Promise<{ product: string; slice: string }>;
+type Search = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export const metadata: Metadata = { title: "Interview slice" };
+
+// GH-93: one slice at a level and seed, in interview mode (the scenario flow) or build mode (open book).
+async function Slice({ params, searchParams }: { params: Params; searchParams: Search }) {
+  const { product, slice } = await params;
+  const q = sliceQuery(await searchParams);
+  const id = variantId(sliceId(product, slice, q.level), q.seed);
+  let loaded;
+  try {
+    loaded = loadScenario(id);
+  } catch {
+    notFound();
+  }
+  const view = toView(loaded);
+  if (q.mode === "interview") return <ScenarioShell key={view.id} scenario={view} />;
+  // Build mode hands every fact to the page on purpose: it is the open-book half. Its board is kept
+  // apart from the interview's, so one mode never starts with the other's design.
+  return <BuildMode key={view.id} doc={buildDoc(loaded, loadHidden(id))} scenario={{ ...view, id: `${view.id}:build` }} interviewHref={sliceHref(product, slice, { ...q, mode: "interview" })} />;
+}
+
+// Params are runtime data, so they are read inside Suspense, as on the chapter scenario page.
+export default function SlicePage({ params, searchParams }: { params: Params; searchParams: Search }) {
+  return (
+    <Suspense fallback={<div className="grid h-screen place-items-center font-mono text-sm text-neutral-500">Loading the round</div>}>
+      <Slice params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}

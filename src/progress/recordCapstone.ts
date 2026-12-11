@@ -19,5 +19,6 @@ export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, 
 
 // A capstone judged elsewhere: model capstones are marked by their counted requirements (GH-89 §3).
 export function recordCapstoneResult(id: string, seed: number, passed: boolean): void {
-  void recordAttempt({ itemKind: "capstone", itemId: id, patternIds: CAPSTONE_PATTERNS[id] ?? [], seed, passed, ms: Math.round(performance.now()) });
+  // An interview slice (GH-93) is recorded as its own kind, so Today can tell rounds from chapter capstones.
+  void recordAttempt({ itemKind: id.startsWith("slice.") ? "slice" : "capstone", itemId: id, patternIds: CAPSTONE_PATTERNS[id] ?? [], seed, passed, ms: Math.round(performance.now()) });
 }

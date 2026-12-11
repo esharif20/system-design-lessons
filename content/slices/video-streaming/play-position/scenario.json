@@ -1,0 +1,568 @@
+{
+  "id": "slice.video-streaming.play-position",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "video-streaming",
+    "title": "Video streaming"
+  },
+  "slice": {
+    "id": "play-position",
+    "title": "Play position"
+  },
+  "title": "Play position at the evening peak",
+  "timeLimitMin": 35,
+  "briefMd": "Sunday, 21:00, our evening peak: about 20 million people are watching. Someone pauses a film on their phone and opens the TV, and the film should carry on where they stopped. Design how we save and serve the play position.",
+  "contextMd": "- The operations: **save the play position**, sent by the player while a title plays, and **resume**, read when a title starts.\n- A position is a profile id, a title id, a time in seconds and when the player sent it.\n- Accounts, profiles, billing and the video files themselves already exist.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "saves_per_s",
+      "label": "Position saves per second at the peak",
+      "unit": "saves/s"
+    },
+    {
+      "id": "resumes_per_s",
+      "label": "Resume reads per second at the peak",
+      "unit": "reads/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "evening-peak",
+      "label": "Evening peak: 10,000 saves a second in this cell",
+      "load": {
+        "rps": 10000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save_position",
+            "share": 0.996,
+            "kind": "write",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "resume",
+            "share": 0.004,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "resume_p99",
+          "kind": "p99_below",
+          "op": "resume",
+          "ms": 200
+        },
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save_position",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "slow-store",
+      "label": "The position store slows to a third of its speed for 20 seconds",
+      "load": {
+        "rps": 10000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save_position",
+            "share": 0.996,
+            "kind": "write",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "resume",
+            "share": 0.004,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "slow",
+          "factor": 3
+        }
+      ],
+      "invariants": [
+        {
+          "id": "resume_p99",
+          "kind": "p99_below",
+          "op": "resume",
+          "ms": 200
+        },
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save_position",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "one-database",
+      "rank": 1,
+      "title": "Write every save to one database",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Phones, TVs and browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 10,
+              "serviceMs": 1
+            },
+            "label": "Position service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Positions table"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Every save is a committed write, and one database waits on its log for each one. At 10,000 saves a second in the cell it is past what it can commit, so saves and resumes queue behind each other and both miss their targets. It is the design most people draw first because the data is tiny; the rate, not the size, is the problem."
+    },
+    {
+      "id": "sharded-database",
+      "rank": 2,
+      "title": "Shard the positions table by profile",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Phones, TVs and browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 10,
+              "serviceMs": 1
+            },
+            "label": "Position service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "shards": 8
+            },
+            "label": "Positions table, sharded by profile"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Eight shards spread the saves, so the evening peak passes. Every save still waits for a commit, though: when the store slows, the player's save waits with it, and at the busiest variants the slow spell pushes save latency past its target. It works, at the price of tying every save to the store's worst moment."
+    },
+    {
+      "id": "cache-and-log",
+      "rank": 3,
+      "title": "Latest position in a cache, history through a queue",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Phones, TVs and browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 10,
+              "serviceMs": 1
+            },
+            "label": "Position service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 4,
+              "hitRate": 0.97
+            },
+            "label": "Latest position per profile and title"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 24,
+              "consumers": 32
+            },
+            "label": "Save log"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 0.5
+            },
+            "label": "Writers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "cassandra",
+            "params": {
+              "shards": 2
+            },
+            "label": "Position history"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_save_cache",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "save_position"
+            ]
+          },
+          {
+            "id": "e_save_q",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "save_position"
+            ]
+          },
+          {
+            "id": "e_resume",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "resume"
+            ]
+          },
+          {
+            "id": "e_resume_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "resume"
+            ],
+            "missOf": "e_resume"
+          },
+          {
+            "id": "e_q_w",
+            "from": "queue",
+            "to": "worker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_w_db",
+            "from": "worker",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A save writes the latest position to an in-memory store and appends to a log; writers drain the log into the history store at their own pace. Resume reads the in-memory copy and falls back to the store on a miss. A slow store now shows up as queue lag, not as a slow save, which is what losing up to 10 seconds of position allows. The cost is a second copy to keep right: a stale save arriving late must not overwrite a newer one."
+    }
+  ],
+  "probes": [
+    {
+      "id": "cache-down",
+      "label": "Kill the in-memory store",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "If saves write only to the in-memory store, they fail while it is down; if they also go to the log, the history store still gets them and resume falls back to it. Decide which copy is the record and which is the convenience."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.005,
+    "noteMd": "The run is one cell, 1/200 of the service: 100,000 viewers sending 10,000 saves a second. Size your boxes for that cell. The full service is 200 such cells, so multiply the cost by 200."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: save the position while a title plays, and resume it on another device.",
+      "useCases": [
+        "Save the position while a title plays",
+        "Resume on another device"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes, and you can say what each box does for a save and for a resume."
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from save, resume, two devices at once and the Continue watching row, and say which one you will go deep on.",
+      "useCases": [
+        "Save the position while a title plays",
+        "Resume on another device",
+        "Two devices on one title at once",
+        "The Continue watching row"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes, and you name the alternative to your save path, what it costs, and why you chose yours."
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior, and the cell you run has a budget: say what you would not build to stay inside it.",
+      "useCases": [
+        "Save the position while a title plays",
+        "Resume on another device",
+        "Two devices on one title at once",
+        "The Continue watching row"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
+      "costCapUsd": 4000
+    }
+  },
+  "pairs": [
+    {
+      "id": "save-interval",
+      "a": {
+        "title": "Save every 10 seconds while playing",
+        "md": "The player sends its position on a timer, so at most 10 seconds are lost whatever happens to the device. It is 2 million writes a second at the peak."
+      },
+      "b": {
+        "title": "Save only on pause and stop",
+        "md": "The player sends a position when the viewer pauses, stops or leaves. Writes fall about a hundredfold, and one database copes. A session that ends without that event loses everything since the last one."
+      },
+      "flipFact": "f_killed",
+      "flipMd": "B is safe only when almost every session ends with a pause or stop event. Here about 1 in 5 does not, so B would lose whole sessions for a fifth of viewers.",
+      "patch": [
+        {
+          "op": "load",
+          "operation": "save_position",
+          "factor": 0.0083
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

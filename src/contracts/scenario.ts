@@ -150,11 +150,55 @@ export const Probe = z.object({
 });
 export type Probe = z.infer<typeof Probe>;
 
+// GH-93: interview slices. A slice is one 30 to 45 minute round on one data path of a product ("play
+// position" of a video service), with no book chapter. It lives in content/slices/<product>/<slice>/
+// and is played at a level (mid, senior, staff) and a seeded variant. Its id is
+// "slice.<product>.<slice>.<level>", with "@<seed>" for a variant (src/content/slices.ts).
+export const LEVELS = ["mid", "senior", "staff"] as const;
+export const Level = z.enum(LEVELS);
+export type Level = z.infer<typeof Level>;
+// Rungs of the follow-up ladder: L0 client to server, L1 a requirement, L2 the bottleneck, L3 "what
+// about B?", L4 a failure, L5 a curveball.
+export const RUNGS = ["L0", "L1", "L2", "L3", "L4", "L5"] as const;
+export const Rung = z.enum(RUNGS);
+export type Rung = z.infer<typeof Rung>;
+export const SliceLevel = z.object({
+  scopeMd: z.string().min(1), // what is in scope at this level, said before the round
+  useCases: z.array(z.string().min(1)).min(1), // the use cases in scope, the deep one first
+  rungs: z.array(Rung).min(1), // which rungs of the ladder this level climbs
+  help: z.enum(["on", "request", "off"]), // hints: offered, on request, none
+  passMd: z.string().min(1), // what passing looks like at this level
+  costCapUsd: z.number().positive().optional(), // adds a monthly_cost_below check to every test case
+});
+export type SliceLevel = z.infer<typeof SliceLevel>;
+// The sim runs a fraction of real scale (2M saves a second cannot run in a browser); the page says so.
+export const SimScale = z.object({ fraction: z.number().positive().max(1), noteMd: z.string().min(1) });
+// "What about B?" (GH-97): A against B, the fact whose value flips the choice, and the change that
+// turns a board into B. The patch works by component type, as a probe does, because every learner's
+// board has its own ids.
+export const PairPatch = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("add"), nodeType: ComponentType, between: z.tuple([ComponentType, ComponentType]), params: z.record(z.string(), z.number()).default({}) }),
+  z.object({ op: z.literal("remove"), nodeType: ComponentType }),
+  z.object({ op: z.literal("set"), nodeType: ComponentType, params: z.record(z.string(), z.number()) }),
+  z.object({ op: z.literal("load"), operation: z.string(), factor: z.number().positive() }), // scales one operation's rate
+]);
+export const Pair = z.object({
+  id: z.string().min(1),
+  a: z.object({ title: z.string().min(1), md: z.string().min(1) }),
+  b: z.object({ title: z.string().min(1), md: z.string().min(1) }),
+  flipFact: z.string().min(1), // a hidden fact id
+  flipMd: z.string().min(1), // the number that flips it, in our words
+  patch: z.array(PairPatch).default([]),
+});
+export type Pair = z.infer<typeof Pair>;
+// Public non-book sources, linked and never quoted.
+export const Source = z.object({ label: z.string().min(1), url: z.url() });
+
 export const ScenarioPublic = z
   .object({
   id: z.string(),
-  book: z.string(), // "ddia-1e"
-  chapter: z.number().int().positive(),
+  book: z.string(), // "ddia-1e"; "slices" for a slice
+  chapter: z.number().int().positive().optional(), // absent only on a slice, which has no chapter
   kind: z.enum(["classic", "ai_native"]),
   title: z.string(),
   timeLimitMin: z.number().int().positive(),
@@ -188,8 +232,21 @@ export const ScenarioPublic = z
   lab: z
     .object({ cache: z.object({ keyspace: z.number().int().min(1).max(1_000_000), skew: z.number().min(0).max(4), shiftEvery: z.number().int().positive().optional() }).optional() })
     .optional(),
+  // GH-93: slice fields, all present on a slice and absent elsewhere (checked below).
+  product: z.object({ id: z.string().min(1), title: z.string().min(1) }).optional(),
+  slice: z.object({ id: z.string().min(1), title: z.string().min(1) }).optional(),
+  level: Level.optional(), // the level this copy is played at; the loader sets it
+  levels: z.object({ mid: SliceLevel, senior: SliceLevel, staff: SliceLevel }).optional(),
+  simScale: SimScale.optional(),
+  pairs: z.array(Pair).default([]),
+  sources: z.array(Source).default([]),
 })
   .superRefine((s, ctx) => {
+    const isSlice = !!s.product;
+    if (isSlice) {
+      for (const k of ["slice", "levels", "simScale"] as const) if (!s[k]) ctx.addIssue({ code: "custom", path: [k], message: `a slice needs ${k}` });
+      if (s.chapter !== undefined) ctx.addIssue({ code: "custom", path: ["chapter"], message: "a slice has no chapter" });
+    } else if (s.chapter === undefined) ctx.addIssue({ code: "custom", path: ["chapter"], message: "a scenario needs a chapter" });
     if (s.grading === "sim" && s.testCases.length === 0) ctx.addIssue({ code: "custom", path: ["testCases"], message: "a simulator scenario needs a test case" });
     if (s.grading !== "sim" && s.probes.length > 0) ctx.addIssue({ code: "custom", path: ["probes"], message: "probes run the simulator: sim scenarios only" });
     if (s.grading !== "model") return;
@@ -249,7 +306,8 @@ export const FollowUp = z.object({
   trigger: FollowUpTrigger,
   question: z.string().min(1), // a template with the slots above
   good: z.string().min(1), // what a good answer holds; for the grader and review, never shown before submit
-  level: z.enum(["mid", "senior", "staff"]),
+  level: Level,
+  rung: Rung.optional(), // GH-93: a slice keeps the follow-ups on its level's rungs
 });
 export type FollowUp = z.infer<typeof FollowUp>;
 
@@ -269,6 +327,7 @@ export const ScenarioHidden = z.object({
         matters: z.boolean(), // counts towards the clarify score
         tag: FactTag,
         assume: z.string().optional(), // shown after Clarify when a fact that matters was never asked
+        levels: z.array(Level).optional(), // GH-93: a slice fact asked only at these levels; absent = all
       })
       .refine((f) => !f.matters || !!f.assume, { message: "a fact that matters needs an assumption" }),
   ),

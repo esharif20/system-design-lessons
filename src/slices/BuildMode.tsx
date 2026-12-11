@@ -1,0 +1,204 @@
+"use client";
+// GH-93 build mode: the open-book half of a slice. The design doc is pinned beside the board, the
+// checks are listed before the first run, every run is a version with the one before it drawn as a
+// ghost, and "Run for real" puts the board through the real engines. No session, no AI, no clock.
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatGbp, graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
+import { DesignRunButton } from "@/src/practice/lab/DesignRun";
+import { createScenarioApi } from "@/src/scenario/api";
+import { BoardScreen } from "@/src/scenario/BoardScreen";
+import { ms } from "@/src/scenario/runs";
+import { createSimClient, type SimClient } from "@/src/scenario/simClient";
+import type { ScenarioView } from "@/src/scenario/view";
+import { primary } from "@/src/ui/Button";
+import { checkLine, type BuildDoc } from "./doc";
+import { DesignDoc } from "./DesignDoc";
+import { ModeSwitch } from "./ModeSwitch";
+import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./versions";
+
+const EDGE = "px-[clamp(16px,2.5vw,40px)]";
+const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
+// The same request budget as interview mode's pass mark (src/progress/recordCapstone.ts).
+const MAX_REQUESTS = 5000;
+type PhoneTab = "doc" | "board" | "runs";
+
+function fmt(kind: string, v: number): string {
+  if (!Number.isFinite(v)) return "–";
+  if (kind === "p99_below") return ms(v);
+  if (kind === "error_rate_below") return `${+(v * 100).toFixed(2)}%`;
+  if (kind === "monthly_cost_below") return formatGbp(v);
+  return String(v);
+}
+
+// This run's numbers against each check, with the version before as a faint ghost beside them.
+function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: Version }) {
+  return (
+    <div className="grid gap-4 @3xl:grid-cols-2">
+      {doc.cases.map((tc, i) => {
+        const c = now.cases[i];
+        const g = before?.cases.find((x) => x.caseId === tc.id);
+        return (
+          <section key={tc.id} aria-label={tc.label}>
+            <h3 className="t-label flex items-baseline justify-between gap-3">
+              <span>{tc.label}</span>
+              <span className={`shrink-0 font-semibold ${c.pass ? "text-good" : "text-bad"}`}>{c.pass ? "Held" : `${c.met} of ${c.total}`}</span>
+            </h3>
+            <table className="t-ui mt-1 w-full">
+              <thead className="sr-only"><tr><th>Check</th><th>This run</th><th>Version before</th></tr></thead>
+              <tbody>
+                {tc.invariants.map((inv) => {
+                  const pass = !c.failed.includes(inv.id);
+                  return (
+                    <tr key={inv.id} className="border-t border-grid-fine">
+                      <td className="py-1.5 pe-3"><span aria-hidden className={`me-2 inline-block size-2 rounded-full ${pass ? "bg-good" : "bg-bad"}`} /><span className="sr-only">{pass ? "Met: " : "Not met: "}</span>{checkLine(inv)}</td>
+                      <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c, now.costUsd))}</td>
+                      <td className="num w-20 py-1.5 text-end text-faint">{g && before ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Versions({ list }: { list: readonly Version[] }) {
+  if (!list.length) return <p className="t-ui text-muted">No runs yet. Each run of a changed board becomes a version, listed here with what changed.</p>;
+  return (
+    <ol aria-label="Versions" className="grid">
+      {[...list].reverse().map((v) => {
+        const prev = list.find((x) => x.n === v.n - 1);
+        const diff = prev ? boardDiff(prev.graph, v.graph) : [];
+        return (
+          <li key={v.n} className="grid gap-0.5 border-b border-grid-major py-2.5 last:border-b-0">
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="t-ui font-medium">v<span className="num">{v.n}</span> <span className="t-caption num">{formatGbp(v.costUsd)} a month</span></span>
+              <span className={`t-ui shrink-0 font-semibold ${v.passed ? "text-good" : "text-bad"}`}>{v.passed ? "Held" : `${v.met} of ${v.total}`}</span>
+            </p>
+            {prev && <p className="t-caption">{diff.length ? diff.join(" · ") : "Arrows moved; same parts"}</p>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; scenario: ScenarioView; interviewHref: string }) {
+  const api = useMemo(() => createScenarioApi(), []);
+  const [graph, setGraph] = useState<DesignGraph>(EMPTY);
+  const labelOf = useRef<(id: string) => string>((id) => id);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<PhoneTab>("doc");
+  const sim = useRef<SimClient | null>(null);
+  useEffect(() => {
+    sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
+    return () => sim.current?.dispose();
+  }, []);
+
+  const onGraph = useCallback((g: DesignGraph, label: (id: string) => string) => {
+    setGraph(g);
+    labelOf.current = label;
+  }, []);
+  const port = useMemo(
+    () => ({ api, sessionId: null, estimates: {}, submitted: false, ensureSession: () => Promise.reject(new Error("Build mode keeps no session")), onSubmitted: () => {}, onGraph }),
+    [api, onGraph],
+  );
+
+  const runnable = graph.nodes.some((n) => n.type === "client") && graph.edges.length > 0;
+  async function run() {
+    if (!sim.current || !runnable) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const results: SimResult[] = [];
+      for (const tc of doc.cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
+      setVersions((list) => addVersion(list, makeVersion(0, graph, doc.cases, results)));
+      setTab("runs");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The run failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The newest version is the one on the board only if the board has not changed since.
+  const latest = versions.at(-1);
+  const before = latest ? versions.find((v) => v.n === latest.n - 1) : undefined;
+  const stale = latest !== undefined && graph.nodes.length > 0 && makeHash(graph) !== latest.hash;
+
+  const runBar = (
+    <div className={`flex shrink-0 flex-wrap items-center gap-2 border-t border-grid-major bg-paper py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] ${EDGE}`}>
+      <p className="t-caption me-auto min-w-0" aria-live="polite">
+        {error ? <span className="text-bad">{error}</span>
+          : !runnable ? "Draw a client and connect it to start running."
+          : latest ? <>v<span className="num">{latest.n}</span> {latest.passed ? "held every check" : `met ${latest.met} of ${latest.total} checks`}{stale ? ". The board has changed since." : "."}</>
+          : <>Runs <span className="num">{doc.cases.length}</span> cases, <span className="num">{doc.checks.reduce((t, c) => t + c.checks.length, 0)}</span> checks.</>}
+      </p>
+      <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />
+      <button type="button" onClick={run} disabled={busy || !runnable} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : "Run the checks"}</button>
+    </div>
+  );
+
+  const runsPane = (at: "wide" | "phone") => (
+    <div className="@container grid gap-6">
+      {latest ? (
+        <section aria-labelledby={`results-title-${at}`}>
+          <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
+          <div className="mt-3"><Results doc={doc} now={latest} before={before} /></div>
+        </section>
+      ) : null}
+      <section aria-labelledby={`versions-title-${at}`}>
+        <h2 id={`versions-title-${at}`} className="t-label text-muted">Versions</h2>
+        <div className="mt-1"><Versions list={versions} /></div>
+      </section>
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
+      <header className={`flex shrink-0 items-center gap-3 border-b border-grid-major bg-paper py-2 ${EDGE}`}>
+        <Link href="/practice/slices" className="flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline">← Slices</Link>
+        <p className="t-ui hidden min-w-0 truncate font-medium md:block">{doc.title}</p>
+        <div className="ms-auto"><ModeSwitch mode="build" interviewHref={interviewHref} buildHref="#" /></div>
+      </header>
+      {/* Phones: one pane at a time. */}
+      <div role="tablist" aria-label="Build mode" className="flex shrink-0 gap-1 border-b border-grid-major bg-paper px-3 lg:hidden">
+        {(["doc", "board", "runs"] as const).map((t) => (
+          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-11 flex-1 border-b-2 text-sm font-medium ${tab === t ? "border-accent text-ink" : "border-transparent text-muted"}`}>
+            {t === "doc" ? "Doc" : t === "board" ? "Board" : `Runs${versions.length ? ` (${versions.length})` : ""}`}
+          </button>
+        ))}
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <aside className={`${tab === "doc" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col overflow-y-auto border-e border-grid-major bg-paper p-5 lg:flex lg:w-[24rem] xl:w-[26rem]`}>
+          <DesignDoc doc={doc} />
+        </aside>
+        <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
+          <BoardScreen scenario={scenario} step="draw" port={port} />
+          {latest && (
+            <details className="hidden max-h-[45vh] shrink-0 overflow-y-auto border-t border-grid-major bg-paper lg:block" open>
+              <summary className={`t-label flex min-h-10 cursor-pointer items-center ${EDGE}`}>Results and versions</summary>
+              <div className={`pb-4 ${EDGE}`}>{runsPane("wide")}</div>
+            </details>
+          )}
+        </div>
+        <div className={`${tab === "runs" ? "block" : "hidden"} min-h-0 w-full overflow-y-auto bg-paper p-5 lg:hidden`}>{runsPane("phone")}</div>
+      </div>
+      {runBar}
+    </div>
+  );
+}
+
+function makeHash(g: DesignGraph): string {
+  try {
+    return graphHash(g);
+  } catch {
+    return "";
+  }
+}
