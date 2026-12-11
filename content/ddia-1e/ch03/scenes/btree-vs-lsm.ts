@@ -18,7 +18,7 @@ export const compareMetrics = (): Metrics => ({
   rewrites: REWRITES,
   "share.small": 0.1, // compaction's share of write bandwidth, small database (example)
   "share.big": 0.6, // and once the database has grown (example)
-  "p50.b": 2, "p50.l": 2, "p99.b": 9, "p99.l": 60, // latency in ms (example)
+  "p50.l": 2, "p99.l": 60, // LSM latency in ms while compaction runs (example)
 });
 
 const entities: Entity[] = [
@@ -166,9 +166,8 @@ export const compare: SceneSpec = {
       cells: { sst: { n: 5, lit: [0, 1, 2, 3, 4] } },
       tags: { compactor: "{share.big|pct} of disk bandwidth (example)" },
       chips: [
-        { id: "p50", label: "Median, LSM (example)", metric: "p50.l", format: "ms" },
-        { id: "p99", label: "p99, LSM (example)", metric: "p99.l", format: "ms", level: "warn" },
-        { id: "p99b", label: "p99, B-tree (example)", metric: "p99.b", format: "ms" },
+        { id: "p50", label: "LSM median, during compaction (example)", metric: "p50.l", format: "ms" },
+        { id: "p99", label: "LSM p99, during compaction (example)", metric: "p99.l", format: "ms", level: "warn" },
       ],
       whatIf: {
         label: "Compaction falls behind",

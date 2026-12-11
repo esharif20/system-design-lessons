@@ -12,8 +12,8 @@ const SST = 3; // SSTables in our example cascade
 export const lsmMetrics = (): Metrics => ({
   rps: CH3_RPS,
   "present.disk": 1, // a key in the newest SSTable: memtable miss, then one SSTable read
-  "absent.disk": SST, // a key nowhere: every SSTable is read, back to the oldest
-  "bloom.disk": 0, // every filter answers "definitely not here" (a filter can be wrong the other way)
+  "absent.disk": SST, // a key nowhere: possibly one disk read per SSTable, back to the oldest
+  "bloom.disk": 1, // two filters answer "definitely not here"; one says "maybe", so one SSTable is still read (example)
   sstables: SST,
 });
 
@@ -181,7 +181,7 @@ export const lsmEngine: SceneSpec = {
       ],
       cells: { s1: { ...full, head: 4 }, s2: { ...full, head: 4 }, s3: { ...full, head: 4 } },
       flags: [{ at: "s3", text: "Not here either", level: "warn" }],
-      chips: [{ id: "disk", label: "Disk reads (example)", metric: "absent.disk", format: "int", level: "warn" }],
+      chips: [{ id: "disk", label: "Disk reads, up to (example)", metric: "absent.disk", format: "int", level: "warn" }],
       body: [
         "To be sure a key does not exist, the engine checks the memtable and then every SSTable back to the oldest.",
         "Each check may be a disk read, so missing keys are the slow case.",
@@ -198,13 +198,14 @@ export const lsmEngine: SceneSpec = {
       show: ["reader", "mem", ...SSTS, ...BLOOMS],
       highlight: BLOOMS,
       camera: { focus: ["reader", ...BLOOMS, ...SSTS], phoneFocus: SSTS, phoneShow: [...BLOOMS, ...SSTS] },
-      links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "off" },
+      links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "active" },
       flows: [
         { link: "r-b1", op: "read", rate: "rps" },
         { link: "r-b2", op: "read", rate: "rps" },
         { link: "r-b3", op: "read", rate: "rps" },
+        { link: "b3-s3", op: "read", rate: "rps" },
       ],
-      cells: { s1: full, s2: full, s3: full, b1: clear, b2: clear, b3: clear },
+      cells: { s1: full, s2: full, s3: { ...full, head: 4 }, b1: clear, b2: clear, b3: { n: 4, lit: [0, 1, 2] } },
 
       chips: [{ id: "disk", label: "Disk reads (example)", metric: "bloom.disk", format: "int" }],
       whatIf: {
@@ -226,9 +227,9 @@ export const lsmEngine: SceneSpec = {
       },
       body: [
         "A Bloom filter is a memory-efficient structure that approximates which keys a set holds.",
-        "It can tell you a key is definitely absent, so the read skips that SSTable without touching the disk.",
+        "It can tell you a key is definitely absent, so the read skips that SSTable without touching the disk. Here one filter answers maybe, so one file is still read (example).",
       ],
-      callout: { kind: "key", text: "Filters in memory spare the disk most of the reads for keys that are not there." },
+      callout: { kind: "key", text: "Filters in memory spare the disk many reads for keys that are not there, though not every one." },
       changed: [{ sign: "+", text: "A Bloom filter in front of each SSTable" }],
     }),
     step({
