@@ -4,6 +4,7 @@
     "20 million watching / a save every 10 s = 2,000,000 saves a second at the peak.",
     "Resumes: one start per viewer about every 40 minutes (2,400 s): 20,000,000 / 2,400 = about 8,300 a second.",
     "Cell: 1/200 of the service = 100,000 viewers = 10,000 saves a second and about 42 resumes a second, so resume is 0.4% of requests.",
+    "The 21:00 case squeezes 20:45 to 21:15 into a minute: saves climb from 40% of the peak (4,000 a second in the cell) to the peak, and when a new episode drops, starts jump tenfold for 10 seconds (about 400 resumes a second in the cell).",
     "Save on pause only: about one pause or stop per viewer every 20 minutes (1,200 s) = about 16,700 a second, 0.0083 of 2,000,000.",
     "All figures are ours, for practice; none is a company figure."
   ],
