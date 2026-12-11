@@ -187,7 +187,7 @@ export const compaction: SceneSpec = {
       body: [
         "When the merge finishes, reads switch to the new segment and the old files are deleted.",
         "Twenty-four records became four: yawn 511, scratch 252, mew 1087 and purr 2114.",
-        "That is the sketch. What does a real engine still have to handle?",
+        "That is the sketch. What can go wrong in a real one?",
       ],
       callout: { kind: "key", text: "Disk use climbs with every write and drops at every merge, and reads never pause." },
       changed: [{ sign: "~", text: "Two segments replaced by one merged file" }],
