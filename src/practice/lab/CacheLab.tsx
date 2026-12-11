@@ -72,7 +72,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
   const settled = run && frame >= POINTS;
 
   return (
-    <section aria-label="Cache lab" className="rounded-[10px] border border-grid-major bg-paper">
+    <section aria-label="Cache lab" data-lab="cache" className="@container min-w-0 rounded-[10px] border border-grid-major bg-paper">
       <header className="flex items-start justify-between gap-3 border-b border-grid-major px-4 py-3">
         <div>
           <h3 className="t-title text-ink">{title}</h3>
@@ -85,8 +85,8 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
         )}
       </header>
 
-      <div className="grid gap-5 p-4 lg:grid-cols-[16rem_1fr]">
-        <div className="grid content-start gap-4">
+      <div className="grid gap-5 p-4 @3xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+        <div data-lab-controls className="grid min-w-0 content-start gap-4">
           <Choice label="Eviction policy" value={policy} onChange={setPolicy} options={POLICIES.map((p) => ({ value: p, label: POLICY_NAME[p] }))} hint={POLICY_WHY[policy]} />
           <ValueStepper
             label="Cache size"
@@ -103,7 +103,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
           <Traffic traffic={traffic} />
         </div>
 
-        <div className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
+        <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
           {state.status === "dead" || state.status === "error" ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 bg-paper p-3 text-bad">{state.message}</p>
           ) : (
@@ -191,7 +191,7 @@ function Strip({ run, frame }: { run: CacheRun | null; frame: number }) {
           <span className="ms-3 me-1 inline-block size-2.5 rounded-[2px] bg-grid-major align-middle" />miss
         </span>
       </p>
-      <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px] sm:grid-cols-[repeat(48,minmax(0,1fr))]" aria-hidden>
+      <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[3px] @md:grid-cols-[repeat(48,minmax(0,1fr))]" aria-hidden>
         {Array.from({ length: STRIP }, (_, i) => (
           <span key={i} className={`h-5 rounded-[2px] transition-colors duration-150 ${cells ? (cells[i] ? "bg-accent" : "bg-grid-major") : "animate-pulse bg-grid-fine"}`} />
         ))}
@@ -243,7 +243,7 @@ function Counters({ run, frame, before }: { run: CacheRun | null; frame: number;
   const done = run && frame >= POINTS;
   const n = (v: number) => nf.format(v);
   return (
-    <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
       <Tile label="Hit rate" hint="Reads the cache answered, after the warm-up." value={done ? pct(run.trace.result.hitRate) : "…"} now={done ? run.trace.result.hitRate : undefined} before={before?.rate} better="higher" format={pct} />
       <Tile label="Hits counted" hint="Reads that never reached the database." value={done ? n(run.trace.result.hits) : "…"} now={done ? run.trace.result.hits : undefined} before={before?.hits} better="higher" format={n} />
       <Tile label="Evictions" hint="Keys thrown out to make room." value={run ? n(ev) : "…"} now={done ? ev : undefined} before={before?.ev} better="lower" format={n} />

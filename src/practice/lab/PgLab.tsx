@@ -53,7 +53,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
   const toggle = (ddl: string) => setOn((xs) => (xs.includes(ddl) ? xs.filter((x) => x !== ddl) : [...xs, ddl]));
 
   return (
-    <section aria-label="Postgres lab" className="rounded-[10px] border border-grid-major bg-paper">
+    <section aria-label="Postgres lab" data-lab="pg" className="@container min-w-0 rounded-[10px] border border-grid-major bg-paper">
       <header className="flex items-start justify-between gap-3 border-b border-grid-major px-4 py-3">
         <div>
           <h3 className="t-title text-ink">{title}</h3>
@@ -79,8 +79,8 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
       ) : state.status === "dead" || state.status === "error" ? (
         <p role="alert" className="t-ui m-4 rounded-lg border border-bad/30 p-3 text-bad">{state.message}</p>
       ) : (
-        <div className="grid gap-5 p-4 lg:grid-cols-[20rem_1fr]">
-          <div className="grid content-start gap-4">
+        <div className="grid gap-5 p-4 @3xl:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+          <div data-lab-controls className="grid min-w-0 content-start gap-4">
             {queries && queries.length > 1 ? <Choice label="Query" value={picked} onChange={setQuery} options={queries.map((q) => ({ value: q.sql, label: q.label }))} /> : null}
             <pre className="overflow-x-auto rounded-lg bg-ink p-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-paper">{query}</pre>
             <fieldset className="grid gap-2">
@@ -105,7 +105,7 @@ export function PgLab({ lab, queries, custom = false, autoload = false, queryOf,
             {state.status === "ready" && <p className="t-caption">Postgres started and built the table in {secs(state.ms)}.</p>}
           </div>
 
-          <div className="grid min-w-0 content-start gap-4" aria-busy={running} aria-live="polite">
+          <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={running} aria-live="polite">
             {error && <p role="alert" className="t-ui text-bad">{error}</p>}
             {run ? <Result run={run} history={history} rows={lab.rows} running={running} before={before} /> : <p className="t-ui text-muted">Running EXPLAIN…</p>}
           </div>
@@ -148,7 +148,7 @@ function Result({ run, history, rows, running, before }: { run: PgRun; history: 
   const n = (v: number) => nf.format(v);
   return (
     <div className={`grid gap-4 transition-opacity duration-150 ${running ? "opacity-60" : ""}`}>
-      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
         <Tile label="Rows read" hint="Rows Postgres looked at to answer." value={n(e.rowsRead)} now={e.rowsRead} before={before?.rowsRead} format={n} />
         <Tile label="Rows returned" hint="Rows the query asked for." value={n(e.rowsReturned)} now={e.rowsReturned} before={before?.rowsReturned} better="neither" format={n} />
         <Tile label="Pages touched" hint="8 kB pages read, from the table or an index." value={n(e.pages)} now={e.pages} before={before?.pages} format={n} />
