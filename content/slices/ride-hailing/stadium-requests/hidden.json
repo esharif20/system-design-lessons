@@ -1,0 +1,238 @@
+{
+  "id": "slice.ride-hailing.stadium-requests",
+  "_arithmetic": [
+    "160,000 riders asking within 10 seconds = 16,000 ride requests a second.",
+    "While they wait, each rider's app reads the status about every 20 seconds: 160,000 / 20 = 8,000 reads a second.",
+    "Zone: one of two = 80,000 riders = 8,000 requests + 4,000 status reads = 12,000 a second.",
+    "One default database commits about 4,000 writes a second (8 connections / 2 ms), half what the zone asks, so matching on the request path falls behind.",
+    "With a queue, the backlog grows by about 4,000 a second for 10 seconds, about 40,000 requests, and drains in about 10 more.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_riders",
+      "topic": "how many people ask for a ride",
+      "answer": "About 160,000 people ask for a ride as the concert ends.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_surge",
+      "topic": "how fast the requests arrive",
+      "answer": "Nearly all of them ask within about 10 seconds of the end.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume the requests arrive within 10 seconds."
+    },
+    {
+      "id": "f_status",
+      "topic": "how often a waiting rider's app checks",
+      "answer": "A waiting rider's app reads the status about every 20 seconds.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_wait",
+      "topic": "how long a rider may wait for a match",
+      "answer": "A rider is content to wait up to a minute for a driver, if the app says it is looking.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a rider will wait a minute for a match."
+    },
+    {
+      "id": "f_drop",
+      "topic": "whether requests may be refused",
+      "answer": "Refusing a few requests is acceptable, no more than about 1 in 20. Losing one that was accepted is not.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume at most 1 in 20 may be refused and none that was accepted may be lost."
+    },
+    {
+      "id": "f_once",
+      "topic": "whether a driver can be claimed twice",
+      "answer": "Never. A claim is a write to the database that fails if the driver is already taken.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume one driver can be claimed by only one rider."
+    },
+    {
+      "id": "f_primary",
+      "topic": "whether the drivers can be split across databases",
+      "answer": "A zone's drivers are in one table on one primary database. Adding databases for other zones does not split this one.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume one primary database takes every claim in the zone."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast the app must answer",
+      "answer": "A request or a status read should be answered within 200 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 200 ms at p99."
+    },
+    {
+      "id": "f_zones",
+      "topic": "how the pickup area is divided",
+      "answer": "The stadium has two pickup zones, each with its own drivers.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_hot",
+      "topic": "whether the zones are equally busy",
+      "answer": "Usually not: one exit takes most of the crowd, so one zone can see far more than its share.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume one zone may take most of the crowd.",
+      "levels": [
+        "staff"
+      ]
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The zone you run must cost under $8,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $8,000 a month for the zone.",
+      "levels": [
+        "staff"
+      ]
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "requests_per_s",
+      "low": 12000,
+      "high": 20000
+    },
+    {
+      "id": "status_per_s",
+      "low": 6000,
+      "high": 11000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_queue",
+      "check": "Accepting a request is separated from matching it.",
+      "guide": "The request is stored in a queue or log and acknowledged; matchers consume it at their own pace.",
+      "component": "queue",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_limit",
+      "check": "Repeated taps are limited without turning away the crowd.",
+      "guide": "A per-rider limit or an idempotency key, set above the expected surge.",
+      "component": "rate_limiter",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_once",
+      "check": "A driver cannot be claimed twice, and a redelivered request is not matched twice.",
+      "guide": "The claim is a conditional write keyed by driver, and the request carries an id the matcher checks.",
+      "component": "database",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_b",
+      "check": "Names matching while the rider waits as the alternative and chooses between the two.",
+      "guide": "Says it is simpler and answers at once, and fails when requests outrun claims.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the surge worked out from the facts.",
+      "guide": "About 16,000 requests a second from 160,000 riders in 10 seconds, or the zone's 8,000, against about 4,000 claims a second.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_request",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Start with one rider. What does a ride request carry, and what comes back at once?",
+      "good": "Pickup point, destination and an id the app made; the reply says the request is held, not that a driver is coming.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 150,
+        "op": "request_ride"
+      },
+      "question": "A request took {p99} ms at p99 in {case}, against a 200 ms target. What was it waiting for?",
+      "good": "The database's claim queue; names taking the claim off the request path.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_errors",
+      "trigger": {
+        "kind": "error_rate",
+        "above": 0.01
+      },
+      "question": "{case} turned requests away. Who got an error, and what does their app do next?",
+      "good": "Says what a refused rider sees and that retries add load; back off with jitter and keep the same id.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the crowd is half as big again?",
+      "good": "That box saturates and its backlog grows; says how to add capacity or take load off it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if you matched while the rider waited? When would you choose that?",
+      "good": "Simpler and immediate; right while requests arrive more slowly than drivers can be claimed, wrong in this surge.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_lag",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "queue"
+      },
+      "question": "How long does the last rider in the queue wait, and what do you do if that is longer than they will wait?",
+      "good": "Backlog divided by the drain rate; add consumers up to what the store takes, expire stale requests, tell the rider.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_matcher_dies",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A matcher dies after claiming a driver and before telling the rider. What happens next?",
+      "good": "The request is redelivered; the matcher finds the claim by the request id and does not claim a second driver.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_hot",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "One zone gets nine tenths of the crowd. What happens to your partitions and matchers, and what would you change?",
+      "good": "A partition keyed by zone becomes the hot one; split the zone's key into smaller areas or by rider, at the cost of claim ordering.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

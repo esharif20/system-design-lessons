@@ -1,0 +1,780 @@
+{
+  "id": "slice.ride-hailing.stadium-requests",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "ride-hailing",
+    "title": "Ride hailing"
+  },
+  "slice": {
+    "id": "stadium-requests",
+    "title": "Ride requests at a stadium"
+  },
+  "title": "Everyone leaves the stadium at once",
+  "timeLimitMin": 35,
+  "briefMd": "The concert ends and about 160,000 people leave the stadium, most of them opening our app to ask for a ride. Design how we take their requests, match them with drivers and tell them what is happening.",
+  "contextMd": "- The operations: **request a ride**, which has to end with a driver claimed for that rider, and **ride status**, read while the rider waits.\n- A driver can be claimed by one rider at a time.\n- A zone's drivers are in one table on one primary database.\n- Accounts, payment, maps and driver positions already exist.",
+  "palette": [
+    "client",
+    "api_gateway",
+    "rate_limiter",
+    "load_balancer",
+    "app_server",
+    "queue",
+    "worker",
+    "cache",
+    "database"
+  ],
+  "estimates": [
+    {
+      "id": "requests_per_s",
+      "label": "Ride requests per second after the final whistle",
+      "unit": "requests/s"
+    },
+    {
+      "id": "status_per_s",
+      "label": "Status reads per second from riders waiting",
+      "unit": "reads/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "final-whistle",
+      "label": "The final whistle: 12,000 requests a second in this zone",
+      "load": {
+        "rps": 12000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.6667,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.3333,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "tap-again",
+      "label": "Riders tap again: half as much again for 3 seconds",
+      "load": {
+        "rps": 12000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.6667,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.3333,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ],
+        "burst": {
+          "atS": 4,
+          "durationS": 3,
+          "multiplier": 1.5
+        }
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 2
+    },
+    {
+      "id": "slow-store",
+      "label": "The database slows to an eighth of its speed for 4 seconds of the surge",
+      "load": {
+        "rps": 12000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.6667,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.3333,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 3,
+          "durationS": 4,
+          "kind": "slow",
+          "factor": 8
+        }
+      ],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 3
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "synchronous",
+      "rank": 1,
+      "title": "Match while the rider waits",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Riders' phones"
+          },
+          {
+            "id": "gw",
+            "type": "api_gateway",
+            "profile": "kong",
+            "params": {
+              "instances": 16
+            },
+            "label": "API gateway"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 16,
+              "serviceMs": 1
+            },
+            "label": "Ride service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.95
+            },
+            "label": "Ride status"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Rides and drivers"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_gw",
+            "from": "client",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_gw_app",
+            "from": "gw",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_match",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_status",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_status_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ],
+            "missOf": "e_status"
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The request is matched against the drivers before the reply goes back, so the rider learns the answer at once. It holds until the crowd arrives: one database claims about 4,000 drivers a second, 8,000 requests a second arrive in the zone, and every request behind the queue waits longer than the one before."
+    },
+    {
+      "id": "shed",
+      "rank": 2,
+      "title": "Turn away what the database cannot take",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Riders' phones"
+          },
+          {
+            "id": "gw",
+            "type": "api_gateway",
+            "profile": "kong",
+            "params": {
+              "instances": 16
+            },
+            "label": "API gateway"
+          },
+          {
+            "id": "limit",
+            "type": "rate_limiter",
+            "profile": "redis_token_bucket",
+            "params": {
+              "rps": 3000
+            },
+            "label": "Rate limit: 3,000 a second"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 16,
+              "serviceMs": 1
+            },
+            "label": "Ride service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.95
+            },
+            "label": "Ride status"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Rides and drivers"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_limit",
+            "from": "client",
+            "to": "limit",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_limit_gw",
+            "from": "limit",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_client_gw",
+            "from": "client",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_gw_app",
+            "from": "gw",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_match",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_status",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_status_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ],
+            "missOf": "e_status"
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A limit in front keeps the database healthy, so the riders who get through are answered quickly. Everyone else gets an error: most of the stadium is told to try again, and they do. Dropping is allowed here, but not for most of the crowd."
+    },
+    {
+      "id": "queued",
+      "rank": 3,
+      "title": "Queue the request, match behind it",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Riders' phones"
+          },
+          {
+            "id": "limit",
+            "type": "rate_limiter",
+            "profile": "redis_token_bucket",
+            "params": {
+              "rps": 60000
+            },
+            "label": "Retry limit: 60,000 a second"
+          },
+          {
+            "id": "gw",
+            "type": "api_gateway",
+            "profile": "kong",
+            "params": {
+              "instances": 16
+            },
+            "label": "API gateway"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 16,
+              "serviceMs": 1
+            },
+            "label": "Ride service"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 48,
+              "consumers": 32
+            },
+            "label": "Ride requests, by pickup zone"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 10
+            },
+            "label": "Matchers"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.95
+            },
+            "label": "Ride status"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Rides and drivers"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_limit",
+            "from": "client",
+            "to": "limit",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_limit_gw",
+            "from": "limit",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_client_gw",
+            "from": "client",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_gw_app",
+            "from": "gw",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_enqueue",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_q_w",
+            "from": "queue",
+            "to": "worker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_w_db",
+            "from": "worker",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_status",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_status_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ],
+            "missOf": "e_status"
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The request is written to a log and acknowledged, and matchers take requests from it at a pace the database can hold. A surge now shows as waiting time, not as errors: the rider sees 'finding your driver' for some seconds while the backlog drains. The costs are a second screen that polls for the answer, and a request that must not be matched twice if a matcher dies."
+    }
+  ],
+  "probes": [
+    {
+      "id": "matchers-die",
+      "label": "Lose most of the matchers",
+      "failures": [
+        {
+          "nodeId": "worker",
+          "nodeType": "worker",
+          "atS": 3,
+          "durationS": 4,
+          "kind": "down",
+          "instances": 7
+        }
+      ],
+      "lessonMd": "With a queue in front, losing matchers makes riders wait longer and loses no request. Without one, the requests in flight are gone. Say how a request half-matched when a matcher dies is picked up again."
+    },
+    {
+      "id": "cache-down",
+      "label": "Kill the status cache",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 3,
+          "durationS": 4,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With the cache gone every status read lands on the database that is also claiming drivers. Decide what a waiting rider is shown then, and whether status can be pushed to them instead of read."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.5,
+    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders sending 12,000 requests a second. Size your boxes for that zone. The cost counts the surge as if it lasted all month, so multiply and compare rather than read it as a bill."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: request a ride, and show the rider what is happening.",
+      "useCases": [
+        "Request a ride",
+        "Show ride status"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes, and you can say what each box does for a request and for a status read."
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from request, status, claiming a driver and cancelling, and say which one you will go deep on.",
+      "useCases": [
+        "Request a ride",
+        "Claim one driver for one rider",
+        "Show ride status",
+        "Cancel while waiting"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes, and you name the alternative to your request path, what it costs, and why you chose yours."
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior, and the zone you run has a budget: say what you would not build, and what happens when one zone is far busier than the other.",
+      "useCases": [
+        "Request a ride",
+        "Claim one driver for one rider",
+        "Show ride status",
+        "Cancel while waiting"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how long the backlog takes to drain, and what a single hot zone does to it.",
+      "costCapUsd": 8000
+    }
+  },
+  "pairs": [
+    {
+      "id": "match-path",
+      "a": {
+        "title": "Queue the request and match behind it",
+        "md": "The rider gets an acknowledgement at once and an answer a few seconds later. The matchers work at the database's pace, whatever the crowd does."
+      },
+      "b": {
+        "title": "Match while the rider waits",
+        "md": "No queue and no polling: the reply carries the driver. Fewer moving parts, and the right answer on an ordinary evening."
+      },
+      "flipFact": "f_surge",
+      "flipMd": "B is right while requests arrive more slowly than drivers can be claimed. Here a zone sees 8,000 a second against about 4,000 claims a second, so with B the wait grows without limit and requests fail.",
+      "patch": [
+        {
+          "op": "remove",
+          "nodeType": "queue"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: Uber problem breakdown",
+      "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/uber"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

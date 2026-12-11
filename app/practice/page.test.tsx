@@ -106,7 +106,10 @@ describe("/practice", () => {
     expect(ticket.textContent).toContain("Ticketing");
     expect(ticket.textContent).toContain("Solved");
     expect(play.textContent).toContain("Tried");
-    expect(play.getAttribute("aria-current")).toBe("step");
+    // The outline goes on one card: the first in the row not yet solved.
+    const outlined = within(row).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "step");
+    expect(outlined).toHaveLength(1);
+    expect(outlined[0].textContent).not.toContain("Solved");
     expect(ticket.querySelectorAll("svg path").length).toBeGreaterThan(1);
   });
 
