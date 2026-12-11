@@ -1,4 +1,5 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 // The Practice index: what to do next, the pattern path, and every problem with its status. Filters
 // live in the URL; progress comes from this browser and, signed in, from the server once a visit.
 import Link from "next/link";
@@ -148,7 +149,7 @@ function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Fil
               className="mx-0 mb-0 mt-auto max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-paper p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40"
             >
               <CatalogueFilters rows={rows} filter={filter} set={set} />
-              <button type="button" onClick={() => setSheet(false)} className="t-ui mt-4 min-h-11 w-full rounded-lg bg-ink font-semibold text-paper">
+              <button type="button" onClick={() => setSheet(false)} className={primary("md", "mt-4 w-full")}>
                 Show <span className="num">{shown.length}</span> {shown.length === 1 ? "problem" : "problems"}
               </button>
             </dialog>

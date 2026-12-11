@@ -1,4 +1,6 @@
 "use client";
+import { Listbox } from "@/src/ui/Listbox";
+import { primary } from "@/src/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { BreakIt } from "./BreakIt";
@@ -120,14 +122,12 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const row = (p: LocalPrediction | undefined | null) => p && <GuessRow p={p} labelOf={labelOf} onWhy={(why) => remember({ ...p, why })} />;
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
-    <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t border-[#004add] bg-white p-4">
+    <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t-2 border-ink bg-paper p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <select aria-label="Test case" value={caseId} onChange={(e) => { setCaseId(e.target.value); setState(null); setRefusal(null); onBottleneck(null); }} className="w-full min-w-0 max-w-full border border-neutral-300 bg-white px-2 py-2 text-base sm:w-0 sm:min-w-40 sm:flex-1 sm:py-1.5 sm:text-sm">
-          {scenario.testCases.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-        </select>
+        <Listbox label="Test case" className="w-full sm:w-0 sm:min-w-40 sm:flex-1" value={caseId} onChange={(v) => { setCaseId(v); setState(null); setRefusal(null); onBottleneck(null); }} options={scenario.testCases.map((t) => ({ value: t.id, label: t.label }))} />
         <div className="flex gap-3 sm:contents">
-          <button type="button" onClick={run} disabled={busy || asking !== null} className="min-h-11 flex-1 bg-[#004add] px-4 py-2 text-base text-white disabled:opacity-50 sm:flex-none sm:py-1.5 sm:text-sm">{busy ? "Running" : "Run my design"}</button>
-          <button type="button" aria-expanded={open} aria-controls="run-results-body" onClick={() => show(!open)} className="min-h-11 shrink-0 border border-neutral-300 bg-white px-3 text-sm text-[#004add] sm:min-h-9 sm:pointer-coarse:min-h-11">{open ? "Hide results" : "Show results"}</button>
+          <button type="button" onClick={run} disabled={busy || asking !== null} className={primary("md", "flex-1 sm:flex-none")}>{busy ? "Running" : "Run my design"}</button>
+          <button type="button" aria-expanded={open} aria-controls="run-results-body" onClick={() => show(!open)} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-3 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink sm:min-h-10 sm:pointer-coarse:min-h-11">{open ? "Hide results" : "Show results"}</button>
         </div>
       </div>
       {!open && state && <Verdict mine={state.mine} />}

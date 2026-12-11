@@ -90,9 +90,9 @@ it("asks for two guesses before a design's first run, compares them after, and a
   expect((screen.getByRole("button", { name: "Run my design" }) as HTMLButtonElement).disabled).toBe(true);
   const form = screen.getByRole("form", { name: /two quick guesses/ });
   expect(within(form).getByText(/p99 for home timeline/)).toBeTruthy();
-  const pick = within(form).getByRole("combobox", { name: /strain first/ });
-  expect(within(pick).queryByRole("option", { name: /client/ })).toBeNull();
-  fireEvent.change(pick, { target: { value: "lb" } });
+  fireEvent.click(within(form).getByRole("button", { name: /strain first/ }));
+  expect(within(form).queryByRole("option", { name: /client/ })).toBeNull();
+  fireEvent.click(within(form).getByRole("option", { name: "[lb]" }));
   fireEvent.change(within(form).getByRole("slider"), { target: { value: "1" } }); // 10 s: far off
   fireEvent.click(within(form).getByRole("button", { name: "Run with my guess" }));
   const row = await screen.findByRole("group", { name: "Your guess against the run" });
@@ -117,7 +117,8 @@ it("asks the same guesses before a probe and shows them inside its result", asyn
   fireEvent.click(await screen.findByRole("button", { name: /Kill the cache/ }));
   const form = await screen.findByRole("form", { name: /Before "Kill the cache"/ });
   expect((screen.getByRole("button", { name: /Cold cache/ }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.change(within(form).getByRole("combobox"), { target: { value: "cache" } });
+  fireEvent.click(within(form).getByRole("button", { name: /strain first/ }));
+  fireEvent.click(within(form).getByRole("option", { name: "cache" }));
   fireEvent.click(within(form).getByRole("button", { name: "Run with my guess" }));
   const table = await screen.findByRole("table", { name: /Kill the cache/ });
   expect(within(table.closest("details")!).getByRole("group", { name: "Your guess against the run" })).toBeTruthy();

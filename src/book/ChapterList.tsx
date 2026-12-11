@@ -71,7 +71,7 @@ export function ChapterList({ chapters }: { chapters: ChapterCard[] }) {
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted">
-                A step-by-step lesson and <span className="num font-medium text-ink">{c.scenarios}</span> practice {c.scenarios === 1 ? "scenario" : "scenarios"}
+                {c.scenarios > 0 ? <>A step-by-step lesson and <span className="num font-medium text-ink">{c.scenarios}</span> practice {c.scenarios === 1 ? "scenario" : "scenarios"}</> : "A step-by-step lesson"}
               </span>
               <span className="font-semibold text-accent transition-transform group-hover:translate-x-0.5">
                 Open chapter <span aria-hidden="true">→</span>

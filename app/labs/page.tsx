@@ -12,7 +12,10 @@ export default function LabsPage() {
           <p className="t-lede max-w-[62ch]">The simulator models how long things take. These labs run the real algorithms on your machine and count what they do: which keys a cache keeps, which rows Postgres reads.</p>
           <p className="t-caption">The real algorithm, on your machine; not real Redis, and not a database server.</p>
         </header>
-        <LabsIndex />
+        {/* Phones: the challenge tabs scroll sideways, so their right edge fades to say there is more. */}
+        <div className="max-sm:[&_[role=tablist]]:pe-8 max-sm:[&_[role=tablist]]:[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]">
+          <LabsIndex />
+        </div>
       </div>
     </main>
   );

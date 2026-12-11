@@ -1,4 +1,5 @@
 "use client";
+import { primary } from "@/src/ui/Button";
 
 import { CoverImage } from "@/src/ui/CoverImage";
 import Link from "next/link";
@@ -114,7 +115,7 @@ export function BookSidebar({
         {continueHref && (
           <Link
             href={continueHref}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-accent px-5 py-2.5 text-sm font-semibold text-paper shadow-[2px_2px_0_0_#14181f] transition-[background-color,transform] hover:bg-accent-hover active:translate-y-px"
+            className={primary("md", "w-full")}
           >
             <span>{ctaLabel}</span>
             <span aria-hidden="true">→</span>
