@@ -125,32 +125,45 @@ export type LabelReader = { answers: Map<string, LabelAnswer>; off: boolean; rea
 export function labelReader(post: (body: LabelRequest) => Promise<unknown>, store: Store | null): LabelReader {
   // A label the model left out is not asked about again on this page.
   const tried = new Set<string>();
+  // Labels whose call is still running: a read while one is out waits for it instead of asking again
+  // (GH-99 review), so an edit during a slow reply costs nothing.
+  const pending = new Map<string, Promise<void>>();
+
+  async function ask(items: LabelRequest["items"]) {
+    let reply: LabelReply | null = null;
+    try {
+      const parsed = LabelReply.safeParse(await post({ items }));
+      reply = parsed.success ? parsed.data : null;
+    } catch {
+      reply = null;
+    }
+    const asked = new Set(items.map((i) => norm(i.label)));
+    for (const k of asked) tried.add(k);
+    if (!reply) {
+      r.off = true;
+      return;
+    }
+    for (const a of reply.answers) if (asked.has(norm(a.label))) r.answers.set(norm(a.label), a);
+    try {
+      store?.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries([...r.answers].slice(-CACHE_MAX))));
+    } catch {
+      // A full or blocked store only loses the cache across reloads.
+    }
+  }
+
   const r: LabelReader = {
     answers: readCache(store),
     off: false,
     async read(elements) {
-      const { items } = labelItems(elements);
-      const ask = items.filter((i) => !r.answers.has(norm(i.label)) && !tried.has(norm(i.label)));
-      if (!ask.length || r.off) return r.answers;
-      let reply: LabelReply | null = null;
-      try {
-        const parsed = LabelReply.safeParse(await post({ items: ask }));
-        reply = parsed.success ? parsed.data : null;
-      } catch {
-        reply = null;
+      const keys = labelItems(elements).items.map((i) => ({ i, k: norm(i.label) }));
+      const fresh = r.off ? [] : keys.filter(({ k }) => !r.answers.has(k) && !tried.has(k) && !pending.has(k));
+      if (fresh.length) {
+        const call = ask(fresh.map(({ i }) => i)).finally(() => {
+          for (const { k } of fresh) pending.delete(k);
+        });
+        for (const { k } of fresh) pending.set(k, call);
       }
-      if (!reply) {
-        r.off = true;
-        return r.answers;
-      }
-      const asked = new Set(ask.map((i) => norm(i.label)));
-      for (const k of asked) tried.add(k);
-      for (const a of reply.answers) if (asked.has(norm(a.label))) r.answers.set(norm(a.label), a);
-      try {
-        store?.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries([...r.answers].slice(-CACHE_MAX))));
-      } catch {
-        // A full or blocked store only loses the cache across reloads.
-      }
+      await Promise.all(new Set(keys.flatMap(({ k }) => (pending.has(k) ? [pending.get(k)!] : []))));
       return r.answers;
     },
   };

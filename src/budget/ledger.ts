@@ -1,13 +1,13 @@
 // The spend ledger: reserve the worst case before a model call, settle the exact cost after it.
 import { randomUUID } from "node:crypto";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import { ApiFailure } from "@/src/auth/errors";
 import type { Db } from "@/src/db";
 import { ledger } from "@/src/db/schema";
 import { checkAlerts, type Mailer } from "./alerts";
 import { BUDGET, type BudgetLimits } from "./budget.config";
 import { costMicros, type Usage } from "./prices";
-import { spendMicros } from "./spend";
+import { dayStart, spendMicros } from "./spend";
 
 export { dayKey, monthKey, spendMicros } from "./spend";
 
@@ -17,6 +17,9 @@ export type ReserveInput = {
   purpose: "clarify" | "review" | "grade" | "ask" | "tutor" | "labels"; // a book ingest uses admitIngest and recordIngest
   model: string;
   worstCaseMicros: number;
+  // Calls of this purpose a person may make in a UTC day, counted under the ledger lock so parallel
+  // requests cannot all pass (GH-99 review). The owner is not limited.
+  perPersonDaily?: number;
 };
 export type LedgerDeps = { db: Db; mailer: Mailer; now?: () => Date; limits?: BudgetLimits; alertTimeoutMs?: number };
 
@@ -30,8 +33,8 @@ const LEDGER_LOCK = 7_007_001;
 // call that was killed before it could settle.
 const ORPHAN_AFTER_MS = 10 * 60_000;
 
-// Admits the call or throws ApiFailure: budget_exhausted at the monthly cap, global_cap at the daily
-// cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone.
+// Admits the call or throws ApiFailure: daily_limit at a per-person limit, budget_exhausted at the
+// monthly cap, global_cap at the daily cap. The owner is exempt from the monthly cap only (ADR 0007); the £1 daily cap holds for everyone.
 export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ id: string }> {
   const now = deps.now?.() ?? new Date();
   const limits = deps.limits ?? BUDGET;
@@ -46,6 +49,13 @@ export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ 
         .update(ledger)
         .set({ status: "settled", costMicros: sql`${ledger.reservedMicros}`, usage: { orphaned: true }, settledAt: now })
         .where(and(eq(ledger.status, "reserved"), lt(ledger.createdAt, new Date(now.getTime() - ORPHAN_AFTER_MS))));
+      if (input.perPersonDaily !== undefined && input.userId && !input.owner) {
+        const [mine] = await tx
+          .select({ n: count() })
+          .from(ledger)
+          .where(and(eq(ledger.userId, input.userId), eq(ledger.purpose, input.purpose), gte(ledger.createdAt, dayStart(now))));
+        if (mine.n >= input.perPersonDaily) return { refused: "daily_limit" as const };
+      }
       const spent = await spendMicros(tx, now);
       if (!input.owner && spent.month + worst > limits.monthlyCapMicros) return { refused: "budget_exhausted" as const };
       if (spent.day + worst > limits.dailyCapMicros) return { refused: "global_cap" as const };
@@ -57,6 +67,7 @@ export async function reserve(deps: LedgerDeps, input: ReserveInput): Promise<{ 
   );
 
   if ("refused" in outcome) {
+    if (outcome.refused === "daily_limit") throw new ApiFailure("daily_limit", `You've reached today's limit of ${input.perPersonDaily}. It resets at midnight UTC.`);
     if (outcome.refused === "budget_exhausted") {
       await checkAlerts(deps.db, deps.mailer, limits, now, true, deps.alertTimeoutMs);
       throw new ApiFailure("budget_exhausted", "This month's AI budget is used up. The AI features are off until next month.");

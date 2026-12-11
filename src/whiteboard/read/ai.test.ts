@@ -105,6 +105,18 @@ describe("labelReader", () => {
     }
   });
 
+  it("does not ask again about a label whose answer is still on its way", async () => {
+    let answer!: (v: unknown) => void;
+    const post = vi.fn(() => new Promise((res) => (answer = res)));
+    const r = labelReader(post, memory());
+    const first = r.read(board());
+    const second = r.read(board()); // the learner moved a box while the first call ran
+    answer(reply);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect((await second).get("brain")?.type).toBe("worker");
+    expect((await first).get("brain")?.type).toBe("worker");
+  });
+
   it("ignores a corrupt cache", async () => {
     const store = memory();
     store.setItem(CACHE_KEY, "{not json");
