@@ -83,6 +83,53 @@ describe("chapter 3 lesson", () => {
   });
 });
 
+// The faithfulness audit (10 Dec 2026): hedges the book keeps, claims it never makes, and the
+// skipped examples worth adding. Each needle is a fix, so a later edit cannot quietly undo it.
+const step = (id: string) => steps.find((s) => s.id === id)!;
+const all = (id: string) => { const s = step(id); return [s.scene, s.text, s.key, s.book].join(" "); };
+describe("chapter 3 audit fixes", () => {
+  it("drops the claims the book does not make", () => {
+    for (const bad of [/superseded by one in a newer/, /steadily more competitive/, /might look simpler/, /indexes on those columns/, /with no branches/,
+      /cuts disk seeks or levels/, /stop missing keys/, /will not vanish/, /nothing slows the incoming/, /averages of both engines/, /Most warehouses/,
+      /helps with all of these/, /also never reads its disk/, /no pointers, only/]) expect(md).not.toMatch(bad);
+  });
+
+  it("keeps the book's hedges", () => {
+    const want: [string, RegExp][] = [
+      ["1.1", /Many real databases also keep such a \*\*log\*\*/], ["1.2", /Well-chosen indexes speed up reads/], ["3.3", /usually vary in length/],
+      ["3.5", /many missing-key lookups/], ["3.5", /possibly one disk read each/], ["5.3", /typically/], ["5.3", /unlikely to disappear/],
+      ["6.5", /may never need to read its disk/], ["7.1", /usually scans/], ["7.2", /usual expectation/], ["7.3", /Many warehouses/],
+      ["8.1", /typically store each document/], ["8.4", /few distinct values compresses/], ["8.4", /normally has no pointers/], ["9.1", /may see huge numbers/],
+    ];
+    for (const [id, needle] of want) expect(all(id), id).toMatch(needle);
+  });
+
+  it("dates the 2017 product claims in the steps themselves", () => {
+    for (const id of ["4.5", "7.2", "7.3", "8.5", "9.1"]) expect(step(id).book, id).toMatch(/2017/);
+  });
+
+  it("names the chapter opening where step 1.1 draws on it", () => {
+    expect(step("1.1").book).toMatch(/From the chapter opening/);
+    expect(step("7.1").book).toMatch(/late 1980s/);
+    expect(step("7.2").text).not.toMatch(/late 1980s/);
+  });
+
+  it("adds the skipped examples the audit names", () => {
+    expect(step("2.1").text).toMatch(/dictionary/); // S2
+    expect(step("2.2").text).toMatch(/shrinks? segments/); // S3
+    expect(all("7.3")).toMatch(/Aquarium deal/); expect(all("7.3")).toMatch(/Bob/); // S5
+    expect(step("8.6").book).toMatch(/SUM query/); // S9
+  });
+
+  it("fixes the term definitions the audit flags", () => {
+    const def = (t: string) => terms.find((x) => x.term === t)!.definitionMd;
+    expect(def("index")).toMatch(/well-chosen/i);
+    expect(def("secondary index")).toMatch(/need not be unique/);
+    expect(def("compaction")).toMatch(/can merge several segments/);
+    expect(def("run-length encoding")).toMatch(/sorted columns/);
+  });
+});
+
 describe("chapter 3 terms", () => {
   it("parse, and cite chapter 3 by a real section and page", () => {
     expect(() => Terms.parse(terms)).not.toThrow();
