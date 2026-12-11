@@ -62,3 +62,25 @@ describe.each([1, 2])("chapter %i at 390px", (n) => {
     }
   }, 300_000);
 });
+
+// A long flag on a crowded phone stage once made label placement flip between two layouts for ever
+// (React's "Maximum update depth exceeded"). Placement must settle, or give up, after a few passes.
+describe("a long flag at 390px", () => {
+  it("settles without an update loop", () => {
+    const chapter = "ddia-1e/1";
+    const sections = parseLesson(readFileSync("content/ddia-1e/ch01/lesson.md", "utf8"));
+    const block = CHAPTERS[chapter].blocks.find((b) => b.scene.id === "reliability")!;
+    const step = block.scene.steps.find((s) => s.id === "failure")!;
+    const was = step.flags;
+    step.flags = [...(was ?? []).filter((f) => f.at !== "lb"), { at: "lb", text: "Failure: {load.err.1|pct} of requests get errors", level: "bad", when: "load.failing.1" }];
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.map(String).join(" ").slice(0, 200)); });
+    try {
+      render(<ChapterLesson chapter={chapter} sections={sections} terms={loadTerms("ddia-1e", 1)} title="Chapter 1" startAt="reliability-failure" />);
+      expect(errors).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      step.flags = was;
+    }
+  });
+});
