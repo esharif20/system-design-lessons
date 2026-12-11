@@ -80,7 +80,7 @@ export type SubmitPort = {
 // `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
 // starts as a labelled rail and the details panel stays folded until something is selected. The
 // person's saved panel preference is neither read nor changed.
-export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0 }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number }) {
+export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0 }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -165,6 +165,13 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     if (compact && (seen.selection !== selection || seen.entity !== entity)) setPanels((p) => ({ ...p, inspector: !(selection || entity) }));
     setSeen({ selection, entity, step });
   }
+  // The host bumps `refit` when it changes the board's size, so the design is brought back into view
+  // once Excalidraw has measured the new one. A hidden board has no size to fit.
+  useEffect(() => {
+    if (!refit) return;
+    const t = setTimeout(() => { if (boardRef.current?.clientWidth) handle.current?.overview(0.5); }, 150);
+    return () => clearTimeout(t);
+  }, [refit]);
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
