@@ -96,7 +96,8 @@ function outGroups(edges: GraphEdge[], from: string, op: string): GraphEdge[][] 
   return orders.map((o) => mine.filter((e) => (e.order ?? 0) === o));
 }
 
-export type RunOptions = { traffic?: CacheTraffic; fault?: DesignFault; requests?: number; policy?: Partial<Record<string, Policy>> };
+// onProgress: 0 to 1, about twenty times over the walk (the first 70%), then after each model run.
+export type RunOptions = { traffic?: CacheTraffic; fault?: DesignFault; requests?: number; policy?: Partial<Record<string, Policy>>; onProgress?: (share: number) => void };
 
 export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number, opts: RunOptions = {}): DesignRun {
   const traffic: Traffic = opts.traffic ? { ...opts.traffic, assumed: false } : { ...DEFAULT_TRAFFIC, assumed: true };
@@ -155,7 +156,9 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const starts = clients.length ? clients : graph.nodes.filter((n) => !graph.edges.some((e) => e.to === n.id)).slice(0, 1);
   if (!starts.length) notes.push("No client on the board, so nothing sends requests.");
 
+  const step = Math.max(1, Math.floor(N / 20));
   for (let i = 0; i < N; i++) {
+    if (opts.onProgress && i % step === 0) opts.onProgress((0.7 * i) / N);
     const measured = i >= warm;
     const phase = fault && i >= faultFrom ? 1 : 0;
     let u = pickOp();
@@ -266,8 +269,11 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
       return cr ? { ...n, params: { ...n.params, hitRate: roundRate(cr.hitRate) } } : n;
     }),
   };
+  opts.onProgress?.(0.7);
   const model = simulate(graph, tc, { seed });
+  opts.onProgress?.(0.85);
   const measuredResult = simulate(measuredGraph, tc, { seed });
+  opts.onProgress?.(1);
 
   const edgeRates = (p: number) => Object.fromEntries(graph.edges.map((e) => [e.id, rate(p, edgeCounts[p].get(e.id) ?? 0)]));
   return { seed, requests: N, rps, traffic, fault, nodes, edges: edgeRates(finalPhase), edgesBefore: edgeRates(0), model, measured: measuredResult, notes };

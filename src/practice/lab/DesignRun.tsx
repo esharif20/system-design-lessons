@@ -4,10 +4,10 @@
 // measured, node by node. A learning view: nothing here changes the board or the grade.
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@/src/scene/scene.css";
-import type { DesignGraph, TestCase } from "@/src/contracts";
+import type { DesignGraph, Probe, TestCase } from "@/src/contracts";
 import type { CacheTraffic } from "@/src/labs/measured";
 import { designFrame } from "@/src/labs/design/replay";
-import { FAULT_AT, faultChoices, findings, QUEUE_SECONDS, type DesignFault, type DesignRun } from "@/src/labs/design/run";
+import { FAULT_AT, faultChoices, faultFromProbe, findings, QUEUE_SECONDS, type DesignFault, type DesignRun } from "@/src/labs/design/run";
 import { Scene } from "@/src/scene/Scene";
 import { layout } from "@/src/scenario/breakScene";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
@@ -18,11 +18,24 @@ const PLAY_MS = 6000;
 const BTN = "min-h-11 rounded-lg border border-grid-major bg-paper px-3 text-sm font-medium transition-colors duration-150 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none";
 const LEVEL = { ok: "text-ink", warn: "text-[#9a3412]", bad: "text-bad" } as const;
 
+type Probes = readonly Pick<Probe, "id" | "label" | "failures" | "burst">[];
+
+// The faults on offer: the scenario's own Break it probes where they fit this board, else a kill, a
+// spike and a slow database picked from it.
+export function faultsFor(graph: DesignGraph, probes: Probes | undefined, labelOf: (id: string) => string) {
+  const fromProbes = (probes ?? []).flatMap((p) => {
+    const fault = faultFromProbe(graph, p);
+    return fault ? [{ id: p.id, label: p.label, fault }] : [];
+  });
+  return fromProbes.length ? fromProbes : faultChoices(graph, labelOf);
+}
+
 export const canRunForReal = (graph: DesignGraph) => graph.nodes.some((n) => n.type === "client") && graph.edges.length > 0;
 
 // The button beside Run, and the dialog it opens.
-export function DesignRunButton({ graph, testCases, traffic, seed = 1, labelOf, disabled }: {
+export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, labelOf, disabled }: {
   graph: DesignGraph;
+  probes?: Probes;
   testCases: readonly TestCase[];
   traffic?: CacheTraffic;
   seed?: number;
@@ -53,30 +66,37 @@ export function DesignRunButton({ graph, testCases, traffic, seed = 1, labelOf, 
         aria-label="Your design on real engines"
         className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
       >
-        {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
+        {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} probes={probes} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
       </dialog>
     </>
   );
 }
 
-export function DesignRunPanel({ graph, testCases, traffic, seed = 1, labelOf = (id) => id, onClose }: {
+export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, labelOf = (id) => id, onClose }: {
   graph: DesignGraph;
+  probes?: Probes;
   testCases: readonly TestCase[];
   traffic?: CacheTraffic;
   seed?: number;
   labelOf?: (id: string) => string;
   onClose?: () => void;
 }) {
-  const choices = useMemo(() => faultChoices(graph, labelOf), [graph, labelOf]);
+  // The board as it was when the dialog opened: later edits behind the dialog must not restart the
+  // run (each restart drops the reply it was waiting for).
+  const [snap] = useState(graph);
+  const choices = useMemo(() => faultsFor(snap, probes, labelOf), [snap, probes, labelOf]);
   const [caseId, setCaseId] = useState(testCases[0]?.id ?? "");
   const [faultId, setFaultId] = useState<string>("none");
-  const testCase = testCases.find((t) => t.id === caseId) ?? testCases[0];
-  const fault: DesignFault | undefined = choices.find((c) => c.id === faultId)?.fault;
-  const { state, run, start } = useDesignRun();
+  const { state, run, start, retry } = useDesignRun();
+  const latest = useRef({ choices, testCases, traffic });
+  latest.current = { choices, testCases, traffic };
 
   useEffect(() => {
-    if (testCase) start(graph, testCase, seed, { traffic, fault });
-  }, [graph, testCase, seed, traffic, fault, start]);
+    const { choices, testCases, traffic } = latest.current;
+    const testCase = testCases.find((t) => t.id === caseId) ?? testCases[0];
+    const fault: DesignFault | undefined = choices.find((c) => c.id === faultId)?.fault;
+    if (testCase) start(snap, testCase, seed, { traffic, fault });
+  }, [snap, caseId, faultId, seed, start]);
 
   return (
     <div className="grid gap-5 bg-paper p-5 sm:p-6" data-design-run>
@@ -102,13 +122,16 @@ export function DesignRunPanel({ graph, testCases, traffic, seed = 1, labelOf = 
           describe={false}
         />
       </div>
-      {state.status === "error" || state.status === "dead" ? (
-        <p role="alert" className="t-ui text-bad">{state.message}</p>
+      {state.status === "error" ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <p className="t-ui text-bad">{state.message}</p>
+          <button type="button" onClick={retry} className={BTN}>Try again</button>
+        </div>
       ) : !run ? (
-        <p role="status" className="t-ui text-muted">Running {Number(100_000).toLocaleString("en-GB")} requests through your design…</p>
+        <Progress share={state.status === "running" ? state.progress : 0} />
       ) : (
         <div className={`grid gap-5 transition-opacity duration-200 motion-reduce:transition-none ${state.status === "running" ? "opacity-60" : ""}`} aria-busy={state.status === "running"}>
-          <DesignReplay key={`${caseId}:${faultId}`} graph={graph} run={run} labelOf={labelOf} />
+          <DesignReplay key={`${caseId}:${faultId}`} graph={snap} run={run} labelOf={labelOf} />
           <Findings run={run} labelOf={labelOf} />
           <Latency run={run} />
           {run.notes.length > 0 && (
@@ -118,6 +141,19 @@ export function DesignRunPanel({ graph, testCases, traffic, seed = 1, labelOf = 
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// A thin bar while the walk runs: the first run of a panel has nothing else to show.
+function Progress({ share }: { share: number }) {
+  const n = Math.round(share * 100);
+  return (
+    <div role="status" className="grid max-w-md gap-2">
+      <p className="t-ui text-muted">Running {(100_000).toLocaleString("en-GB")} requests through your design…</p>
+      <div role="progressbar" aria-label="Run progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n} className="h-1.5 overflow-hidden rounded-full bg-grid-major">
+        <div className="h-full origin-left bg-accent transition-transform duration-150 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${share})` }} />
+      </div>
     </div>
   );
 }
