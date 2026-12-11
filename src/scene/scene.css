@@ -826,3 +826,10 @@ details.scn-book[open] > summary.scn-book-label { margin-bottom: 4px; }
   /* Opaque, above the stage, and only ever over the page's end: the stage stops at 45svh. */
   .scn-bottombar { background: var(--paper); z-index: 45; }
 }
+
+/* Neon labs #5: a pane with more below fades over its last 24px, so a line cut by the fold reads as
+   "scroll for more" rather than a clipped page. useMoreBelow sets data-more only while that is true. */
+.scn-panel-body[data-more],
+.scn-tree-inner[data-more] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}

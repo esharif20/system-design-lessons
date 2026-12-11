@@ -29,6 +29,7 @@ import { TimeBars } from "./TimeBars";
 import { legendOps } from "./legend";
 import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, StepState } from "./types";
+import { useMoreBelow } from "./useMoreBelow";
 import "./scene.css";
 
 const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Recap" } as const;
@@ -156,6 +157,9 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   startAt?: string;
 }) {
   const outline = CHAPTERS[chapter];
+  // Neon labs #5: the step text and the chapter tree fade at the foot while more sits below.
+  const panelMore = useMoreBelow<HTMLDivElement>();
+  const treeMore = useMoreBelow<HTMLElement>();
   const items = useMemo(() => chapterItems(sections, outline.blocks), [sections, outline]);
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const isPhone = useMedia("(max-width: 639px)");
@@ -310,7 +314,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
     <MotionConfig reducedMotion="user">
       <div className="scn-shell">
         <aside className="scn-tree" data-open={treeOpen || undefined} aria-label="Chapter">
-          <nav className="scn-tree-inner">
+          <nav ref={treeMore} className="scn-tree-inner">
             <p className="scn-tree-title">{title}</p>
             {sections.map((sec, si) => {
               const own = items.map((x, k) => ({ x, k })).filter(({ x }) => x.section === si);
@@ -403,7 +407,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
         </section>
 
         <aside className="scn-panel" aria-live="polite" aria-label="Step">
-          <div className="scn-panel-body">
+          <div ref={panelMore} className="scn-panel-body">
             <p className="scn-step-meta">
               <span className="scn-step-count"><span className="scn-step-section">{section.title}</span> <span className="scn-step-of">· step <Counter value={inSection.findIndex(({ k }) => k === i) + 1} fontSize={13} fontWeight={500} textColor="var(--muted)" tabular intro={false} motionBlur={false} duration={reduced ? 0 : 0.35} bounce={0} /> of <span className="num">{inSection.length}</span></span></span>
               {step && <span className="scn-tag-pill" data-tag={step.tag}>{TAG_LABEL[step.tag]}</span>}
