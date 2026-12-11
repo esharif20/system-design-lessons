@@ -102,9 +102,10 @@ describe("requests that stop before anything can serve them", () => {
 });
 
 const scenarios = [home, llm].map((s) => ScenarioPublic.parse(s));
-// The analytical layer ignores failures, so test cases with one are judged by the DES.
+// The analytical layer ignores failures, so test cases with one are judged by the DES, at the
+// capstone grading budget (src/progress/recordCapstone.ts): 20k requests took 30 s under load.
 const verdicts = (g: DesignGraph, cases: TestCase[]) =>
-  cases.map((t) => (t.failures.length ? simulate(g, t, { maxRequests: 20_000 }) : analyse(g, t)).invariants.map((i) => i.pass));
+  cases.map((t) => (t.failures.length ? simulate(g, t, { maxRequests: 5_000 }) : analyse(g, t)).invariants.map((i) => i.pass));
 
 describe("chapter 1 reference solutions", () => {
   it("every operation declares what serves it", () => {
