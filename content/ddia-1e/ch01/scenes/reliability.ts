@@ -2,7 +2,7 @@
 // Steps hold names of metrics, never numbers. The numbers are in `reliabilityMetrics` below, each one
 // a fact from the book (cited) or plain arithmetic on one, or an example marked as such in its label.
 // Nothing here is simulated: faults are not load, so there is no queueing result to bind.
-import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
+import type { LinkStyle, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
 const REL = { book: "ddia-1e", chapter: 1, section: "Reliability" };
 const HARD = { book: "ddia-1e", chapter: 1, section: "Hardware Faults" };
@@ -50,6 +50,26 @@ export function loadMetrics(pct: number): Metrics {
   return m;
 }
 
+// The cascade step's slider is Service C's latency in ms. Our example (not the book's): 200 requests/s
+// reach each service, each has 20 workers, and each spends 10 ms of its own. A caller's worker waits
+// while its callee works, so its busy level is rate × (own time + callee's time) / workers (Little's
+// law). A timeout caps B's wait on C; a circuit breaker stops B calling C at all once C is slow.
+const CASCADE = { rps: 200, workers: 20, ownMs: 10, timeoutMs: 100 };
+export function cascadeMetrics(cMs: number): Metrics {
+  const util = (ms: number) => (CASCADE.rps * ms) / 1000 / CASCADE.workers;
+  const m: Metrics = { "cas.cMs": cMs };
+  const designs = { none: cMs, timeout: Math.min(cMs, CASCADE.timeoutMs), breaker: 0 };
+  for (const [d, wait] of Object.entries(designs)) {
+    const b = CASCADE.ownMs + wait, a = CASCADE.ownMs + b;
+    m[`cas.${d}.c`] = util(cMs);
+    m[`cas.${d}.b`] = util(b);
+    m[`cas.${d}.a`] = util(a);
+    m[`cas.${d}.aMs`] = a; // what a user waits, at least
+  }
+  m["cas.timeoutMs"] = CASCADE.timeoutMs;
+  return m;
+}
+
 export const reliabilityMetrics: Metrics = {
   rps: RPS,
   expectations: 4, // correct, tolerant of odd use, fast enough, secure
@@ -73,12 +93,60 @@ export const reliabilityMetrics: Metrics = {
   "disks.perDay": DISKS / (LIFE_YEARS * 365),
   ...fleetMetrics(DISKS), // the disks step's slider replaces these with its own fleet size
   ...loadMetrics(150), // and the failure step's slider these, with its traffic
+  ...cascadeMetrics(400), // and the cascade step's slider these, with C's latency
   "bug.down": SERVERS, // every copy runs the same code
   "cascade.a": 0.6, // examples: each slow service queues work for the next
   "cascade.b": 1.3,
   "cascade.c": 2.6,
+  // The rollback step (our example): the share of users whose requests reach a badly configured
+  // server, and the packet rates that draw them, for each way of rolling a change out.
+  "roll.all": 1, "roll.canary": 1 / 3, "roll.back": 0,
+  "roll.ok.all": 0, "roll.fail.all": RPS,
+  "roll.ok.canary": (RPS * 2) / 3, "roll.fail.canary": RPS / 3,
+  "roll.ok.back": RPS, "roll.fail.back": 0,
   "hardware.high": 0.25, // hardware is involved in 10 to 25% of outages
   "backups": 0,
+};
+
+const cascadeView = (d: "none" | "timeout" | "breaker") => ({
+  links: { "u-ca": "active", "ca-cb": d === "none" ? "warn" : "active", "cb-cc": d === "breaker" ? "cut" : "warn" } as const,
+  flows: [
+    { link: "u-ca", op: "read" as const, rate: "rps" },
+    { link: "ca-cb", op: "read" as const, rate: "rps", speed: d === "none" ? 0.6 : 1 },
+    ...(d === "breaker" ? [] : [{ link: "cb-cc", op: "read" as const, rate: "rps", speed: d === "none" ? 0.4 : 0.8 }]),
+  ],
+  util: { ca: `cas.${d}.a`, cb: `cas.${d}.b`, cc: `cas.${d}.c` },
+  stacks: { ca: `cas.${d}.a`, cb: `cas.${d}.b`, cc: `cas.${d}.c` },
+  tags: { cc: "{cas.cMs|ms} a call", ...(d === "timeout" ? { cb: "gives up at {cas.timeoutMs|ms}" } : d === "breaker" ? { cb: "breaker open" } : {}) },
+  flags: d === "breaker" ? [{ at: "cb", text: "C's feature is off for now", level: "warn" as const }] : [],
+  chips: [
+    { id: "a", label: "Service A busy (example)", metric: `cas.${d}.a`, format: "pct" as const, levelFrom: `cas.${d}.a` },
+    { id: "b", label: "Service B busy (example)", metric: `cas.${d}.b`, format: "pct" as const, levelFrom: `cas.${d}.b` },
+    { id: "c", label: "Service C busy (example)", metric: `cas.${d}.c`, format: "pct" as const, levelFrom: `cas.${d}.c` },
+  ],
+});
+
+// The rollback step: which servers carry the bad config, and what users get.
+const rollView = (mode: "all" | "canary" | "back") => {
+  const bad = mode === "all" ? ["s1", "s2", "s3"] : mode === "canary" ? ["s1"] : [];
+  return {
+    down: bad,
+    links: {
+      "u-lb": "active", "lb-u": mode === "back" ? "active" : "warn",
+      "lb-s1": bad.includes("s1") ? "warn" : "active", "lb-s2": bad.includes("s2") ? "warn" : "active", "lb-s3": bad.includes("s3") ? "warn" : "active",
+      ...(mode === "back" ? { "o-s1": "async" } : mode === "canary" ? { "o-s1": "warn" } : { "o-s1": "warn", "o-s2": "warn", "o-s3": "warn" }),
+    } as Record<string, LinkStyle>,
+    flows: [
+      { link: "u-lb", op: "read" as const, rate: "rps" },
+      { link: "lb-u", op: "reply" as const, rate: `roll.ok.${mode}` },
+      { link: "lb-u", op: "fail" as const, rate: `roll.fail.${mode}` },
+      ...(mode === "back" ? [{ link: "o-s1", op: "write" as const, rate: "rps", quiet: true }] : []),
+    ],
+    util: {},
+    flags: bad.map((at) => ({ at, text: "Bad config", level: "bad" as const })),
+    tags: (mode === "back" ? { operator: "one click", s1: "rolled back" } : mode === "canary" ? { operator: "to one server first" } : { operator: "to every server" }) as Record<string, string>,
+    chips: [{ id: "affected", label: "Users getting errors (example)", metric: `roll.${mode}`, format: "pct" as const, level: mode === "back" ? "ok" as const : mode === "canary" ? "warn" as const : "bad" as const }],
+  };
 };
 
 const SERVERS_ON = ["s1", "s2", "s3"];
@@ -548,30 +616,25 @@ export const reliability: SceneSpec = {
       title: "One slow service drags down the next",
       tag: "problem",
       show: ["users", "ca", "cb", "cc"],
-      down: ["cc"],
-      links: { "u-ca": "active", "ca-cb": "warn", "cb-cc": "cut" },
-      flows: [
-        { link: "u-ca", op: "read", rate: "rps" },
-        { link: "ca-cb", op: "read", rate: "rps", speed: 0.7 },
-        { link: "cb-cc", op: "read", rate: "rps", speed: 0.45 },
-      ],
-      util: { ca: "cascade.a", cb: "cascade.b", cc: "cascade.c" },
-      stacks: { cb: "cascade.b", cc: "cascade.c" },
-      flags: [{ at: "cc", text: "Slow, and slowing the rest", level: "bad", when: "cascade.c" }],
-      chips: [
-        { id: "a", label: "Service A load (example)", metric: "cascade.a", format: "pct", levelFrom: "cascade.a" },
-        { id: "b", label: "Service B load (example)", metric: "cascade.b", format: "pct", levelFrom: "cascade.b" },
-        { id: "c", label: "Service C load (example)", metric: "cascade.c", format: "pct", levelFrom: "cascade.c" },
-      ],
+      ...cascadeView("none"),
+      control: { id: "clatency", label: "Service C's latency, ms (example)", min: 20, max: 2000, scale: "log", input: "cMs", unit: "ms", start: 400 },
+      whatIf: {
+        label: "B's calls to C",
+        base: "Wait for C",
+        options: [
+          { id: "timeout", label: "Time out at 100 ms", ours: true, note: "B stops waiting after 100 ms and returns an error for that part. Its workers come back sooner, so the pile-up stops at C.", ...cascadeView("timeout") },
+          { id: "breaker", label: "Circuit breaker", ours: true, note: "Once C is slow, B stops calling it and fails that part at once. A and B stay healthy; only C's feature is missing.", ...cascadeView("breaker") },
+        ],
+      },
       camera: { focus: ["users", "ca", "cb", "cc"], phoneFocus: ["cb", "cc"] },
       body: [
-        "Service C slows down, so B's requests to it pile up, and then A's requests to B pile up too.",
-        "Each service hands the delay back to whoever called it, and the fault cascades.",
+        "Drag Service C slower: B's workers sit waiting on C, so B fills up, and then A, waiting on B, fills up too.",
+        "In this model each caller's busy level is its rate times the time it waits; the fault cascades back to users.",
         "A runaway process hogging CPU or memory, or any service you depend on turning slow, starts the same chain.",
         "Code isn't the only thing that slips, though: so do the people who run it.",
       ],
       callout: { kind: "watch", text: "A fault in one service can overload every service that depends on it." },
-      changed: [{ sign: "~", text: "Work piles up from C back to A" }],
+      changed: [{ sign: "+", text: "A latency slider for C, and timeout or circuit-breaker switches on B" }],
     },
     {
       id: "push",
@@ -612,50 +675,24 @@ export const reliability: SceneSpec = {
       title: "Make the slip cheap to undo",
       tag: "solution",
       show: ["users", "lb", "s1", "s2", "s3", "operator"],
-      links: { "u-lb": "active", "lb-u": "active", "lb-s1": "active", "lb-s2": "active", "lb-s3": "active" },
-      flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "reply", rate: "rps" }, { link: "lb-s1", op: "read", rate: "rps" }, { link: "lb-s2", op: "read", rate: "rps" }, { link: "lb-s3", op: "read", rate: "rps" }],
-      util: {},
-      panes: [
-        {
-          label: "1 · Broken",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          down: ["s1", "s2", "s3"],
-          links: { "u-lb": "off", "lb-u": "off", "lb-s1": "off", "lb-s2": "off", "lb-s3": "off" },
-          flows: [],
-          util: {},
-          flags: [{ at: "s1", text: "Bad config", level: "bad" }, { at: "s2", text: "Bad config", level: "bad" }, { at: "s3", text: "Bad config", level: "bad" }],
-          phoneFocus: ["operator", "s2"],
-        },
-        {
-          label: "2 · Roll back",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          down: ["s1", "s2", "s3"],
-          links: { "u-lb": "off", "lb-u": "off", "o-s1": "async", "o-s2": "async", "o-s3": "async" },
-          flows: [{ link: "o-s1", op: "write", rate: "rps" }, { link: "o-s2", op: "write", rate: "rps" }, { link: "o-s3", op: "write", rate: "rps" }],
-          util: {},
-          tags: { operator: "one click", s1: "old config", s2: "old config", s3: "old config" },
-          phoneFocus: ["operator", "s2"],
-        },
-        {
-          label: "3 · Recovered",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          links: { "u-lb": "active", "lb-u": "active", "lb-s1": "active", "lb-s2": "active", "lb-s3": "active" },
-          flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "reply", rate: "rps" }, { link: "lb-s1", op: "read", rate: "rps" }, { link: "lb-s2", op: "read", rate: "rps" }, { link: "lb-s3", op: "read", rate: "rps" }],
-          util: {},
-          tags: { s1: "rolled back", s2: "rolled back", s3: "rolled back" },
-          phoneFocus: ["lb", "s2"],
-        },
-      ],
-      chips: [{ id: "up", label: "Servers up once rolled back (of 3, example)", metric: "up.all", format: "int" }],
-      camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["operator", "s2"] },
+      ...rollView("all"),
+      whatIf: {
+        label: "Roll the change out",
+        base: "All at once",
+        options: [
+          { id: "canary", label: "Canary: one server first", ref: HUMAN, note: "The same bad config reaches one server of three, so in our example a third of users see errors, and you notice before the rest get it.", ...rollView("canary") },
+          { id: "back", label: "Canary, then roll back", ref: HUMAN, note: "One click restores the old config on that server. Nobody else ever saw the mistake.", ...rollView("back") },
+        ],
+      },
+      camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["s1", "operator"] },
       body: [
-        "The views show it: one click rolls the change back, and all three servers recover.",
-        "Rolling out gradually, to a few users first, keeps a slip small.",
+        "Push the same bad config all at once, then to one server first, then roll it back.",
+        "Rolling out gradually, to a few users first, keeps a slip small; a quick rollback keeps it short.",
         "Sandboxes, safe copies of the system with real data, let people experiment without harm.",
         "Is all this effort worth it for your app?",
       ],
       callout: { kind: "good", text: "You can't stop people slipping, but you can make a slip cheap." },
-      changed: [{ sign: "+", text: "Three views: broken, roll back, recovered" }],
+      changed: [{ sign: "+", text: "A rollout switch: all at once, a canary, then a rollback, with users affected" }],
     },
     {
       id: "photos",
@@ -693,5 +730,5 @@ export const reliabilityBlock: SceneBlock = {
   title: "Reliability",
   covers: ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"],
   // The value is whichever slider the step has: fleet size on the disks step, traffic on the failure step.
-  metrics: (v: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(v), ...loadMetrics(v) }),
+  metrics: (v: number): Metrics => ({ ...reliabilityMetrics, ...fleetMetrics(v), ...loadMetrics(v), ...cascadeMetrics(v) }),
 };

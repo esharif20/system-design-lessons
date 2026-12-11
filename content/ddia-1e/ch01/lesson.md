@@ -86,7 +86,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.5: Software errors travel together
 
-**Scene.** Two rows of five servers. Top row, hardware: one server goes red, the others unaffected. Bottom row, software: a single bad input arrives and all five go red at once. A thin chain of arrows then shows one slow service dragging down the next, then the next (a cascade).
+**Scene.** Two rows of five servers. Top row, hardware: one server goes red, the others unaffected. Bottom row, software: a single bad input arrives and all five go red at once. Then a chain of three services: the learner drags Service C slower and watches work pile up in B, then A (a cascade), and can switch B to a timeout or a circuit breaker to stop it.
 
 **Text.** You ship the same code to every server, so they share every bug, and one bad input can fail them all together. A slow service does the same more quietly, handing its delay back to every caller in turn. Testing, isolating processes, letting them crash and restart, and monitoring are what help.
 
@@ -98,7 +98,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.6: Humans are the leading cause
 
-**Scene.** A bar chart of outage causes. A tall bar is labelled "operator configuration errors". A short bar beside it is "hardware: 10 to 25%". A person icon pushes a config change; a "rollback" button underneath is highlighted and the system recovers in one click.
+**Scene.** A bar chart of outage causes. A tall bar is labelled "operator configuration errors". A short bar beside it is "hardware: 10 to 25%". A person icon pushes a config change to every server. Then a rollout switch tries the same bad change all at once, on one canary server, and rolled back in one click, with the share of users getting errors beside it.
 
 **Text.** An operator pushes one configuration change to every server, and it has a mistake in it. In a study of large internet services, mistakes like this were the leading cause of outages. Rollback, gradual rollout, sandboxes with real data, thorough tests, monitoring and well-shaped interfaces make a slip cheap.
 
