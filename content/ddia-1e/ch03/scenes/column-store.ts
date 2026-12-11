@@ -180,7 +180,7 @@ export const columnStore: SceneSpec = {
       tags: { bmR: "rows 6 and 7 of Fig 3-10" },
       body: [
         "WHERE product_sk IN (30, 68, 69) loads three bitmaps and ORs them.",
-        "WHERE product_sk = 31 AND store_sk = 3 loads two bitmaps and ANDs them.",
+        "Asking for product 31 sold in store 3 loads those two bitmaps and ANDs them, bit by bit.",
         "That works because bit k is the same row k in every column's bitmap.",
       ],
       callout: { kind: "key", text: "Filtering is a bitwise operation over compressed columns, with no row parsed." },

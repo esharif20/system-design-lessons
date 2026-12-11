@@ -221,8 +221,8 @@ export const sstable: SceneSpec = {
       cells: { file: { n: 7, text: fileText, lit: [0, 1, 2, 3, 4, 5] } },
       tags: { file: "one compressed block", index: "points at block starts" },
       body: [
-        "A read scans a run of records anyway, so group them into a block and compress it before writing.",
-        "Each index entry then points at the start of a compressed block. That saves disk space and I/O bandwidth.",
+        "A read scans a run of records anyway, so pack neighbouring records into blocks, each compressed before it goes to disk.",
+        "Each index entry then marks where a compressed block begins. That saves disk space and I/O bandwidth.",
       ],
       callout: { kind: "key", text: "Because reads scan whole blocks, the blocks can be compressed for free." },
       changed: [{ sign: "~", text: "Records grouped into a compressed block" }],

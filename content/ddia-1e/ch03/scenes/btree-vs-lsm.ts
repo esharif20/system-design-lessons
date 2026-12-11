@@ -91,7 +91,7 @@ export const compare: SceneSpec = {
         question: "A B-tree writes every piece of data at least how many times?",
         options: [{ id: "once", label: "Once" }, { id: "twice", label: "Twice" }, { id: "never", label: "Only when its page splits" }],
         answer: "twice",
-        why: "At least twice: once to the write-ahead log and once to the page itself, and again if the page splits.",
+        why: "At least twice: the change goes into the write-ahead log first, then into its page, and more if the page has to split.",
         ref: SEC.LSM_GOOD,
       },
       body: [

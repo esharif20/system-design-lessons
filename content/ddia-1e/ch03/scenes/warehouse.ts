@@ -167,7 +167,7 @@ export const warehouse: SceneSpec = {
         "ETL pulls data out by a periodic dump or an update stream, reshapes and cleans it, then loads it.",
         "Analysts can now query freely without touching the systems that serve customers.",
       ],
-      callout: { kind: "key", text: "Large enterprises nearly all have a warehouse; small companies probably do not need one." },
+      callout: { kind: "key", text: "Large enterprises nearly all have a warehouse; small companies, with few systems and little data, probably do not." },
       changed: [{ sign: "+", text: "A warehouse fed by ETL from three systems" }],
     }),
     step({
@@ -208,7 +208,7 @@ export const warehouse: SceneSpec = {
         "It is more normalised, but it adds joins.",
         "Star schemas are often preferred because analysts find them simpler.",
       ],
-      callout: { kind: "watch", text: "Often preferred is not always: the book names simplicity as the reason, not a rule." },
+      callout: { kind: "watch", text: "Snowflakes are more normalised, but star schemas are often preferred because they are simpler to work with." },
       changed: [{ sign: "+", text: "Brand and category tables behind dim_product" }],
     }),
     step({

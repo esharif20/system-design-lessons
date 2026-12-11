@@ -1,5 +1,5 @@
-// Scene "lsm-engine" (S4; DDIA 1e, ch. 3, Constructing and maintaining SSTables, Making an LSM-tree
-// out of SSTables, Performance optimizations; lesson.md 3.4-3.6). Writes land in a sorted in-memory
+// Scene "lsm-engine" (S4; DDIA 1e, ch. 3, the SSTable construction, LSM-tree and performance
+// sections; lesson.md 3.4-3.6). Writes land in a sorted in-memory
 // tree and an unsorted log; full memtables flush as SSTables; reads walk newest to oldest, and Bloom
 // filters spare the disk for keys that are not there.
 import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";

@@ -82,7 +82,7 @@ export const btreeCrash: SceneSpec = {
         question: "The database crashes after writing only some of a split's pages. What can go wrong?",
         options: [{ id: "orphan", label: "A page no parent points to" }, { id: "slow", label: "Only slower lookups" }, { id: "fine", label: "Nothing: pages are atomic" }],
         answer: "orphan",
-        why: "The index is left corrupted: for example, a new page exists that is not a child of any parent, so its keys can no longer be found.",
+        why: "The index is left corrupted: for example, a freshly written page that no parent points to, so its keys can no longer be found.",
         ref: SEC.RELIABLE,
       },
       body: [
