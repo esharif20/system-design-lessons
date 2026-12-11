@@ -107,7 +107,8 @@ describe("simulate with a schedule", () => {
 
   it("asking for a series leaves the totals unchanged", () => {
     const tc = load(50, 120, 10);
-    const { series: _s, ...withSeries } = simulate(mmc(2, 5), tc, { series: true });
+    const withSeries: Partial<ReturnType<typeof simulate>> = simulate(mmc(2, 5), tc, { series: true });
+    delete withSeries.series;
     expect(withSeries).toEqual(simulate(mmc(2, 5), tc));
   });
 
