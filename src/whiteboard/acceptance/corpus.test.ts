@@ -1,7 +1,7 @@
 // GH-98 acceptance on the real drawings in src/whiteboard/corpus/. Tier 1 holds on every drawing (hard
 // tests). Tier 2 (same verdict per check and same bottleneck as the intended design) and tier 3 (taps,
 // right cards) are measured into the report; until thresholds are set with the owner, only a floor on
-// the tier 2 count is pinned, so a regression shows. Held-out drawings are reported apart.
+// the tier 2 count is pinned, so a regression shows. Held-out drawings run only with ACCEPT_HELDOUT=1.
 // ACCEPTANCE_REPORT=<path> writes the markdown report there.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -12,10 +12,10 @@ import { loadCorpus } from "./intent";
 import { reportMarkdown, summary } from "./report";
 import { resolveScenario } from "./scenario";
 
-const TIER2_OPEN = 0; // of 8, batch 1, before reader fixes
-const TIER2_HELD = 1; // of 4
+const TIER2_OPEN = 0; // of 8 visible drawings, batch 1, before reader fixes
 
-const drawings = loadCorpus();
+// Held-out drawings run only when the Lead asks (ACCEPT_HELDOUT=1), so they never steer reader fixes.
+const drawings = loadCorpus().filter((d) => d.intent.heldOut === false || process.env.ACCEPT_HELDOUT === "1");
 const cache = new Map<string, ReturnType<typeof resolveScenario>>();
 const scenarios = (id: string) => cache.get(id) ?? cache.set(id, resolveScenario(id)).get(id)!;
 const rows: Row[] = drawings.map((d) => evaluate(d, scenarios, { real: true }));
@@ -37,9 +37,7 @@ describe("drawing → simulation acceptance (GH-98)", () => {
   // Raise these as the reader improves; never lower them to make a change pass.
   it("tier 2 does not regress: drawings with the intended verdict and bottleneck", () => {
     const open = rows.filter((r) => !r.heldOut && r.verdictMatches).map((r) => r.id);
-    const held = rows.filter((r) => r.heldOut && r.verdictMatches).map((r) => r.id);
     expect(open.length, open.join(", ")).toBeGreaterThanOrEqual(TIER2_OPEN);
-    expect(held.length, held.join(", ")).toBeGreaterThanOrEqual(TIER2_HELD);
   });
 
   it("the pipeline holds on generated boards drawn exactly from a reference design", () => {

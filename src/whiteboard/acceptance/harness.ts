@@ -10,7 +10,8 @@ import { boardToGraph } from "@/src/scenario/board";
 import { simulate } from "@/src/sim";
 import { canvasToGraph } from "../toGraph";
 import { keyOf } from "../read/candidates";
-import { accept, isComponent, scene, suggest, type El, type Op, type Scene, type Suggestion } from "../read/suggest";
+import { accept, isComponent, readCount, scene, suggest, type El, type Op, type Scene, type Suggestion } from "../read/suggest";
+import type { ComponentType } from "@/src/contracts";
 import type { Drawing, Intent } from "./intent";
 
 export type Stage = "draw→scene" | "scene→reader" | "accept→graph" | "graph→sim" | "sim→engines";
@@ -86,6 +87,30 @@ export function intendedGraph(intent: Intent, canon: (id: string) => string, pro
   });
   const r = canvasToGraph(els);
   return { graph: canonical(r.graph, undefined, allOps), warnings: r.warnings };
+}
+
+// ---- what the drawing states ----------------------------------------------------------------------
+
+// Capacity counts only where the drawing states it: a param set on a palette component, or a count
+// on the box's label ("App x4"). The rest of the intent's params are what the learner had in mind but
+// never put on the board, so no reader could recover them; they are reported, not expected.
+export function statedOnly(intent: Intent, s: Scene, canon: (id: string) => string): { intent: Intent; unstated: { elementId: string; param: string; value: number }[] } {
+  const texts = new Map<string, string[]>();
+  for (const [id, t] of s.textOf) texts.set(canon(id), [...(texts.get(canon(id)) ?? []), t]);
+  const unstated: { elementId: string; param: string; value: number }[] = [];
+  const nodes = intent.nodes.map((n) => {
+    const id = canon(n.elementId);
+    const sdmParams = (sdmOf(s.byId.get(id))?.params as Record<string, number> | undefined) ?? {};
+    const sdmLabel = sdmOf(s.byId.get(id))?.label as string | undefined;
+    const counted = [...(texts.get(id) ?? []), ...(sdmLabel ? [sdmLabel] : [])].map((t) => readCount(t, n.type as ComponentType)).filter((c) => c !== null);
+    const params: Record<string, number> = {};
+    for (const [k, v] of Object.entries(n.params)) {
+      if (k in sdmParams || counted.some((c) => c!.param === k && c!.n === v)) params[k] = v;
+      else unstated.push({ elementId: id, param: k, value: v });
+    }
+    return { ...n, params };
+  });
+  return { intent: { ...intent, nodes }, unstated };
 }
 
 // ---- accepting by intent ----------------------------------------------------------------------------------
@@ -239,6 +264,7 @@ export type Row = {
   stage: Stage | "none";
   note: string;
   labels: Record<string, string>; // element id -> what the learner wrote, for the report
+  unstated: string[]; // capacity the intent has and the drawing never states: reported, not expected
 };
 
 export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
@@ -246,7 +272,7 @@ export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
 export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean } = {}): Row {
   const base = { id: d.id, scenario: d.intent.scenario, style: d.intent.style, heldOut: d.intent.heldOut, png: d.png, ...(d.generated ? { generated: true } : {}) };
   const empty: Diff = { missingNodes: [], extraNodes: [], nodeAttrs: [], missingEdges: [], extraEdges: [], edgeAttrs: [] };
-  const broken = (stage: Stage, note: string): Row => ({ ...base, labels: {}, error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
+  const broken = (stage: Stage, note: string): Row => ({ ...base, labels: {}, unstated: [], error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
   if (d.error) return broken("draw→scene", d.error);
   const s0 = scene(d.elements);
   const canon0 = canonOf(s0);
@@ -269,15 +295,17 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
 
   // The intended graph, with the read board's profiles where the intent names none.
   const ignore = new Set(d.intent.ignore.map(canon0));
+  const stated = statedOnly(d.intent, s0, canon0);
+  const meant = stated.intent;
   const allOps = sc.ops.map((o) => o.name);
-  const firstPass = intendedGraph(d.intent, canon0, new Map(), allOps);
+  const firstPass = intendedGraph(meant, canon0, new Map(), allOps);
   const { elements: after, judged } = acceptByIntent(d.elements, firstPass.graph, ignore, sc.ops);
   const s1 = scene(after);
   const nodeEl = elementOfNode(s1);
   const canon1 = canonOf(s1);
   const readRaw = boardToGraph(after);
   const read = canonical(readRaw.graph, (id) => canon1(nodeEl.get(id) ?? id), allOps);
-  const intended = intendedGraph(d.intent, canon0, new Map(read.nodes.map((n) => [n.id, n])), allOps);
+  const intended = intendedGraph(meant, canon0, new Map(read.nodes.map((n) => [n.id, n])), allOps);
 
   // Tier 1.3: notes, titles and legends never become nodes, edges or cards.
   const ignoredRead = [
@@ -345,7 +373,8 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   if (stage === "none" && diffSize(dif)) note = `verdict holds; graph differs: ${describe(dif, labels0(d.intent, canon0, s0))}`;
   const labels: Record<string, string> = {};
   for (const n of d.intent.nodes) labels[canon0(n.elementId)] = n.label ?? s0.textOf.get(canon0(n.elementId)) ?? n.type;
-  return { ...base, labels, tier1, readBack, diff: dif, expected, actual, verdictMatches, temptingFails, real, taps, offered: judged.length, rightShare: judged.length ? right / judged.length : 1, stage, note };
+  const unstated = stated.unstated.map((u) => `${labels[u.elementId] ?? u.elementId} ${u.param}=${u.value}`);
+  return { ...base, labels, unstated, tier1, readBack, diff: dif, expected, actual, verdictMatches, temptingFails, real, taps, offered: judged.length, rightShare: judged.length ? right / judged.length : 1, stage, note };
 }
 
 const labels0 = (intent: Intent, canon: (id: string) => string, s: Scene): Record<string, string> =>
