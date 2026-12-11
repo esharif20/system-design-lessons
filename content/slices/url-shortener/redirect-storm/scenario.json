@@ -436,6 +436,13 @@
       ]
     }
   ],
+  "shift": {
+    "id": "creates-x10",
+    "label": "New links arrive ten times as fast",
+    "op": "create",
+    "factor": 10,
+    "referenceDiff": 1
+  },
   "sources": [
     {
       "label": "Hello Interview: problem breakdowns",

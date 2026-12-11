@@ -2,7 +2,8 @@
 // Runs go through `run`, so the page uses the sim worker and tests call the simulator directly.
 // None of this touches the grade or the attempt record: it is practice on the learner's own board.
 import type { DesignGraph, Pair, SimResult, TestCase } from "@/src/contracts";
-import { applyPatch, opRate, scaleOp, type Patched } from "./patch";
+import { checkLine } from "./doc";
+import { applyPatch, opRate, scaleLoad, scaleOp, type Patched } from "./patch";
 
 export type Run = (graph: DesignGraph, tc: TestCase, maxRequests: number) => Promise<SimResult>;
 export type Analyse = (graph: DesignGraph, tc: TestCase) => Promise<SimResult>;
@@ -106,4 +107,82 @@ export async function duel(graph: DesignGraph, pair: Pair, cases: readonly TestC
     out.sweep = { unit: sw.unit, points: pts, flip: await flipPoint(pts, async (x) => (await pointAt(x)).winner), now: roundRate(now) };
   }
   return { patched, duel: out };
+}
+
+// GH-104: where a design breaks. Every case is run at a multiple of its load, on its own seed, and a
+// bisection over a fixed grid finds the first multiple where any check fails. It assumes that more
+// load never mends a failed check, which holds for a fixed design.
+export const BREAK = { from: 1, to: 20, step: 0.1 } as const;
+const GRID = Math.round((BREAK.to - BREAK.from) / BREAK.step);
+const gridX = (i: number) => Number((BREAK.from + i * BREAK.step).toFixed(1));
+
+export type FailedCheck = { caseLabel: string; label: string };
+// The first check a run missed, in the words the results list uses.
+export function firstFailed(tc: TestCase, r: SimResult): FailedCheck | null {
+  const miss = r.invariants.find((i) => !i.pass);
+  const inv = miss && tc.invariants.find((i) => i.id === miss.id);
+  return miss ? { caseLabel: tc.label, label: inv ? checkLine(inv) : miss.label } : null;
+}
+// p99Ms is the p99 of the check the chart follows, so the curve and its limit line are one number.
+export type LoadPoint = { x: number; p99Ms: number; failed: FailedCheck | null; hottest: { nodeId: string; utilisation: number } | null };
+export type Break = {
+  at: number | null; // null: every check still held at the top of the sweep
+  point: LoadPoint; // the run at `at`, or at the top of the sweep
+  limit: { op?: string; ms: number } | null; // the p99 check the chart follows
+  points: LoadPoint[]; // every run made, by load
+};
+
+export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run, chartTo = 0): Promise<Break> {
+  const p99Check = (tc: TestCase) => tc.invariants.find((i) => i.kind === "p99_below");
+  const charted = cases.find(p99Check) ?? cases[0];
+  const check = p99Check(charted);
+  const limit = check?.kind === "p99_below" ? { ...(check.op && { op: check.op }), ms: check.ms } : null;
+  // A queue takes its backlog in its stride: past 100% busy it delays only the work behind it, so it
+  // and its workers go first only when queue lag is the check that fails.
+  const typeOf = new Map(graph.nodes.map((n) => [n.id, n.type]));
+  const canFail = (id: string, lag: boolean) => {
+    const t = typeOf.get(id);
+    return t !== undefined && t !== "client" && (lag || (t !== "queue" && t !== "worker"));
+  };
+  const seen = new Map<number, LoadPoint>();
+  async function pointAt(x: number): Promise<LoadPoint> {
+    const known = seen.get(x);
+    if (known) return known;
+    let p99Ms = 0;
+    let failed: FailedCheck | null = null;
+    let lag = false;
+    let nodes: SimResult["nodes"] = [];
+    for (const tc of cases) {
+      const r = await run(graph, scaleLoad(tc, x), DUEL_REQUESTS);
+      if (tc === charted) p99Ms = limit?.op ? (r.ops[limit.op]?.p99Ms ?? 0) : side(r).p99Ms;
+      const miss = firstFailed(tc, r);
+      // The busiest box is read from the case that failed, or from them all while every one holds.
+      if (miss && !failed) {
+        failed = miss;
+        lag = tc.invariants.some((i) => i.kind === "queue_lag_below" && r.invariants.find((x) => !x.pass)?.id === i.id);
+        nodes = r.nodes;
+      } else if (!failed) nodes = [...nodes, ...r.nodes];
+    }
+    const top = nodes.filter((n) => canFail(n.id, lag)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
+    const p: LoadPoint = { x, p99Ms, failed, hottest: top && { nodeId: top.id, utilisation: top.utilisation } };
+    seen.set(x, p);
+    return p;
+  }
+
+  let at: number | null = null;
+  if ((await pointAt(gridX(0))).failed) at = gridX(0);
+  else if ((await pointAt(gridX(GRID))).failed) {
+    let lo = 0;
+    let hi = GRID;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if ((await pointAt(gridX(mid))).failed) hi = mid;
+      else lo = mid;
+    }
+    at = gridX(hi);
+  }
+  // A few more runs where the chart is looked at: up to just past the break and the learner's call.
+  const top = Math.min(BREAK.to, Math.max(at ?? BREAK.to, chartTo) * 1.25);
+  for (let k = 1; k <= 6; k++) await pointAt(gridX(Math.round((BREAK.from * (top / BREAK.from) ** (k / 6) - BREAK.from) / BREAK.step)));
+  return { at, point: seen.get(at ?? BREAK.to)!, limit, points: [...seen.values()].sort((a, b) => a.x - b.x) };
 }
