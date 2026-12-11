@@ -7,9 +7,30 @@ import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
 const COPE = { book: "ddia-1e", chapter: 1, section: "Approaches for Coping with Load" };
 
-export function scalingMetrics(): Metrics {
+// The up-or-out step's slider multiplies the load. Its arithmetic is ours, starting from the
+// simulator's busy level for one database at today's load: scaling up buys a machine just fast enough,
+// up to our example ceiling of 4× the original; scaling out adds identical shards until each is under
+// 70% busy. A query that must ask every shard (cross-shard) costs each shard the whole load again.
+export const MAX_UP = 4;
+const TARGET = 0.7;
+export function upOutMetrics(mult: number, base = growthNumbers("none").util): Metrics {
+  const need = base * mult; // in original machines' worth of work
+  const speed = Math.min(MAX_UP, Math.max(1, 2 ** Math.ceil(Math.log2(need / TARGET))));
+  const n = Math.max(1, Math.ceil(need / TARGET));
+  return {
+    "uo.mult": mult,
+    "uo.limit": MAX_UP / base, // the load at which the biggest machine is 100% busy
+    "uo.speed": speed, "uo.util": need / speed, "uo.capped": need / speed >= 1 ? 1 : 0,
+    "uo.n": n, "uo.outUtil": need / n,
+    "uo.crossUtil": need, // every query visits every shard: each carries the full load
+    "uo.rps": 9000 * mult,
+  };
+}
+
+export function scalingMetrics(mult = 1): Metrics {
   const none = growthNumbers("none"), up = growthNumbers("up"), out = growthNumbers("out");
   return {
+    ...upOutMetrics(mult, none.util),
     rps: 9000, // the load the model applies; packets only
     "none.util": none.util, "none.p99": none.p99Ms, "none.over": none.util >= 1 ? 1 : 0,
     "up.util": up.util, "up.p99": up.p99Ms,
@@ -32,7 +53,7 @@ export const scaling: SceneSpec = {
       explain: { line: "The single database holding all the data", why: ["Every request ends up reading from it.", "One machine can only do so much, so it becomes the limit."], ours: true } },
     { id: "dbup", kind: "database", at: [9.8, 2.5], label: "One bigger database", tone: "storage", scale: 1.38, priority: 4,
       explain: { line: "The same database moved to a more powerful machine", why: ["This is scaling up: buying a stronger single computer.", "It is simple to run, but machines only get so big."], ref: COPE } },
-    { id: "dbold", kind: "database", at: [9.8, -3], label: "Old machine", tone: "neutral", priority: 3,
+    { id: "dbold", kind: "database", at: [7.5, -4], label: "Old machine", tone: "neutral", priority: 3,
       explain: { line: "The smaller machine that has been replaced", why: ["It held the database before the upgrade.", "Scaling up means moving off it onto something stronger."], ref: COPE } },
     { id: "router", kind: "load_balancer", variant: "router", at: [8.6, 2.8], label: "Router", scale: 0.85, priority: 3,
       explain: { line: "A signpost sending each request to the right shard", why: ["It looks at which data a request needs.", "It then forwards the request to the machine holding that data."], ours: true } },
@@ -147,46 +168,75 @@ export const scaling: SceneSpec = {
       name: "Up or out",
       title: "A bigger machine, or more of them",
       tag: "solution",
-      show: ["users", "app", "dbup"],
-      links: {}, flows: [], util: {},
-      panes: [
-        {
-          label: "Scale up",
-          show: ["users", "app", "dbup", "dbold"],
-          links: { in: "active", dbup: "active" },
-          flows: [{ link: "in", op: "read", rate: "rps" }, { link: "dbup", op: "read", rate: "rps" }],
-          util: { dbup: "up.util" },
-          tags: { dbup: "twice as fast", dbold: "unplugged" },
-        },
-        {
-          label: "Scale out",
-          show: ["users", "app", "router", "shard1", "shard2"],
-          links: { in: "active", "to-router": "active", "r-s1": "active", "r-s2": "active" },
-          flows: [
-            { link: "in", op: "read", rate: "rps" },
-            { link: "to-router", op: "read", rate: "rps" },
-            { link: "r-s1", op: "read", rate: "rps", tint: "shardA" },
-            { link: "r-s2", op: "read", rate: "rps", tint: "shardB" },
-          ],
-          util: { shard1: "out.util", shard2: "out.util" },
-          linkTags: { "r-s1": "A–M", "r-s2": "N–Z" },
-        },
-      ],
+      // Base: scale up. The bigger machine grows with the load until it hits our ceiling.
+      show: ["users", "app", "dbup", "dbold"],
+      links: { in: "active", dbup: "active" },
+      flows: [{ link: "in", op: "read", rate: "uo.rps" }, { link: "dbup", op: "read", rate: "uo.rps" }],
+      util: { dbup: "uo.util" },
+      tags: { dbup: "{uo.speed|times} the old machine", dbold: "unplugged" },
+      flags: [{ at: "dbup", text: "No bigger machine to buy", level: "bad", when: "uo.capped" }],
       chips: [
-        { id: "util", label: "Scaled up: busy", metric: "up.util", format: "pct", levelFrom: "up.util" },
-        { id: "p99", label: "Scaled up: p99", metric: "up.p99", format: "ms" },
-        { id: "out", label: "Scaled out: busy", metric: "out.util", format: "pct", levelFrom: "out.util" },
-        { id: "outp99", label: "Scaled out: p99", metric: "out.p99", format: "ms" },
+        { id: "load", label: "Load", metric: "uo.mult", format: "times" },
+        { id: "size", label: "Machine speed (our ceiling: 4×)", metric: "uo.speed", format: "times" },
+        { id: "busy", label: "Busy", metric: "uo.util", format: "pct", levelFrom: "uo.util" },
       ],
-      camera: { focus: ["users", "app", "dbup"] },
+      control: { id: "mult", label: "Load, times today's", min: 1, max: 20, scale: "linear", input: "mult", unit: "times" },
+      whatIf: {
+        label: "Grow by",
+        base: "Scaling up",
+        options: [
+          {
+            id: "out", label: "Scaling out", ref: COPE,
+            note: "Each shard holds a slice of the data and shares nothing. Our example adds shards until each is under 70% busy: {uo.n} at this load.",
+            show: ["users", "app", "router", "shard1", "shard2"],
+            links: { in: "active", "to-router": "active", "r-s1": "active", "r-s2": "active" },
+            flows: [
+              { link: "in", op: "read", rate: "uo.rps" },
+              { link: "to-router", op: "read", rate: "uo.rps" },
+              { link: "r-s1", op: "read", rate: "uo.rps", tint: "shardA" },
+              { link: "r-s2", op: "read", rate: "uo.rps", tint: "shardB" },
+            ],
+            util: { shard1: "uo.outUtil", shard2: "uo.outUtil" },
+            tags: { router: "{uo.n} shards in all" },
+            flags: [],
+            linkTags: { "r-s1": "keys A–M", "r-s2": "keys N–Z" },
+            chips: [
+              { id: "load", label: "Load", metric: "uo.mult", format: "times" },
+              { id: "size", label: "Shards (our example)", metric: "uo.n", format: "int" },
+              { id: "busy", label: "Each shard busy", metric: "uo.outUtil", format: "pct", levelFrom: "uo.outUtil" },
+            ],
+          },
+          {
+            id: "cross", label: "Out, with cross-shard queries", ours: true,
+            note: "Now every query needs data from every shard, so the router asks them all and waits for each. Each shard does the whole load's work again: sharding bought nothing.",
+            show: ["users", "app", "router", "shard1", "shard2"],
+            links: { in: "active", "to-router": "active", "r-s1": "warn", "r-s2": "warn" },
+            flows: [
+              { link: "in", op: "read", rate: "uo.rps" },
+              { link: "to-router", op: "read", rate: "uo.rps" },
+              { link: "r-s1", op: "fanout", rate: "uo.rps" },
+              { link: "r-s2", op: "fanout", rate: "uo.rps" },
+            ],
+            util: { shard1: "uo.crossUtil", shard2: "uo.crossUtil" },
+            tags: { router: "asks all {uo.n} shards" },
+            flags: [{ at: "router", text: "Every query visits every shard", level: "warn" }],
+            chips: [
+              { id: "load", label: "Load", metric: "uo.mult", format: "times" },
+              { id: "size", label: "Shards (our example)", metric: "uo.n", format: "int" },
+              { id: "busy", label: "Each shard busy", metric: "uo.crossUtil", format: "pct", levelFrom: "uo.crossUtil" },
+            ],
+          },
+        ],
+      },
+      camera: { focus: ["users", "app", "dbup", "dbold"] },
       body: [
         "**Scaling up** moves to a more powerful machine; **scaling out** spreads the data across several.",
-        "In this model the faster machine drops to {up.util|pct} busy and p99 {up.p99|ms}, while two shards run {out.util|pct} busy and p99 {out.p99|ms}.",
-        "Machines that share nothing form a **shared-nothing architecture**, and a database spread that way is much harder to run than one big box.",
+        "In this model, past {uo.limit|times} today's load even our biggest machine (4×) is overloaded: drag the load and watch.",
+        "Machines that share nothing form a **shared-nothing architecture**; shards go further, but queries that need every shard lose the gain.",
         "So is there a design that simply scales?",
       ],
       callout: { kind: "good", text: "Scaling up is simpler, scaling out goes further, and most designs blend them." },
-      changed: [{ sign: "+", text: "Two views: one faster database, or two shards" }],
+      changed: [{ sign: "+", text: "A load slider: one machine hits a ceiling, shards keep going until queries cross them" }],
     },
     {
       id: "nosauce",
@@ -245,5 +295,5 @@ export const scalingBlock: SceneBlock = {
   scene: scaling,
   title: "Scale up or out",
   covers: ["3.16", "3.17"],
-  metrics: scalingMetrics,
+  metrics: (mult: number) => scalingMetrics(mult),
 };

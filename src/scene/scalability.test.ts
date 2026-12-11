@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { latency, latencyMetrics, latencySeries } from "@/content/ddia-1e/ch01/scenes/latency";
-import { scaling, scalingMetrics } from "@/content/ddia-1e/ch01/scenes/scaling";
+import { scaling, scalingMetrics, upOutMetrics } from "@/content/ddia-1e/ch01/scenes/scaling";
 import { bindStep } from "./bind";
 import { slots, ticks } from "./primitives/chart";
 import type { StepState } from "./types";
@@ -47,7 +47,15 @@ describe("scale up or out", () => {
   it("the database is over capacity, then both choices bring it to about half", () => {
     expect(steps[0].util.db).toBeGreaterThan(1);
     expect(steps[0].flags).toHaveLength(1);
-    expect(steps[1].panes!.map((p) => Math.round(Object.values(p.util)[0] * 100))).toEqual([56, 56]);
+  });
+  it("up or out: one machine tops out at our 4× ceiling; shards keep going until queries cross them", () => {
+    const one = upOutMetrics(1, 1.125), eight = upOutMetrics(8, 1.125);
+    expect(Math.round(one["uo.util"] * 100)).toBe(56); // a 2× machine, as the overload step's fix
+    expect(eight["uo.speed"]).toBe(4);
+    expect(eight["uo.capped"]).toBe(1);
+    expect(eight["uo.outUtil"]).toBeLessThanOrEqual(0.7);
+    expect(eight["uo.n"]).toBe(13);
+    expect(eight["uo.crossUtil"]).toBe(9);
   });
   it("the book's two systems move the same 100 MB/s", () => {
     expect(steps[2].chips.map((c) => c.value)).toEqual(["100", "100"]);
