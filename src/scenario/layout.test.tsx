@@ -60,7 +60,7 @@ const MEASURE = `
     const r = p.getBoundingClientRect(), s = getComputedStyle(p), [min, max] = content(p);
     return { name: p.dataset.pane, left: r.left, right: r.right, empty: Math.max(0, min - r.left - parseFloat(s.paddingLeft)) + Math.max(0, r.right - parseFloat(s.paddingRight) - max) };
   });
-  const line = document.querySelector("[data-pane=brief] p:not(:first-child), [data-pane=brief] details p");
+  const line = document.querySelector("[data-pane=brief] [data-brief-body] p, [data-pane=brief] p:not(:first-child), [data-pane=brief] details p");
   const timer = document.querySelector('[aria-label="Time left"]');
   const out = document.createElement("pre");
   out.id = "measure";
@@ -79,13 +79,19 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
     const html = renderToStaticMarkup(steps[step]);
     const file = join(dir, `${step}-${width}.html`);
     writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>${await stylesheet(html)}</style><body>${html}<script>${MEASURE}</script>`);
-    const { stdout } = await promisify(execFile)(CHROME!, ["--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${join(dir, `p-${step}-${width}`)}`, `--window-size=${width},1200`, "--dump-dom", `file://${file}`], { timeout: 60_000, maxBuffer: 20_000_000 });
+    // Chrome sometimes dies in teardown ("Teardown watchdog expired") after dumping the DOM; the
+    // measurement is in stdout either way, so only a run without one fails.
+    const { stdout } = await promisify(execFile)(CHROME!, ["--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${join(dir, `p-${step}-${width}`)}`, `--window-size=${width},1200`, "--dump-dom", `file://${file}`], { timeout: 60_000, maxBuffer: 20_000_000 }).catch((e: { stdout?: string }) => {
+      if (e.stdout?.includes('<pre id="measure">')) return { stdout: e.stdout };
+      throw e;
+    });
     return JSON.parse(/<pre id="measure">([^<]*)<\/pre>/.exec(stdout)![1]);
   }
 
   for (const width of [1280, 1440, 1920, 2560]) {
     for (const step of Object.keys(steps) as (keyof typeof steps)[]) {
-      it(`${step} fills the width at ${width}`, async () => {
+      // One retry: a cold headless Chrome sometimes dies in teardown on a busy machine after dumping the DOM.
+      it(`${step} fills the width at ${width}`, { retry: 1, timeout: 90_000 }, async () => {
         const m = await measure(step, width);
         expect(m.vw).toBe(width);
         expect(m.panes.map((p) => p.name)).toEqual(["brief", "work"]);
@@ -96,7 +102,7 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
         // The brief's line stays a readable measure (IBM Plex averages about half an em a character, so 37em is at most 75).
         expect(m.measureCh).toBeLessThanOrEqual(37);
         if (m.timerRight !== null) expect(m.timerRight).toBeCloseTo(width - edge, 0);
-      }, 90_000); // a cold headless Chrome launch on a busy CI runner can pass 30 s
+      }); // timeout: a cold headless Chrome launch on a busy CI runner can pass 30 s
     }
   }
 });

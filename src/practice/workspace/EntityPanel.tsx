@@ -46,7 +46,7 @@ export function EntityPanel({ entityId, domain, card, stores, onPatch }: {
         <div className="grid gap-4 border-t border-grid-major pt-4">
           {outgoing.map((r) => (
             <div key={r.id} className="grid gap-1.5">
-              <p className="t-ui flex flex-wrap items-baseline justify-between gap-x-2">
+              <p className="t-ui grid">
                 <span className="font-medium">{r.label ?? `${entity.label} to ${name(r.to)}`}</span>
                 <span className="t-caption">{CARDINALITY[r.cardinality]}, about <span className="num">{r.per}</span> each</span>
               </p>

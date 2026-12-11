@@ -5,7 +5,8 @@
   "kind": "classic",
   "title": "Home timeline for 50 million users",
   "timeLimitMin": 30,
-  "briefMd": "You are designing the home timeline for a short-message social product with 50 million registered users.\n\n- About 10 million people use it each day (20% of registered users).\n- Each active user opens their timeline about 20 times a day and posts about once every two days.\n- On average an account has 75 followers. A few accounts have millions.\n- Evening peak traffic is about three times the daily average.\n\nTwo operations matter: **post a message**, and **read the home timeline** (the latest messages from the accounts you follow). Design it, estimate the load and storage first, then defend your choice against the test cases. A cached timeline keeps the latest 800 entries per user, 8 bytes each.",
+  "briefMd": "We run a short-message social product with 50 million registered accounts. People post messages and read a home timeline: the latest messages from the accounts they follow. Design the home timeline so it stays fast at the busiest time of day, estimate the load and storage first, then defend your choice against the test cases.",
+  "contextMd": "- The operations: **post a message** and **read the home timeline**.\n- A message is text and ids.\n- A cached timeline keeps the latest 800 entries per user, 8 bytes each.",
   "palette": [
     "client",
     "load_balancer",
@@ -49,13 +50,18 @@
             "name": "home_timeline",
             "share": 0.97,
             "kind": "read",
-            "servedBy": ["cache", "database"]
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           }
         ]
       },
@@ -87,13 +93,18 @@
             "name": "home_timeline",
             "share": 0.97,
             "kind": "read",
-            "servedBy": ["cache", "database"]
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           }
         ],
         "burst": {
@@ -130,19 +141,26 @@
             "name": "home_timeline",
             "share": 0.9695,
             "kind": "read",
-            "servedBy": ["cache", "database"]
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           },
           {
             "name": "celebrity_post",
             "share": 0.0005,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           }
         ]
       },
@@ -174,13 +192,18 @@
             "name": "home_timeline",
             "share": 0.97,
             "kind": "read",
-            "servedBy": ["cache", "database"]
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           }
         ]
       },
@@ -221,13 +244,18 @@
             "name": "home_timeline",
             "share": 0.97,
             "kind": "read",
-            "servedBy": ["cache", "database"]
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           },
           {
             "name": "post_tweet",
             "share": 0.03,
             "kind": "write",
-            "servedBy": ["database"]
+            "servedBy": [
+              "database"
+            ]
           }
         ]
       },

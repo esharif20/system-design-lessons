@@ -37,7 +37,15 @@ export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
         {scenario.kind === "classic" ? "Classic scenario" : "AI-native scenario"} · <span className="num">{scenario.timeLimitMin}</span> minutes
       </p>
       <h1 className="t-h1 mt-2 text-balance">{scenario.title}</h1>
-      <div className="mt-3 max-w-[34rem] text-[1.0625rem] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
+      <div data-brief-body className="mt-3 max-w-[34rem] text-[1.0625rem] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
+      {/* GH-87: what the interviewer hands over up front; everything else is asked for in Clarify. */}
+      {scenario.contextMd && (
+        <section aria-labelledby="brief-context" className="mt-4 max-w-[34rem] border-s-2 border-grid-major ps-4 text-[0.9375rem] leading-relaxed">
+          <h2 id="brief-context" className="t-label">Given</h2>
+          <Markdown md={scenario.contextMd} />
+          <p className="t-caption">Anything else that matters: ask in Clarify, or state an assumption.</p>
+        </section>
+      )}
       <RevisitList links={scenario.revisit} />
     </div>
   );

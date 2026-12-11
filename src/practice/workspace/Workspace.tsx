@@ -43,7 +43,7 @@ const TAB_LABEL: Record<Tab, string> = { brief: "Brief", hints: "Hints", approac
 const PHONE_LABEL: Record<PhoneTab, string> = { brief: "Brief", board: "Board", result: "Result" };
 
 // Arrow keys move along a tab list and choose, as in the ARIA tabs pattern.
-function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark }: { label: string; tabs: readonly T[]; value: T; onChange: (t: T) => void; idOf: (t: T) => string; mark?: (t: T) => ReactNode }) {
+function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark, nested = false }: { label: string; tabs: readonly T[]; value: T; onChange: (t: T) => void; idOf: (t: T) => string; mark?: (t: T) => ReactNode; nested?: boolean }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   function key(e: KeyboardEvent, i: number) {
     const last = tabs.length - 1;
@@ -54,7 +54,9 @@ function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark }: { 
     refs.current[tabs[to]]?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className="flex shrink-0 gap-1 border-b border-grid-major px-3">
+    // Nested under the phone's Brief | Board | Result tabs, the panel's own tabs become a segmented
+    // switch, so a phone never shows two underlined tab rows on top of each other.
+    <div role="tablist" aria-label={label} className={`flex shrink-0 gap-1 border-b border-grid-major px-3 ${nested ? "max-lg:mx-4 max-lg:mt-3 max-lg:gap-0.5 max-lg:rounded-lg max-lg:border max-lg:bg-[#f3f5f9] max-lg:p-0.5" : ""}`}>
       {tabs.map((t, i) => {
         const on = t === value;
         return (
@@ -69,7 +71,7 @@ function Tabs<T extends string>({ label, tabs, value, onChange, idOf, mark }: { 
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(t)}
             onKeyDown={(e) => key(e, i)}
-            className={`-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${on ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            className={`-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none ${on ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"} ${nested ? `max-lg:mb-0 max-lg:min-h-9 max-lg:flex-1 max-lg:justify-center max-lg:rounded-md max-lg:border-b-0 ${on ? "max-lg:bg-paper max-lg:shadow-[0_0_0_1px_var(--grid-major)]" : ""}` : ""}`}
           >
             {TAB_LABEL[t as Tab] ?? PHONE_LABEL[t as PhoneTab] ?? t}
             {mark?.(t)}
@@ -170,15 +172,16 @@ export function Workspace({
           aria-label="Problem"
           className={`min-h-0 w-full flex-col border-grid-major bg-paper max-lg:absolute max-lg:inset-0 max-lg:z-10 lg:w-[360px] lg:shrink-0 lg:border-e ${phone === "brief" ? "flex" : "hidden"} ${ws.open ? "lg:flex" : "lg:hidden"}`}
         >
-          <Tabs label="Problem panel" tabs={tabs} value={tabs.includes(ws.tab) ? ws.tab : "brief"} onChange={ws.setTab} idOf={tabId} mark={(t) => (t === "approaches" && approachesLocked ? <Lock /> : null)} />
+          {/* A lone Brief needs no tab row. */}
+          {tabs.length > 1 && <Tabs nested label="Problem panel" tabs={tabs} value={tabs.includes(ws.tab) ? ws.tab : "brief"} onChange={ws.setTab} idOf={tabId} mark={(t) => (t === "approaches" && approachesLocked ? <Lock /> : null)} />}
           {tabs.map((t) => (
-            <div key={t} id={`${tabId(t)}-panel`} role="tabpanel" aria-labelledby={tabId(t)} hidden={t !== ws.tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+            <div key={t} id={`${tabId(t)}-panel`} role={tabs.length > 1 ? "tabpanel" : undefined} aria-labelledby={tabs.length > 1 ? tabId(t) : undefined} aria-label={tabs.length > 1 ? undefined : TAB_LABEL[t]} hidden={t !== (tabs.includes(ws.tab) ? ws.tab : "brief")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 ${phoneBar ? "max-lg:pb-24" : ""}`}>
               {panels[t]}
             </div>
           ))}
         </aside>
 
-        {rail && <div className="hidden w-14 shrink-0 border-e border-grid-major bg-paper lg:flex">{rail}</div>}
+        {rail && <div className="hidden shrink-0 border-e border-grid-major bg-paper lg:flex">{rail}</div>}
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <section aria-label="Board" className={`relative min-h-0 flex-1 bg-paper ${phone === "board" ? "" : "max-lg:invisible max-lg:absolute max-lg:inset-0"}`}>
@@ -186,7 +189,7 @@ export function Workspace({
             {inspector && (
               <section
                 aria-label={inspectorLabel}
-                className="fixed inset-x-0 bottom-0 z-50 flex max-h-[65dvh] flex-col rounded-t-2xl border-t border-grid-major bg-paper shadow-[0_-8px_30px_rgba(20,24,31,0.14)] lg:absolute lg:inset-x-auto lg:bottom-auto lg:end-3 lg:top-3 lg:max-h-[calc(100%-24px)] lg:w-80 lg:rounded-[10px] lg:border lg:shadow-[0_8px_24px_rgba(20,24,31,0.10)]"
+                className="fixed inset-x-0 bottom-0 z-50 flex max-h-[65dvh] flex-col rounded-t-2xl border-t border-grid-major bg-paper shadow-[0_-8px_30px_rgba(20,24,31,0.14)] lg:absolute lg:inset-x-auto lg:bottom-auto lg:end-3 lg:top-[4.5rem] lg:max-h-[calc(100%-5.25rem)] lg:w-80 lg:rounded-[10px] lg:border lg:shadow-[0_8px_24px_rgba(20,24,31,0.10)]"
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-grid-major py-1 ps-4 pe-1">
                   <h2 className="t-label">{inspectorLabel}</h2>
@@ -200,11 +203,11 @@ export function Workspace({
               </section>
             )}
           </section>
-          <div className={`min-h-0 flex-col bg-paper lg:flex lg:max-h-[45%] lg:shrink-0 ${phone === "result" ? "flex flex-1" : "hidden"}`}>
+          <div className={`min-h-0 flex-col bg-paper lg:flex lg:max-h-[42%] lg:shrink-0 ${phone === "result" ? "flex max-lg:flex-1" : "hidden"}`}>
             {drawer ?? <p className="t-ui p-5 text-muted lg:hidden">{resultEmpty}</p>}
           </div>
           <div className={`shrink-0 border-t border-grid-major bg-paper ${phoneBar ? "max-lg:hidden" : phone === "board" ? "" : "max-lg:hidden"}`}>{bar}</div>
-          {phoneBar && <div className={`shrink-0 border-t border-grid-major bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden ${phone === "brief" ? "hidden" : ""}`}>{phoneBar}</div>}
+          {phoneBar && <div className="relative z-20 mt-auto shrink-0 border-t border-grid-major bg-paper pb-[env(safe-area-inset-bottom)] lg:hidden">{phoneBar}</div>}
         </div>
       </div>
     </div>

@@ -158,7 +158,8 @@ export const ScenarioPublic = z
   kind: z.enum(["classic", "ai_native"]),
   title: z.string(),
   timeLimitMin: z.number().int().positive(),
-  briefMd: z.string(),
+  briefMd: z.string(), // the interviewer's opener: product, users, the ask; never a fact that matters
+  contextMd: z.string().default(""), // the context card: only what nobody should have to guess
   palette: z.array(ComponentType), // components offered on the whiteboard
   estimates: z.array(z.object({ id: z.string(), label: z.string(), unit: z.string() })),
   // "sim": the queue simulator runs the design against testCases (chapter 1). "model": the learner's
@@ -213,15 +214,53 @@ export const ScenarioPublic = z
   });
 export type ScenarioPublic = z.infer<typeof ScenarioPublic>;
 
+// GH-87: what kind of thing a fact settles, so missed facts can be listed by kind after Clarify.
+export const FACT_TAGS = ["functional", "nfr", "scale", "constraint"] as const;
+export const FactTag = z.enum(FACT_TAGS);
+export type FactTag = z.infer<typeof FactTag>;
+
+// GH-87: an interviewer's follow-up in Reason, chosen by code when its trigger holds for this attempt
+// and filled with the attempt's own numbers. No model call picks or writes it.
+//   utilisation  the busiest node (of `nodeType`, if given) is above `above` (0..1+) on some test case
+//   p99          the worst operation's p99 (or `op`'s) is above `above` ms on some test case
+//   error_rate   the worst error rate is above `above` (0..1) on some test case
+//   has_node / lacks_node   the design has, or lacks, a node of `nodeType`
+//   count_over   a model scenario's operation `op` costs more than `max` of `metric`
+//   always       a fallback, used after every triggered one
+// Slots in `question`: {node} the busiest part's type, {util} its utilisation in %, {p99} in ms, {op}
+// the operation, {errors} in %, {count} and {max} for counts, {case} the test case's label.
+export const FollowUpTrigger = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("utilisation"), above: z.number().positive(), nodeType: ComponentType.optional() }),
+  z.object({ kind: z.literal("p99"), above: z.number().positive(), op: z.string().optional() }),
+  z.object({ kind: z.literal("error_rate"), above: z.number().min(0).max(1) }),
+  z.object({ kind: z.literal("has_node"), nodeType: ComponentType }),
+  z.object({ kind: z.literal("lacks_node"), nodeType: ComponentType }),
+  z.object({ kind: z.literal("count_over"), op: z.string(), metric: z.enum(COUNT_METRICS), max: z.number().nonnegative() }),
+  z.object({ kind: z.literal("always") }),
+]);
+export type FollowUpTrigger = z.infer<typeof FollowUpTrigger>;
+export const FollowUp = z.object({
+  id: z.string().min(1),
+  trigger: FollowUpTrigger,
+  question: z.string().min(1), // a template with the slots above
+  good: z.string().min(1), // what a good answer holds; for the grader and review, never shown before submit
+  level: z.enum(["mid", "senior", "staff"]),
+});
+export type FollowUp = z.infer<typeof FollowUp>;
+
 export const ScenarioHidden = z.object({
   id: z.string(), // same as the public id
   facts: z.array(
-    z.object({
-      id: z.string(),
-      topic: z.string(), // what a question must be about to earn it
-      answer: z.string(), // the only text the clarify model may answer from
-      matters: z.boolean(), // counts towards the clarify score
-    }),
+    z
+      .object({
+        id: z.string(),
+        topic: z.string(), // what a question must be about to earn it
+        answer: z.string(), // the only text the clarify model may answer from
+        matters: z.boolean(), // counts towards the clarify score
+        tag: FactTag,
+        assume: z.string().optional(), // shown after Clarify when a fact that matters was never asked
+      })
+      .refine((f) => !f.matters || !!f.assume, { message: "a fact that matters needs an assumption" }),
   ),
   estimateBands: z.array(z.object({ id: z.string(), low: z.number(), high: z.number() })), // ids match ScenarioPublic.estimates
   rubric: z.array(
@@ -244,6 +283,7 @@ export const ScenarioHidden = z.object({
       }),
     )
     .default([]),
+  followUps: z.array(FollowUp).default([]),
 });
 export type ScenarioHidden = z.infer<typeof ScenarioHidden>;
 

@@ -5,61 +5,85 @@
       "id": "f_read_write",
       "topic": "read to write ratio",
       "answer": "Timeline reads outnumber posts by about 40 to 1. Posts are about 2.5% of traffic at peak.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume timeline reads outnumber posts about 40 to 1."
     },
     {
       "id": "f_followers",
       "topic": "followers per account, distribution",
       "answer": "The average is 75 followers. The distribution is very uneven: most accounts have a handful and a few have millions.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 75 followers on average, with a few accounts that have millions."
     },
     {
       "id": "f_freshness",
       "topic": "how quickly a post must appear in followers' timelines",
       "answer": "Within about five seconds is fine. Seconds of delay do not matter; minutes do.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a post may take up to about five seconds to reach followers' timelines."
     },
     {
       "id": "f_latency",
       "topic": "latency target",
       "answer": "The timeline read must have a p99 under 150 ms at the evening peak.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume the timeline read needs a p99 under 150 ms at the evening peak."
     },
     {
       "id": "f_consistency",
       "topic": "consistency, stale timelines",
       "answer": "A slightly stale timeline is acceptable. Showing your own post immediately is nice but not required.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a slightly stale timeline is acceptable."
     },
     {
       "id": "f_peak",
       "topic": "peak traffic and growth",
       "answer": "Peak is about three times the daily average. Plan for the load to double in a year.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume the evening peak is three times the daily average, and the load doubles within a year."
     },
     {
       "id": "f_media",
       "topic": "photos, video and attachments",
       "answer": "Out of scope. Treat a message as text and ids.",
-      "matters": false
+      "matters": false,
+      "tag": "constraint"
     },
     {
       "id": "f_search",
       "topic": "search and recommendations",
       "answer": "Out of scope. Only the chronological home timeline is needed.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
     },
     {
       "id": "f_regions",
       "topic": "regions and data centres",
       "answer": "One region. Surviving a whole region failing is out of scope.",
-      "matters": false
+      "matters": false,
+      "tag": "constraint"
     },
     {
       "id": "f_timeline_len",
       "topic": "timeline length shown",
       "answer": "Only the latest 800 entries per user are ever shown.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_usage",
+      "topic": "how many people use it and how often they read and post",
+      "answer": "About 10 million people use it each day. Each opens their timeline about 20 times a day and posts about once every two days.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 10 million daily users, each opening the timeline about 20 times a day and posting about once every two days."
     }
   ],
   "estimateBands": [
@@ -124,6 +148,67 @@
       "id": "r_failure",
       "check": "The answer names at least one failure or overload case and what the design does about it.",
       "guide": "A pass covers a slow or lost store or cache, a spike, or a backlog in the queue."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "busiest",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in “{case}”. What do you change first, and what does that change cost?",
+      "good": "Names the busiest part from the run and one concrete change (more instances or replicas, a cache in front, moving the work from read time to write time), with what it costs: memory, extra writes or money.",
+      "level": "mid"
+    },
+    {
+      "id": "slow-read",
+      "trigger": {
+        "kind": "p99",
+        "above": 150,
+        "op": "home_timeline"
+      },
+      "question": "The timeline p99 reached {p99} ms in “{case}”. Which part adds most of that, and what brings it down?",
+      "good": "Points at queueing at the busiest part as load nears its capacity, and proposes capacity or caching there; notes that the tail grows much faster than the mean.",
+      "level": "mid"
+    },
+    {
+      "id": "no-cache",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cache"
+      },
+      "question": "Your design has no cache. Where does each timeline read go at the evening peak, and why is that acceptable?",
+      "good": "Explains that every read goes to the store and merges the posts of everyone followed (fan-out on read), and either shows the store has the capacity or admits timelines should be cached.",
+      "level": "mid"
+    },
+    {
+      "id": "queue",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "queue"
+      },
+      "question": "You put a queue in the design. When it backs up, how late does a post reach its followers, and is that acceptable?",
+      "good": "Says fan-out runs asynchronously, so a backlog delays posts rather than failing reads, and ties the delay to how fresh timelines must be.",
+      "level": "senior"
+    },
+    {
+      "id": "celebrity",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "An account with millions of followers posts. Walk through what your design does with that one post.",
+      "good": "Compares writing the post into millions of cached timelines with merging it in at read time, and names the hybrid: fan out for most accounts, fetch celebrities' posts when reading (DDIA 1e, ch. 1, Twitter's approach).",
+      "level": "senior"
+    },
+    {
+      "id": "growth",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The load doubles within a year. Which part of your design reaches its limit first, and how do you know from your run?",
+      "good": "Uses the run's utilisation to name the first limit and a scaling step for it, rather than a general list.",
+      "level": "staff"
     }
   ]
 }
