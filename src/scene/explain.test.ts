@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { ch01Map } from "@/content/ddia-1e/ch01/scenes/map";
 import { ch02Map } from "@/content/ddia-1e/ch02/scenes/map";
+import { ch03Map } from "@/content/ddia-1e/ch03/scenes/map";
 import { CHAPTERS } from "./chapters";
 
-const scenes = [...Object.values(CHAPTERS).flatMap((c) => c.blocks.map((b) => b.scene)), ch01Map.scene, ch02Map.scene];
+const scenes = [...Object.values(CHAPTERS).flatMap((c) => c.blocks.map((b) => b.scene)), ch01Map.scene, ch02Map.scene, ch03Map.scene];
 
 // A full stop, question or exclamation mark followed by more text starts another sentence.
 const sentences = (text: string) => text.trim().split(/[.!?]["’”)]*\s+/).length;

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ch01 } from "@/content/ddia-1e/ch01/chapter";
 import { ch02 } from "@/content/ddia-1e/ch02/chapter";
+import { ch03 } from "@/content/ddia-1e/ch03/chapter";
 import { chapterItems } from "./chapter";
 import { parseLesson, sentences } from "./lesson";
 
@@ -50,6 +51,37 @@ describe("chapter 2 order and copy", () => {
 
   // GH-41: 2-4 sentences per step, none over 25 words.
   it.each(ch02.blocks.flatMap((b) => b.scene.steps.map((s) => ({ name: `${b.scene.id}/${s.id}`, body: s.body }))))("$name: short step text", ({ body }) => {
+    const said = body.flatMap((p) => sentences(p));
+    expect(said.length).toBeGreaterThanOrEqual(2);
+    expect(said.length).toBeLessThanOrEqual(4);
+    for (const s of said) expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(25);
+  });
+});
+
+describe("chapter 3 order and copy", () => {
+  const sections3 = parseLesson(readFileSync("content/ddia-1e/ch03/lesson.md", "utf8"));
+  const items3 = chapterItems(sections3, ch03.blocks);
+  const ids = sections3.flatMap((x) => x.steps.map((s) => s.id));
+
+  it("binds only the plan's fixed step ids, and every lesson step is taught once, in order", () => {
+    for (const b of ch03.blocks) for (const id of b.covers) expect(ids, `${b.scene.id} covers ${id}`).toContain(id);
+    for (const b of ch03.blocks) for (const s of b.scene.steps) expect(b.covers, `${b.scene.id}/${s.id}`).toContain(s.lesson);
+    const taught = new Set(items3.map((x) => x.lesson.id));
+    for (const id of ids) expect(taught, id).toContain(id);
+    const order = items3.map((x) => x.lesson.id.split(".").map(Number)).map(([a, b]) => a * 100 + b);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(items3.filter((x) => x.scene).length).toBe(ch03.blocks.reduce((n, b) => n + b.scene.steps.length, 0));
+    expect(new Set(items3.map((x) => x.key)).size).toBe(items3.length);
+  });
+
+  it("every scene has at least one what-if and exactly one predict", () => {
+    for (const b of ch03.blocks) {
+      expect(b.scene.steps.some((s) => s.whatIf), b.scene.id).toBe(true);
+      expect(b.scene.steps.filter((s) => s.predict).length, b.scene.id).toBe(1);
+    }
+  });
+
+  it.each(ch03.blocks.flatMap((b) => b.scene.steps.map((s) => ({ name: `${b.scene.id}/${s.id}`, body: s.body }))))("$name: short step text", ({ body }) => {
     const said = body.flatMap((p) => sentences(p));
     expect(said.length).toBeGreaterThanOrEqual(2);
     expect(said.length).toBeLessThanOrEqual(4);

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ch01Map } from "@/content/ddia-1e/ch01/scenes/map";
 import { ch02Map } from "@/content/ddia-1e/ch02/scenes/map";
+import { ch03Map } from "@/content/ddia-1e/ch03/scenes/map";
 import { bindStep } from "./bind";
 import { mapView } from "./ChapterMap";
 import { MIN_BLOCK_PX, minBlockPx } from "./fit";
@@ -10,7 +11,7 @@ import { frameAndPlace } from "./labels";
 
 const CARD = { desktop: { w: 856, h: 428 }, phone: { w: 318, h: 318 } };
 
-describe.each([ch01Map, ch02Map])("chapter $chapter map", (map) => {
+describe.each([ch01Map, ch02Map, ch03Map])("chapter $chapter map", (map) => {
   const step = bindStep(map.scene.steps[0], map.metrics);
   const { entities, links } = map.scene;
   it("places every label on the desktop card", () => {
