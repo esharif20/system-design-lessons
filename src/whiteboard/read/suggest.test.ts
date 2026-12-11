@@ -184,3 +184,35 @@ describe("reading real drawings (GH-98)", () => {
     expect(suggest(els, { ops })).toEqual([expect.objectContaining({ kind: "edge", arrowId: "ad", patch: { missOf: "ac", order: 1, ops: ["view_page"] } })]);
   });
 });
+
+describe("reading real drawings, batch 2 (GH-98)", () => {
+  const at = (x: number, y: number) => ({ x, y, width: 100, height: 60 });
+  it("reads a status code or a format as a reply", () => {
+    for (const label of ["202", "json", "html"]) {
+      const els = [comp("lb", "load_balancer"), comp("api", "app_server"), arrow("c", "lb", "api"), arrow("r", "api", "lb"), { id: "r_t", type: "text", containerId: "r", text: label }] as CanvasElement[];
+      expect(suggest(els), label).toEqual([expect.objectContaining({ kind: "drop", arrowId: "r" })]);
+    }
+  });
+
+  it("does not read 'event' in an operation's name as an async call", () => {
+    const ops = [{ name: "view_event", kind: "read" as const }, { name: "buy_ticket", kind: "write" as const }];
+    const els = [comp("app", "app_server"), comp("db", "database"), arrow("a", "app", "db"), { id: "a_t", type: "text", containerId: "a", text: "view event" }] as CanvasElement[];
+    expect(suggest(els, { ops })).toEqual([expect.objectContaining({ kind: "edge", patch: { ops: ["view_event"] } })]);
+  });
+
+  it("reads a shortened operation word ('celebs')", async () => {
+    const { opsNamed } = await import("./suggest");
+    const ops = [{ name: "post_tweet", kind: "write" as const }, { name: "celebrity_post", kind: "write" as const }];
+    expect(opsNamed(["celebs", "skip", "push"], ops).map((o) => o.name)).toEqual(["celebrity_post"]);
+    expect(opsNamed(["cel"], ops)).toEqual([]); // too short to be sure
+  });
+
+  it("offers copies once: after combining, the other copies are not offered as components", () => {
+    const els = [comp("app", "app_server", at(0, 0)), ...box("d1", "DB", at(300, 0)), ...box("d2", "DB", at(310, 10)), ...box("d3", "DB", at(320, 20)), arrow("a", "app", "d1")] as CanvasElement[];
+    const first = suggest(els);
+    const after = accept(els, first);
+    expect(suggest(after).filter((x) => x.kind === "node")).toEqual([]);
+    const g = canvasToGraph(after).graph;
+    expect(g.nodes.filter((n) => n.type === "database").map((n) => n.params)).toEqual([{ replicas: 3 }]);
+  });
+});

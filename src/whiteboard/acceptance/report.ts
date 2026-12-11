@@ -10,7 +10,8 @@ const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 export function summary(rows: readonly Row[]): { drawings: number; tier1: number; tier2: number; tempting: string; taps: number; rightShare: number } {
   const tier1 = rows.filter((r) => !r.error && tier1Ok(r)).length;
   const tier2 = rows.filter((r) => r.verdictMatches).length;
-  const tempting = rows.filter((r) => r.style === "tempting");
+  // A tempting design the model cannot express is reported at graph→sim, not counted here.
+  const tempting = rows.filter((r) => r.style === "tempting" && r.stage !== "graph→sim");
   const offered = rows.reduce((t, r) => t + r.offered, 0);
   const right = rows.reduce((t, r) => t + r.taps.accepted, 0);
   return {

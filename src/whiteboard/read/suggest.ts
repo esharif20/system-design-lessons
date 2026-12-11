@@ -84,7 +84,8 @@ function degrees(s: Scene): { into: Map<string, number>; from: Map<string, numbe
 }
 
 const norm = (l: string) => l.toLowerCase().replace(/\s+/g, " ").trim();
-const plainShapes = (s: Scene) => s.live.filter((e) => SHAPES.has(e.type) && !isComponent(e) && !e.customData?.sdmPart && !e.customData?.sdmEntity);
+// sdmCopyOf: a copy already folded into the component it stands for (accept() sets it).
+const plainShapes = (s: Scene) => s.live.filter((e) => SHAPES.has(e.type) && !isComponent(e) && !e.customData?.sdmPart && !e.customData?.sdmEntity && !e.customData?.sdmCopyOf);
 
 // Boxes with the same label drawn two or more times, close together: one thing, drawn as many to mean
 // more of it ("three matcher boxes"). The copy with the most arrows stands for the group.
@@ -205,7 +206,12 @@ const has = (ws: string[], list: string[]) => ws.some((w) => list.includes(w));
 
 // Words too common to pick out one operation by.
 const GENERIC = new Set(["get", "put", "post", "read", "write", "set", "the", "and", "for", "by", "id"]);
-const sameWord = (w: string, x: string) => w === x || w === `${x}s` || `${w}s` === x;
+// The same word, a plural, or a shortening of at least four letters ("celebs" for celebrity).
+const sameWord = (w: string, x: string) => {
+  if (w === x || w === `${x}s` || `${w}s` === x) return true;
+  const stemmed = w.endsWith("s") ? w.slice(0, -1) : w;
+  return stemmed.length >= 4 && x.length > stemmed.length && x.startsWith(stemmed);
+};
 const tokens = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 // Operations a label names in the learner's words: the name as written ("get_timeline"), its words in
@@ -242,7 +248,9 @@ export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] 
       patch.ops = byKind.map((o) => o.name);
       why.push(`carries ${patch.ops.join(", ")}`);
     }
-    if (has(ws, ASYNC_WORDS) && cur.async !== true) {
+    // "view event": a word of an operation's name is that operation, not a sign of an async call.
+    const opWords = new Set(ops.flatMap((o) => tokens(o.name)));
+    if (ws.some((w) => ASYNC_WORDS.includes(w) && !opWords.has(w)) && cur.async !== true) {
       patch.async = true;
       why.push("does not wait for a reply");
     }
@@ -341,8 +349,10 @@ export function patternRule(s: Scene): Suggestion[] {
 }
 
 // A reply drawn as its own arrow between two services: the call the other way exists, and this one is
-// labelled as an answer ("200", "ok", "response").
-const REPLY_WORDS = ["ok", "200", "201", "204", "response", "responses", "reply", "replies", "return", "returns", "result", "results", "ack", "done"];
+// labelled as an answer ("200", "ok", "json").
+const REPLY_WORDS = ["ok", "response", "responses", "reply", "replies", "return", "returns", "result", "results", "ack", "done", "json", "html", "xml"];
+// An HTTP success or redirect status (RFC 9110 section 15): 200, 202, 304.
+const isReply = (w: string) => REPLY_WORDS.includes(w) || /^[23]\d\d$/.test(w);
 
 export function replyRule(s: Scene, already: ReadonlySet<string> = new Set()): Suggestion[] {
   const at = (b: { elementId: string } | null | undefined) => (b ? (s.owner.get(b.elementId) ?? b.elementId) : undefined);
@@ -351,7 +361,7 @@ export function replyRule(s: Scene, already: ReadonlySet<string> = new Set()): S
   for (const x of arrows) {
     if (!x.from || !x.to || already.has(x.a.id)) continue;
     const ws = (s.textOf.get(x.a.id) ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    if (!ws.length || !ws.every((w) => REPLY_WORDS.includes(w))) continue;
+    if (!ws.length || !ws.every(isReply)) continue;
     if (!arrows.some((y) => y.from === x.to && y.to === x.from)) continue;
     out.push({ kind: "drop", arrowId: x.a.id, why: `"${s.textOf.get(x.a.id)}" is the answer to the call drawn the other way` });
   }
@@ -416,6 +426,7 @@ export function accept<T extends CanvasElement>(elements: readonly T[], accepted
       on(x.elementId, (e) => withSdm(e, { params: { ...((sdmOf(e)?.params as Sdm) ?? {}), ...x.params } }));
       // Arrows drawn to any copy go to the one that stands for them all.
       const copies = new Set(x.copies ?? []);
+      for (const c of copies) on(c, (e) => ({ ...e, customData: { ...e.customData, sdmCopyOf: x.elementId } }));
       if (copies.size)
         for (const a of elements as readonly El[]) {
           if (a.type !== "arrow") continue;

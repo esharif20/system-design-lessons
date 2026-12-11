@@ -36,6 +36,56 @@ export const ALIASES: Record<string, Alias> = {
   gpt: A("llm_call"),
   gemini: A("llm_call"),
   openai: A("llm_call"),
+  // More products, each mapped to the component it is sold as (source: the product's own docs). A
+  // product compatible with one we model takes that profile; the rest take the generic one.
+  haproxy: A("load_balancer"), // https://www.haproxy.org/ "load balancer"
+  envoy: A("load_balancer"), // https://www.envoyproxy.io/docs "edge and service proxy", load balancing
+  traefik: A("load_balancer"), // https://doc.traefik.io/traefik/ "reverse proxy and load balancer"
+  nlb: A("load_balancer", "aws_alb"), // https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html
+  apigee: A("api_gateway"), // https://cloud.google.com/apigee/docs "API management"
+  apigw: A("api_gateway", "aws_api_gateway"), // https://docs.aws.amazon.com/apigateway/ (its short name)
+  elasticache: A("cache"), // https://docs.aws.amazon.com/elasticache/ "in-memory cache"
+  keydb: A("cache", "redis"), // https://docs.keydb.dev/ "fully compatible with Redis"
+  dragonfly: A("cache", "redis"), // https://www.dragonflydb.io/docs "drop-in Redis replacement"
+  mariadb: A("database", "mysql"), // https://mariadb.org/ "fork of MySQL"
+  aurora: A("database"), // https://aws.amazon.com/rds/aurora/ "MySQL and PostgreSQL-compatible"
+  rds: A("database"), // https://docs.aws.amazon.com/rds/ "relational database service"
+  spanner: A("database"), // https://cloud.google.com/spanner/docs
+  cockroachdb: A("database"), // https://www.cockroachlabs.com/docs/
+  cockroach: A("database"),
+  scylla: A("database", "cassandra"), // https://docs.scylladb.com/ "Apache Cassandra compatible"
+  scylladb: A("database", "cassandra"),
+  bigtable: A("database"), // https://cloud.google.com/bigtable/docs
+  firestore: A("database"), // https://firebase.google.com/docs/firestore
+  cosmosdb: A("database"), // https://learn.microsoft.com/azure/cosmos-db/
+  cosmos: A("database"),
+  redpanda: A("queue", "kafka"), // https://docs.redpanda.com/ "Kafka API compatible"
+  pulsar: A("queue"), // https://pulsar.apache.org/docs/ "messaging and streaming"
+  nats: A("queue"), // https://docs.nats.io/
+  kinesis: A("queue"), // https://docs.aws.amazon.com/streams/latest/dev/introduction.html
+  pubsub: A("queue"), // https://cloud.google.com/pubsub/docs/overview
+  "pub sub": A("queue"),
+  activemq: A("queue"), // https://activemq.apache.org/
+  sns: A("queue"), // https://docs.aws.amazon.com/sns/ "pub/sub messaging"
+  celery: A("worker"), // https://docs.celeryq.dev/ "distributed task queue" workers
+  sidekiq: A("worker"), // https://github.com/sidekiq/sidekiq/wiki "background processing"
+  fastly: A("cdn"), // https://docs.fastly.com/
+  akamai: A("cdn"), // https://www.akamai.com/solutions/content-delivery-network
+  minio: A("object_store", "s3"), // https://min.io/docs/ "S3 compatible"
+  r2: A("object_store", "s3"), // https://developers.cloudflare.com/r2/ "S3-compatible"
+  solr: A("search_index"), // https://solr.apache.org/guide/
+  algolia: A("search_index"), // https://www.algolia.com/doc/
+  meilisearch: A("search_index"), // https://www.meilisearch.com/docs
+  typesense: A("search_index"), // https://typesense.org/docs/
+  // abbreviations learners write on boards
+  q: A("queue"),
+  mq: A("queue"),
+  pg: A("database", "postgres"),
+  kv: A("database"),
+  sql: A("database"),
+  nosql: A("database"),
+  rdbms: A("database"),
+  srv: A("app_server"),
   // common nouns
   client: A("client", "browser"),
   browser: A("client", "browser"),
