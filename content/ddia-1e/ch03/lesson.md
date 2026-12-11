@@ -274,11 +274,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `index-shapes` (S8), opening. A table of rows with a primary-key index plugged in like a cartridge. A second cartridge, a secondary index on user_id, holds repeated keys: first as one key pointing at a list of row IDs, then as each key made unique by appending a row ID.
 
-**Text.** The indexes so far work like a **primary key** index: the key identifies exactly one row, document or vertex. A **secondary index** is an extra index on another column, often essential for efficient joins. Its keys need not be unique, so many rows can share one. A secondary index can be built as a B-tree or as a log-structured index.
+**Text.** The indexes so far work like a **primary key** index: the key identifies exactly one row, document or vertex. A **secondary index** is an extra index on another column, often essential for efficient joins, and its keys need not be unique. It can be built as a B-tree or as a log-structured index.
 
 **Key idea.** A secondary index is the same structure with non-unique keys.
 
-**Book example.** Other records can refer to a row by its primary key, and the primary key index resolves those references. In relational databases, `CREATE INDEX` adds a secondary index, and one table can have several. The book's example is an index on the user_id columns of the tables in Fig 2-1, which finds all rows belonging to the same user. Duplicate keys are handled in one of two ways: the index value lists every matching row identifier (much like a full-text postings list), or a row identifier is tacked onto each key so that no two keys are equal.
+**Book example.** Other records refer to a row by its primary key, and the primary key index resolves those references. The book's example indexes the user_id columns of the tables in Fig 2-1, which helps join them; duplicate keys are handled by listing every matching row identifier, much like a postings list, or by appending a row identifier to each key.
 
 **Ref.** DDIA 1e, ch. 3, Other Indexing Structures.
 
@@ -286,23 +286,23 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `index-shapes` (S8). A query goes through the index and then hops to a **heap file** tray to fetch the row, and a hop counter ticks. A row grows and moves: either every index is repointed, or a forwarding pointer is left behind. Then the row moves inside the index (clustered), and a covering index answers a query with no hop at all.
 
-**Text.** The value in an index entry can be the row itself or a reference to a row stored elsewhere, in a **heap file**. A heap file avoids duplicating data when there are several secondary indexes. When the extra hop costs too much on reads, the row can be stored inside the index, which is a **clustered index**. A **covering index** sits between the two, keeping only some of the table's columns in the index.
+**Text.** An index entry can hold the row itself or a reference to it in a **heap file**, which avoids copies when there are several secondary indexes. When the extra hop costs too much, the row goes inside the index, a **clustered index**. A **covering index** sits between the two, keeping some of the table's columns.
 
 **Key idea.** Copying data into an index saves a hop on reads but costs storage, write work and transactional effort.
 
-**Book example.** A heap file keeps rows in no set order. The file may be append-only, or it may track deleted rows so that new data can reuse their space. Updating a value without changing its key is easy if the new value is no bigger, since it can be overwritten in place; if it is bigger, it may have to move, and then all the indexes must be updated or a forwarding pointer left at the old spot. As of the 2017 text, MySQL's InnoDB engine always clusters the primary key and its secondary indexes point at the primary key, not at a spot in a heap, while SQL Server lets you choose one clustered index per table. A covering index is also called an index with included columns; a query answered by the index alone is said to be covered. Clustered and covering indexes both duplicate data, and the database must work harder so that transactions do not see the copies disagree.
+**Book example.** A heap file may be append-only, or it may track deleted rows so new data can reuse their space. As of the 2017 text, MySQL's InnoDB always clusters the primary key, and SQL Server lets you choose one clustered index per table. A covering index is also called an index with included columns; a query it answers alone is said to be covered, and both kinds of copy make the database work harder to keep transactions from seeing them disagree.
 
 **Ref.** DDIA 1e, ch. 3, Other Indexing Structures.
 
 ### Step 6.3: Indexes on more than one column
 
-**Scene.** `index-shapes` (S8). A phone book indexed by (lastname, firstname): a surname search goes straight to the page, a first-name search falls through to a full scan. Then a map of restaurants: a latitude-only index lights a whole horizontal band, while a two-dimensional index lights only the visible rectangle.
+**Scene.** `index-shapes` (S8). A phone book indexed by (lastname, firstname): a surname search goes straight to the page, a first-name search falls through to a full scan. Then a map of restaurants: a latitude-only index lights a whole horizontal band, while a two-dimensional index lights only the visible rectangle. Also from the book: the coordinates are in central London (our note; the book does not say so); a one-column index gives a latitude band at any longitude, or a longitude band from pole to pole; PostGIS builds R-trees on PostgreSQL's Generalized Search Tree; a (red, green, blue) index finds products in a colour range, and a (date, temperature) index finds 2013 weather between 25 and 30 °C, where one column would scan all of 2013 and then filter; HyperDex uses this kind of index.
 
-**Text.** A **concatenated index** joins several fields into one key, in a declared order. It answers queries on the first field, or the first and second together, but not on the second alone. A map query needs both latitude and longitude ranges at once, which needs a **multi-dimensional index**. Spatial indexes such as R-trees are the common answer.
+**Text.** A **concatenated index** answers queries on its first field, or its first and second together, but not the second alone. A map query such as latitude 51.4946 to 51.5079 and longitude -0.1162 to -0.1004 needs both ranges at once, which takes a **multi-dimensional index** such as an R-tree.
 
 **Key idea.** One-column and concatenated indexes give a band, not a box; a box needs a multi-dimensional index.
 
-**Book example.** The concatenated index works like an old paper phone book sorted by (lastname, firstname): it finds everyone with a surname, or one surname and first name pair, but is useless for finding everyone called by one first name. The restaurant map sends a two-dimensional range query, latitude between 51.4946 and 51.5079 and longitude between -0.1162 and -0.1004 (our note: that is central London; the book does not say so). A B-tree or LSM index on one column can return every restaurant in a band of latitude at any longitude, or in a band of longitude from pole to pole, but not both at once. One option is to map the two coordinates to one number with a space-filling curve and use an ordinary B-tree; more often a specialised spatial index such as an R-tree is used, and PostGIS builds R-trees on PostgreSQL's Generalized Search Tree. The idea is not only for maps: a three-dimensional (red, green, blue) index can find products in a range of colours, and a two-dimensional (date, temperature) index can find all 2013 weather observations between 25 and 30 °C. A one-column index there would scan all of 2013 and then filter by temperature, or the reverse. HyperDex uses this kind of index.
+**Book example.** The book likens a concatenated index to an old-fashioned paper phone book, indexed by (lastname, firstname).
 
 **Ref.** DDIA 1e, ch. 3, Other Indexing Structures.
 
@@ -310,11 +310,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `index-shapes` (S8), closing. A search box takes a misspelt word. An exact-key index returns nothing; a fuzzy index walks a small automaton over the key's letters and finds words one edit away.
 
-**Text.** Every index so far needs the exact key, or a range of sorted keys. None of them can find similar keys, such as a misspelt word. Full-text search engines go further: they expand synonyms, ignore grammatical variants, find words close to each other in a document, and use other linguistic analysis. Lucene can also find words that lie within some **edit distance** of the query.
+**Text.** Every index so far needs the exact key, or a range of sorted keys, so none can find a misspelt word. Full-text engines expand synonyms, ignore grammatical variants and find words near each other. Lucene can also find words within some **edit distance** of the query.
 
 **Key idea.** Fuzzy search needs different indexes from exact-key lookups.
 
-**Book example.** At edit distance 1, the words differ by one added, dropped or replaced letter. Lucene's term dictionary is stored in SSTable-like files, but its in-memory index differs from LevelDB's sparse sample of keys: it is a finite state automaton built from the keys' letters, similar to a trie. That automaton can be turned into a Levenshtein automaton, which searches efficiently for words within a given edit distance. Other fuzzy-search techniques lead towards document classification and machine learning.
+**Book example.** Where LevelDB's in-memory index is a sparse sample of keys, Lucene's automaton can be turned into a Levenshtein automaton, which searches efficiently within a given edit distance. Other fuzzy-search techniques lead towards document classification and machine learning.
 
 **Ref.** DDIA 1e, ch. 3, Other Indexing Structures.
 
@@ -322,11 +322,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `in-memory` (S9). A RAM slab holds the whole dataset and answers every read; a disk below only collects an append-only log and periodic snapshots. Power is pulled and the dataset reloads from snapshot plus log, or from a replica. Beside it, a disk engine with ample RAM may never need to read its disk, but still spends time encoding structures for disk. Last, cold records get evicted to disk while the index stays in RAM.
 
-**Text.** Every structure so far exists to work around disks, which are awkward to lay data out on but are durable and cheaper per gigabyte than RAM. As RAM gets cheaper, many datasets fit entirely in memory, perhaps across several machines, which has led to **in-memory databases**. Some are caches that may lose data on restart; others aim for durability. Their speed comes mainly from not having to encode in-memory structures into a disk format, not from avoiding disk reads.
+**Text.** Every structure so far works around disks, which are durable and cheaper per gigabyte than RAM. As RAM gets cheaper, many datasets fit in memory, which has led to **in-memory databases**. Some are caches that may lose data on restart; others aim for durability. Their speed comes mainly from not encoding in-memory structures into a disk format, not from avoiding disk reads.
 
 **Key idea.** "In-memory" means reads are served from RAM and disk-format encoding is skipped, even when a disk is kept for durability.
 
-**Book example.** Memcached and similar key-value caches accept losing data when a machine restarts. Durable in-memory databases use special hardware such as battery-powered RAM, a log of changes on disk, periodic snapshots to disk, or replication to other machines, and reload from disk or a replica on restart. They still count as in-memory because the disk is just an append-only durability log, and its files on disk are also easy to back up, inspect and analyse with outside tools. As of the 2017 text, VoltDB, MemSQL and Oracle TimesTen are relational in-memory databases whose vendors claim big speed-ups from dropping on-disk overheads; RAMCloud is an open source durable in-memory key-value store, log-structured in memory and on disk; Redis and Couchbase give weak durability by writing to disk asynchronously. A disk-based engine with enough memory might never read from disk, because the operating system caches recently used blocks. In-memory databases can also offer data models hard to build with disk indexes: Redis offers priority queues and sets, with a simple implementation because everything is in memory. Recent research suggests an **anti-caching** design could hold more data than memory by evicting the least recently used data to disk and loading it back when needed, like operating system swapping but per record, which is more efficient; the indexes must still fit entirely in memory, as in Bitcask. If non-volatile memory becomes widespread, engines may need further redesign, which the book calls a new area of research.
+**Book example.** Disk files also make backup, inspection and analysis with outside tools easy. In-memory databases can offer data models hard to build with disk indexes: Redis offers priority queues and sets, kept simple because everything is in memory. RAMCloud, as of the 2017 text, is an open source durable in-memory key-value store, log-structured in memory and on disk; and if non-volatile memory becomes widespread, engines may need further redesign, which the book calls a new area of research.
 
 **Ref.** DDIA 1e, ch. 3, Other Indexing Structures.
 
