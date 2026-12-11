@@ -2,7 +2,7 @@
 // Steps hold names of metrics, never numbers. The numbers are in `reliabilityMetrics` below, each one
 // a fact from the book (cited) or plain arithmetic on one, or an example marked as such in its label.
 // Nothing here is simulated: faults are not load, so there is no queueing result to bind.
-import type { Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
+import type { LinkStyle, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
 const REL = { book: "ddia-1e", chapter: 1, section: "Reliability" };
 const HARD = { book: "ddia-1e", chapter: 1, section: "Hardware Faults" };
@@ -98,6 +98,12 @@ export const reliabilityMetrics: Metrics = {
   "cascade.a": 0.6, // examples: each slow service queues work for the next
   "cascade.b": 1.3,
   "cascade.c": 2.6,
+  // The rollback step (our example): the share of users whose requests reach a badly configured
+  // server, and the packet rates that draw them, for each way of rolling a change out.
+  "roll.all": 1, "roll.canary": 1 / 3, "roll.back": 0,
+  "roll.ok.all": 0, "roll.fail.all": RPS,
+  "roll.ok.canary": (RPS * 2) / 3, "roll.fail.canary": RPS / 3,
+  "roll.ok.back": RPS, "roll.fail.back": 0,
   "hardware.high": 0.25, // hardware is involved in 10 to 25% of outages
   "backups": 0,
 };
@@ -119,6 +125,29 @@ const cascadeView = (d: "none" | "timeout" | "breaker") => ({
     { id: "c", label: "Service C busy (example)", metric: `cas.${d}.c`, format: "pct" as const, levelFrom: `cas.${d}.c` },
   ],
 });
+
+// The rollback step: which servers carry the bad config, and what users get.
+const rollView = (mode: "all" | "canary" | "back") => {
+  const bad = mode === "all" ? ["s1", "s2", "s3"] : mode === "canary" ? ["s1"] : [];
+  return {
+    down: bad,
+    links: {
+      "u-lb": "active", "lb-u": mode === "back" ? "active" : "warn",
+      "lb-s1": bad.includes("s1") ? "warn" : "active", "lb-s2": bad.includes("s2") ? "warn" : "active", "lb-s3": bad.includes("s3") ? "warn" : "active",
+      ...(mode === "back" ? { "o-s1": "async" } : mode === "canary" ? { "o-s1": "warn" } : { "o-s1": "warn", "o-s2": "warn", "o-s3": "warn" }),
+    } as Record<string, LinkStyle>,
+    flows: [
+      { link: "u-lb", op: "read" as const, rate: "rps" },
+      { link: "lb-u", op: "reply" as const, rate: `roll.ok.${mode}` },
+      { link: "lb-u", op: "fail" as const, rate: `roll.fail.${mode}` },
+      ...(mode === "back" ? [{ link: "o-s1", op: "write" as const, rate: "rps", quiet: true }] : []),
+    ],
+    util: {},
+    flags: bad.map((at) => ({ at, text: "Bad config", level: "bad" as const })),
+    tags: (mode === "back" ? { operator: "one click", s1: "rolled back" } : mode === "canary" ? { operator: "to one server first" } : { operator: "to every server" }) as Record<string, string>,
+    chips: [{ id: "affected", label: "Users getting errors (example)", metric: `roll.${mode}`, format: "pct" as const, level: mode === "back" ? "ok" as const : mode === "canary" ? "warn" as const : "bad" as const }],
+  };
+};
 
 const SERVERS_ON = ["s1", "s2", "s3"];
 // The failure step with `up` servers alive: the first 3 - up are down.
@@ -646,50 +675,24 @@ export const reliability: SceneSpec = {
       title: "Make the slip cheap to undo",
       tag: "solution",
       show: ["users", "lb", "s1", "s2", "s3", "operator"],
-      links: { "u-lb": "active", "lb-u": "active", "lb-s1": "active", "lb-s2": "active", "lb-s3": "active" },
-      flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "reply", rate: "rps" }, { link: "lb-s1", op: "read", rate: "rps" }, { link: "lb-s2", op: "read", rate: "rps" }, { link: "lb-s3", op: "read", rate: "rps" }],
-      util: {},
-      panes: [
-        {
-          label: "1 · Broken",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          down: ["s1", "s2", "s3"],
-          links: { "u-lb": "off", "lb-u": "off", "lb-s1": "off", "lb-s2": "off", "lb-s3": "off" },
-          flows: [],
-          util: {},
-          flags: [{ at: "s1", text: "Bad config", level: "bad" }, { at: "s2", text: "Bad config", level: "bad" }, { at: "s3", text: "Bad config", level: "bad" }],
-          phoneFocus: ["operator", "s2"],
-        },
-        {
-          label: "2 · Roll back",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          down: ["s1", "s2", "s3"],
-          links: { "u-lb": "off", "lb-u": "off", "o-s1": "async", "o-s2": "async", "o-s3": "async" },
-          flows: [{ link: "o-s1", op: "write", rate: "rps" }, { link: "o-s2", op: "write", rate: "rps" }, { link: "o-s3", op: "write", rate: "rps" }],
-          util: {},
-          tags: { operator: "one click", s1: "old config", s2: "old config", s3: "old config" },
-          phoneFocus: ["operator", "s2"],
-        },
-        {
-          label: "3 · Recovered",
-          show: ["users", "lb", "s1", "s2", "s3", "operator"],
-          links: { "u-lb": "active", "lb-u": "active", "lb-s1": "active", "lb-s2": "active", "lb-s3": "active" },
-          flows: [{ link: "u-lb", op: "read", rate: "rps" }, { link: "lb-u", op: "reply", rate: "rps" }, { link: "lb-s1", op: "read", rate: "rps" }, { link: "lb-s2", op: "read", rate: "rps" }, { link: "lb-s3", op: "read", rate: "rps" }],
-          util: {},
-          tags: { s1: "rolled back", s2: "rolled back", s3: "rolled back" },
-          phoneFocus: ["lb", "s2"],
-        },
-      ],
-      chips: [{ id: "up", label: "Servers up once rolled back (of 3, example)", metric: "up.all", format: "int" }],
-      camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["operator", "s2"] },
+      ...rollView("all"),
+      whatIf: {
+        label: "Roll the change out",
+        base: "All at once",
+        options: [
+          { id: "canary", label: "Canary: one server first", ref: HUMAN, note: "The same bad config reaches one server of three, so in our example a third of users see errors, and you notice before the rest get it.", ...rollView("canary") },
+          { id: "back", label: "Canary, then roll back", ref: HUMAN, note: "One click restores the old config on that server. Nobody else ever saw the mistake.", ...rollView("back") },
+        ],
+      },
+      camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["s1", "operator"] },
       body: [
-        "The views show it: one click rolls the change back, and all three servers recover.",
-        "Rolling out gradually, to a few users first, keeps a slip small.",
+        "Push the same bad config all at once, then to one server first, then roll it back.",
+        "Rolling out gradually, to a few users first, keeps a slip small; a quick rollback keeps it short.",
         "Sandboxes, safe copies of the system with real data, let people experiment without harm.",
         "Is all this effort worth it for your app?",
       ],
       callout: { kind: "good", text: "You can't stop people slipping, but you can make a slip cheap." },
-      changed: [{ sign: "+", text: "Three views: broken, roll back, recovered" }],
+      changed: [{ sign: "+", text: "A rollout switch: all at once, a canary, then a rollback, with users affected" }],
     },
     {
       id: "photos",

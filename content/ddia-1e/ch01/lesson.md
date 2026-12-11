@@ -98,7 +98,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.6: Humans are the leading cause
 
-**Scene.** A bar chart of outage causes. A tall bar is labelled "operator configuration errors". A short bar beside it is "hardware: 10 to 25%". A person icon pushes a config change; a "rollback" button underneath is highlighted and the system recovers in one click.
+**Scene.** A bar chart of outage causes. A tall bar is labelled "operator configuration errors". A short bar beside it is "hardware: 10 to 25%". A person icon pushes a config change to every server. Then a rollout switch tries the same bad change all at once, on one canary server, and rolled back in one click, with the share of users getting errors beside it.
 
 **Text.** An operator pushes one configuration change to every server, and it has a mistake in it. In a study of large internet services, mistakes like this were the leading cause of outages. Rollback, gradual rollout, sandboxes with real data, thorough tests, monitoring and well-shaped interfaces make a slip cheap.
 
