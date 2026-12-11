@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import type { DesignGraph } from "@/src/contracts";
+import { loadScenario } from "@/src/content";
+import { simulate } from "@/src/sim/des";
+import { applyPatch, opRate, scaleOp } from "./patch";
+
+const s = loadScenario("slice.video-streaming.play-position.mid");
+const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
+const pair = (id: string) => s.pairs.find((p) => p.id === id)!;
+
+describe("applying B to a board", () => {
+  it("puts a log and writers on the save path only, keeping resume on the store", () => {
+    const p = applyPatch(ref("sharded-database"), pair("log-or-direct").patch, s.testCases);
+    if (!p.ok) throw new Error(p.why);
+    const types = (g: DesignGraph) => g.nodes.map((n) => n.type).sort();
+    expect(types(p.graph)).toEqual(["app_server", "client", "database", "load_balancer", "queue", "worker"]);
+    const typeOf = (id: string) => p.graph.nodes.find((n) => n.id === id)!.type;
+    const path = (op: string) => p.graph.edges.filter((e) => !e.ops || e.ops.includes(op)).map((e) => `${typeOf(e.from)}>${typeOf(e.to)}`).sort();
+    expect(path("resume")).toEqual(["app_server>database", "client>load_balancer", "load_balancer>app_server"]);
+    expect(path("save_position")).toEqual(["app_server>queue", "client>load_balancer", "load_balancer>app_server", "queue>worker", "worker>database"]);
+    expect(p.added).toHaveLength(2);
+    expect(s.testCases.every((tc) => simulate(p.graph, tc, { maxRequests: 2000 }).warnings.every((w) => !/unconnected|no route/i.test(w)))).toBe(true);
+  });
+  it("says why when the board is B already, and points at the box", () => {
+    const g = ref("cache-and-log");
+    const p = applyPatch(g, pair("log-or-direct").patch, s.testCases);
+    expect(p.ok).toBe(false);
+    if (p.ok) return;
+    expect(p.why).toMatch(/already has a queue/);
+    expect(p.nodeIds).toEqual(["queue"]);
+  });
+  it("says why when there is no arrow to put the box on", () => {
+    const g: DesignGraph = { version: 1, nodes: ref("one-database").nodes.filter((n) => n.type !== "database"), edges: ref("one-database").edges.filter((e) => e.to !== "db") };
+    const p = applyPatch(g, pair("log-or-direct").patch, s.testCases);
+    expect(!p.ok && p.why).toMatch(/no arrow from an app server to a database carrying save position/);
+  });
+  it("takes a box out and bridges its arrows", () => {
+    const p = applyPatch(ref("cache-and-log"), [{ op: "remove", nodeType: "worker" }], s.testCases);
+    if (!p.ok) throw new Error(p.why);
+    expect(p.graph.edges.some((e) => e.from === "queue" && e.to === "db")).toBe(true);
+    expect(p.graph.nodes.some((n) => n.type === "worker")).toBe(false);
+  });
+  it("scales one operation's rate, its shares and its schedule", () => {
+    const ramp = s.testCases.find((t) => t.schedule)!;
+    const half = scaleOp(ramp, "save_position", 0.5);
+    expect(opRate(half, "save_position")).toBeCloseTo(opRate(ramp, "save_position") / 2);
+    expect(opRate(half, "resume")).toBeCloseTo(opRate(ramp, "resume"));
+    expect(half.load.operations.reduce((t, o) => t + o.share, 0)).toBeCloseTo(1);
+    expect(half.schedule!.filter((g) => g.op === "save_position").at(-1)!.rps).toBe(ramp.schedule!.filter((g) => g.op === "save_position").at(-1)!.rps / 2);
+    expect(half.schedule!.find((g) => g.op === "resume")).toEqual(ramp.schedule!.find((g) => g.op === "resume"));
+  });
+});

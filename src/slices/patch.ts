@@ -1,0 +1,117 @@
+// GH-97 "What about B?": a slice pair's patch, applied to the learner's own board. Steps match by
+// component type, never by id, because every board names its boxes differently. A step that cannot
+// land says why in plain words rather than running something that is not B.
+import type { ComponentType, DesignGraph, GraphEdge, Pair, TestCase } from "@/src/contracts";
+import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+
+export type Patched = { ok: true; graph: DesignGraph; cases: TestCase[]; notes: string[]; added: string[] } | { ok: false; why: string; nodeIds: string[] };
+
+const name = (t: ComponentType) => TYPE_LABEL[t].toLowerCase();
+const article = (t: ComponentType) => (/^[aeiou]/i.test(TYPE_LABEL[t]) ? "an" : "a");
+
+// One operation's rate times `factor`; the others keep theirs, so the total and the shares move.
+export function scaleOp(tc: TestCase, op: string, factor: number): TestCase {
+  const ops = tc.load.operations;
+  const rates = ops.map((o) => tc.load.rps * o.share * (o.name === op ? factor : 1));
+  const rps = rates.reduce((a, b) => a + b, 0);
+  return {
+    ...tc,
+    load: { ...tc.load, rps, operations: ops.map((o, i) => ({ ...o, share: rates[i] / rps })) },
+    ...(tc.schedule && { schedule: tc.schedule.map((g) => (g.op === op ? { ...g, rps: g.rps * factor, ...(g.toRps !== undefined && { toRps: g.toRps * factor }) } : g)) }),
+  };
+}
+// The steady rate one operation runs at in a case.
+export const opRate = (tc: TestCase, op: string) => tc.load.rps * (tc.load.operations.find((o) => o.name === op)?.share ?? 0);
+
+function freshId(g: DesignGraph, base: string): string {
+  const used = new Set([...g.nodes.map((n) => n.id), ...g.edges.map((e) => e.id)]);
+  let id = base;
+  for (let i = 2; used.has(id); i++) id = `${base}_${i}`;
+  return id;
+}
+
+// Which operations an arrow carries, out of all the case's operations.
+const carried = (e: GraphEdge, all: readonly string[]): string[] => e.ops ?? [...all];
+
+type Step = Pair["patch"][number];
+// A step that cannot land: why, and the boxes it is about, so the page can point at them.
+type Miss = { why: string; nodeIds: string[] };
+
+function applyStep(g: DesignGraph, step: Step, allOps: readonly string[]): DesignGraph | Miss {
+  const typeOf = (id: string) => g.nodes.find((n) => n.id === id)?.type;
+  switch (step.op) {
+    case "add": {
+      const [from, to] = step.between;
+      const only = step.ops;
+      const moves = (e: GraphEdge) => typeOf(e.from) === from && typeOf(e.to) === to && (!only || carried(e, allOps).some((o) => only.includes(o)));
+      const hits = g.edges.filter(moves);
+      if (!hits.length) {
+        const have = g.nodes.filter((n) => n.type === step.nodeType).map((n) => n.id);
+        if (have.length) return { why: `your board already has ${article(step.nodeType)} ${name(step.nodeType)} on that path, so it is B already`, nodeIds: have };
+        return { why: `there is no arrow from ${article(from)} ${name(from)} to ${article(to)} ${name(to)}${only ? ` carrying ${only.join(", ").replace(/_/g, " ")}` : ""} to put ${article(step.nodeType)} ${name(step.nodeType)} on`, nodeIds: g.nodes.filter((n) => n.type === from || n.type === to).map((n) => n.id) };
+      }
+      const id = freshId(g, `b_${step.nodeType}`);
+      const node = { id, type: step.nodeType, profile: step.profile ?? "generic", label: `${TYPE_LABEL[step.nodeType]} (B)`, params: step.params };
+      const edges: GraphEdge[] = [];
+      const ids = { n: 0 };
+      const eid = () => freshId({ ...g, edges: [...g.edges, ...edges] }, `b_e${++ids.n}`);
+      for (const e of g.edges) {
+        if (!moves(e)) {
+          edges.push(e);
+          continue;
+        }
+        const ops = carried(e, allOps);
+        const moved = only ? ops.filter((o) => only.includes(o)) : ops;
+        const stay = ops.filter((o) => !moved.includes(o));
+        if (stay.length) edges.push({ ...e, ops: stay });
+        const opsField = moved.length === allOps.length ? {} : { ops: moved };
+        edges.push({ ...e, id: eid(), to: id, ...opsField });
+        // One arrow out of the new box for everything it took in.
+        if (!edges.some((x) => x.from === id && x.to === e.to)) edges.push({ id: eid(), from: id, to: e.to, protocol: e.protocol, fanout: 1, order: 0, async: false, ...opsField });
+      }
+      return { ...g, nodes: [...g.nodes, node], edges };
+    }
+    case "remove": {
+      const gone = new Set(g.nodes.filter((n) => n.type === step.nodeType).map((n) => n.id));
+      if (!gone.size) return { why: `your board has no ${name(step.nodeType)} to take out, so it is B already`, nodeIds: [] };
+      const kept = g.edges.filter((e) => !gone.has(e.from) && !gone.has(e.to));
+      const bridges: GraphEdge[] = [];
+      for (const i of g.edges.filter((e) => gone.has(e.to) && !gone.has(e.from))) {
+        for (const o of g.edges.filter((e) => gone.has(e.from) && !gone.has(e.to))) {
+          const ops = carried(i, allOps).filter((x) => carried(o, allOps).includes(x));
+          if (!ops.length) continue;
+          bridges.push({ ...o, id: freshId({ ...g, edges: [...kept, ...bridges] }, `b_${i.id}`), from: i.from, ...(ops.length === allOps.length ? { ops: undefined } : { ops }) });
+        }
+      }
+      return { ...g, nodes: g.nodes.filter((n) => !gone.has(n.id)), edges: [...kept, ...bridges] };
+    }
+    case "set": {
+      if (!g.nodes.some((n) => n.type === step.nodeType)) return { why: `your board has no ${name(step.nodeType)} to change`, nodeIds: [] };
+      return { ...g, nodes: g.nodes.map((n) => (n.type === step.nodeType ? { ...n, params: { ...n.params, ...step.params } } : n)) };
+    }
+    case "load":
+      return g; // changes the cases, not the board
+  }
+}
+
+export function applyPatch(graph: DesignGraph, patch: Pair["patch"], cases: readonly TestCase[]): Patched {
+  const allOps = [...new Set(cases.flatMap((tc) => tc.load.operations.map((o) => o.name)))];
+  let g: DesignGraph = structuredClone(graph);
+  let cs = [...cases];
+  const notes: string[] = [];
+  const added: string[] = [];
+  for (const step of patch) {
+    if (step.op === "load") {
+      if (!allOps.includes(step.operation)) return { ok: false, why: `No operation called ${step.operation}.`, nodeIds: [] };
+      cs = cs.map((tc) => scaleOp(tc, step.operation, step.factor));
+      notes.push(`${step.operation.replace(/_/g, " ")} runs at ${+(step.factor * 100).toPrecision(2)}% of its rate`);
+      continue;
+    }
+    const next = applyStep(g, step, allOps);
+    if ("why" in next) return { ok: false, why: next.why.charAt(0).toUpperCase() + next.why.slice(1) + ".", nodeIds: next.nodeIds };
+    for (const n of next.nodes) if (!g.nodes.some((x) => x.id === n.id)) added.push(n.id);
+    g = next;
+    notes.push(step.op === "add" ? `${TYPE_LABEL[step.nodeType]} added between ${name(step.between[0])} and ${name(step.between[1])}` : step.op === "remove" ? `${TYPE_LABEL[step.nodeType]} taken out` : `${TYPE_LABEL[step.nodeType]} changed`);
+  }
+  return { ok: true, graph: g, cases: cs, notes, added };
+}
