@@ -51,7 +51,7 @@
         "compaction:levelled",
         "bandwidth:more"
       ],
-      "tradeoffsMd": "The disk's write bandwidth is shared between the initial write and compaction running in the background; the bigger the database, the more bandwidth compaction needs. In this model, 12 bytes of compaction per byte written lets it keep up. Monitor it either way: if writes outrun compaction, the store keeps going and the backlog grows.",
+      "tradeoffsMd": "Incoming writes and background compaction draw on the same disk bandwidth, and compaction's share has to grow as the data grows. In this model, 12 bytes of compaction per byte written lets it keep up. Watch it either way: the store will not stop you writing faster than it can compact.",
       "expect": [
         {
           "testCase": "lab",
@@ -86,7 +86,7 @@
         "compaction:tiered",
         "bandwidth:more"
       ],
-      "tradeoffsMd": "Size-tiered and levelled compaction are the two common strategies. In this model, tiered rewrites less, so 6 bytes per byte written is enough, but it keeps more data on disk while it waits to merge.",
+      "tradeoffsMd": "Most LSM stores offer one of two compaction strategies: size-tiered or levelled. In this model, tiered rewrites less, so 6 bytes per byte written is enough, but it keeps more data on disk while it waits to merge.",
       "expect": [
         {
           "testCase": "lab",
@@ -118,7 +118,7 @@
       "matches": [
         "engine:btree"
       ],
-      "tradeoffsMd": "The response time of queries to log-structured storage can sometimes be quite high at higher percentiles, while B-trees can be more predictable. In this model, there is no compaction to fall behind, but every update rewrites a whole page.",
+      "tradeoffsMd": "Reads on log-structured storage can occasionally be slow at the high percentiles, while a B-tree's read cost is steadier. In this model, there is no compaction to fall behind, but every update rewrites a whole page.",
       "expect": [
         {
           "testCase": "lab",
@@ -157,7 +157,7 @@
       "unless": [
         "memtable:more"
       ],
-      "whyMd": "If writes outrun compaction, the number of unmerged segments on disk keeps growing until you run out of disk space, and reads slow down because they check more segments. Typically the engine does not throttle incoming writes. In this model, compaction ends several megabytes behind with over 20 SSTables.",
+      "whyMd": "When writes arrive faster than compaction can merge, unmerged SSTables pile up until the disk fills, and every read has more files to look through. Most engines do not slow writes down to let compaction catch up. In this model, compaction ends several megabytes behind with over 20 SSTables.",
       "claims": [
         {
           "kind": "fails",

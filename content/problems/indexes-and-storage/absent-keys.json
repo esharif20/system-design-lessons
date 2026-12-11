@@ -83,7 +83,7 @@
         "bloom:enough",
         "memtable:more"
       ],
-      "tradeoffsMd": "When the memtable gets bigger than some threshold it is written out as an SSTable, so a bigger memtable means fewer, larger SSTables. In this model, the filters do the work and the bigger memtable trims a little more, at the cost of more memory and more to replay after a crash.",
+      "tradeoffsMd": "The memtable is flushed to disk as a new SSTable once it passes a size limit, so a bigger memtable leaves fewer, larger SSTables. In this model, the filters do the work and the bigger memtable trims a little more, at the cost of more memory and more to replay after a crash.",
       "expect": [
         {
           "testCase": "lab",

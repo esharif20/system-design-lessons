@@ -54,7 +54,7 @@
         "engine:lsm",
         "compaction:tiered"
       ],
-      "tradeoffsMd": "LSM-trees can usually sustain higher write throughput than B-trees, partly because they sometimes have lower write amplification and write compact SSTable files sequentially. Size-tiered compaction merges newer, smaller SSTables into older, larger ones. In this model, it writes about five bytes for each byte ingested. Compaction still has to keep up, so watch it.",
+      "tradeoffsMd": "An LSM-tree typically handles more writes per second than a B-tree: it often rewrites each byte fewer times, and it writes whole sorted files in one sequential pass. With size-tiered compaction, small recent SSTables are merged together into bigger, older ones. In this model, it writes about five bytes for each byte ingested. Compaction still has to keep up, so watch it.",
       "expect": [
         {
           "testCase": "lab",
@@ -94,7 +94,7 @@
         "engine:lsm",
         "compaction:levelled"
       ],
-      "tradeoffsMd": "Levelled compaction splits the key range into smaller SSTables and moves older data into separate levels, so compaction proceeds more incrementally and uses less disk space. In this model, its whole-level merges rewrite more than tiered does, about six bytes per byte, still well under the B-tree.",
+      "tradeoffsMd": "Levelled compaction keeps each level as many small SSTables over disjoint key ranges and pushes older data down a level at a time, so it compacts in smaller steps and needs less spare disk. In this model, its whole-level merges rewrite more than tiered does, about six bytes per byte, still well under the B-tree.",
       "expect": [
         {
           "testCase": "lab",
@@ -129,7 +129,7 @@
         "engine:btree",
         "page:same"
       ],
-      "whyMd": "A B-tree index must write every piece of data at least twice: once to the write-ahead log, and once to the tree page itself, which is overwritten whole even when a few bytes changed. In this model, a 100-byte reading rewrites a 4 KB page, so about 48 bytes reach the disk for each byte ingested, and split pages sit half empty.",
+      "whyMd": "Every change to a B-tree reaches the disk at least twice: first in the write-ahead log, then in the page it belongs to, and the whole page is rewritten however little of it changed. In this model, a 100-byte reading rewrites a 4 KB page, so about 48 bytes reach the disk for each byte ingested, and split pages sit half empty.",
       "claims": [
         {
           "kind": "fails",
