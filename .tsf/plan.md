@@ -29,6 +29,10 @@ lane c2: GH-75 (done)
 lane k: GH-76 GH-77 (done)
 lane c3l: GH-78 (done)
 lane c3s: GH-79 (done)
+lane story: GH-81 (pilot; then ch1 rest, ch2, ch3 after owner/Neon review)
+lane lab: GH-82 (spike)
+lane pw: GH-83
+lane pi: GH-84 GH-85
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -316,3 +320,11 @@ GH-80 (held): storage count model + PR1-PR10; extends src/sim/counts.ts and Mode
 Cite ch3 once per landing (first run uncached, up to ~50p). After both land: independent faithfulness audit (Opus, report in .hidden/), one Neon pass, then ask the owner before production.
 
 M11 released 11 Dec 2026: main 4d58467 to production (chapter 3 live, Safari arrow-key crash fix, practice reveal fix, folded book passage).
+
+## M12: practice premium, story pass, labs (issues/M12/), owner yes 11 Dec 2026 (1-5) and "do the same rewrite for chapter 2"
+Contract on main: AttemptInput.hints?: 0..5 (src/progress/types.ts); lesson "In this model" sentences are ours (cite extractor).
+GH-81 (lane story, lane-builder): content/ddia-1e/ch01/** (pilot sections 1-2), then the rest of ch01, ch02, ch03 once the pilot is approved (Lead + Neon review).
+GH-82 (lane lab, standard): src/labs/**, app/labs/spike/** (unlinked). Spike only.
+GH-83 (lane pw, lane-builder; skills frontend): app/practice/[id]/**, src/practice/{ProblemBoard,ModelBoard,ApproachCard,Reveal,Tutor,PredictQuestion,SpotQuestion,Limits,Prose,attempts,showApproaches}* and new src/practice/workspace/**. Composes src/scenario/*, never edits it.
+GH-84 GH-85 (lane pi; skills frontend): app/practice/page.tsx, src/practice/{Catalogue,roadmap,filter,progress,data}*, app/today/**, src/progress/**, src/db/schema.ts, drizzle/0008*, app/api/progress/**.
+Neon (agy template neon) reviews each UI landing and the story pilot: content flow, formatting, layout at 1440/390.
