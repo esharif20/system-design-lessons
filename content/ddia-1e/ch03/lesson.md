@@ -154,11 +154,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `lsm-engine` (S4), toggle. Size-tiered: newer, smaller SSTables roll into older, larger ones. Levelled: the key range splits into small SSTables that move down into separate levels a little at a time. A background merge keeps running beside the reads.
 
-**Text.** Engines differ in how they decide when and what to merge. The two most common choices are **size-tiered compaction** and **levelled compaction**. The book says only a little about each: levelled compaction proceeds more incrementally and uses less disk space. Either way, the idea of a cascade of SSTables merged in the background is simple and works well.
+**Text.** Engines differ in how they decide when and what to merge. The two most common choices are **size-tiered compaction** and **levelled compaction**. Levelled compaction proceeds more incrementally and uses less disk space. Either way, the idea of a cascade of SSTables merged in the background is simple and works well.
 
 **Key idea.** LSM-trees keep working when data far exceeds memory, handle range queries because data is sorted, and sustain high write throughput because disk writes are sequential.
 
-**Book example.** Size-tiered: the newer, smaller tables keep getting folded into the older, bigger ones. Levelled: the key space is cut into smaller tables, and older data sits in levels of its own. As of the 2017 text, LevelDB and RocksDB use levelled compaction (hence LevelDB's name), HBase is size-tiered, and Cassandra offers either. The book adds that there are many subtle details in practice. It gives no level size ratios and no per-strategy read or write figures.
+**Book example.** Size-tiered: the newer, smaller tables keep getting folded into the older, bigger ones. Levelled: the key space is cut into smaller tables, and older data sits in levels of its own. As of the 2017 text, LevelDB and RocksDB use levelled compaction (hence LevelDB's name), HBase is size-tiered, and Cassandra offers either. In practice there are many fine points, but the basic idea holds.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -192,13 +192,13 @@ sit in the Book example, marked "From the book".
 
 ### Step 4.3: Updates, inserts and a page split
 
-**Scene.** `btree` (S5). Updating 251 rewrites its leaf in place; the pipes do not move. Inserting 334 finds the leaf 333 to 342 full: it becomes two pages, each half full, and the parent gains a new boundary, 337. Then a slider raises the branching factor from 6 to 500 and the level counter barely moves while capacity climbs.
+**Scene.** `btree` (S5). Updating 251 rewrites its leaf in place; the pipes do not move. Inserting 334 finds the leaf 333 to 342 full: it becomes two pages, each half full, and the parent gains a new boundary, 337. Then a slider raises the branching factor from 6 to 500 and the level counter barely moves while capacity climbs. In this model, "four levels" means four steps of fan-out: 500 × 500 × 500 × 500 pages of 4 KB is 256 × 10^12 bytes, and a lookup touches one page per level below a root kept in memory. Our reconstruction, not the book's: the book gives the 256 TB figure without working.
 
 **Text.** To update a value, find its leaf, change it and write the page back; references to the page stay valid. To insert, find the page whose range covers the new key and add it there. If the page is full, the page is split in two, each half full, and its parent gets the new boundary. This keeps the tree balanced, so its depth grows only as O(log n).
 
 **Key idea.** Splits keep a B-tree balanced and shallow: most databases fit in three or four levels.
 
-**Book example.** In Fig 3-7 the parent's boundaries are 310, 333 and 345, and one of its leaves already holds 333, 335, 337, 340 and 342. Adding 334 splits it into 333, 334, 335 and 337, 340, 342, and the parent gains boundary 337. The book's number: with 4 KB pages, branching factor 500 and four levels, a tree holds up to 256 TB. The book shows no working for it. Our reconstruction, not the book's: 500 × 500 × 500 × 500 × 4 KB is 256 × 10^12 bytes, so we count "four levels" as four steps of fan-out, and we read a lookup as touching one page per level below a root kept in memory. From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting while keeping the tree balanced is more involved.
+**Book example.** In Fig 3-7 the parent's boundaries are 310, 333 and 345, and one of its leaves already holds 333, 335, 337, 340 and 342. Adding 334 splits it into 333, 334, 335 and 337, 340, 342, and the parent gains boundary 337. The book's number: with 4 KB pages, branching factor 500 and four levels, a tree holds up to 256 TB. From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting while keeping the tree balanced is more involved.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
