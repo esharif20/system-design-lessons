@@ -36,12 +36,13 @@ export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataMod
       </section>
       <section aria-labelledby="details">
         <h2 id="details" className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Details and reasoning</h2>
-        <p className="mt-1 inline-block border border-neutral-400 px-2 py-0.5 text-[13px] font-medium text-neutral-600">Unvalidated: an AI grader, not yet calibrated</p>
+        <p className="mt-1 inline-block border border-neutral-400 px-2 py-0.5 text-[13px] font-medium text-neutral-600">Unvalidated: an AI grader, not yet calibrated{grade.rubric.some((r) => r.by === "code") ? ", except lines marked by code" : ""}</p>
         <ul className="mt-3 space-y-3">
           {grade.rubric.map((r) => (
             <li key={r.id} className={`border-l-2 pl-3 text-sm ${r.pass ? "border-green-700" : "border-orange-700"}`}>
-              <p className="font-medium">{r.pass ? "Met" : "Not yet"}{r.component && <span className="ml-2 font-mono text-[11px] font-normal text-neutral-500">on {nodeLabel(r.component)}</span>}</p>
+              <p className="font-medium">{r.pass ? "Met" : "Not yet"}{r.component && <span className="ml-2 font-mono text-[11px] font-normal text-neutral-500">on {nodeLabel(r.component)}</span>}{r.by === "code" && <span className="ml-2 text-[11px] font-normal text-neutral-500">marked by code</span>}</p>
               <p className="mt-0.5 text-neutral-700">{r.critique}</p>
+              {r.bar && <p className="mt-0.5 text-neutral-600"><span className="font-medium">What a pass looks like: </span>{r.bar}</p>}
               {/* The grade has no concept field, so it is read from the check's id and the critique. */}
               {!r.pass && (() => { const link = conceptIn(`${r.id.replaceAll("_", " ")}. ${r.critique}`, scenario?.revisit ?? []); return link && <RevisitLink link={link} />; })()}
             </li>

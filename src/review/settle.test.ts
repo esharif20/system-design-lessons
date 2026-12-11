@@ -13,8 +13,8 @@ beforeAll(warmTestDb, WARM_MS);
 const ID = "slice.url-shortener.redirect-storm.mid";
 const node = (id: string, type: string, profile: string) => ({ id, type, profile, params: {} });
 const edge = (id: string, from: string, to: string) => ({ id, from, to, protocol: "http1_json", fanout: 1, order: 0, async: false });
-const withCache = { version: 1, nodes: [node("api", "app_server", "go"), node("c", "cache", "redis"), node("db", "database", "postgres")], edges: [edge("e1", "api", "c"), edge("e2", "api", "db")] } as unknown as DesignGraph;
-const noCache = { version: 1, nodes: [node("api", "app_server", "go"), node("db", "database", "postgres")], edges: [edge("e2", "api", "db")] } as unknown as DesignGraph;
+const withCache = { version: 1, nodes: [node("client", "client", "browser"), node("api", "app_server", "go"), node("c", "cache", "redis"), node("db", "database", "postgres")], edges: [edge("e0", "client", "api"), edge("e1", "api", "c"), { ...edge("e2", "api", "db"), missOf: "e1", order: 1 }] } as unknown as DesignGraph;
+const noCache = { version: 1, nodes: [node("client", "client", "browser"), node("api", "app_server", "go"), node("db", "database", "postgres")], edges: [edge("e0", "client", "api"), edge("e2", "api", "db")] } as unknown as DesignGraph;
 const usage = { inputTokens: { total: 9, noCache: 9, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 3, text: 3, reasoning: undefined } };
 
 describe("settleChecks (GH-105)", () => {
@@ -23,6 +23,25 @@ describe("settleChecks (GH-105)", () => {
   it("marks the cache check from the graph", () => {
     expect(settleChecks(scenario, hidden, withCache)).toMatchObject([{ id: "r_cache", pass: true, component: "c" }]);
     expect(settleChecks(scenario, hidden, noCache)).toMatchObject([{ id: "r_cache", pass: false }]);
+  });
+  it("does not pass a cache the redirects never reach, or one with no database behind it (review GH-105)", () => {
+    const g = (nodes: [string, string, string][], edges: [string, string, string, Record<string, unknown>?][]) =>
+      ({ version: 1, nodes: [node("client", "client", "browser"), ...nodes.map(([i, ty, pr]) => node(i, ty, pr))], edges: edges.map(([i, f, to, x]) => ({ ...edge(i, f, to), ...x })) }) as unknown as DesignGraph;
+    const off = g([["api", "app_server", "go"], ["w", "app_server", "go"], ["c", "cache", "redis"], ["db", "database", "postgres"]],
+      [["e0", "client", "api"], ["e1", "api", "db"], ["e2", "api", "w", { ops: ["create"] }], ["e3", "w", "c"]]);
+    const noDb = g([["api", "app_server", "go"], ["c", "cache", "redis"]], [["e0", "client", "api"], ["e1", "api", "c"]]);
+    const aside = g([["api", "app_server", "go"], ["c", "cache", "redis"], ["db", "database", "postgres"]],
+      [["e0", "client", "api"], ["e1", "api", "c"], ["e2", "api", "db", { missOf: "e1", order: 1 }]]);
+    const below = g([["api", "app_server", "go"], ["c", "cache", "redis"], ["db", "database", "postgres"]],
+      [["e0", "client", "api"], ["e1", "api", "c"], ["e2", "c", "db"]]);
+    const pass = (x: DesignGraph) => settleChecks(scenario, hidden, x)[0].pass;
+    expect([pass(off), pass(noDb), pass(aside), pass(below)]).toEqual([false, false, true, true]);
+    const ref = scenario.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+    expect(pass(ref)).toBe(true);
+    expect(pass(scenario.referenceSolutions.find((r) => r.id === "every-read")!.graph)).toBe(false);
+  });
+  it("writes each bar as a statement that stands alone", () => {
+    for (const r of hidden.rubric) for (const b of Object.values(r.bars ?? {})) expect(b).not.toMatch(/^As (mid|senior)\b/);
   });
   it("gives each bar for its own level only", () => {
     const item = hidden.rubric.find((r) => r.id === "r_cache")!;
