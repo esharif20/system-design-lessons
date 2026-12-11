@@ -360,7 +360,7 @@ lane sv: GH-102 part A (done, landed 5e70326)
 lane g2: GH-102 part B (done, landed 2a00d10); released a0731f6; direction under discussion (.tsf/research/direction-shortlist.md)
 Lead adds SLICE_LADDER entries in src/content/slices.ts at landing.
 
-## M16 "Call it, then run it" pilot (issues/M16), awaiting owner approval
+## M16 "Call it, then run it" pilot (issues/M16): owner yes 11 Dec, level mid; scaffold on main
 lane k: GH-103 GH-104 (owns src/practice/calls/**, the call UI on app/practice/slices/[product]/[slice]/** and src/slices/sweep.ts additions; the optional `shift` field in src/contracts/scenario.ts). Seat: Opus (scoring logic)
 lane t: GH-105 GH-106 (owns src/review/**, content/slices/url-shortener/**/hidden.json, the new twin slice dir and its variants line, the optional `bars` and `disguise` fields in src/contracts/scenario.ts after lane k's field, by contract). Seat: Sonnet
 lane h: GH-107 (owns app/page.tsx, src/home/**, src/tour/**). Seat: Sonnet; skills h: frontend
