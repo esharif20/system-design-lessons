@@ -22,6 +22,18 @@ describe("mastery", () => {
     expect(ratingFor(false, true)).toBe(Rating.Again);
   });
 
+  it("rates a pass after the third hint hard, and leaves lighter help and old attempts good", () => {
+    expect(ratingFor(true, false, 2)).toBe(Rating.Good);
+    expect(ratingFor(true, false, 3)).toBe(Rating.Hard);
+    expect(ratingFor(true, false, 5)).toBe(Rating.Hard);
+    expect(ratingFor(false, false, 5)).toBe(Rating.Again);
+    // Attempts stored before GH-85 carry no hints.
+    const old = applyAttempts({}, [attempt()]).P1;
+    expect(applyAttempts({}, [attempt({ hints: 0 })]).P1.fsrs).toEqual(old.fsrs);
+    expect(applyAttempts({}, [attempt({ hints: 3 })]).P1.fsrs.stability).toBeLessThan(old.fsrs.stability);
+    expect(read({ getItem: () => JSON.stringify(add(EMPTY, attempt({ hints: 4 }), false)), setItem: () => {} }).anon[0].hints).toBe(4);
+  });
+
   it("applies attempts oldest first and schedules a failure sooner than a pass", () => {
     const passed = applyAttempts({}, [attempt()]).P1;
     const failed = applyAttempts({}, [attempt({ passed: false })]).P1;

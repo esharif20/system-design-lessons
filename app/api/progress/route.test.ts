@@ -41,6 +41,23 @@ describe("/api/progress", () => {
     expect(rows[0].lastSeen).toBe("2026-12-02T10:00:00.000Z");
   });
 
+  it("keeps the hints used, 0 when none are sent, and refuses a rung that does not exist", async () => {
+    const { db, ctx } = await setup();
+    await saveProgressRoute(post({ attempts: [one(1), one(2, { hints: 4 })] }), ctx);
+    const rows = await db.select().from(attempt);
+    expect(rows.map((r) => [r.id, r.hints]).sort()).toEqual([["attempt-1", 0], ["attempt-2", 4]]);
+    expect((await saveProgressRoute(post({ attempts: [one(3, { hints: 6 })] }), ctx)).status).toBe(400);
+  });
+
+  it("brings a pass on the third hint back no later than a pass without hints", async () => {
+    const due = async (hints: number) => {
+      const { ctx } = await setup();
+      await saveProgressRoute(post({ attempts: [one(1, { hints })] }), ctx);
+      return (await (await readProgressRoute(get(), ctx)).json()).mastery[0].dueAt as string;
+    };
+    expect((await due(3)) < (await due(0))).toBe(true);
+  });
+
   it("deletes progress with the user", async () => {
     const { db, ctx } = await setup();
     await saveProgressRoute(post({ attempts: [one(1)] }), ctx);
