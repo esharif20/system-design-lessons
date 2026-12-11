@@ -25,7 +25,7 @@
       "book": "ddia-1e",
       "chapter": 3,
       "page": 120,
-      "section": "B-tree optimizations"
+      "section": "B-Trees"
     }
   ],
   "palette": [
@@ -88,7 +88,7 @@
       "matches": [
         "index:kitties_cover"
       ],
-      "tradeoffsMd": "Wins on reads: the index holds the play count too, so the range is answered from the index alone, with no hop to the table. Loses on writes and space: every new count is written to the index as well as the table.",
+      "tradeoffsMd": "An index can store some of the table's columns beside the key; a query answered from the index alone is covered. That saves the hop to the table, at the cost of more storage and more work on every write. In this model, the index holds the play count, so the range never touches the table.",
       "expect": [
         {
           "testCase": "lab",
@@ -104,7 +104,7 @@
           "book": "ddia-1e",
           "chapter": 3,
           "page": 125,
-          "section": "Storing values within the index"
+          "section": "Other Indexing Structures"
         }
       ]
     }
@@ -125,7 +125,7 @@
         "index:kitties_btree",
         "index:kitties_cover"
       ],
-      "whyMd": "A hash index finds one key in a step or two, but it scatters neighbouring keys. It cannot say which keys lie between kitty01000 and kitty01999, so Postgres ignores it and reads every row.",
+      "whyMd": "A hash index is poor at range queries: to find every key between kitty00000 and kitty99999 you would have to look up each key on its own. In this model, Postgres cannot use it for the range at all and reads every row.",
       "claims": [
         {
           "kind": "fails",
@@ -153,7 +153,7 @@
       "matches": [
         "index:none"
       ],
-      "whyMd": "With no index, the only way to find a stretch of keys is to read every row and keep the ones that match.",
+      "whyMd": "In this model, with no index Postgres reads every row and keeps the ones in the range.",
       "claims": [
         {
           "kind": "fails",

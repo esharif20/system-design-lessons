@@ -61,7 +61,7 @@
       "unless": [
         "index:daily_store_totals"
       ],
-      "tradeoffsMd": "Reads only yesterday's 10,000 sales and adds them up per shop. Keeps the raw data, so any other question about those sales can still be asked.",
+      "tradeoffsMd": "Keeps the raw sales, so questions that stored totals cannot answer can still be asked. In this model, the index on date lets Postgres read only yesterday's 10,000 sales and add them up per shop.",
       "expect": [
         {
           "testCase": "lab",
@@ -71,6 +71,14 @@
           "fail": [
             "reads-totals"
           ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 146,
+          "section": "Aggregation: Data Cubes and Materialized Views"
         }
       ]
     },
@@ -89,7 +97,7 @@
       "unless": [
         "index:daily_store_totals"
       ],
-      "tradeoffsMd": "Still adds up 10,000 sales, but from the index alone, so fewer pages. A second copy of three columns to write for every sale.",
+      "tradeoffsMd": "A covering index stores some of the table's columns, so a query that needs only those is answered from the index alone. It costs more storage and more work on every write. In this model, Postgres still adds up 10,000 sales, but touches fewer pages.",
       "expect": [
         {
           "testCase": "lab",
@@ -106,7 +114,7 @@
           "book": "ddia-1e",
           "chapter": 3,
           "page": 125,
-          "section": "Storing values within the index"
+          "section": "Other Indexing Structures"
         }
       ]
     },
@@ -195,7 +203,7 @@
         "index:sales_date_cover",
         "index:daily_store_totals"
       ],
-      "whyMd": "Grouping by shop is not filtering by shop. The query asks for one day, and this index is not ordered by day, so Postgres reads every sale.",
+      "whyMd": "In this model, grouping by shop is not filtering by shop: the query asks for one day, this index is not ordered by day, and Postgres reads every sale.",
       "claims": [
         {
           "kind": "fails",

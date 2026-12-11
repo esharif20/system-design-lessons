@@ -13,19 +13,19 @@
       "book": "ddia-1e",
       "chapter": 3,
       "page": 124,
-      "section": "Storing values within the index"
+      "section": "Other Indexing Structures"
     },
     {
       "book": "ddia-1e",
       "chapter": 3,
       "page": 125,
-      "section": "Storing values within the index"
+      "section": "Other Indexing Structures"
     },
     {
       "book": "ddia-1e",
       "chapter": 3,
       "page": 125,
-      "section": "Multi-column indexes"
+      "section": "Other Indexing Structures"
     }
   ],
   "palette": [
@@ -65,7 +65,7 @@
         "index:orders_customer_date",
         "index:orders_covering"
       ],
-      "tradeoffsMd": "Finds the customer's 20 orders straight away. Each one is then fetched from the table, and all 20 are sorted by date to keep the newest 10. Cheap to keep up: one small index.",
+      "tradeoffsMd": "A secondary index on the customer column finds that customer's rows, and each entry points to its row in the heap file, so every match costs one more read. In this model, Postgres finds the 20 orders, fetches each from the table and sorts them to keep the newest 10, with one small index to keep up.",
       "expect": [
         {
           "testCase": "lab",
@@ -76,6 +76,14 @@
             "no-sort",
             "index-only"
           ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 124,
+          "section": "Other Indexing Structures"
         }
       ]
     },
@@ -94,7 +102,7 @@
       "unless": [
         "index:orders_covering"
       ],
-      "tradeoffsMd": "A concatenated index: within one customer, entries are in date order, so Postgres reads them backwards and stops after 10, with no sort. It still visits the table for each total.",
+      "tradeoffsMd": "A concatenated index joins several columns into one key in a fixed order, like a phone book sorted by surname and then first name. In this model, within one customer the entries are in date order, so Postgres reads them backwards and stops after 10, with no sort, but still visits the table for each total.",
       "expect": [
         {
           "testCase": "lab",
@@ -112,7 +120,7 @@
           "book": "ddia-1e",
           "chapter": 3,
           "page": 125,
-          "section": "Multi-column indexes"
+          "section": "Other Indexing Structures"
         }
       ]
     },
@@ -128,7 +136,7 @@
       "matches": [
         "index:orders_covering"
       ],
-      "tradeoffsMd": "The query is covered: everything it asks for is in the index, in order, so the table is never visited. The price is a copy of every total in the index, written again on every insert and every change of total.",
+      "tradeoffsMd": "A covering index stores some of the table's columns, so a query that needs only those is answered from the index alone. It costs more storage and more work on every write. In this model, the index holds customer, date and total, so the table is never visited.",
       "expect": [
         {
           "testCase": "lab",
@@ -145,7 +153,7 @@
           "book": "ddia-1e",
           "chapter": 3,
           "page": 125,
-          "section": "Storing values within the index"
+          "section": "Other Indexing Structures"
         }
       ]
     }
@@ -160,7 +168,7 @@
       "matches": [
         "index:none"
       ],
-      "whyMd": "The rows sit in a heap in no useful order, so finding one customer's orders means reading all 200,000 and sorting what is left.",
+      "whyMd": "A heap file keeps rows in no particular order. In this model, finding one customer's orders means reading all 200,000 rows and sorting what is left.",
       "claims": [
         {
           "kind": "fails",
@@ -176,7 +184,7 @@
           "book": "ddia-1e",
           "chapter": 3,
           "page": 124,
-          "section": "Storing values within the index"
+          "section": "Other Indexing Structures"
         }
       ]
     },
@@ -196,7 +204,7 @@
         "index:orders_customer_date",
         "index:orders_covering"
       ],
-      "whyMd": "An index on total holds the total, but it is ordered by total, not by customer. Postgres cannot find customer 42 in it, so it reads the whole table.",
+      "whyMd": "In this model, the index on total is ordered by total, not by customer, so Postgres cannot find customer 42 in it and reads the whole table.",
       "claims": [
         {
           "kind": "fails",
