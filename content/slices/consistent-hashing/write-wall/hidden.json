@@ -1,0 +1,195 @@
+{
+  "id": "slice.consistent-hashing.write-wall",
+  "_arithmetic": [
+    "At the peak the whole service saves 180,000 messages a second: 20,000 requests a second in a cell, 9 in 10 of them saves, times 10 cells = 180,000.",
+    "One default Postgres commits about 4,000 writes a second: 8 connections working at 2 ms a commit is 8 / 0.002 = 4,000.",
+    "The cell saves 18,000 a second, so 18,000 / 4,000 = 4.5 databases at full load. Six shards run at 75% (4,500 each) and leave room to spare.",
+    "Read replicas share only the 2,000 loads a second; the 18,000 saves all stay on the one primary, which is 4.5 times its limit.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many messages are saved a second at the peak",
+      "answer": "About 180,000 a second across the service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 180,000 saves a second at the peak."
+    },
+    {
+      "id": "f_mix",
+      "topic": "how many requests save and how many load",
+      "answer": "Nine in ten are saves, one in ten loads a conversation.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 9 in 10 requests are saves."
+    },
+    {
+      "id": "f_ack",
+      "topic": "how fast a save must be accepted",
+      "answer": "The sender should get an answer within 100 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 100 ms at p99 to save a message."
+    },
+    {
+      "id": "f_delay",
+      "topic": "how late a saved message may show up for readers",
+      "answer": "Almost no delay: a message should be readable the moment its sender sees it saved.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a saved message is readable at once, so a long queue is not acceptable."
+    },
+    {
+      "id": "f_loss",
+      "topic": "whether a message may be lost",
+      "answer": "No. Once saved it must stay saved.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume no saved message may be lost."
+    },
+    {
+      "id": "f_skew",
+      "topic": "whether some conversations are far busier than others",
+      "answer": "A few are, but none is busy enough to need more than one database.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume no single conversation outgrows one database."
+    },
+    {
+      "id": "f_search",
+      "topic": "whether people search across all their messages",
+      "answer": "Not in this round; loading one conversation is enough.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $2,500 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $2,500 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "writes_per_s",
+      "low": 120000,
+      "high": 260000
+    },
+    {
+      "id": "per_database",
+      "low": 2000,
+      "high": 8000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_shard",
+      "check": "Splits the messages over several databases by a key, so each takes some of the writes.",
+      "guide": "A shard key such as the conversation id, with each message stored on one shard.",
+      "component": "database",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_why",
+      "check": "Says why replicas do not help here.",
+      "guide": "Replicas copy every write and serve only reads; nine in ten requests are writes.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_count",
+      "check": "Works out how many shards the peak needs.",
+      "guide": "18,000 saves a second in the cell over about 4,000 each is 4.5, so five at full load and six with room.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_queue",
+      "check": "Says why a queue in front of one database is not enough.",
+      "guide": "The queue only moves the wait: arrivals stay above what one database commits, so the delay grows all peak.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_move",
+      "check": "Says what happens when the number of shards changes.",
+      "guide": "A plain modulo moves most keys; consistent hashing moves only about 1 in N of them.",
+      "signal": "failure_thinking"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_key",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What do you choose the shard by, and what does a save do with it?",
+      "good": "The conversation id, hashed to one shard; the message goes only there.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_count",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "How many shards does the peak need, and how did you get there?",
+      "good": "Writes a second over what one database commits, with room to spare.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_shards",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "database"
+      },
+      "question": "Every save still lands on one database. What happens to the senders at the peak?",
+      "good": "They wait behind each other and time out; the wait grows for as long as the peak lasts.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 100,
+        "op": "save"
+      },
+      "question": "A save took {p99} ms at p99 in {case}, against a 100 ms target. What is it waiting for?",
+      "good": "The one database's write queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_replicas",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Why not add read replicas and keep one primary?",
+      "good": "They copy every write; they carry reads, and these are mostly writes.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_move",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "You go from six shards to seven. Which messages move?",
+      "good": "With modulo most of them; with consistent hashing about one in seven.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_hot",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "One conversation gets a hundred times the writes of the rest. What does that do to its shard?",
+      "good": "It becomes the busiest shard whatever you hash; split that key or give it its own capacity.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

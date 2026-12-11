@@ -1,0 +1,188 @@
+{
+  "id": "slice.search-autocomplete.keystroke-storm",
+  "_arithmetic": [
+    "The peak is 400,000 suggestion requests a second across the service: the cell's 40,000 times 10 cells.",
+    "One Elasticsearch shard answers a query in about 10 ms with 7 searches at a time, 7 / 0.010 = 700 a second, so 40,000 a second needs about 57 shards if every keystroke reaches it.",
+    "Redis alone, at a hit rate of 0.9, leaves 4,000 a second for the index: about 6 shards. An edge cache at 0.9 in front of Redis leaves 40,000 x 0.1 x 0.1 = 400 a second, 57% of one shard.",
+    "The edge saves the extra index shards and most of the app tier, which only sees the 4,000 a second that miss the edge. The saving is about a hundred dollars a month, so treat it as a ranking.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many suggestion requests arrive a second at the peak",
+      "answer": "About 400,000 a second across the service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 400,000 suggestion requests a second at the peak."
+    },
+    {
+      "id": "f_repeat",
+      "topic": "how often the same prefix is asked",
+      "answer": "Very often: a few thousand prefixes make most of the traffic.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume a few thousand prefixes make most of the requests."
+    },
+    {
+      "id": "f_ack",
+      "topic": "how fast a suggestion must appear",
+      "answer": "Within 80 ms at p99, or it falls behind the typing.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 80 ms at p99 for a suggestion."
+    },
+    {
+      "id": "f_stale",
+      "topic": "how stale a suggestion may be",
+      "answer": "A few minutes is fine; the index is rebuilt every hour anyway.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume suggestions may be a few minutes stale."
+    },
+    {
+      "id": "f_personal",
+      "topic": "whether suggestions differ by person",
+      "answer": "No, everyone sees the same popular completions.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume suggestions are the same for everyone."
+    },
+    {
+      "id": "f_langs",
+      "topic": "how many languages",
+      "answer": "One in this round.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $900 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $900 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "suggest_per_s",
+      "low": 250000,
+      "high": 600000
+    },
+    {
+      "id": "per_query",
+      "low": 3,
+      "high": 12
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_cache",
+      "check": "Answers repeated prefixes from a cache and not from the index.",
+      "guide": "A cache keyed by prefix in front of the index.",
+      "component": "cache",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_edge",
+      "check": "Puts a cache at the edge as well, and says why.",
+      "guide": "The same prefixes are asked from everywhere and everyone sees the same answer.",
+      "component": "cdn",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_count",
+      "check": "Works out how much reaches the index.",
+      "guide": "400,000 a second with 1 in 10 passing the edge and 1 in 10 passing Redis is 4,000 across the service, 400 in the cell.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_b",
+      "check": "Names scaling the index as the alternative and says why not.",
+      "guide": "About 50 shards at full load, against a cache that stops almost all of it.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_stale",
+      "check": "Says how stale a suggestion can get and why that is fine.",
+      "guide": "Rebuilt hourly, cached for minutes, and the ranking barely moves in that time.",
+      "signal": "failure_thinking"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_key",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What is the cache keyed by, and what does it hold?",
+      "good": "The typed prefix; the few top completions for it.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_hits",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Out of every ten requests, how many get as far as the index?",
+      "good": "About one in ten after a cache; fewer with an edge cache in front.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_cache",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cache"
+      },
+      "question": "Every keystroke reaches the index. What happens at the peak?",
+      "good": "The index saturates, queries wait in line and suggestions fall behind the typing.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 80,
+        "op": "suggest"
+      },
+      "question": "A suggestion took {p99} ms at p99 in {case}, against an 80 ms target. What is it waiting for?",
+      "good": "The index's search queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_scale",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Why not add shards to the index and skip the extra cache?",
+      "good": "It works, and costs about the same or more; a cache stops the load instead of serving it.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_fresh",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A phrase suddenly trends. How long before it is suggested?",
+      "good": "Up to the index rebuild plus the cache lifetime; shorten both for trending phrases.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_rank",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "How would you rank completions, and where is that work done?",
+      "good": "By count of searches, computed offline and stored with the prefix; nothing is ranked per request.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}
