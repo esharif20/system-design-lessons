@@ -80,6 +80,9 @@ describe("the guided first run", () => {
     click("Show me");
     await at("What I understood");
     expect(showRead).toHaveBeenLastCalledWith(true);
+    // Phones: the board's own list would cover the boxes, so it is hidden and the card says the paths.
+    expect(coach().querySelector("[data-paths]")!.textContent).toContain("redirect: Visitors → Load balancer → Link service → (Cache, then Database on a miss)");
+    expect(document.querySelector("[data-coach] style")!.textContent).toMatch(/max-width: 1023px.*\[data-read-back\] section.*display: none/);
   });
 
   it("runs for real, explains that run, breaks it, and hands over to the call", async () => {

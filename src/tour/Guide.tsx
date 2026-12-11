@@ -47,10 +47,13 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   broken: [box("db"), badge("db")],
   call: ["#call-it"],
 };
+const BOX_CHIP = "[data-chip].text-accent"; // what a box was read as; the arrows' chips are grey
 // Where the card would otherwise cover a box the step is about, it goes under these instead.
-const BESIDE: Partial<Record<Stage, string[]>> = { parts: [box("client"), box("app")], understood: [box("client"), box("app"), '[data-chip="el_lb"]'], break: [box("client"), box("lb")] };
+const BESIDE: Partial<Record<Stage, string[]>> = { parts: [box("client"), box("app")], understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
-const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } [data-touring] [data-read-back] section { top: 0.5rem; z-index: 1; } }`;
+// The read-back's list of paths would cover the top boxes, so there the card says the paths
+// itself, and only the boxes' own chips are shown.
+const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]", "[data-read-back] section", "[data-chip]:not(.text-accent)", "div:has(> [data-read-back]) [data-badge]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } [data-touring] [data-chip] { font-size: 10px; padding: 0 5px; } }`;
 const TITLE: Record<Stage, string> = {
   parts: "The parts", connect: "Connect them", understood: "What I understood", run: "Run it", p99: "How slow is slow?", boxes: "How busy is each box?",
   cost: "What does it cost?", checks: "Did it hold?", break: "Break it", broken: "Without the cache", mend: "Putting it back", call: "Call it",
@@ -158,7 +161,8 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
 
   const why = drawing && !pressing ? whyNot(elements, link) : null;
   const rps = cases[0]?.load.rps.toLocaleString("en-GB");
-  const redirect = pathPreview(graph, cases[0]?.load.operations ?? []).find((p) => p.kind === "read");
+  const paths = pathPreview(graph, cases[0]?.load.operations ?? []);
+  const redirect = paths.find((p) => p.kind === "read");
   const waiting = busy ? "Running…" : "Getting the board ready…";
   const next = (label: string, s: Stage, off = false) => <button type="button" onClick={() => to(s)} disabled={off} className={primary("md")}>{label}</button>;
 
@@ -215,6 +219,11 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
           <h2 className="t-title mt-1.5">{TITLE[stage]}</h2>
           {said && <Figure text={said.figure} reduced={reduced} />}
           <p className="t-ui mt-1.5 text-pretty">{text}</p>
+          {stage === "understood" && (
+            <ul data-paths aria-label="How each request travels" className="t-caption mt-2 grid gap-1 text-ink lg:hidden">
+              {paths.map((p) => <li key={p.op}><b>{p.op}</b>: {p.path}</li>)}
+            </ul>
+          )}
           {why && <p data-why className="t-ui mt-2 border-s-2 border-bad ps-3 text-bad">{why}</p>}
           {error && <p className="t-ui mt-2 text-bad">{error}</p>}
         </div>
