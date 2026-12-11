@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ch01 } from "@/content/ddia-1e/ch01/chapter";
 import { ch02 } from "@/content/ddia-1e/ch02/chapter";
 import { ch03 } from "@/content/ddia-1e/ch03/chapter";
+import { bindStep } from "./bind";
 import { chapterItems } from "./chapter";
+import { collectLinkTags } from "./labels";
 import { parseLesson, sentences } from "./lesson";
 
 const sections = parseLesson(readFileSync("content/ddia-1e/ch01/lesson.md", "utf8"));
@@ -86,5 +88,16 @@ describe("chapter 3 order and copy", () => {
     expect(said.length).toBeGreaterThanOrEqual(2);
     expect(said.length).toBeLessThanOrEqual(4);
     for (const s of said) expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(25);
+  });
+});
+
+describe("chapter 3 packets show operations, not rates", () => {
+  it.each(ch03.blocks.map((b) => ({ name: b.scene.id, b })))("$name: no n/s tags, even with reduced motion", ({ b }) => {
+    const m = b.metrics(b.base ?? 1);
+    for (const s of b.scene.steps) {
+      const st = bindStep(s, m);
+      const views = [st, ...(st.panes ?? []), ...(st.whatIf?.options ?? [])];
+      for (const v of views) expect(collectLinkTags(v, b.scene.links, true).filter((t) => t.text.endsWith("/s")), `${b.scene.id}/${s.id}`).toEqual([]);
+    }
   });
 });

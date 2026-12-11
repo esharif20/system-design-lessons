@@ -68,7 +68,8 @@ export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x";
 export type Level = "ok" | "warn" | "bad";
 
 export type ChipSpec = { id: string; label: string; metric: string; format: Format; level?: Level; levelFrom?: string /* a utilisation metric */ };
-export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string; tint?: PacketTint; speed?: number };
+// quiet: the packets illustrate a single operation, not a rate, so no "n/s" tag is drawn for them.
+export type FlowSpec = { link: string; op: Op; rate: string; fanout?: string; tint?: PacketTint; speed?: number; quiet?: boolean };
 // Text may hold "{metric}" or "{metric|format}" placeholders, filled by bind.ts.
 export type FlagSpec = { at: string; text: string; level: "warn" | "bad"; when?: string /* shown when this metric is >= 1 */ };
 export type SliderSpec = { id: string; label: string; min: number; max: number; scale: "linear" | "log"; input: string /* FanoutInput key */; unit?: string /* for screen readers: "followers" */ };
@@ -172,7 +173,7 @@ export type SceneSpec = {
 
 // ---- bound (what the stage renders) -------------------------------------------------------------
 
-export type Flow = { link: string; op: Op; perSecond: number; fanout?: number; tint?: PacketTint; speed?: number };
+export type Flow = { link: string; op: Op; perSecond: number; fanout?: number; tint?: PacketTint; speed?: number; quiet?: boolean };
 export type Chip = { id: string; label: string; value: string; raw: number; level: Level; changed?: boolean; before?: number };
 export type Flag = { at: string; text: string; level: "warn" | "bad" };
 
