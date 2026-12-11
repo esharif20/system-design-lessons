@@ -43,6 +43,9 @@ import { pawnCount, STACK_MAX } from "./primitives/people";
 import { OP_COLOUR, SHARD_COLOUR } from "./tones";
 import type { Chip, Entity, Link, Op, PacketTint, View } from "./types";
 
+// Measuring passes per view before label placement stops chasing its own changes.
+const MAX_PASSES = 8;
+
 export type SceneProps = {
   entities: Entity[];
   links: Link[];
@@ -430,11 +433,25 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     place();
   }, [placed, byId, tracks, target, place]);
 
+  // Measuring a card can change the layout, which can change what is measured: a crowded phone stage
+  // once flipped between two layouts for ever. Each new view gets a few measuring passes, then the
+  // placement keeps what it has; a quiet second later the budget refills, for real resizes.
+  const passes = useRef(0);
+  const refill = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A key by content: the parent may hand over equal views and focus lists as new objects each render.
+  const viewKey = [view.show.join(","), view.flags.map((f) => `${f.at}:${f.text}`).join(","), Object.values(view.tags).join(","), String(focus), reduced].join("|");
+  useLayoutEffect(() => { passes.current = 0; }, [viewKey]);
+  useEffect(() => () => clearTimeout(refill.current), []);
+
   // Observe rendered label cards (and webfont readiness) so placement and framing reflect exact metrics.
   useLayoutEffect(() => {
     let cancelled = false;
     const syncCards = () => {
       if (cancelled) return;
+      if (passes.current >= MAX_PASSES) return;
+      passes.current += 1;
+      clearTimeout(refill.current);
+      refill.current = setTimeout(() => { passes.current = 0; }, 1000);
       const next = new Map<string, { w: number; h: number }>();
       const markers: string[] = [];
       for (const [id, el] of labelEls.current) {
