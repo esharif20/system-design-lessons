@@ -321,11 +321,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). Points and lines: a social graph, a web of linked pages and a road map. Then one graph mixes kinds of thing (people, places, events, comments), with edges of different kinds between them.
 
-**Text.** Documents suit trees and records with few links. Tables handle a few many-to-many links well enough. Once links dominate the data, a graph is the more natural fit. A graph has **vertices** (things) and **edges** (relationships between them).
+**Text.** Your profiles now link to places, events and each other, and the links outnumber the records. Once links dominate, a graph fits better than documents or tables. A graph has **vertex** things joined by **edge** relationships.
 
 **Key idea.** The more connected your data, the more a graph fits.
 
-**Book example.** Vertices are also called nodes or entities; edges are relationships or arcs. Examples: social graphs of who knows whom, the web graph of pages and links, and road or rail networks of junctions and lines. Known algorithms run on them: shortest path for car navigation, and PageRank for ranking web pages by popularity. A graph need not hold one kind of thing: In the book's account, Facebook keeps a single graph whose vertices are people, places, events, check-ins and comments, with edges for friendships, where a check-in happened, who commented on what and who attended which event.
+**Book example.** Vertices are also called nodes or entities, and edges relationships or arcs. Familiar graphs include social graphs, the web graph and road or rail networks, with known algorithms such as shortest path for navigation and PageRank for ranking web pages. In the book's account, Facebook keeps one graph whose vertices are people, places, events, check-ins and comments.
 
 **Ref.** DDIA 1e, ch. 2, Graph-Like Data Models.
 
@@ -333,11 +333,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). The chapter's example graph, Figure 2-5: Lucy (born in Idaho), Alain (born in Beaune, France), married to each other and living in London. Location vertices nest upwards through WITHIN edges, for example Idaho within the United States within North America.
 
-**Text.** The graph sections share one small example graph. It shows two people, Lucy, who comes from Idaho, and Alain, who comes from Beaune in France. They are married and live in London.
+**Text.** Take two people your app might hold: Lucy, from Idaho, and Alain, from Beaune in France. They have married and settled in London.
 
-**Key idea.** One example graph serves every graph model and language that follows, so they can be compared like for like.
+**Key idea.** The graph sections all use this one example.
 
-**Book example.** The graph could come from a social network or a family-history database. The book covers two kinds of graph model: the **property graph** and the **triple-store**. When it was written, Neo4j, Titan and InfiniteGraph implemented the first, and Datomic and AllegroGraph the second. It covers three declarative graph languages: Cypher, SPARQL and Datalog. Imperative options exist too, such as the Gremlin query language and graph-processing frameworks like Pregel (chapter 10).
+**Book example.** The graph could come from a social network or a family-history database. The book covers two kinds of graph model, the **property graph** and the **triple-store**: when it was written, Neo4j, Titan and InfiniteGraph implemented the first, and Datomic and AllegroGraph the second. Imperative options exist too, such as Gremlin and graph-processing frameworks like Pregel (chapter 10).
 
 **Ref.** DDIA 1e, ch. 2, Graph-Like Data Models.
 
@@ -345,11 +345,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph-in-sql` (S8). One vertex expands into its parts: an ID, outgoing edges, incoming edges and properties. One edge expands into ID, tail, head, label and properties. Then both collapse into two tables, vertices and edges, with an index on each end of the edges.
 
-**Text.** In a property graph, each vertex has an ID, its outgoing and incoming edges, and a set of key-value properties. Each edge has an ID, a tail vertex (where it starts), a head vertex (where it ends), a label and its own properties. You can picture the whole store as two relational tables.
+**Text.** In a property graph, each vertex has an ID, its edges in and out, and key-value properties. Each edge has an ID, a tail vertex, a head vertex, a label and properties. The whole graph fits in two relational tables.
 
 **Key idea.** Any vertex may link to any other, and you can follow edges both ways.
 
-**Book example.** The book's two-table schema stores vertices as vertex_id with a PostgreSQL json properties column. Edges hold edge_id, tail_vertex and head_vertex (both referencing vertices), a label and json properties. It indexes both tail_vertex and head_vertex. Three things follow: no schema limits which kinds of vertex may be linked; with indexes on both ends you can walk a path forwards or backwards; and different labels let one graph hold many kinds of fact while staying tidy.
+**Book example.** The book's schema gives each vertex a PostgreSQL json properties column, and indexes both tail_vertex and head_vertex. Three things follow: no schema limits which kinds of vertex may link, you can walk a path forwards or backwards, and different labels keep many kinds of fact tidy in one graph.
 
 **Ref.** DDIA 1e, ch. 2, Property Graphs.
 
@@ -357,11 +357,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). The example graph highlights its quirks: French départements and régions beside US states (the text adds counties), a country inside a country, and Lucy's home given as a city but her birthplace only as a state. Then allergen vertices are added, linked to people and foods.
 
-**Text.** A graph copes with structure that differs from place to place, and with facts known at different levels of detail. Adding a new kind of fact means adding vertices and edges, not reshaping tables. That makes graphs good for evolving apps.
+**Text.** Places divide differently from country to country, and Lucy's home is known to the city while her birthplace is known only to the state. A traditional relational schema struggles with that unevenness; a graph takes it in its stride.
 
 **Key idea.** Graphs handle irregular structure and extend easily as features arrive.
 
-**Book example.** The book points to three things a traditional relational schema finds hard here. Countries divide differently: France into départements and régions, the US into counties and states. History has quirks such as a country within a country. And detail varies: Lucy's home is a city, her birthplace only a state. It then imagines recording food allergies: a vertex per allergen, edges from people to their allergens, and links from allergens to the foods that contain them. A query can then find what each person can safely eat.
+**Book example.** The book imagines recording food allergies: a vertex per allergen, edges from people to their allergens, and links from allergens to the foods that contain them. A query could then find what each person can safely eat.
 
 **Ref.** DDIA 1e, ch. 2, Property Graphs.
 
@@ -369,11 +369,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph` (S7). A MATCH pattern lights up: from a person, a BORN_IN edge, then WITHIN edges repeated upwards to the United States; and a LIVES_IN edge, then WITHIN edges up to Europe. Lucy matches. A toggle switches between two query plans.
 
-**Text.** **Cypher** is Neo4j's declarative language for property graphs. You draw the pattern with arrows: (Idaho) -[:WITHIN]-> (USA) makes or matches an edge. WITHIN*0.. means "follow WITHIN zero or more times", like * in a regular expression. The question here: who was born in the US and now lives in Europe?
+**Text.** Your question is who was born in the US and now lives in Europe. Neo4j's declarative language, **Cypher**, draws the pattern with arrows, and WITHIN*0.. follows WITHIN zero or more times.
 
 **Key idea.** In Cypher you state the path pattern, and the engine chooses how to search for it.
 
-**Book example.** Cypher is named after a character in The Matrix and has nothing to do with cryptography. The book's CREATE statement adds North America, the United States and Idaho as locations, with type properties continent, country and state, plus Lucy as a person, then links Idaho WITHIN USA WITHIN North America and Lucy BORN_IN Idaho. The emigrants query matches people with a BORN_IN path to the United States and a LIVES_IN path to Europe, and returns their names. The engine could scan every person and check both paths. Or, with an index on name, it could start at the US and Europe vertices, walk incoming WITHIN edges down to every place inside them, then follow incoming BORN_IN and LIVES_IN edges to people. The query does not change either way.
+**Book example.** Cypher is named after a character in The Matrix and has nothing to do with cryptography. The engine could scan every person and check both paths, or start at the US and Europe vertices and walk incoming edges down to people. The query does not change either way.
 
 **Ref.** DDIA 1e, ch. 2, The Cypher Query Language.
 
@@ -381,11 +381,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `graph-in-sql` (S8). The two tables again. Each recursive step adds one more layer of joins, and a line counter climbs: 4 lines of Cypher against 29 of SQL. A street level is added to the hierarchy: the recursive query copes, and a query with a fixed number of joins does not.
 
-**Text.** You can store a graph in tables, but querying it is harder. You don't know in advance how many WITHIN hops lie between a place and its country, so the number of joins isn't fixed. SQL handles this with a **recursive common table expression**, but it is clumsy.
+**Text.** You can keep a graph in relational tables, but querying it is harder. No one knows in advance how many WITHIN hops lie between a place and its country, so SQL needs a **recursive common table expression**, which is clumsy.
 
 **Key idea.** Use a model that suits the queries: 4 lines in one language can be 29 in another.
 
-**Book example.** A LIVES_IN edge might point at a street, city, district, region or state, each sitting some levels below a country. Since SQL:1999, WITH RECURSIVE expresses paths of varying length; the book lists PostgreSQL, IBM DB2, Oracle and SQL Server as supporting it. The SQL version builds four sets: in_usa (start from the vertex named United States and keep adding places with a within edge into the set), in_europe likewise, born_in_usa (people with a born_in edge into in_usa) and lives_in_europe. A final join keeps the people in both. That is the book's 4 lines against 29.
+**Book example.** A LIVES_IN edge might point at a street, city, district, region or state. WITH RECURSIVE has been standard since SQL:1999, and the book lists PostgreSQL, IBM DB2, Oracle and SQL Server as supporting it. The SQL version builds sets of places in the US and in Europe, then people born in one and living in the other, and joins them.
 
 **Ref.** DDIA 1e, ch. 2, Graph Queries in SQL.
 
@@ -393,11 +393,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). Each edge and property of the example graph turns into a three-part statement. Turtle lines then assemble the graph from them.
 
-**Text.** A triple-store holds every fact as subject, predicate, object, as in (Jim, likes, bananas). If the object is a plain value, the triple is a property, such as (lucy, age, 33). If the object is another vertex, the triple is an edge, such as (lucy, marriedTo, alain). It is mostly the property graph in other words.
+**Text.** A triple-store holds every fact as subject, predicate, object. If the object is a plain value the triple is a property; if it is another vertex, the triple is an edge. It is mostly the property graph, said another way.
 
 **Key idea.** Triples express the same graph with one uniform statement shape.
 
-**Book example.** The book writes the example in Turtle, a subset of Notation3 (N3). Vertices appear as _:lucy, _:idaho and so on; these names mean nothing outside the file and only show which triples share a vertex. "a :Person" gives a type, and semicolons let several statements share one subject, which makes Turtle readable. Datomic is a triple-store that makes no claim to belong to the semantic web; a footnote says it technically stores 5-tuples, the two extra fields being versioning metadata.
+**Book example.** The book writes the example in Turtle, a subset of Notation3 (N3), where names such as _:lucy only show which triples share a vertex. Semicolons let several statements share one subject, which keeps Turtle readable. Datomic is a triple-store that makes no claim to the semantic web; a footnote says it stores 5-tuples, with two extra fields for versioning.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -405,11 +405,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). The same triples shown twice, as compact Turtle and as long RDF/XML. A converter arrow joins them. Predicates grow namespace prefixes so that two datasets' "within" never clash.
 
-**Text.** The semantic web aimed to have sites publish machine-readable data alongside human pages, in **RDF**, forming a web of data. The hype peaked in the early 2000s. When the book was written, there was still no sign of it working in practice. Triples still make a good internal data model.
+**Text.** The semantic web hoped sites would publish machine-readable data in **RDF**, forming one web of data. The hype peaked in the early 2000s, and when the book was written it had still not worked in practice. Triples still make a good internal data model.
 
 **Key idea.** Judge triples on their own merits, separately from the semantic web's hype.
 
-**Book example.** RDF was meant to let different websites publish in one format so their data could be merged automatically, a "database of everything". The book faults its hubris, its tangle of acronyms and its over-complex standards, yet credits the project with useful work. RDF/XML says the same as Turtle far more verbosely, and tools such as Apache Jena convert between formats. Subjects, predicates and objects are often URIs, so your within and someone else's within never collide when datasets are combined. The namespace need not resolve to anything; the book's examples use the urn:example: prefix, declared once at the top of the file.
+**Book example.** The book faults the semantic web's hubris, its tangle of acronyms and its over-complex standards, yet credits it with useful work. RDF/XML says the same as Turtle far more verbosely, and tools such as Apache Jena convert between them. Subjects, predicates and objects are often URIs, so one dataset's within never collides with another's when they are merged.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -417,11 +417,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). The emigrants question in SPARQL lights up the same paths as Cypher: ?person bornIn, then within*, then the name "United States".
 
-**Text.** **SPARQL**, pronounced "sparkle", queries triple-stores built on the RDF data model. It came before Cypher, and Cypher borrowed its pattern matching, so the two look alike. The emigrants query is even shorter in SPARQL.
+**Text.** **SPARQL**, pronounced "sparkle", queries triple-stores that use RDF. Cypher borrowed its pattern matching from the older SPARQL, so the two read alike, and the emigrants query is even shorter in SPARQL.
 
-**Key idea.** Because RDF uses predicates for both properties and edges, one syntax matches both.
+**Key idea.** RDF uses predicates for both properties and edges, so one syntax matches both.
 
-**Book example.** The SPARQL query selects ?personName where ?person has that name, ?person :bornIn / :within* / :name "United States", and ?person :livesIn / :within* / :name "Europe". Variables begin with a question mark. The Cypher path from BORN_IN through WITHIN*0.. becomes :bornIn / :within*. Matching a property, such as a vertex named United States, uses the same syntax as matching an edge. The letters stand for SPARQL Protocol and RDF Query Language. The book rates it a strong tool inside applications, whether or not the semantic web ever arrives.
+**Book example.** Variables begin with a question mark. The letters stand for SPARQL Protocol and RDF Query Language. The book rates it a strong tool inside applications, whether or not the semantic web ever arrives.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -429,11 +429,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9), side panel. Side by side: CODASYL's fixed nesting, ordered child lists and cursor paths, against a graph with free links, direct jumps to any vertex by ID or index, and declarative queries.
 
-**Text.** A graph database can look like the old network model. It differs in four ways that matter: no schema limits what links to what; any vertex can be reached directly; nothing is stored in order; and queries can be declarative.
+**Text.** A graph database can look like the old network model, but it differs in four ways. No schema limits what links to what, any vertex can be fetched directly, nothing is stored in order, and queries can be declarative.
 
 **Key idea.** Graphs keep CODASYL's many-to-many power and drop its rigidity.
 
-**Book example.** Graph databases keep CODASYL's links but drop its constraints. Queries show the biggest gap. CODASYL offered only imperative code, which was awkward to write and fragile when the schema changed. Graph databases allow imperative traversal too, but most also offer declarative languages such as Cypher and SPARQL. Access differs as well. CODASYL meant walking a path to a record, while a graph vertex can be fetched by its ID or found through an index. Ordering is a third gap. CODASYL kept a record's children in sequence, which shaped storage and made every insert pick a position. Graphs store no order, and queries sort their results. Last, a CODASYL schema fixed which record types could nest inside which, while any graph vertex may link to any other.
+**Book example.** CODASYL offered only imperative code, awkward to write and fragile when the schema changed; graph databases allow imperative traversal too, but most also offer Cypher or SPARQL. CODASYL also kept a record's children in sequence, so every insert had to pick a position, while graphs leave sorting to queries.
 
 **Ref.** DDIA 1e, ch. 2, Triple-Stores and SPARQL.
 
@@ -441,11 +441,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `triples-datalog` (S9). Datalog facts as predicate(subject, object). Rules fire in rounds: within_recursive climbs from North America to the USA to Idaho (Figure 2-6). Then the migrated rule joins the paths and answers Lucy.
 
-**Text.** **Datalog** is older than SPARQL and Cypher, and later languages build on it. A fact is written predicate(subject, object). Rules define new predicates from facts and from other rules, including themselves, so a complex query is built up one small piece at a time.
+**Text.** **Datalog** is older than SPARQL and Cypher, and later languages build on it. A fact is written predicate(subject, object), and rules define new predicates from facts and other rules, so a complex query is built one small piece at a time.
 
-**Key idea.** Datalog rules combine and reuse like functions: awkward for one-off queries, strong for complex data.
+**Key idea.** Datalog rules combine and reuse like functions, so a complex query grows piece by piece: awkward for one-offs, strong for complex data.
 
-**Book example.** Academics studied Datalog in the 1980s. Datomic used it, and Cascalog implemented it for querying large datasets in Hadoop. It is a subset of Prolog; a footnote says Datomic and Cascalog write it as Clojure S-expressions, while the book uses Prolog syntax for readability. Facts look like name(usa, 'United States'), within(idaho, usa) and born_in(lucy, idaho). In a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact. Rule 1 makes within_recursive(Location, Name) from name, and rule 2 climbs one within edge at a time. Applying them gives within_recursive(namerica, 'North America'), then usa, then idaho. Rule 3, migrated(Name, BornIn, LivingIn), joins birth and home places. The query migrated(Who, 'United States', 'Europe') answers Lucy.
+**Book example.** Academics studied Datalog in the 1980s; Datomic uses it, and Cascalog implements it for querying large datasets in Hadoop. It is a subset of Prolog, and in a rule, words starting with a capital letter are variables. A rule fires when everything right of :- matches, and its left side then counts as a new fact.
 
 **Ref.** DDIA 1e, ch. 2, The Foundation: Datalog.
 
