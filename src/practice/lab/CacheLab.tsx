@@ -33,9 +33,10 @@ export type CacheLabProps = {
   onRun?: (run: CacheRun) => void; // challenges read the counts from here
   title?: string;
   onClose?: () => void;
+  stickyFooter?: boolean; // in a scrolling dialog, keep the result and "Use measured" in reach
 };
 
-export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose }: CacheLabProps) {
+export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMeasured, measuredInUse, onRun, title = "Run it for real", onClose, stickyFooter = false }: CacheLabProps) {
   const reduced = useReducedMotion();
   const base = labInput(traffic, null, seed, initial);
   const [policy, setPolicy] = useState<Policy>(base.policy);
@@ -110,7 +111,7 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, onUseMe
       </div>
 
       {run && settled && measured !== undefined && (
-        <footer className="grid gap-3 border-t border-grid-major px-4 py-3 md:grid-cols-[1fr_auto] md:items-center">
+        <footer className={`${stickyFooter ? "sticky bottom-0 " : ""}grid gap-3 rounded-b-[10px] border-t border-grid-major bg-paper px-4 py-3 md:grid-cols-[1fr_auto] md:items-center`}>
           <div aria-live="polite">
             <p className="t-ui text-ink">{modelRate !== null ? compareLine(modelRate, measured, run.input) : `Measured ${pct(measured)} with ${nf.format(run.input.capacity)} keys and ${POLICY_NAME[run.input.policy]}.`}</p>
             <Others run={run} />
@@ -200,19 +201,20 @@ function HitLine({ run, frame, modelRate }: { run: CacheRun | null; frame: numbe
         <span>Hit rate as it runs</span>
         {modelRate !== null && <span className="t-caption"><span className="me-1 inline-block w-4 border-t-2 border-dashed border-gold align-middle" />model&rsquo;s {pct(modelRate)}</span>}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full overflow-visible" role="img" aria-label={measured !== undefined ? `Hit rate settles at ${pct(measured)}` : "Running"}>
-        <rect x={0} y={0} width={W / 2} height={H} className="fill-grid-fine/60" />
-        <text x={6} y={14} className="fill-muted text-[11px]">warm-up, not scored</text>
+      {/* The plot stretches to the panel's width; its labels are HTML so they never stretch with it. */}
+      <div className="relative pe-10">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-36 w-full" role="img" aria-label={measured !== undefined ? `Hit rate settles at ${pct(measured)}` : "Running"}>
+          <rect x={0} y={0} width={W / 2} height={H} className="fill-grid-fine/60" />
+          {[0, 0.5, 1].map((r) => <line key={r} x1={0} x2={W} y1={y(r)} y2={y(r)} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+          {modelRate !== null && <line x1={0} x2={W} y1={y(modelRate)} y2={y(modelRate)} className="stroke-gold" strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
+          <path d={d} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          {frame >= POINTS && measured !== undefined && <line x1={W / 2} x2={W} y1={y(measured)} y2={y(measured)} className="stroke-ink" strokeWidth={1} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />}
+        </svg>
+        <span className="t-caption absolute start-1.5 top-1 text-[11px]">warm-up, not scored</span>
         {[0, 0.5, 1].map((r) => (
-          <g key={r}>
-            <line x1={0} x2={W} y1={y(r)} y2={y(r)} className="stroke-grid-major" strokeWidth={1} />
-            <text x={W + 4} y={y(r) + 4} className="fill-muted text-[11px]">{pct(r)}</text>
-          </g>
+          <span key={r} aria-hidden className="t-caption absolute end-0 -translate-y-1/2 text-[11px] tabular-nums" style={{ top: `${(y(r) / H) * 100}%` }}>{pct(r)}</span>
         ))}
-        {modelRate !== null && <line x1={0} x2={W} y1={y(modelRate)} y2={y(modelRate)} className="stroke-gold" strokeWidth={2} strokeDasharray="6 5" />}
-        <path d={d} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" />
-        {frame >= POINTS && measured !== undefined && <line x1={W / 2} x2={W} y1={y(measured)} y2={y(measured)} className="stroke-ink" strokeWidth={1} strokeDasharray="2 3" />}
-      </svg>
+      </div>
     </figure>
   );
 }
