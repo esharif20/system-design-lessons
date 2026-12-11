@@ -33,7 +33,8 @@ export function variantValues(params: Record<string, ParamSpec>, seed: number): 
   );
 }
 
-export function pickToday(patterns: TodayPattern[], mastery: MasteryMap, problems: TodayProblem[], now: Date): TodayItem[] {
+// `max` bounds the whole list; the Practice index passes Infinity to mark every pattern that is due.
+export function pickToday(patterns: TodayPattern[], mastery: MasteryMap, problems: TodayProblem[], now: Date, max = MAX_ITEMS): TodayItem[] {
   const byPattern = new Map<string, TodayProblem[]>();
   for (const p of problems) byPattern.set(p.pattern, [...(byPattern.get(p.pattern) ?? []), p]);
   const known = (id: string) => mastery[id]?.pKnown ?? BKT.init;
@@ -50,7 +51,7 @@ export function pickToday(patterns: TodayPattern[], mastery: MasteryMap, problem
   const due = has
     .filter((p) => mastery[p.id] && Date.parse(mastery[p.id].dueAt) <= now.getTime())
     .sort((a, b) => mastery[a.id].dueAt.localeCompare(mastery[b.id].dueAt))
-    .slice(0, MAX_ITEMS - 1);
+    .slice(0, max - 1);
   const taken = new Set(due.map((p) => p.id));
 
   // A prerequisite with no problems yet cannot be learned here, so it does not lock anything. One pass

@@ -1,0 +1,1 @@
+ALTER TABLE "attempt" ADD COLUMN "hints" smallint DEFAULT 0 NOT NULL;
