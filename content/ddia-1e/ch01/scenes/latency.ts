@@ -4,7 +4,7 @@
 // shaped like the book's Figure 1-4, which draws the bars but gives no values; the metric keys keep
 // the name "book" for that figure. The SLO is the book's own example agreement. The 1-in-100 slow
 // share is an example, labelled as one.
-import { chanceAtLeastOneSlow, markersOf, PCT_GRAPH, percentilesRun } from "@/src/explainer/model";
+import { chanceAtLeastOneSlow, markersOf, PCT_GRAPH, percentile, percentilesRun } from "@/src/explainer/model";
 import type { Metrics, SceneBlock, SceneSpec, Series } from "@/src/scene/types";
 import diagrams from "../diagrams.json";
 
@@ -43,10 +43,22 @@ export function latencyMetrics(calls: number): Metrics {
   };
 }
 
+// The SLO step's slider (ours): a slow spell turns n of the 100 example requests into 1.5 s ones,
+// at fixed scattered places, for n = 0 to 5. One is enough to push p99 past a 1 s target.
+export const SPIKE_MS = 1500;
+const SPIKE_AT = [7, 23, 41, 66, 88];
+export const spiked = (n: number): number[] => pct.responseTimesMs.map((v, i) => (SPIKE_AT.slice(0, n).includes(i) ? SPIKE_MS : v));
+export function spikeMetrics(v: number): Metrics {
+  const n = Math.max(0, Math.min(SPIKE_AT.length, Math.round(v)));
+  const s = spiked(n), p99 = percentile(s, 99);
+  return { "spike.n": n, "spike.share": n / s.length, "spike.p50": percentile(s, 50), "spike.p99": p99, "spike.pass": p99 <= 1000 ? 1 : 0, "spike.p99util": p99 / 1000, "spike.ms": SPIKE_MS };
+}
+
 export function latencySeries(): Series {
   const { normal, slow } = once();
   return {
     book: pct.responseTimesMs,
+    ...Object.fromEntries(SPIKE_AT.map((_, k) => k + 1).concat(0).map((n) => [`book.spike.${n}`, spiked(n)])),
     run: normal.ops.read.histogram.counts, "run.edges": normal.ops.read.histogram.binEdgesMs,
     slow: slow.ops.read.histogram.counts, "slow.edges": slow.ops.read.histogram.binEdgesMs,
   };
@@ -276,26 +288,26 @@ export const latency: SceneSpec = {
       tag: "solution",
       show: [], links: {}, flows: [], util: {},
       chart: {
-        kind: "bars", series: "book", sorted: true, axis: "response time, ms",
-        markers: [{ label: "p50", metric: "book.p50" }, { label: "p99", metric: "book.p99" }],
+        kind: "bars", series: "book.spike.{spike.n}", sorted: true, axis: "response time, ms",
+        markers: [{ label: "p50", metric: "spike.p50" }, { label: "p99", metric: "spike.p99" }],
         limits: [{ label: "target p50", metric: "slo.p50" }, { label: "target p99", metric: "slo.p99" }],
         highlightAbove: "slo.p99",
       },
       chips: [
-        { id: "p50", label: "Median", metric: "book.p50", format: "ms" },
-        { id: "slo50", label: "Target median", metric: "slo.p50", format: "ms" },
-        { id: "p99", label: "p99", metric: "book.p99", format: "ms" },
-        { id: "slo99", label: "Target p99", metric: "slo.p99", format: "ms" },
+        { id: "p50", label: "Median (target 200 ms)", metric: "spike.p50", format: "ms" },
+        { id: "p99", label: "p99 (target 1.0 s)", metric: "spike.p99", format: "ms", levelFrom: "spike.p99util" },
+        { id: "status", label: "Promise", metric: "spike.pass", format: "pass", levelFrom: "spike.p99util" },
       ],
+      control: { id: "spike", label: "Requests caught in a 1.5 s slow spell, % (example)", min: 0, max: 5, scale: "linear", input: "spike", unit: "percent", start: 0 },
       camera: { focus: [] },
       body: [
         "Write the promise down, for example: a median under {slo.p50|ms} and a p99 under {slo.p99|ms}.",
-        "In this model the example requests pass, with a median of {book.p50|ms} and a p99 of {book.p99|ms}.",
+        "In this model, drag in a slow spell: at {spike.n}% of requests the median is {spike.p50|ms} and p99 {spike.p99|ms}; one in a hundred breaks the promise.",
         "The target is a **service level objective**; written into a contract with refunds, it is a **service level agreement**.",
         "But what pushes p99 past its line in the first place?",
       ],
       callout: { kind: "key", text: "A percentile target defines when a service counts as working." },
-      changed: [{ sign: "+", text: "Dashed lines for the targets" }],
+      changed: [{ sign: "+", text: "Dashed target lines, a slow-spell slider and a PASS or BREACH readout" }],
     },
     {
       id: "queue",
@@ -444,7 +456,8 @@ export const latencyBlock: SceneBlock = {
   scene: latency,
   title: "Measuring response time",
   covers: ["3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"],
-  metrics: latencyMetrics,
+  // The value is whichever slider the step has: backend calls, or the SLO step's slow spell.
+  metrics: (v: number) => ({ ...latencyMetrics(v), ...spikeMetrics(v) }),
   series: latencySeries,
   slider: 10,
 };

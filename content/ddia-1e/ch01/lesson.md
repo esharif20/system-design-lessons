@@ -258,7 +258,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 3.12: Promises in numbers: SLOs and SLAs
 
-**Scene.** A contract card with two lines: "median under 200 ms" and "p99 under 1 s", plus "up 99.9% of the time". A live response-time chart runs beneath. When p99 crosses 1 s, the status badge flips from "up" to "down" and a refund stamp appears.
+**Scene.** A contract card with two lines: "median under 200 ms" and "p99 under 1 s", plus "up 99.9% of the time". Beneath, the example requests sorted by response time, with the targets as dashed lines. A slider puts a few of them in a 1.5 s slow spell: the median barely moves, but at one in a hundred p99 crosses 1 s and the badge flips from PASS to BREACH.
 
 **Text.** Percentile targets turn performance into a promise. The target is a **service level objective**. Written into a contract with refunds, it is a **service level agreement**.
 

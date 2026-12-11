@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latency, latencyMetrics, latencySeries } from "@/content/ddia-1e/ch01/scenes/latency";
+import { latency, latencyMetrics, latencySeries, spikeMetrics } from "@/content/ddia-1e/ch01/scenes/latency";
 import { scaling, scalingMetrics, upOutMetrics } from "@/content/ddia-1e/ch01/scenes/scaling";
 import { bindStep } from "./bind";
 import { slots, ticks } from "./primitives/chart";
@@ -12,8 +12,19 @@ const bindAll = (spec: typeof latency, m: ReturnType<typeof latencyMetrics>, ser
 };
 
 describe("measuring response time", () => {
-  const m = latencyMetrics(10);
+  const m = { ...latencyMetrics(10), ...spikeMetrics(0) };
   const steps = bindAll(latency, m, latencySeries());
+
+  it("the SLO step: no slow spell passes; one request in a hundred breaks p99 but not the median", () => {
+    const none = spikeMetrics(0), one = spikeMetrics(1);
+    expect(none["spike.pass"]).toBe(1);
+    expect(one["spike.pass"]).toBe(0);
+    expect(one["spike.p99"]).toBeGreaterThan(1000);
+    expect(one["spike.p50"]).toBe(none["spike.p50"]);
+    const slo = bindAll(latency, { ...latencyMetrics(10), ...spikeMetrics(3) }, latencySeries()).find((s) => s.id === "slo")!;
+    expect(slo.chart!.values.filter((v) => v === 1500)).toHaveLength(3);
+    expect(slo.chips.find((c) => c.id === "status")!.value).toBe("BREACH");
+  });
   const by = (id: string) => steps.find((s) => s.id === id)!;
 
   it("every metric and series a step names resolves, and names real entities", () => {
