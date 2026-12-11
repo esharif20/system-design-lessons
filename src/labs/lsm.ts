@@ -137,7 +137,18 @@ export type LsmCounters = {
   btreeLevels: number;
 };
 export type LsmFrame = { op: number; runs: { id: number; level: number; bytes: number }[]; debtBytes: number; readAmp: number; writeAmp: number };
-export type LsmResult = { counters: LsmCounters; frames: LsmFrame[] };
+// What happened to the SSTables, in order, so the lab can replay each flush and merge. Capped: a run
+// with more events than the cap is drawn from its frames instead.
+export type RunShape = { id: number; level: number; bytes: number };
+export type LsmEvent = { op: number; kind: "flush"; out: RunShape } | { op: number; kind: "merge"; inputs: number[]; out: RunShape | null };
+export const MAX_EVENTS = 3_000;
+// One get on the final SSTables, newest first: what each SSTable cost it. "range": the key is outside
+// the SSTable's first and last key (fence pointers, in memory); "filter": its bloom filter said no;
+// "false": the filter said maybe and a block read found nothing; "read": no filter, a block read found
+// nothing; "found": a block read found the key.
+export type ProbeStep = { id: number; result: "range" | "filter" | "false" | "read" | "found" };
+export type Lookup = { key: number; present: boolean; inMemtable: boolean; steps: ProbeStep[]; reads: number };
+export type LsmResult = { counters: LsmCounters; frames: LsmFrame[]; events: LsmEvent[] | null; lookups: Lookup[] };
 
 type Task = { inputs: Run[]; to: number; bytes: number };
 
@@ -174,6 +185,13 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
   let winGets = 0;
   let winReads = 0;
 
+  let events: LsmEvent[] | null = [];
+  let opNow = 0;
+  const log = (e: LsmEvent) => {
+    if (!events) return;
+    if (events.length >= MAX_EVENTS) events = null;
+    else events.push(e);
+  };
   const levelRuns = (l: number) => runs.filter((r) => r.level === l);
   const levelBytes = (l: number) => levelRuns(l).reduce((n, r) => n + r.bytes, 0);
   const deepest = () => runs.reduce((d, r) => Math.max(d, r.level), 0);
@@ -213,7 +231,9 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
     const bytes = out.length * R;
     k.compactBytes += bytes;
     runs = runs.filter((r) => !ids.has(r.id));
-    if (out.length) runs.push({ id: nextId++, level: t.to, keys: out, tomb, bloom: makeBloom(out, c.bitsPerKey), bytes });
+    const made = out.length ? { id: nextId++, level: t.to, keys: out, tomb, bloom: makeBloom(out, c.bitsPerKey), bytes } : null;
+    if (made) runs.push(made);
+    log({ op: opNow, kind: "merge", inputs: t.inputs.map((r) => r.id), out: made && { id: made.id, level: made.level, bytes } });
   }
 
   // Spend the budget on due merges in order; a merge takes effect only once all its bytes are paid.
@@ -245,7 +265,9 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
     mem.clear();
     const bytes = keys.length * R;
     k.flushBytes += bytes;
-    runs.push({ id: nextId++, level: 0, keys, tomb, bloom: makeBloom(keys, c.bitsPerKey), bytes });
+    const id = nextId++;
+    runs.push({ id, level: 0, keys, tomb, bloom: makeBloom(keys, c.bitsPerKey), bytes });
+    log({ op: opNow, kind: "flush", out: { id, level: 0, bytes } });
   }
 
   // Newest data first: the memtable, then L0 newest first, then each deeper level.
@@ -265,6 +287,7 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
   let ordered = order();
   let dirty = false;
   for (let op = 0; op < w.ops; op++) {
+    opNow = op + 1;
     if (rng() < w.writeShare) {
       const key = nextKey();
       const del = rng() < w.deleteShare ? 1 : 0;
@@ -326,6 +349,50 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
   function written() {
     return k.walBytes + k.flushBytes + k.compactBytes;
   }
+  // Two sample gets on the final shape, for the lab to replay: a key that was written and is still
+  // live (taken from the oldest data, so the walk is long), and one that was never written (odd keys
+  // never are), from the middle of the biggest SSTable so fence pointers cannot rule it out.
+  function walk(key: number): Lookup {
+    const steps: ProbeStep[] = [];
+    let reads = 0;
+    let present = false;
+    const inMemtable = mem.has(key);
+    if (!inMemtable)
+      for (const r of order()) {
+        if (key < r.keys[0] || key > r.keys[r.keys.length - 1]) {
+          steps.push({ id: r.id, result: "range" });
+          continue;
+        }
+        if (r.bloom && !mayContain(r.bloom, key)) {
+          steps.push({ id: r.id, result: "filter" });
+          continue;
+        }
+        reads++;
+        const at = find(r, key);
+        if (at >= 0) {
+          steps.push({ id: r.id, result: "found" });
+          present = !r.tomb[at];
+          break;
+        }
+        steps.push({ id: r.id, result: r.bloom ? "false" : "read" });
+      }
+    return { key, present: inMemtable ? !mem.get(key) : present, inMemtable, steps, reads };
+  }
+  const lookups: Lookup[] = [];
+  const biggest = [...runs].sort((a, b) => b.bytes - a.bytes || a.id - b.id)[0];
+  if (biggest) {
+    const mid = biggest.keys[biggest.keys.length >> 1];
+    let present: Lookup | null = null;
+    for (let i = 0; i < 400 && !present; i++) {
+      const key = biggest.keys[(biggest.keys.length >> 1) + i];
+      if (key === undefined) break;
+      const l = walk(key);
+      if (l.present && !l.inMemtable) present = l;
+    }
+    if (present) lookups.push(present);
+    lookups.push(walk(mid + 1));
+  }
+
   const live = new Map<number, number>();
   for (const r of [...runs].sort((a, b) => b.level - a.level || a.id - b.id)) for (let i = 0; i < r.keys.length; i++) live.set(r.keys[i], r.tomb[i]);
   for (const [key, t] of mem) live.set(key, t);
@@ -362,6 +429,8 @@ function runTree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
       btreeLevels: 0,
     },
     frames,
+    events,
+    lookups,
   };
 }
 
@@ -444,5 +513,7 @@ function runBtree(c: LsmConfig, w: LsmWorkload, points: number): LsmResult {
       btreeLevels: levels(),
     },
     frames,
+    events: [],
+    lookups: [],
   };
 }
