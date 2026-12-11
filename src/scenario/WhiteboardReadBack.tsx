@@ -10,6 +10,10 @@ import { keyOf, readRejected, reject, shown } from "@/src/whiteboard/read/candid
 import { cardText, pathPreview, readBack as readBoard, type Mark, type PathLine } from "@/src/whiteboard/read/readBack";
 import { accept, suggest, type Op, type Suggestion } from "@/src/whiteboard/read/suggest";
 import { logUnresolved, unresolvedLabels } from "@/src/whiteboard/read/unresolved";
+import { aiSuggestions, sharedLabelReader, withAi, type LabelAnswer } from "@/src/whiteboard/read/ai";
+
+// Long enough that typing a label sends it once, not letter by letter.
+const LABEL_WAIT_MS = 1500;
 
 export type Geo = { id: string; x: number; y: number; w: number; h: number; mx: number; my: number };
 export type FixCard = { key: string; elementId: string; title: string; verb: string; onAccept: () => void; onReject: () => void };
@@ -118,7 +122,22 @@ export function useBoardReadBack<T extends CanvasElement>({ elements, graph, ops
   const opsKey = JSON.stringify(ops);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableOps = useMemo(() => ops, [opsKey]);
-  const suggestions = useMemo(() => suggest(elements, { ops: stableOps }), [elements, stableOps]);
+  const rules = useMemo(() => suggest(elements, { ops: stableOps }), [elements, stableOps]);
+  // Labels no rule places go to the label model once each (cached); its answers are cards like the
+  // rest. In an interview nothing is sent before the run. A refusal leaves the rules alone.
+  const [answers, setAnswers] = useState<ReadonlyMap<string, LabelAnswer>>(new Map());
+  useEffect(() => {
+    const reader = sharedLabelReader();
+    setAnswers(new Map(reader.answers));
+    if (interview && !ran) return;
+    let live = true;
+    const t = setTimeout(() => void reader.read(elements).then((a) => live && setAnswers(new Map(a))), LABEL_WAIT_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [elements, interview, ran]);
+  const suggestions = useMemo(() => withAi(rules, aiSuggestions(elements, answers, rules)), [elements, answers, rules]);
   const marks = useMemo(() => readBoard(elements, graph, stableOps), [elements, graph, stableOps]);
   const paths = useMemo(() => pathPreview(graph, stableOps, labelOf), [graph, stableOps, labelOf]);
   const visible = shown(suggestions, rejected, { interview, ran });

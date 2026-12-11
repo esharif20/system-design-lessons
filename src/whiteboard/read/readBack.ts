@@ -82,6 +82,7 @@ export function pathPreview(graph: DesignGraph, ops: readonly Op[], labelOf: (id
 export function cardText(sug: Suggestion, labelOfElement: (elementId: string) => string): { title: string; verb: string } {
   switch (sug.kind) {
     case "node":
+      if (sug.source === "ai") return { title: `AI suggests: ${TYPE_LABEL[sug.type].toLowerCase()} for "${sug.label}". ${sug.why}`, verb: "Use it" };
       return { title: `Treat "${sug.label}" as ${TYPE_LABEL[sug.type].toLowerCase()}${PROFILE_NAME[sug.profile] ? ` (${PROFILE_NAME[sug.profile]})` : ""}?`, verb: "Use it" };
     case "bind":
       return { title: `Attach this arrow's ${sug.end} to ${labelOfElement(sug.elementId)}?`, verb: "Attach" };
