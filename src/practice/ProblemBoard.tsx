@@ -26,6 +26,7 @@ import { CacheLabButton } from "./lab/BoardLab";
 import { DesignRunButton } from "./lab/DesignRun";
 import { LeftOutNote } from "./lab/DesignRunLeftOut";
 import { leftOut } from "@/src/labs/design/leftOut";
+import { useBoardReadBack } from "@/src/scenario/WhiteboardReadBack";
 import { useAttempt, variantLine } from "./attempts";
 import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
@@ -128,6 +129,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   const stray = useMemo(() => leftOut(elements), [elements]);
   const showElement = useCallback((id: string) => handle.current?.focus(id), []);
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
+  const readBack = useBoardReadBack({ elements, graph, ops: v.testCases[0]?.load.operations ?? [], board: key, labelOf: label, patch: (id, fn) => handle.current?.patch(id, fn) });
 
   // With no graph: only the numbers the wrong designs' text quotes.
   function check(ran?: DesignGraph, guess?: Guess | null) {
@@ -176,6 +178,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   }
 
   async function run() {
+    readBack.logRun();
     const verdict = checkRunnable(graph, label);
     if (!verdict.ok) return setRefusal(verdict.message);
     setRefusal(null);
@@ -347,7 +350,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         rail={<Palette rail labelled palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
         board={
           <LeanBoard>
-            {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} />}
+            {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} readBack={readBack.props} />}
             <PhoneAdd open={adding} onOpen={setAdding} palette={problem.palette} onAdd={(t) => { handle.current?.add(t); setAdding(false); }} />
           </LeanBoard>
         }
