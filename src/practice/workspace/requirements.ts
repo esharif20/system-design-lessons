@@ -17,6 +17,8 @@ function label(inv: Invariant): string {
       return `at least ${grouped(inv.rps)} requests a second`;
     case "monthly_cost_below":
       return `cost under ${formatGbp(inv.usd)} a month`;
+    case "queue_lag_below":
+      return `queue lag p99 under ${ms(inv.ms)}`;
   }
 }
 
@@ -30,6 +32,8 @@ function actual(inv: Invariant, value: number): string {
       return `${grouped(value)}/s`;
     case "monthly_cost_below":
       return formatGbp(value);
+    case "queue_lag_below":
+      return ms(value);
   }
 }
 

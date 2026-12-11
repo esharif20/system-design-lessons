@@ -243,7 +243,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs),
     warnings,
   };
 }

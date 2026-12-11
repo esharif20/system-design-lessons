@@ -3,7 +3,7 @@
 import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 
-export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; failed: string[] };
+export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; failed: string[]; queueLagP99Ms?: number };
 export type Version = {
   n: number;
   hash: string;
@@ -25,6 +25,7 @@ export function caseResult(tc: TestCase, r: SimResult): CaseResult {
     p99Ms: Object.fromEntries(Object.entries(r.ops).map(([op, m]) => [op, m.p99Ms])),
     errorRate: Math.max(0, ...Object.values(r.ops).map((m) => m.errorRate)),
     failed: r.invariants.filter((i) => !i.pass).map((i) => i.id),
+    ...(r.queueLagMs ? { queueLagP99Ms: r.queueLagMs.p99Ms } : {}),
   };
 }
 
@@ -84,5 +85,7 @@ export function checkValue(inv: TestCase["invariants"][number], c: CaseResult, c
       return costUsd;
     case "throughput_at_least":
       return NaN; // not kept per version; the check's own pass mark still shows
+    case "queue_lag_below":
+      return c.queueLagP99Ms ?? 0; // no queue on the board: no lag, as the engine judges it
   }
 }

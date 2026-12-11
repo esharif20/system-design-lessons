@@ -440,7 +440,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs),
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
     ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), graph.nodes.some((n) => n.type === "queue")) } : {}),
     warnings,

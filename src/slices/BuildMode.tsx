@@ -27,7 +27,7 @@ type PhoneTab = "doc" | "board" | "runs";
 
 export function fmt(kind: string, v: number): string {
   if (!Number.isFinite(v)) return "–";
-  if (kind === "p99_below") return ms(v);
+  if (kind === "p99_below" || kind === "queue_lag_below") return ms(v);
   if (kind === "error_rate_below") return `${+(v * 100).toFixed(2)}%`;
   if (kind === "monthly_cost_below") return formatGbp(v);
   if (kind === "throughput_at_least") return `${Math.round(v).toLocaleString("en-GB")}/s`;
