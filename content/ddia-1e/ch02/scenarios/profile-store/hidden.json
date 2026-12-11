@@ -5,49 +5,64 @@
       "id": "f_views",
       "topic": "how often profiles are viewed",
       "answer": "About 8 million members visit each day and view about 15 profiles each. The evening peak is about three times the daily average.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 8 million daily visitors viewing about 15 profiles each, with an evening peak three times the average."
     },
     {
       "id": "f_changes",
       "topic": "how often organisations, regions or photos change",
       "answer": "An organisation is renamed somewhere a few times a day. A region is renamed a handful of times a year. Members change their photo about 50 times a second in total.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume organisations are renamed a few times a day, regions a handful of times a year, and photos change about 50 times a second in total."
     },
     {
       "id": "f_org_page",
       "topic": "what an organisation's page shows",
       "answer": "Its name, its logo and the members who list it as an employer or as a school.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume an organisation's page lists the members who name it as an employer or a school."
     },
     {
       "id": "f_recs",
       "topic": "what a recommendation shows",
       "answer": "The text, plus the current name and photo of the member who wrote it.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a recommendation shows its author's current name and photo."
     },
     {
       "id": "f_sizes",
       "topic": "how many positions, schools and recommendations a profile has",
       "answer": "About 3 positions, 2 schools and 2 recommendations on average. Very few profiles have more than 30 items in all.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 3 positions, 2 schools and 2 recommendations per profile."
     },
     {
       "id": "f_regions",
       "topic": "how members choose a region",
       "answer": "From a standard list of about 2,000 regions in a drop-down. The list is translated into each viewer's language.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume about 2,000 regions from a standard list, translated into each viewer's language."
     },
     {
       "id": "f_fresh",
       "topic": "how quickly a rename must show everywhere",
       "answer": "A renamed organisation should show its new name on every profile within a minute.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a renamed organisation must show its new name on every profile within a minute."
     },
     {
       "id": "f_search",
       "topic": "search",
       "answer": "Search is run by another team and is out of scope.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
     }
   ],
   "estimateBands": [
@@ -144,6 +159,74 @@
       "id": "orgs-are-entities",
       "check": "Organisations and schools are things in their own right, with their own records, not names typed into profiles.",
       "guide": "A pass gives organisations their own records (a table, documents or vertices) that profiles point at, so an organisation can have a page, a logo and a list of people."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "view-reads",
+      "trigger": {
+        "kind": "count_over",
+        "op": "view-profile",
+        "metric": "lookups",
+        "max": 10
+      },
+      "question": "A profile view reads {count} records in your model against a budget of {max}. Which relationships drive that, and what would you embed?",
+      "good": "Names the one-to-many lists that belong to the profile (positions, schools) as the ones to embed, so the view reads one record plus what is shared.",
+      "level": "mid"
+    },
+    {
+      "id": "view-trips",
+      "trigger": {
+        "kind": "count_over",
+        "op": "view-profile",
+        "metric": "roundTrips",
+        "max": 1
+      },
+      "question": "A profile view takes {count} round trips against a budget of {max}. How do you get it to one query?",
+      "good": "Joins or embeds what the view needs so the database answers in one round trip, and says what that costs elsewhere.",
+      "level": "mid"
+    },
+    {
+      "id": "org-rename",
+      "trigger": {
+        "kind": "count_over",
+        "op": "rename-org",
+        "metric": "copiesUpdated",
+        "max": 1
+      },
+      "question": "Renaming an organisation rewrites {count} records in your model. How would you keep that cheap, and what does a profile view pay for it?",
+      "good": "Stores organisations once and refers to them by id, so a rename touches one record, and accepts a join on the profile read (DDIA 1e, ch. 2, normalisation).",
+      "level": "senior"
+    },
+    {
+      "id": "photo",
+      "trigger": {
+        "kind": "count_over",
+        "op": "new-photo",
+        "metric": "copiesUpdated",
+        "max": 1
+      },
+      "question": "A new photo rewrites {count} records in your model. Is that acceptable at the rate members change photos?",
+      "good": "Works out the write rate from how often photos change times the copies per change, and either justifies it or moves the photo behind a reference.",
+      "level": "senior"
+    },
+    {
+      "id": "regions",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The region list is shown in each viewer's language. Where do you keep a region's name, and why?",
+      "good": "Keeps an id on the profile and the names in one place, so translation and renames need no rewrite of profiles (DDIA 1e, ch. 2, ids against free text).",
+      "level": "senior"
+    },
+    {
+      "id": "org-page",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "An organisation's page lists everyone who has worked or studied there. Does your model answer that as cheaply as the profile view, and which one would you favour?",
+      "good": "Compares the two directions of the many-to-many relationship and picks which read to optimise, saying what the other one costs.",
+      "level": "staff"
     }
   ]
 }
