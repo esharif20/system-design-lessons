@@ -94,6 +94,22 @@ describe("/practice", () => {
     expect(window.localStorage.getItem(VIEW_KEY)).toBe("list");
   });
 
+  it("shows each interview slice as a real system, ticked once any level of it passes", async () => {
+    const round: AttemptInput = { ...old, id: "attempt-0002", itemKind: "slice", itemId: "slice.ticketing.event-page.mid@2", patternIds: [] };
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ anon: [round], failed: { [round.itemId]: false, "slice.video-streaming.play-position.senior": true } }));
+    await open(false, "", "cards");
+    const row = screen.getByRole("region", { name: "Real systems" });
+    const card = (path: string) => within(row).getByRole("link", { name: new RegExp(path) });
+    const ticket = card("Event page under a rush");
+    const play = card("Play position");
+    expect(ticket.getAttribute("href")).toBe("/practice/slices/ticketing/event-page");
+    expect(ticket.textContent).toContain("Ticketing");
+    expect(ticket.textContent).toContain("Solved");
+    expect(play.textContent).toContain("Tried");
+    expect(play.getAttribute("aria-current")).toBe("step");
+    expect(ticket.querySelectorAll("svg path").length).toBeGreaterThan(1);
+  });
+
   it("filters by chip and keeps the choice in the URL", async () => {
     await open();
     fireEvent.click(chip("Tier", /^Warm-up/));

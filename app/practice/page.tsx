@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Catalogue } from "@/src/practice/Catalogue";
 import { lessonsFor } from "@/src/explainer/data";
-import { capstones, catalogue } from "@/src/practice/data";
+import { capstones, catalogue, realSystems } from "@/src/practice/data";
 
 export const metadata: Metadata = { title: "Practice", description: "What to practise next, and short system design problems by pattern, run in a simulator." };
 
@@ -16,7 +16,7 @@ export default function PracticePage() {
           <h1 className="t-h2">Practice</h1>
           <p className="t-ui text-muted">Small problems, one idea at a time. Change a design, run it, and see which approach you took.</p>
         </header>
-        <Catalogue patterns={patterns} problems={problems} learn={learn} />
+        <Catalogue patterns={patterns} problems={problems} systems={realSystems()} learn={learn} />
         <section aria-labelledby="capstones-title" className="mt-4">
           <h2 id="capstones-title" className="t-h3">Capstones</h2>
           <p className="t-ui mt-1 text-muted">Full chapter scenarios: clarify, estimate, draw, run and defend a design.</p>
