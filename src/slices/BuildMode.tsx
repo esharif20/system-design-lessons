@@ -3,9 +3,10 @@
 // checks are listed before the first run, every run is a version with the one before it drawn as a
 // ghost, and "Run for real" puts the board through the real engines. No session, no AI, no clock.
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { formatGbp, graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
 import { DesignRunButton } from "@/src/practice/lab/DesignRun";
+import { LeanBoard } from "@/src/practice/workspace/parts";
 import { createScenarioApi } from "@/src/scenario/api";
 import { BoardScreen } from "@/src/scenario/BoardScreen";
 import { ms } from "@/src/scenario/runs";
@@ -14,6 +15,7 @@ import type { ScenarioView } from "@/src/scenario/view";
 import { primary } from "@/src/ui/Button";
 import { checkLine, type BuildDoc } from "./doc";
 import { DesignDoc } from "./DesignDoc";
+import { gbpMonth } from "./format";
 import { ModeSwitch } from "./ModeSwitch";
 import { WhatAboutB } from "./WhatAboutB";
 import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./versions";
@@ -29,7 +31,7 @@ export function fmt(kind: string, v: number): string {
   if (!Number.isFinite(v)) return "–";
   if (kind === "p99_below" || kind === "queue_lag_below") return ms(v);
   if (kind === "error_rate_below") return `${+(v * 100).toFixed(2)}%`;
-  if (kind === "monthly_cost_below") return formatGbp(v);
+  if (kind === "monthly_cost_below") return gbpMonth(v);
   if (kind === "throughput_at_least") return `${Math.round(v).toLocaleString("en-GB")}/s`;
   return String(v);
 }
@@ -79,7 +81,7 @@ function Versions({ list }: { list: readonly Version[] }) {
         return (
           <li key={v.n} className="grid gap-0.5 border-b border-grid-major py-2.5 last:border-b-0">
             <p className="flex items-baseline justify-between gap-3">
-              <span className="t-ui font-medium">v<span className="num">{v.n}</span> <span className="t-caption num">{formatGbp(v.costUsd)} a month</span></span>
+              <span className="t-ui font-medium">v<span className="num">{v.n}</span> <span className="t-caption num">{gbpMonth(v.costUsd)} a month</span></span>
               <span className={`t-ui shrink-0 font-semibold ${v.passed ? "text-good" : "text-bad"}`}>{v.passed ? "Held" : `${v.met} of ${v.total}`}</span>
             </p>
             {prev && <p className="t-caption">{diff.length ? diff.join(" · ") : "Arrows moved; same parts"}</p>}
@@ -88,6 +90,12 @@ function Versions({ list }: { list: readonly Version[] }) {
       })}
     </ol>
   );
+}
+
+// LeanBoard fills a positioned parent; the board inside is a flex row.
+function Lean({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return children;
+  return <LeanBoard><div className="flex size-full">{children}</div></LeanBoard>;
 }
 
 export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; scenario: ScenarioView; interviewHref: string }) {
@@ -99,6 +107,9 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<PhoneTab>("doc");
   const mounted = useSyncExternalStore(noop, () => true, () => false);
+  // The trimmed toolbar of the practice problems, where there is room for a toolbar. Read once, so a
+  // resize never remounts the board.
+  const [wide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches);
   const [bOpen, setBOpen] = useState(false);
   const [tray, setTray] = useState(true);
   const [runs, setRuns] = useState(0); // each finished run folds the board's details panel
@@ -144,18 +155,18 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   const stale = latest !== undefined && graph.nodes.length > 0 && makeHash(graph) !== latest.hash;
 
   const runBar = (
-    <div className={`flex shrink-0 flex-wrap items-center gap-2 border-t border-grid-major bg-paper py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] ${EDGE}`}>
-      <p className="t-caption me-auto min-w-0" aria-live="polite">
+    <div data-runbar className={`flex shrink-0 items-center justify-end gap-2 border-t border-grid-major bg-paper py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-sm:gap-1.5 max-sm:px-2 ${EDGE}`}>
+      <p className={`t-caption me-auto min-w-0 ${error ? "" : "max-sm:sr-only"}`} aria-live="polite">
         {error ? <span className="text-bad">{error}</span>
-          : !runnable ? "Draw a client and connect it to start running."
+          : !runnable ? "Connect the client to what it calls to start running."
           : latest ? <>v<span className="num">{latest.n}</span> {latest.passed ? "held every check" : `met ${latest.met} of ${latest.total} checks`}{stale ? ". The board has changed since." : "."}</>
           : <>Runs <span className="num">{doc.cases.length}</span> cases, <span className="num">{doc.checks.reduce((t, c) => t + c.checks.length, 0)}</span> checks.</>}
       </p>
       {scenario.pairs.length > 0 && (
-        <button type="button" onClick={() => setBOpen((o) => !o)} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 rounded-lg border border-grid-major bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
+        <button type="button" onClick={() => setBOpen((o) => !o)} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 max-sm:px-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
       )}
       <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />
-      <button type="button" onClick={run} disabled={busy || !runnable} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : "Run the checks"}</button>
+      <button type="button" onClick={run} disabled={busy || !runnable} aria-label={busy || latest ? undefined : "Run the checks"} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : <span>Run <span className="max-sm:hidden">the </span>checks</span>}</button>
     </div>
   );
 
@@ -195,7 +206,14 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
         </aside>
         <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
           {/* The board reads the browser's storage as it starts, so it is drawn only in the browser. */}
-          {mounted ? <BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} /> : <div className="flex-1 bg-white/60" aria-busy="true" />}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {mounted ? <Lean on={wide}><BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} /></Lean> : <div className="flex-1 bg-white/60" aria-busy="true" />}
+            {graph.edges.length === 0 && (
+              <p data-hint className="t-caption pointer-events-none absolute inset-x-0 bottom-48 z-30 lg:bottom-24 mx-auto w-fit max-w-[min(26rem,80%)] rounded-lg border border-grid-major bg-paper px-3 py-2 text-center">
+                Click a component to add it, then pick the arrow tool (press 5) and drag from one box to the next.
+              </p>
+            )}
+          </div>
           {latest && (
             <section aria-label="Results and versions" className="hidden max-h-[38vh] shrink-0 flex-col border-t border-grid-major bg-paper lg:flex">
               <div className={`flex min-h-10 shrink-0 items-center justify-between gap-3 ${EDGE}`}>

@@ -16,6 +16,7 @@ it("keeps the Interview and Build switch in the header at every step before the 
   const href = () => within(within(screen.getByRole("banner")).getByRole("navigation", { name: "Mode" })).getByRole("link", { name: "Build" }).getAttribute("href");
   expect(href()).toContain("/practice/slices/video-streaming/play-position?level=mid");
   expect(href()).toContain("mode=build");
+  expect(screen.getByRole("region", { name: "Brief" }).className).toContain("max-height:960px");
   fireEvent.click(screen.getByRole("button", { name: "Start the clock" }));
   expect(href()).toContain("mode=build");
   expect(screen.getByLabelText("Time left")).toBeTruthy();

@@ -13,7 +13,10 @@ describe("/practice/slices", () => {
     const rows = within(card).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Mid-level", "Senior", "Staff"]);
     expect(within(rows[2]).getByRole("link", { name: "Start the round" }).getAttribute("href")).toBe("/practice/slices/video-streaming/play-position?level=staff");
-    expect(within(rows[0]).getByRole("link", { name: "Open the doc" }).getAttribute("href")).toBe("/practice/slices/video-streaming/play-position?level=mid&mode=build");
+    expect(within(rows[0]).getByRole("link", { name: "Open build mode" }).getAttribute("href")).toBe("/practice/slices/video-streaming/play-position?level=mid&mode=build");
+    expect(within(rows[0]).getByRole("link", { name: "Open build mode" }).className).toContain("border");
+    expect(product.parentElement!.className).toContain("lg:grid-cols-2");
+    expect(screen.getByText("Staff", { selector: "p span" }).closest("p")!.textContent).toContain("within a budget");
     expect(card.textContent).toMatch(/runs at 1\/200 of real scale/);
   });
 });

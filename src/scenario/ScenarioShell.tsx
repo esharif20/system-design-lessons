@@ -33,6 +33,9 @@ import type { ScenarioView } from "./view";
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
 const CARD = "min-w-0 rounded-[10px] bg-paper p-5 sm:px-6 sm:py-[22px]";
 
+// On a laptop-height screen the brief's rhythm tightens, so more of it sits above the action bar.
+const SHORT_BRIEF = "lg:[@media(max-height:960px)]:py-3 lg:[@media(max-height:960px)]:[&_[data-brief-body]]:text-base lg:[@media(max-height:960px)]:[&_[data-brief-body]]:leading-normal lg:[@media(max-height:960px)]:[&_[data-brief-body]_p]:my-2 lg:[@media(max-height:960px)]:[&_section]:mt-2 lg:[@media(max-height:960px)]:[&_section]:leading-normal lg:[@media(max-height:960px)]:[&_section_p]:my-1 lg:[@media(max-height:960px)]:[&_section_ul]:my-1";
+
 function HowThisGoes({ limitMin, byModel }: { limitMin: number; byModel: boolean }) {
   return (
     <div className="hidden lg:block">
@@ -56,7 +59,7 @@ export function FlowPanes({ scenario, step, task }: { scenario: ScenarioView; st
   return (
     <div className={`grid w-full flex-1 content-start gap-4 py-4 lg:content-stretch lg:grid-cols-[minmax(0,min(37rem,45%))_minmax(0,1fr)] ${EDGE}`}>
       {/* The brief stays beside the workspace from Clarify on, so the facts are never a click away. */}
-      <section className={`${CARD} lg:flex lg:flex-col ${step === "brief" ? "lg:[justify-content:safe_center]" : "lg:justify-start"}`} aria-label="Brief" data-pane="brief">
+      <section className={`${CARD} ${step === "brief" ? SHORT_BRIEF : ""} lg:flex lg:flex-col ${step === "brief" ? "lg:[justify-content:safe_center]" : "lg:justify-start"}`} aria-label="Brief" data-pane="brief">
         {step === "brief" ? <BriefPanel scenario={scenario} /> : (
           <details className="group lg:[&>summary]:hidden" open={typeof window !== "undefined" && window.innerWidth >= 1024}>
             <summary className="t-title flex min-h-11 cursor-pointer items-center justify-between">{scenario.title}<span aria-hidden className="text-muted group-open:rotate-180">▾</span></summary>

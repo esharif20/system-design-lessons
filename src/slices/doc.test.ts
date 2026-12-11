@@ -30,6 +30,6 @@ describe("build mode's design doc", () => {
     expect(checkLine({ id: "a", kind: "p99_below", op: "resume", ms: 200 })).toBe("Resume: p99 under 200 ms");
     expect(checkLine({ id: "b", kind: "error_rate_below", max: 0.01 })).toBe("Errors under 1%");
     expect(checkLine({ id: "c", kind: "throughput_at_least", rps: 5000 })).toBe("At least 5,000 requests a second served");
-    expect(checkLine({ id: "d", kind: "monthly_cost_below", usd: 1305 })).toBe("Costs under £1000.00 a month");
+    expect(checkLine({ id: "d", kind: "monthly_cost_below", usd: 1305 })).toBe("Costs under £1,000 a month");
   });
 });

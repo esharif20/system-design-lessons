@@ -3,7 +3,7 @@ import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
-import { duel, flipPoint, points, winner, type SweepPoint } from "./sweep";
+import { duel, flipPoint, points, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -57,4 +57,11 @@ describe("A against B on the learner's board", () => {
     expect(runs).toBe(t.testCases.length * 2);
     expect(models).toBe(room.sweep!.steps * 2 + 2);
   }, 60_000);
+});
+
+it("names the box that is over capacity under both sides when neither holds", () => {
+  const s = (met: number, over: Record<string, number>) => ({ met, total: 2, costUsd: 1, p99Ms: 1, over });
+  const face = (a: ReturnType<typeof s>, b: ReturnType<typeof s>) => ({ caseId: "c", label: "c", a, b, winner: "tie" as const });
+  expect(sharedBottleneck([face(s(0, { app: 135, db: 3 }), s(0, { app: 135 }))])).toEqual({ nodeId: "app", utilisation: 135 });
+  expect(sharedBottleneck([face(s(2, { app: 135 }), s(2, { app: 135 }))])).toBeNull();
 });

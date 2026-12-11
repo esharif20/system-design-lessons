@@ -32,7 +32,9 @@ describe("build mode", () => {
   it("runs the board as versions, with the one before as a ghost", async () => {
     render(<BuildMode doc={buildDoc(pub, loadHidden(id))} scenario={{ ...toView(pub), id: `${id}:build` }} interviewHref="/x" />);
     expect(screen.getByRole("button", { name: "Run the checks" })).toHaveProperty("disabled", true);
+    expect(document.querySelector("[data-hint]")!.textContent).toMatch(/arrow tool/);
     act(() => setBoard(graph("one-database")));
+    expect(document.querySelector("[data-hint]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Run the checks" }));
     await waitFor(() => expect(screen.getAllByRole("list", { name: "Versions" })[0].textContent).toMatch(/v1/));
     // The results tray can be put away, and a run folds the board's details panel to make room.
@@ -40,6 +42,8 @@ describe("build mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide results" }));
     expect(document.getElementById("results-tray")!.hidden).toBe(true);
     expect(screen.getByRole("button", { name: "Show results" }).getAttribute("aria-expanded")).toBe("false");
+    // One row on phones: the status line gives its width to the three buttons.
+    expect(document.querySelector("[data-runbar]")!.className).not.toContain("flex-wrap");
     act(() => setBoard(graph("cache-and-log")));
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     await waitFor(() => expect(document.getElementById("results-title-phone")?.textContent).toBe("v2 against v1, in grey"));
@@ -60,5 +64,6 @@ describe("a check's number", () => {
   it("carries its unit, a served rate included", () => {
     expect(fmt("throughput_at_least", 7929.4)).toBe("7,929/s");
     expect(fmt("error_rate_below", 0.0123)).toBe("1.23%");
+    expect(fmt("monthly_cost_below", 4000)).toBe("£3,065");
   });
 });

@@ -9,6 +9,7 @@ import type { CacheTraffic } from "@/src/labs/measured";
 import { designFrame } from "@/src/labs/design/replay";
 import { FAULT_AT, faultChoices, faultFromProbe, findings, QUEUE_SECONDS, type DesignFault, type DesignRun } from "@/src/labs/design/run";
 import { Scene } from "@/src/scene/Scene";
+import { ms } from "@/src/scenario/runs";
 import { layout } from "@/src/scenario/breakScene";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import { Segmented } from "../workspace/Segmented";
@@ -144,7 +145,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
           <Latency run={run} />
           {run.notes.length > 0 && (
             <ul className="t-caption grid gap-1 text-muted">
-              {run.notes.map((n) => <li key={n}>{n}</li>)}
+              {run.notes.map((n) => <li key={n}>{named(n, snap, labelOf)}</li>)}
             </ul>
           )}
         </div>
@@ -152,6 +153,13 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
     </div>
   );
 }
+
+// The engine's notes name boxes by the board's ids; people know them by their names.
+const named = (text: string, graph: DesignGraph, labelOf: (id: string) => string) =>
+  graph.nodes.reduce((t, n) => t.split(`${n.label ?? n.id}:`).join(`${labelOf(n.id)}:`), text);
+// "save_position" reads as "Save position"; a long wait reads in seconds.
+const opName = (op: string) => op.charAt(0).toUpperCase() + op.slice(1).replace(/_/g, " ");
+const inWords = (text: string) => text.replace(/\b(\d{4,}) ms\b/g, (_, v) => ms(Number(v)));
 
 // A thin bar while the walk runs: the first run of a panel has nothing else to show.
 function Progress({ share }: { share: number }) {
@@ -242,7 +250,7 @@ export function Findings({ run, labelOf }: { run: DesignRun; labelOf: (id: strin
             <tr key={r.id} role="row" className="block border-b border-grid-major py-2.5 align-top sm:table-row sm:py-0">
               <th role="rowheader" scope="row" className="block pb-1 text-start font-semibold sm:table-cell sm:py-2.5 sm:pe-4 sm:font-medium">{labelOf(r.id)}</th>
               {[
-                { value: r.model, look: "num text-muted" },
+                { value: inWords(r.model), look: "num text-muted" },
                 { value: r.real, look: `num font-medium ${LEVEL[r.level]}` },
                 { value: r.line, look: "" },
               ].map((cell, i) => (
@@ -269,7 +277,7 @@ function Latency({ run }: { run: DesignRun }) {
       {ops.map((op, i) => (
         <span key={op}>
           {i > 0 && (i === ops.length - 1 ? " and " : ", ")}
-          <span className="num font-semibold">{Math.round(run.measured.ops[op]?.p99Ms ?? 0)} ms</span> for {op} (assumed: <span className="num">{Math.round(run.model.ops[op].p99Ms)} ms</span>)
+          <span className="num font-semibold">{ms(run.measured.ops[op]?.p99Ms ?? 0)}</span> for {opName(op)} (assumed: <span className="num">{ms(run.model.ops[op].p99Ms)}</span>)
         </span>
       ))}
       .
