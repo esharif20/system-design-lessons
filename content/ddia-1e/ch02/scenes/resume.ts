@@ -21,11 +21,19 @@ const entities: Entity[] = [
   { id: "contact", kind: "table", rows: 2, at: [11.6, 4.6], label: "contact_info", priority: 3,
     explain: { line: "A table of ways to reach each person", why: ["A person may list several, so they live in separate rows.", "Rebuilding the full profile means fetching these too."], ref: MISMATCH } },
   // Example 2-1: the same profile as one JSON document, where the users table stood.
+  { id: "disk", kind: "cells", variant: "log", rows: 1, cells: 14, at: [3, 3.5], label: "On disk: one string", priority: 4,
+    explain: { line: "The résumé as stored: one run of bytes", why: ["One read brings the whole profile in: that is locality.", "An edit that keeps the size can be written in place; one that grows it cannot."], ref: TODAY } },
   { id: "doc", kind: "document", rows: 6, scale: 1.3, at: [3.7, 3.5], label: "Résumé (JSON)", priority: 4,
     explain: { line: "The whole profile kept as one JSON document", why: ["JSON is a text format that nests lists and fields.", "Reading the profile is one fetch, with no tables to combine."], ref: MISMATCH } },
   { id: "org", kind: "document", rows: 3, at: [7.6, 0.2], label: "Organisation", priority: 3,
     explain: { line: "A separate record for a company or school", why: ["Many profiles can refer to the same one.", "Following that link takes an extra lookup by the app."], ref: MANY } },
 ];
+
+// The locality step's disk: one strip of fourteen slots. Slots 0-1 hold the user before, 2-5 your
+// résumé (one field each), 6-7 the user after, and the rest are free. Sizes are our example's.
+const DISK = ["user A", "user A", "name", "jobs", "school", "links", "user B", "user B", "", "", "", "", "", ""];
+const GROWN = [...DISK.slice(0, 8), "name", "jobs", "+job", "school", "links", ""];
+export const LOCALITY = { "doc.bytes": 2_000, "field.bytes": 40, "grow.bytes": 200 };
 
 const links: Link[] = [
   { id: "a-u", from: "app", to: "users", ops: ["read"], bend: "direct" },
@@ -34,6 +42,7 @@ const links: Link[] = [
   { id: "u-e", from: "education", to: "users", ops: ["read"], bend: "direct" },
   { id: "u-c", from: "contact", to: "users", ops: ["read"] },
   { id: "a-doc", from: "app", to: "doc", ops: ["read", "write"], bend: "direct" },
+  { id: "a-disk", from: "app", to: "disk", ops: ["read", "write"], bend: "direct" },
   { id: "a-org", from: "app", to: "org", ops: ["read"] },
 ];
 
@@ -157,32 +166,36 @@ export const resume: SceneSpec = {
       title: "One fetch for a whole profile, at a price",
       opLabels: { read: "Load", write: "Rewrite" },
       tag: "insight",
-      show: ["app", "doc"],
-      links: { "a-doc": "active" },
-      // Two panes, both ways the one continuous document cuts: a render reads every line in one
-      // fetch; a one-field edit (the lit line) still rewrites every line.
-      panes: [
-        {
-          label: "Render the profile: one fetch",
-          show: ["app", "doc"],
-          links: { "a-doc": "active" },
-          flows: [{ link: "a-doc", op: "read", rate: "rps" }],
-          util: {},
-          rows: { doc: 8 },
-          scan: { doc: { mode: "loop", match: [] } },
-          tags: { doc: "read in full" },
-        },
-        {
-          label: "Change one field: rewrite it all",
-          show: ["app", "doc"],
-          links: { "a-doc": "active" },
-          flows: [{ link: "a-doc", op: "write", rate: "rps" }],
-          util: {},
-          rows: { doc: 8 },
-          scan: { doc: { mode: "loop", match: [3] } },
-          tags: { doc: "all rewritten" },
-        },
-      ],
+      show: ["app", "disk"],
+      links: { "a-disk": "active" },
+      flows: [{ link: "a-disk", op: "read", rate: "rps", quiet: true }],
+      // Render: one read sweeps the résumé's four slots, packed between its neighbours.
+      cells: { disk: { n: 8, text: DISK, lit: [2, 3, 4, 5] } },
+      tags: { disk: "one fetch" },
+      chips: [{ id: "bytes", label: "Bytes read for the profile (our example)", metric: "doc.bytes", format: "int" }],
+      whatIf: {
+        label: "Then",
+        base: "Render it",
+        options: [
+          {
+            id: "same", label: "Edit a field (same size)", ref: TODAY,
+            note: "The new job title is the same length, so the database can overwrite those bytes where they lie.",
+            flows: [{ link: "a-disk", op: "write", rate: "rps", quiet: true }],
+            cells: { disk: { n: 8, text: [...DISK.slice(0, 3), "jobs'", ...DISK.slice(4)], lit: [3] } },
+            tags: { disk: "in place" },
+            chips: [{ id: "bytes", label: "Bytes written (our example)", metric: "field.bytes", format: "int" }],
+          },
+          {
+            id: "grow", label: "Add a long job (+200 B)", ref: TODAY,
+            note: "The résumé no longer fits between its neighbours, so the whole document is written again in free space and the old copy is dead.",
+            flows: [{ link: "a-disk", op: "write", rate: "rps", quiet: true }],
+            cells: { disk: { n: 13, text: GROWN, stale: [2, 3, 4, 5], lit: [8, 9, 10, 11, 12] } },
+            tags: { disk: "moved" },
+            flags: [{ at: "disk", text: "Whole document rewritten", level: "warn" }],
+            chips: [{ id: "bytes", label: "Bytes written (our example)", metric: "rewrite.bytes", format: "int", level: "warn" }],
+          },
+        ],
+      },
       predict: {
         question: "You change one field of a large stored document. What does the database usually rewrite?",
         options: [{ id: "field", label: "Only that field" }, { id: "doc", label: "The whole document" }, { id: "none", label: "Nothing until it is read" }],
@@ -190,15 +203,15 @@ export const resume: SceneSpec = {
         why: "A document is usually stored as one continuous string, so an update typically rewrites all of it.",
         ref: TODAY,
       },
-      camera: { focus: ["app", "doc"] },
+      camera: { focus: ["app", "disk"] },
       body: [
-        "Your profile is saved as one continuous string, so rendering it takes one fetch: **data locality**.",
+        "Your profile is saved as one continuous string on disk, so rendering it takes one fetch: **data locality**.",
         "That only pays when you need most of the document.",
-        "In the Change one field view, the database usually reads and rewrites the whole thing for one small edit.",
+        "Edit a field without changing its size and it is written in place; grow it and the whole document is rewritten.",
         "Are the two models picking up each other's strengths?",
       ],
       callout: { kind: "watch", text: "Keep documents small and avoid writes that grow them." },
-      changed: [{ sign: "+", text: "Two views: a whole-profile render and a one-field edit" }],
+      changed: [{ sign: "+", text: "The résumé as bytes on disk between its neighbours; edits in place or by moving" }],
     }),
   ],
 };
@@ -210,7 +223,7 @@ export const resumeBlock: SceneBlock = {
   featured: true,
   // The four of Figure 2-1's six tables that hold the résumé's own rows, one query each by user_id;
   // the document needs one query.
-  metrics: () => ({ ...CH2_METRICS, "queries.tables": 4, "queries.doc": 1 }),
+  metrics: () => ({ ...CH2_METRICS, "queries.tables": 4, "queries.doc": 1, ...LOCALITY, "rewrite.bytes": LOCALITY["doc.bytes"] + LOCALITY["grow.bytes"] }),
   source: "book",
   sourceNote: CH2_NOTE,
 };

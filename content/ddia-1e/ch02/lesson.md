@@ -203,7 +203,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 4.3: Splitting one name field into two
 
-**Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side runs ALTER (a quick flash) and then UPDATE (a slow sweep over every row). A slider sets how many old rows are left.
+**Scene.** `schema` (S5). A change: full name becomes first_name plus last_name. The document side writes the new shape and patches old records when they are read. The relational side shows real rows: ALTER adds empty columns quickly, then a backfill switch sweeps UPDATE over every row. A slider sets how many rows the table holds, and the backfill time follows (our example rate).
 
 **Text.** Your profiles now need first_name and last_name. With documents you write the new fields and add read-time code for old profiles. With tables you add the column, which is usually fast, but backfilling every row is slow on any database.
 
@@ -227,7 +227,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 4.5: Locality cuts both ways
 
-**Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. Then a one-field update rewrites the entire document, and a growing document has to move.
+**Scene.** `resume` (S2). A page render fetches the whole document in one read, against several index lookups and disk seeks for the tables. The document is drawn as bytes on disk between its neighbours. An edit that keeps its size is written in place; one that grows it moves the whole document to free space, leaving the old copy dead.
 
 **Text.** Your profile is stored as one continuous string, so rendering it takes one fetch. That **data locality** only pays when you need most of the document, since the database usually reads and rewrites all of it.
 
@@ -279,7 +279,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 5.3: Declarative styling in the browser
 
-**Scene.** `declarative` (S6), web panel. An ocean-animals page whose navigation has Sharks marked selected. The CSS rule matches its title in one sweep. The DOM loop walks the tree node by node. Then the user clicks Whales: CSS moves the blue highlight, but the loop leaves Sharks blue.
+**Scene.** `declarative` (S6). The ocean-animals menu twice, side by side: one styled by a CSS rule, one by DOM code, with Sharks selected and blue in both. The CSS rule matches in one sweep; the DOM code's cursor walks its lines. The learner selects Whales: the CSS page moves the blue highlight, but the DOM page leaves Sharks blue.
 
 **Text.** Your app's web page shows the same split. One CSS rule says a p directly inside the selected li gets a blue background. The JavaScript version walks the page node by node, and it is long, hard to read and buggy.
 

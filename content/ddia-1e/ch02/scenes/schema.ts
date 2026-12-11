@@ -20,9 +20,29 @@ const entities: Entity[] = [
     explain: { line: "Documents saved in whatever shape they arrive", why: ["The database does not check their fields on the way in.", "Old and new shapes can therefore sit side by side."], ref: TODAY } },
   { id: "reader", kind: "app_server", variant: "worker", at: [8.4, 8.4], label: "Reading code", priority: 4,
     explain: { line: "Program code that interprets documents when reading them", why: ["It expects certain fields, so a schema is implied here.", "It must cope with every shape that was saved."], ref: TODAY } },
+  // The split-a-field step draws the records themselves, side by side: three users rows of
+  // (name | first | last) cells on the left, three stored documents on the right. Names are ours.
+  { id: "rows", kind: "cells", variant: "page", rows: 3, cells: 9, scale: 1.25, at: [5.2, 9.2], label: "users rows", priority: 4,
+    explain: { line: "Three rows of the users table: name, first_name, last_name", why: ["Every row has the same columns, so the new ones start empty.", "Filling them means rewriting every row: a backfill."], ref: TODAY } },
+  { id: "docs", kind: "cells", variant: "column", cells: 3, scale: 1.25, at: [5.2, 1], label: "Stored documents", priority: 4,
+    explain: { line: "Three profile documents, old and new shapes side by side", why: ["Old ones hold one name field; new ones hold first and last.", "Nothing rewrites the old ones; the reading code copes."], ref: TODAY } },
+  { id: "gate2", kind: "app_server", variant: "monitor", tone: "neutral", at: [1, 5.2], label: "Schema check", priority: 3,
+    explain: { line: "The database's check that each row matches the table's columns", why: ["New columns must be declared before rows can hold them.", "ALTER TABLE declares them; UPDATE fills them."], ref: TODAY } },
+  { id: "reader2", kind: "app_server", variant: "worker", at: [9.4, 5.2], label: "Reading code", priority: 3,
+    explain: { line: "Code that splits an old name as it reads", why: ["It finds no first_name, so it splits the full name.", "New documents pass straight through."], ref: TODAY } },
 ];
 
+// Our example rate for the backfill (not the book's): a large table's UPDATE rewrites every row.
+export const BACKFILL_ROWS_PER_S = 10_000;
+export const splitMetrics = (rows: number) => ({ "split.rows": rows, "split.days": rows / BACKFILL_ROWS_PER_S / 86_400, "split.none": 0 });
+
+const OLD = ["Ada Li", "", "", "Bo Wu", "", "", "Cy Ng", "", ""];
+const FILLED = ["Ada Li", "Ada", "Li", "Bo Wu", "Bo", "Wu", "Cy Ng", "Cy", "Ng"];
+const DOCS = { text: ["Ada Li", "Bo|Wu", "Cy Ng"] }; // documents 0 and 2 are old (one name); 1 is new (split)
+
 const links: Link[] = [
+  { id: "gate-rows", from: "gate2", to: "rows", ops: ["write"], bend: "direct" },
+  { id: "docs-reader", from: "docs", to: "reader2", ops: ["read"], bend: "direct" },
   { id: "src-gate", from: "src", to: "gate", ops: ["write"], bend: "direct" },
   { id: "gate-table", from: "gate", to: "table", ops: ["write"], bend: "direct" },
   { id: "src-store", from: "src", to: "store", ops: ["write"], bend: "direct" },
@@ -89,7 +109,7 @@ export const schema: SceneSpec = {
       name: "Split a field",
       title: "You split the name field in two",
       tag: "problem",
-      show: [...WRITE, "store", "reader"],
+      show: ["gate2", "rows", "docs", "reader2"],
       predict: {
         question: "A large relational table gets new name columns, and every row is filled in. Which part is likely to be slow?",
         options: [{ id: "alter", label: "Adding the columns" }, { id: "fill", label: "Filling every row" }, { id: "app", label: "Changing the app's code" }],
@@ -97,21 +117,47 @@ export const schema: SceneSpec = {
         why: "ALTER TABLE is usually fast. Rewriting every row of a large table will probably take a long time, on any database.",
         ref: TODAY,
       },
-      camera: { focus: WRITE },
-      panes: [
-        // The backfill: a cursor walks every row, one at a time. On read, only the old records (lit)
-        // still hold a full name, and the reading code splits those as it meets them.
-        onWrite({ tags: { table: "ALTER: fast" }, scan: { table: { mode: "loop", match: [0, 1, 2, 3] } }, flags: [{ at: "table", text: "UPDATE every row: slow", level: "warn" }] }),
-        onRead({ scan: { store: { mode: "sweep", match: [0, 3] } }, tags: { store: "lit: old names", reader: "splits old names" } }),
+      camera: { focus: ["gate2", "rows", "docs", "reader2"] },
+      // Before: the columns exist (ALTER is fast) but are empty; the documents sit in both shapes.
+      links: { "gate-rows": "idle", "docs-reader": "idle" },
+      cells: { rows: { text: OLD }, docs: DOCS },
+      tags: { gate2: "ALTER TABLE: fast", reader2: "no reads yet" },
+      chips: [
+        { id: "rows", label: "Rows in the table", metric: "split.rows", format: "int" },
+        { id: "backfill", label: "Backfill at 10,000 rows/s (our example)", metric: "split.days", format: "days", level: "warn" },
       ],
+      control: { id: "rows", label: "Rows in the table", min: 1_000, max: 100_000_000, scale: "log", input: "rows", unit: "rows", start: 1_000_000 },
+      whatIf: {
+        label: "Do the change",
+        base: "Columns added",
+        options: [
+          {
+            id: "backfill", label: "Run the backfill", ref: TODAY,
+            note: "UPDATE walks every row and splits its name: {split.rows} rows take {split.days|days} at our example rate. The documents are untouched.",
+            links: { "gate-rows": "active", "docs-reader": "idle" },
+            flows: [{ link: "gate-rows", op: "write", rate: "rps", quiet: true }],
+            cells: { rows: { text: FILLED, stale: [0, 3, 6], head: 8 }, docs: DOCS },
+            flags: [{ at: "rows", text: "UPDATE every row: {split.days|days}", level: "warn" }],
+          },
+          {
+            id: "read", label: "Read an old document", ref: TODAY,
+            note: "Nothing was rewritten up front. When the code meets a document with only a name, it splits it as it reads; new documents pass through.",
+            links: { "gate-rows": "idle", "docs-reader": "active" },
+            flows: [{ link: "docs-reader", op: "read", rate: "rps", quiet: true }],
+            cells: { rows: { text: OLD }, docs: { ...DOCS, lit: [0, 2], head: 0, jump: true } },
+            tags: { gate2: "ALTER TABLE: fast", reader2: "Ada Li → Ada | Li" },
+            chips: [{ id: "backfill", label: "Rows rewritten up front", metric: "split.none", format: "int" }],
+          },
+        ],
+      },
       body: [
-        "Your app now wants to greet users by their first name.",
-        "With documents you start writing first_name and last_name, and add read-time code for old profiles.",
-        "With tables you add the column, which is usually fast, but backfilling every row is slow on any database.",
-        "So you can leave it empty and fill it on read, as documents do.",
+        "Your app now wants to greet users by their first name, so the name splits into first_name and last_name.",
+        "On the left, the table gets the new columns, usually fast, but filling every row means rewriting it.",
+        "On the right, new documents arrive split, and the reading code splits old ones as it meets them.",
+        "Run the backfill, then drag the table to 100 million rows: you could equally fill it on read.",
       ],
       callout: { kind: "key", text: "Schema changes need not mean downtime; backfilling every row is the slow part on any database." },
-      changed: [{ sign: "~", text: "One name column becomes two" }],
+      changed: [{ sign: "+", text: "Real rows and documents; a row-count slider and a backfill switch" }],
     }),
     step({
       id: "shapes",
@@ -155,7 +201,7 @@ export const schemaBlock: SceneBlock = {
   scene: schema,
   title: "Schema on write or on read",
   covers: ["4.2", "4.3", "4.4"],
-  metrics: () => CH2_METRICS,
+  metrics: (rows: number) => ({ ...CH2_METRICS, ...splitMetrics(rows) }),
   source: "book",
   sourceNote: CH2_NOTE,
 };

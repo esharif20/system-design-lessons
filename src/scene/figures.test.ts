@@ -1,8 +1,9 @@
 // The disk fleet and the time bars under the stage (GH-50): the picture agrees with the numbers.
 import { describe, expect, it } from "vitest";
-import { reliability, reliabilityMetrics } from "@/content/ddia-1e/ch01/scenes/reliability";
+import { fleetMetrics, reliability } from "@/content/ddia-1e/ch01/scenes/reliability";
+import { TONES } from "./tones";
 import { latency, latencyMetrics } from "@/content/ddia-1e/ch01/scenes/latency";
-import { deadDisks } from "./primitives/fleet";
+import { FleetGrid, fleetClock, MAX_BAYS, TICKS } from "./primitives/fleet";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -10,11 +11,40 @@ import { maintainability, maintainabilityMetrics } from "@/content/ddia-1e/ch01/
 import { bindTimeline, needsKey, TimeBars } from "./TimeBars";
 
 describe("disk fleet", () => {
-  it("draws 10,000 disks, and each day kills a different one", () => {
-    expect(reliabilityMetrics.disks).toBe(100 * 100);
+  it("a rack of bays whose clock follows disks / MTTF", () => {
     expect(reliability.entities.find((e) => e.id === "fleet")?.variant).toBe("fleet");
-    expect(new Set(deadDisks.map(String)).size).toBe(deadDisks.length);
-    expect(deadDisks.every(([i, j]) => i >= 0 && i < 100 && j >= 0 && j < 100)).toBe(true);
+    const m = fleetMetrics(10_000);
+    expect(Math.round(m["fleet.perDay.30"])).toBe(1); // the book's "about one a day"
+    const day = fleetClock({ disks: 10_000, perDay: m["fleet.perDay.30"] });
+    expect(day.unit).toBe("Day");
+    expect(day.bays).toBe(MAX_BAYS);
+    expect(day.perBay).toBe(100);
+    // Deaths per tick are whole and add up to the rate over the loop.
+    expect(day.deaths.reduce((a, b) => a + b, 0)).toBe(Math.floor(day.perTick * TICKS));
+  });
+
+  it("a small fleet ticks in years and draws one bay per disk; a huge one dies many a day", () => {
+    const small = fleetClock({ disks: 10, perDay: fleetMetrics(10)["fleet.perDay.30"] });
+    expect(small.unit).toBe("Year");
+    expect(small.bays).toBe(10);
+    expect(small.perBay).toBe(1);
+    const huge = fleetClock({ disks: 100_000, perDay: fleetMetrics(100_000)["fleet.perDay.10"] });
+    expect(huge.unit).toBe("Day");
+    expect(huge.deaths[0]).toBeGreaterThanOrEqual(27);
+    expect(huge.dead[0].length).toBeLessThanOrEqual(12);
+  });
+
+  it("a bay never dies twice within one loop", () => {
+    const c = fleetClock({ disks: 10_000, perDay: fleetMetrics(10_000)["fleet.perDay.10"] });
+    const all = c.dead.flat();
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("renders the rack, and rests on the first death under reduced motion", () => {
+    const html = renderToStaticMarkup(createElement("svg", null, createElement(FleetGrid, { x: 0, y: 0, w: 4, d: 4, h: 1, faces: TONES.storage, still: true, fleet: { disks: 10_000, perDay: 1 } })));
+    expect(html.match(/data-bay=/g)).toHaveLength(100);
+    expect(html).toContain("data-led=\"dead\"");
+    expect(html).not.toContain("<animate");
   });
 });
 
