@@ -153,7 +153,7 @@ describe("chapter 3 terms", () => {
 
 describe("chapter 3 in the book", () => {
   // The Lead flips it to live at release, once scenes and the audit are in.
-  it("stays coming until release", () => {
-    expect(loadBook(BOOK).chapters.find((c) => c.n === 3)?.status).toBe("coming");
+  it("is live", () => {
+    expect(loadBook(BOOK).chapters.find((c) => c.n === 3)?.status).toBe("live");
   });
 });
