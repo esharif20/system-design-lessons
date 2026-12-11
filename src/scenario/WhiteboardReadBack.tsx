@@ -77,7 +77,7 @@ export function ReadBackLayer({ readBack, geo, view }: { readBack: ReadBackProps
         );
       })}
       {(readBack.paths.length > 0 || readBack.held) && (
-        <section aria-label="How each request travels" className="pointer-events-auto absolute start-3 top-3 max-w-[min(28rem,calc(100%-1.5rem))] rounded-lg border border-grid-major bg-paper/95 p-3 text-[13px] leading-snug shadow-sm">
+        <section aria-label="How each request travels" className="pointer-events-auto absolute start-3 top-16 max-w-[min(28rem,calc(100%-1.5rem))] rounded-lg border border-grid-major bg-paper/95 p-3 text-[13px] leading-snug shadow-sm">
           <h3 className="mb-1 font-semibold">How each request travels</h3>
           <ul className="grid gap-1">
             {readBack.paths.map((p) => (
