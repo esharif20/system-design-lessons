@@ -86,7 +86,7 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
   for (const width of [1280, 1440, 1920, 2560]) {
     for (const step of Object.keys(steps) as (keyof typeof steps)[]) {
       // One retry: a cold headless Chrome sometimes dies in teardown on a busy machine after dumping the DOM.
-      it(`${step} fills the width at ${width}`, { retry: 1 }, async () => {
+      it(`${step} fills the width at ${width}`, { retry: 1, timeout: 90_000 }, async () => {
         const m = await measure(step, width);
         expect(m.vw).toBe(width);
         expect(m.panes.map((p) => p.name)).toEqual(["brief", "work"]);
@@ -97,7 +97,7 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
         // The brief's line stays a readable measure (IBM Plex averages about half an em a character, so 37em is at most 75).
         expect(m.measureCh).toBeLessThanOrEqual(37);
         if (m.timerRight !== null) expect(m.timerRight).toBeCloseTo(width - edge, 0);
-      }, 90_000); // a cold headless Chrome launch on a busy CI runner can pass 30 s
+      }); // timeout: a cold headless Chrome launch on a busy CI runner can pass 30 s
     }
   }
 });
