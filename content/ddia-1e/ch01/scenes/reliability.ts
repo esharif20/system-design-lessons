@@ -391,7 +391,7 @@ export const reliability: SceneSpec = {
         base: "One left",
         options: [
           { id: "three", label: "All three", ref: REL, note: "No faults: three servers share the traffic, so even 300% of one server's capacity fits.", ...loadView(3) },
-          { id: "two", label: "Two left", ref: REL, note: "One fault. Two servers cope up to 200% of one server's capacity; above that, requests start failing.", ...loadView(2) },
+          { id: "two", label: "Two left", ours: true, note: "One fault. Two servers cope up to 200% of one server's capacity; above that, requests start failing.", ...loadView(2) },
           { id: "none", label: "None left", ref: REL, note: "Nothing is left to answer, so every request fails at any traffic.", ...loadView(0) },
         ],
       },
@@ -481,7 +481,7 @@ export const reliability: SceneSpec = {
         label: "Disk MTTF",
         base: "30 years",
         options: [
-          { id: "mttf10", label: "10 years", ref: HARD, note: "The low end of the book's range: deaths come three times as often as at 30 years.", ...fleetStep(10) },
+          { id: "mttf10", label: "10 years", ours: true, note: "The low end of the book's range: deaths come three times as often as at 30 years.", ...fleetStep(10) },
           { id: "mttf50", label: "50 years", ref: HARD, note: "The high end of the book's range: still about {fleet.perYear.50} disks a year across {fleet.n}.", ...fleetStep(50) },
         ],
       },
@@ -693,7 +693,7 @@ export const reliability: SceneSpec = {
         label: "Roll the change out",
         base: "All at once",
         options: [
-          { id: "canary", label: "Canary: one server first", ref: HUMAN, note: "The same bad config reaches one server of three, so in our example a third of users see errors, and you notice before the rest get it.", ...rollView("canary") },
+          { id: "canary", label: "Canary: one server first", ours: true, note: "The same bad config reaches one server of three, so in our example a third of users see errors, and you notice before the rest get it.", ...rollView("canary") },
           { id: "back", label: "Canary, then roll back", ref: HUMAN, note: "One click restores the old config on that server. Nobody else ever saw the mistake.", ...rollView("back") },
         ],
       },

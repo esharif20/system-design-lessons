@@ -201,7 +201,7 @@ export const graph: SceneSpec = {
             highlight: ["lucy"],
           },
           {
-            id: "onehop", label: "Exactly one WITHIN hop", ref: CYPHER,
+            id: "onehop", label: "Exactly one WITHIN hop", ours: true,
             note: "Allow one WITHIN hop and Idaho reaches the USA, but London reaches only England, not Europe. Nobody matches: places nest to different depths, so the hop count must vary.",
             ...walk(["lucy-born", "idaho-usa", "lucy-lives", "london-england"], { "england-uk": "cut" }),
             linkTags: { "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
