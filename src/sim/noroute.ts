@@ -121,7 +121,15 @@ export function failUnrouted(graph: DesignGraph, tc: TestCase, r: SimResult): Si
   const said = unserved.map((u) =>
     u.stoppedAt === null || type(graph, u.stoppedAt) === "client" ? `no route: ${u.reason}` : `unserved: ${u.op} stops at ${u.stoppedAt}: ${u.reason}`,
   );
-  return { ...r, ops, invariants, warnings: [...r.warnings, ...said, ...idle] };
+  const series = r.series && {
+    ...r.series,
+    windows: r.series.windows.map((w) => {
+      const wo = { ...w.ops };
+      for (const op of bad) if (wo[op]) wo[op] = { ...wo[op], errorRate: wo[op].count ? 1 : 0 };
+      return { ...w, ops: wo };
+    }),
+  };
+  return { ...r, ops, invariants, ...(series ? { series } : {}), warnings: [...r.warnings, ...said, ...idle] };
 }
 
 const type = (g: DesignGraph, id: string) => g.nodes.find((n) => n.id === id)?.type;

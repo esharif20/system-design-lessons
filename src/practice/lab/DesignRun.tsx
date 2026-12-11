@@ -127,6 +127,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
           onChange={setFaultId}
           size="sm"
           describe={false}
+          wrap
         />
       </div>
       {state.status === "error" ? (
@@ -218,6 +219,8 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
 }
 
 // Model assumed against real engines measured, one row a node with something to say.
+const COLUMNS = ["Component", "Model assumed", "Real engines measured", "In plain words"];
+
 export function Findings({ run, labelOf }: { run: DesignRun; labelOf: (id: string) => string }) {
   const rows = findings(run, labelOf);
   if (!rows.length) return <p className="t-ui text-muted">No cache, queue or store on this board to measure.</p>;
@@ -226,28 +229,32 @@ export function Findings({ run, labelOf }: { run: DesignRun; labelOf: (id: strin
       <ul className="grid gap-1.5">
         {rows.filter((r) => r.level !== "ok").slice(0, 3).map((r) => <li key={r.id} className={`t-ui border-s-2 ps-3 ${r.level === "bad" ? "border-bad" : "border-[#c2410c]"}`}>{r.line}</li>)}
       </ul>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[34rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-ink/20 text-start text-muted">
-              <th scope="col" className="py-2 pe-4 text-start font-medium">Component</th>
-              <th scope="col" className="py-2 pe-4 text-start font-medium">Model assumed</th>
-              <th scope="col" className="py-2 pe-4 text-start font-medium">Real engines measured</th>
-              <th scope="col" className="py-2 text-start font-medium">In plain words</th>
+      {/* A table on wide screens; on phones each row stacks and every value names its column. Display
+          changes drop the table's own semantics in some browsers, so the roles are stated. */}
+      <table role="table" className="block w-full border-collapse text-sm sm:table">
+        <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+          <tr role="row" className="border-b border-ink/20 text-start text-muted">
+            {COLUMNS.map((c) => <th key={c} role="columnheader" scope="col" className="py-2 pe-4 text-start font-medium last:pe-0">{c}</th>)}
+          </tr>
+        </thead>
+        <tbody role="rowgroup" className="block sm:table-row-group">
+          {rows.map((r) => (
+            <tr key={r.id} role="row" className="block border-b border-grid-major py-2.5 align-top sm:table-row sm:py-0">
+              <th role="rowheader" scope="row" className="block pb-1 text-start font-semibold sm:table-cell sm:py-2.5 sm:pe-4 sm:font-medium">{labelOf(r.id)}</th>
+              {[
+                { value: r.model, look: "num text-muted" },
+                { value: r.real, look: `num font-medium ${LEVEL[r.level]}` },
+                { value: r.line, look: "" },
+              ].map((cell, i) => (
+                <td key={COLUMNS[i + 1]} role="cell" className={`block py-0.5 sm:table-cell sm:py-2.5 sm:pe-4 sm:last:pe-0 ${cell.look}`}>
+                  <span aria-hidden="true" className="t-caption block font-sans sm:hidden">{COLUMNS[i + 1]}</span>
+                  {cell.value}
+                </td>
+              ))}
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-grid-major align-top">
-                <th scope="row" className="py-2.5 pe-4 text-start font-medium">{labelOf(r.id)}</th>
-                <td className="num py-2.5 pe-4 text-muted">{r.model}</td>
-                <td className={`num py-2.5 pe-4 font-medium ${LEVEL[r.level]}`}>{r.real}</td>
-                <td className="py-2.5">{r.line}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
