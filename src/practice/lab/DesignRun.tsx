@@ -13,6 +13,7 @@ import { layout } from "@/src/scenario/breakScene";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import { Segmented } from "../workspace/Segmented";
 import { useDesignRun } from "./DesignRunState";
+import { LeftOutNote, type LeftOutItem } from "./DesignRunLeftOut";
 
 const PLAY_MS = 6000;
 const BTN = "min-h-11 rounded-lg border border-grid-major bg-paper px-3 text-sm font-medium transition-colors duration-150 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none";
@@ -33,8 +34,10 @@ export function faultsFor(graph: DesignGraph, probes: Probes | undefined, labelO
 export const canRunForReal = (graph: DesignGraph) => graph.nodes.some((n) => n.type === "client") && graph.edges.length > 0;
 
 // The button beside Run, and the dialog it opens.
-export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, labelOf, disabled }: {
+export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, labelOf, disabled, leftOut, onShowElement }: {
   graph: DesignGraph;
+  leftOut?: readonly LeftOutItem[]; // drawn things the converter left out of the graph
+  onShowElement?: (elementId: string) => void;
   probes?: Probes;
   testCases: readonly TestCase[];
   traffic?: CacheTraffic;
@@ -66,14 +69,16 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
         aria-label="Your design on real engines"
         className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
       >
-        {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} probes={probes} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
+        {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} probes={probes} leftOut={leftOut} onShowElement={onShowElement ? (id) => { setOpen(false); onShowElement(id); } : undefined} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
       </dialog>
     </>
   );
 }
 
-export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, labelOf = (id) => id, onClose }: {
+export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, labelOf = (id) => id, onClose, leftOut = [], onShowElement }: {
   graph: DesignGraph;
+  leftOut?: readonly LeftOutItem[];
+  onShowElement?: (elementId: string) => void;
   probes?: Probes;
   testCases: readonly TestCase[];
   traffic?: CacheTraffic;
@@ -109,6 +114,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
         </div>
         {onClose && <button type="button" onClick={onClose} className={`${BTN} shrink-0`}>Close</button>}
       </header>
+      <LeftOutNote items={leftOut} onShow={onShowElement} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         {testCases.length > 1 && (
           <Segmented label="Load" options={testCases.map((t) => ({ value: t.id, label: t.label }))} value={caseId} onChange={setCaseId} size="sm" describe={false} />

@@ -64,3 +64,12 @@ it("offers the scenario's own Break it probes as faults, played on the learner's
   fireEvent.click(screen.getByRole("radio", { name: /Kill the cache/ }));
   expect(await screen.findByText(/^After: .* killed$/, {}, { timeout: 8000 })).toBeTruthy();
 });
+
+it("says what the board left out of the run and takes the learner to each one", async () => {
+  const shown: string[] = [];
+  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} leftOut={[{ elementId: "box", label: 'box "Redis"', why: "drawn, not a component from the palette" }, { elementId: "loose", label: "an arrow", why: "not attached to a component at both ends" }]} onShowElement={(id) => shown.push(id)} />);
+  expect(screen.getByText("2 drawn things are not in this run")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: 'box "Redis"' }));
+  expect(shown).toEqual(["box"]);
+  await screen.findByRole("table", {}, { timeout: 5000 });
+});
