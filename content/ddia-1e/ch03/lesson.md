@@ -234,11 +234,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree-vs-lsm` (S7), opening. Two engines take the same write stream. On the B-tree side, one small update writes a WAL record and then a whole 4 KB page, with a dashed second page write labelled "some engines". On the LSM side, a log record now and later a share of a memtable flush, then compaction rewrites the same bytes again. A bytes-written meter climbs on both.
 
-**Text.** B-trees are the more mature implementations, but LSM-trees have interesting performance traits of their own. A rule of thumb says LSM-trees are typically faster for writes and B-trees are thought to be faster at reading. Neither writes each byte only once: one write to the database can turn into several writes to disk over the data's lifetime, which is called **write amplification**. In a write-heavy application, every extra byte written takes disk bandwidth from new writes.
+**Text.** B-trees are the more mature implementations, but a rule of thumb says LSM-trees are typically faster for writes and B-trees are thought to be faster at reading. A B-tree writes each piece of data at least twice, to the log and to the page. One database write turning into several disk writes over the data's lifetime is **write amplification**, and both engines have it.
 
 **Key idea.** Both engines rewrite data, and the cost matters most when disk write bandwidth is the bottleneck.
 
-**Book example.** Reads may be slower on LSM-trees because they can have to check more than one structure, including SSTables at various points in compaction. Benchmarks, though, are often inconclusive and sensitive to the details of the workload, so the book's advice is to test with your own. A B-tree writes each item of data at least twice: to the write-ahead log, then to the page, and again if pages split; it writes a whole page even when only a few bytes changed. Some engines even overwrite the same page twice to avoid ending up with a partly updated page after a power failure. LSM engines also rewrite data several times through repeated compaction and merging. Write amplification is a particular concern on SSDs, since each block survives only so many overwrites.
+**Book example.** Some engines even overwrite the same page twice, so a power failure cannot leave it partly updated. An LSM read may be slower because it can check several structures, including SSTables at various stages of compaction. Benchmarks are often inconclusive and sensitive to the workload, so the book's advice is to test with your own.
 
 **Ref.** DDIA 1e, ch. 3, Comparing B-Trees and LSM-Trees.
 
@@ -246,11 +246,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree-vs-lsm` (S7). The write meters run side by side under a write-heavy load. Then a disk fragmentation view: half-full B-tree pages with gaps, beside dense, compressed SSTables. A toggle switches the disk from spinning to SSD and the sequential advantage shrinks, but the compact side still fits more in the same bandwidth.
 
-**Text.** LSM-trees can often sustain higher write throughput than B-trees. Part of the reason is that their write amplification is sometimes lower, depending on configuration and workload. The other part is that they write compact SSTable files sequentially instead of overwriting several pages of a tree. They also tend to compress better and take less disk space.
+**Text.** LSM-trees can often sustain higher write throughput, partly because their write amplification is sometimes lower, depending on configuration and workload. They also write compact SSTables sequentially instead of overwriting several pages. They tend to compress better and take less disk space.
 
 **Key idea.** LSM-trees often win on write throughput and on size, by the most on spinning disks.
 
-**Book example.** Sequential writing matters most on spinning magnetic disks, where writing in sequence beats writing at random by a wide margin. B-trees leave some disk space unused inside pages, after a split or when a row does not fit an existing page, so some space is lost to fragmentation. LSM-trees rewrite SSTables from time to time and so remove fragmentation, giving lower storage overheads, especially with levelled compaction. On SSDs the firmware in many drives already uses a log-structured approach to turn random writes into sequential ones on the chips, so the engine's write pattern matters less there. Lower write amplification and less fragmentation still help on SSDs, because more compact data leaves room for more reads and writes within the same I/O bandwidth.
+**Book example.** B-trees also lose space when a row does not fit an existing page; LSM-trees remove fragmentation by rewriting SSTables, giving lower storage overheads, especially with levelled compaction. On SSDs, more compact data still leaves room for more reads and writes within the same I/O bandwidth.
 
 **Ref.** DDIA 1e, ch. 3, Comparing B-Trees and LSM-Trees.
 
@@ -258,11 +258,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree-vs-lsm` (S7), closing. A bandwidth pipe splits between new writes and compaction, and compaction's share widens as the database grows. A latency histogram: compaction barely moves the LSM's own average, but its high-percentile marker sometimes jumps when a request waits behind a compaction. A misconfigured toggle: the segment count climbs, reads probe more files, the disk fills, and the engine typically does not throttle the incoming writes.
 
-**Text.** Compaction can get in the way of ordinary reads and writes, because a disk has finite resources. Throughput and the average response time are usually barely affected, but response times at high percentiles can sometimes be quite high, while B-trees can be more predictable. If compaction falls behind, unmerged segments pile up until the disk runs out of space. SSTable engines typically do not slow incoming writes when that happens, so you need to monitor for it yourself.
+**Text.** Compaction competes with ordinary requests for the disk, so high percentiles can suffer while B-trees stay more predictable. If compaction falls behind, segments pile up, and SSTable engines typically do not slow incoming writes, so you must monitor it. B-trees keep each key in exactly one place and are unlikely to disappear any time soon.
 
 **Key idea.** LSM compaction competes for disk bandwidth; watch it, and test with your own workload.
 
-**Book example.** Even when compaction is done incrementally, a request can end up queued behind a costly compaction on the disk; chapter 1's section on describing performance explains why high percentiles matter. Initial writes (logging and flushing the memtable) and compaction share the disk's write bandwidth: an empty database gives all of it to initial writes, while a bigger one needs more and more for compaction. With fast writes and badly configured compaction, reads also slow down because they must check more segment files. A B-tree has an advantage in keeping each key in exactly one place, while an LSM engine may hold copies of a key in several segments. That suits strong transactional semantics: many relational databases isolate transactions with locks on ranges of keys, which can be attached directly to the tree (chapter 7). B-trees are deeply built into databases and do well on many workloads, so they are unlikely to disappear any time soon, while log-structured indexes are increasingly popular in new datastores. There is no quick rule for which suits a given use case.
+**Book example.** Throughput and the average response time are usually barely affected, but response times at high percentiles can sometimes be quite high; chapter 1's section on describing performance explains why that matters. Initial writes, logging and flushing the memtable, share the disk's write bandwidth with compaction: an empty database gives initial writes all of it.
 
 **Ref.** DDIA 1e, ch. 3, Comparing B-Trees and LSM-Trees.
 
