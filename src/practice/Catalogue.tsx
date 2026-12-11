@@ -9,6 +9,7 @@ import type { Pattern } from "@/src/contracts";
 import { snapshot, upload, type Snapshot } from "@/src/progress/client";
 import { read } from "@/src/progress/store";
 import { pickToday } from "@/src/progress/today";
+import { CATEGORY } from "./cards/category";
 import { ProblemCards } from "./cards/ProblemCards";
 import { readView, saveView, subscribeView, type View } from "./cards/view";
 import { CatalogueFilters } from "./CatalogueFilters";
@@ -186,7 +187,7 @@ function Index({ patterns, problems, systems = [], learn = {}, filter }: Props &
 
           {layout === "cards" ? (
             <div className="mt-3">
-              <ProblemCards rows={shown} numberOf={numberOf} category={(p) => title.get(p.pattern)} href={(id) => problemHref(id, due.get(id) ?? 0)} upNext={next?.problemId} />
+              <ProblemCards rows={shown} numberOf={numberOf} category={(p) => CATEGORY[p.pattern]} href={(id) => problemHref(id, due.get(id) ?? 0)} upNext={next?.problemId} />
               {shown.length === 0 && <p className="t-ui rounded-[10px] border border-grid-major bg-paper p-4 text-muted">No problems match. Try fewer filters.</p>}
             </div>
           ) : (
