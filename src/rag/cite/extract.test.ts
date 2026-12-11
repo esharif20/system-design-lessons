@@ -162,8 +162,13 @@ describe("loadChapters on the real content", () => {
       "scene:reliability:fault:model",
       "scene:scaling:overload:model",
       "scene:scaling:upout:model",
+      "whatif:datasystems:page:change",
+      "whatif:datasystems:page:load",
       "whatif:reliability:cascade:breaker",
       "whatif:reliability:cascade:timeout",
+      "whatif:reliability:disks:mttf10",
+      "whatif:reliability:failure:two",
+      "whatif:reliability:rollback:canary",
       "whatif:scaling:overload:out",
       "whatif:scaling:upout:cross",
     ]);

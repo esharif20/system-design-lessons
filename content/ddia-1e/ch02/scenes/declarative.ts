@@ -21,7 +21,7 @@ const entities: Entity[] = [
     explain: { line: "A table of animals, including some sharks", why: ["Each row is one animal with its family.", "Both approaches are trying to pick out the sharks."], ref: QUERY } },
   // Step 5.2: the animals as a strip of rows the learner can query (names ours; sharks at 0, 3 and 6).
   { id: "strip", kind: "cells", variant: "log", cells: 8, scale: 1.15, at: [7.6, 8.4], label: "animals rows", priority: 4,
-    explain: { line: "Eight rows of the animals table, one cell each", why: ["Three of them are sharks.", "How many rows a query reads, and on how many cores, sets how long it takes."], ref: QUERY } },
+    explain: { line: "Eight rows of the animals table, one cell each", why: ["Three of them are sharks.", "How many rows a query reads, and on how many cores, sets how long it takes."], ours: true } },
   // The browser example: a navigation list styled by a CSS rule or by DOM code.
   { id: "css", kind: "code", rows: 1, at: [1, 5.2], label: "CSS rule", priority: 3,
     explain: { line: "One styling rule describing what should look highlighted", why: ["CSS says which elements match, and the browser does the rest.", "When the page changes, the styling updates by itself."], ref: WEB } },
