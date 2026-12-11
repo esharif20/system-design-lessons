@@ -18,7 +18,10 @@ export const MUTATION_SAYS: Record<Mutation, string> = {
 };
 
 export type Source = { id: string; graph: DesignGraph; ops: { name: string; kind: "read" | "write" }[] };
-export type Fixture = { id: string; source: string; mutation: Mutation; target?: string; elements: CanvasElement[]; intended: DesignGraph };
+// ops: the source's operations, for readers that map "reads" to operation names. nodeOf: each
+// component's main element id to its node id, so a reader that names a box by its element id still
+// scores against the intended node.
+export type Fixture = { id: string; source: string; mutation: Mutation; target?: string; elements: CanvasElement[]; intended: DesignGraph; ops: Source["ops"]; nodeOf: Record<string, string> };
 
 type El = CanvasElement & { text?: string; x?: number; y?: number; width?: number; height?: number; points?: number[][]; label?: { text: string }; start?: { id: string }; end?: { id: string } };
 
@@ -49,7 +52,8 @@ const arrowOf = (els: El[], edgeId: string) => els.find((e) => e.type === "arrow
 export function mutate(src: Source, mutation: Mutation): Fixture | null {
   const g = src.graph;
   const els = drawBoard(g);
-  const base = { id: `${src.id}:${mutation}`, source: src.id, mutation };
+  const nodeOf = Object.fromEntries(g.nodes.map((n) => [mainOf(els, n.id)?.id ?? n.id, n.id]));
+  const base = { id: `${src.id}:${mutation}`, source: src.id, mutation, ops: src.ops, nodeOf };
   if (mutation === "none") return { ...base, elements: els, intended: g };
 
   if (mutation === "stripSdm") {
@@ -70,7 +74,7 @@ export function mutate(src: Source, mutation: Mutation): Fixture | null {
     if (el.points?.length) {
       const last = el.points[el.points.length - 1];
       el.points = [...el.points.slice(0, -1), [last[0] - 10, last[1]]];
-    }
+    } else if (el.width !== undefined) el.width = Math.max(1, el.width - 10);
     return { ...base, target: e.id, elements: els, intended: g };
   }
 
@@ -129,6 +133,12 @@ function compare(want: string[], got: string[]): Count {
   return { tp, fp: got.length - tp, fn: want.length - tp };
 }
 
+// Ids a reader gave from element ids are mapped back to the intended node ids first.
+export function renameNodes(g: DesignGraph, nodeOf: Record<string, string>): DesignGraph {
+  const r = (id: string) => nodeOf[id] ?? id;
+  return { ...g, nodes: g.nodes.map((n) => ({ ...n, id: r(n.id) })), edges: g.edges.map((e) => ({ ...e, from: r(e.from), to: r(e.to) })) };
+}
+
 export function score(intended: DesignGraph, got: DesignGraph): Score {
   return {
     nodes: compare(intended.nodes.map(nodeKey), got.nodes.map(nodeKey)),
@@ -145,13 +155,13 @@ export const recall = (c: Count) => (c.tp + c.fn ? c.tp / (c.tp + c.fn) : 1);
 export type ReportRow = { mutation: Mutation; boards: number } & Record<keyof Score, { precision: number; recall: number }>;
 
 // One row a mutation, summed over every board: the converter's precision and recall on each.
-export function report(fixtures: readonly Fixture[], convert: (els: readonly CanvasElement[]) => { graph: DesignGraph }): ReportRow[] {
+export function report(fixtures: readonly Fixture[], convert: (els: readonly CanvasElement[], f: Fixture) => { graph: DesignGraph }): ReportRow[] {
   return MUTATIONS.flatMap((m) => {
     const set = fixtures.filter((f) => f.mutation === m);
     if (!set.length) return [];
     const zero: Score = { nodes: { tp: 0, fp: 0, fn: 0 }, edges: { tp: 0, fp: 0, fn: 0 }, nodeAttrs: { tp: 0, fp: 0, fn: 0 }, edgeAttrs: { tp: 0, fp: 0, fn: 0 } };
     const sum = set.reduce((acc, f) => {
-      const s = score(f.intended, convert(f.elements).graph);
+      const s = score(f.intended, renameNodes(convert(f.elements, f).graph, f.nodeOf));
       return { nodes: add(acc.nodes, s.nodes), edges: add(acc.edges, s.edges), nodeAttrs: add(acc.nodeAttrs, s.nodeAttrs), edgeAttrs: add(acc.edgeAttrs, s.edgeAttrs) };
     }, zero);
     const pr = (c: Count) => ({ precision: precision(c), recall: recall(c) });

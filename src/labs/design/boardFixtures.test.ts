@@ -7,6 +7,7 @@ import { graphHash } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { loadProblems } from "@/src/problems/load";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
+import { accept, suggest } from "@/src/whiteboard/read/suggest";
 import { fixtureSet, mutate, report, reportTable, score, type Source } from "./boardFixtures";
 
 function sources(): Source[] {
@@ -28,11 +29,16 @@ function sources(): Source[] {
   return out;
 }
 
+// The reader (GH-94): every suggestion accepted, then the ordinary converter.
+const readAll = (els: Parameters<typeof canvasToGraph>[0], f: { ops: Source["ops"] }) => canvasToGraph(accept(els, suggest(els, { ops: f.ops })));
+
 describe("board fixtures", () => {
   const src = sources();
   const set = fixtureSet(src);
   const rows = report(set, canvasToGraph);
   const row = (m: string) => rows.find((r) => r.mutation === m)!;
+  const read = report(set, readAll);
+  const readRow = (m: string) => read.find((r) => r.mutation === m)!;
 
   it("draws enough reference designs, the same way every time, and never touches them", () => {
     expect(src.length).toBeGreaterThanOrEqual(20);
@@ -42,6 +48,7 @@ describe("board fixtures", () => {
     // Every failure mode is in the set.
     expect(new Set(set.map((f) => f.mutation))).toEqual(new Set(["none", "stripSdm", "arrowOff", "arrowLabel", "count"]));
     console.log(`\nBoard reading, canvasToGraph, ${src.length} reference designs:\n${reportTable(rows)}\n`);
+    console.log(`\nWith the reader's suggestions accepted (GH-94):\n${reportTable(read)}\n`);
   });
 
   it("reads an untouched board back exactly", () => {
@@ -68,5 +75,11 @@ describe("board fixtures", () => {
     const s = score(f.intended, canvasToGraph(f.elements).graph);
     expect(s.nodes.fn).toBe(1);
     expect(s.nodes.fp).toBe(0);
+  });
+
+  it("the reader never makes an untouched board worse, and recovers plain labelled boxes", () => {
+    for (const k of ["nodes", "edges", "nodeAttrs", "edgeAttrs"] as const) expect(readRow("none")[k]).toEqual({ precision: 1, recall: 1 });
+    expect(readRow("stripSdm").nodes.recall).toBeGreaterThan(row("stripSdm").nodes.recall);
+    expect(readRow("stripSdm").nodes.precision).toBeGreaterThanOrEqual(0.95);
   });
 });
