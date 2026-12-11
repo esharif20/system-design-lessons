@@ -6,12 +6,39 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Segmented } from "@/src/practice/workspace/Segmented";
 
+// Short options sit in one segmented row; long ones (a query's description) stack, one per line, so
+// none is cut short.
 export function Choice<T extends string>({ label, options, value, onChange, hint }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; hint?: ReactNode }) {
+  const long = options.some((o) => o.label.length > 16);
   return (
     <div className="grid gap-2">
       <p className="t-label text-ink" aria-hidden>{label}</p>
-      <Segmented label={label} options={options} value={value} onChange={onChange} describe={false} />
+      {long ? <Stacked label={label} options={options} value={value} onChange={onChange} /> : <Segmented label={label} options={options} value={value} onChange={onChange} describe={false} />}
       {hint && <p className="t-caption">{hint}</p>}
+    </div>
+  );
+}
+
+function Stacked<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const key = (e: KeyboardEvent, i: number) => {
+    const to = e.key === "ArrowDown" || e.key === "ArrowRight" ? (i + 1) % options.length : e.key === "ArrowUp" || e.key === "ArrowLeft" ? (i - 1 + options.length) % options.length : null;
+    if (to === null) return;
+    e.preventDefault();
+    onChange(options[to].value);
+    refs.current[to]?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-0.5 rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5">
+      {options.map((o, i) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} onKeyDown={(e) => key(e, i)} className={`flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none pointer-coarse:min-h-11 ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}>
+            <span aria-hidden className={`size-2 shrink-0 rounded-full ${on ? "bg-accent" : "bg-grid-major"}`} />
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

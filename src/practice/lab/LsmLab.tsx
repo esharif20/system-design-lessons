@@ -242,8 +242,8 @@ export const probeOf = (steps: ProbeStep[], id: number, upto: number): Probe | u
 
 const PROBE_LOOK: Record<Probe, string> = {
   now: "outline-2 outline-ink",
-  range: "opacity-30",
-  filter: "opacity-30",
+  range: "",
+  filter: "",
   false: "outline-2 outline-gold",
   read: "outline-2 outline-gold",
   found: "outline-2 outline-good",
@@ -255,7 +255,8 @@ function Block({ run, scale, bloom, reduced, probe }: { run: Shown; scale: numbe
   const ref = (el: HTMLSpanElement | null) => {
     if (!el || reduced || el.dataset.drawn === (run.leaving ? "leaving" : "here") || typeof el.animate !== "function") return;
     el.dataset.drawn = run.leaving ? "leaving" : "here";
-    if (run.leaving) el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px) scaleX(0.4)" }], { duration: GHOST_MS, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    // A merged SSTable sinks and closes its gap, so its row tightens as the output lands below.
+    if (run.leaving) el.animate([{ opacity: 1, transform: "none", width: `${el.offsetWidth}px` }, { opacity: 0, transform: "translateY(12px)", width: "0px", marginInlineEnd: "-4px" }], { duration: GHOST_MS, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
     else el.animate([{ opacity: 0, transform: run.level === 0 ? "translateY(-22px)" : "translateY(-10px) scaleX(0.5)" }, { opacity: 1, transform: "none" }], { duration: 360, easing: "cubic-bezier(.2,.8,.2,1)" });
   };
   const pct = (run.bytes / scale) * 100;
@@ -264,11 +265,11 @@ function Block({ run, scale, bloom, reduced, probe }: { run: Shown; scale: numbe
       ref={ref}
       data-probe={probe}
       title={`SSTable ${run.id}: ${bytes(run.bytes)}`}
-      className={`relative flex h-7 shrink-0 origin-left items-center overflow-hidden rounded-[4px] outline-offset-1 transition-[opacity,outline-color] duration-200 motion-reduce:transition-none ${run.leaving ? "bg-gold/70" : run.level === 0 ? "bg-accent/60" : "bg-accent"} ${probe ? PROBE_LOOK[probe] : ""}`}
+      className={`relative flex h-7 shrink-0 origin-left items-center overflow-hidden rounded-[4px] outline-offset-1 transition-[opacity,outline-color] duration-200 motion-reduce:transition-none ${run.leaving ? "bg-gold/70" : probe === "range" || probe === "filter" ? "bg-accent/15" : run.level === 0 ? "bg-accent/60" : "bg-accent"} ${probe ? PROBE_LOOK[probe] : ""}`}
       style={{ width: `max(10px, calc(${pct}% - 4px))` }}
     >
-      {bloom && <span aria-hidden className={`h-full w-1.5 shrink-0 transition-colors duration-200 ${probe === "filter" ? "bg-good" : probe === "false" ? "bg-gold" : "bg-paper/50"}`} />}
-      {pct > 14 && <span className="num truncate px-1.5 text-[11px] text-paper">{bytes(run.bytes)}</span>}
+      {bloom && <span aria-hidden className={`h-full shrink-0 transition-[background-color,width] duration-200 motion-reduce:transition-none ${probe === "filter" ? "w-2.5 bg-good" : probe === "false" ? "w-2.5 bg-gold" : "w-1.5 bg-paper/50"}`} />}
+      {pct > 14 && <span className={`num truncate px-1.5 text-[11px] ${probe === "range" || probe === "filter" ? "text-ink" : "text-paper"}`}>{bytes(run.bytes)}</span>}
     </span>
   );
 }
@@ -327,7 +328,7 @@ function LookupPanel({ lookups, bloom, reduced, onStep }: { lookups: Lookup[]; b
         {bloom && <Swatch className="bg-good" label="filter said no" />}
         <Swatch className="outline-2 outline-gold" label="block read, key not there" />
         <Swatch className="outline-2 outline-good" label="block read, found" />
-        <Swatch className="opacity-30" label="skipped, no read" />
+        <Swatch className="!bg-accent/15" label="skipped, no read" />
       </p>
     </div>
   );
