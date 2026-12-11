@@ -27,6 +27,7 @@ import { LiveCounts } from "./ModelResults";
 import { loadPanels, savePanels, type Panels } from "./panels";
 import { load, save } from "./persist";
 import { ReasonPanel } from "./ReasonPanel";
+import { FollowUps } from "./InterviewerAsks";
 import type { Step } from "./steps";
 import { useReducedMotion } from "./useReducedMotion";
 import type { ScenarioView } from "./view";
@@ -93,6 +94,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const [drill, setDrill] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>(saved.componentNotes);
   const [overall, setOverall] = useState(saved.notes);
+  const setOverallNotes = (t: string) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); };
   const [bottleneck, setBottleneck] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "grade">("chat");
@@ -240,7 +242,10 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
         )}
         {model && !port.submitted && <div className="mt-6 border-t border-grid-major pt-4"><LiveCounts model={model.model} scenario={scenario as unknown as ScenarioPublic} warnings={model.warnings} /></div>}
         {step === "reason" && (
-          <ReasonPanel notes={overall} onNotes={(t) => { setOverall(t); save(window.localStorage, scenario.id, { notes: t }); }} />
+          <>
+            <FollowUps api={port.api} ensureSession={port.ensureSession} design={model?.model ? { graph, model: model.model } : { graph }} notes={overall} onNotes={setOverallNotes} />
+            <ReasonPanel notes={overall} onNotes={setOverallNotes} />
+          </>
         )}
         {step === "reason" && (
           <div className="mt-4">

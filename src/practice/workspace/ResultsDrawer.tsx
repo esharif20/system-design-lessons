@@ -34,10 +34,28 @@ export function nextAction(f: ProblemFeedback | ModelFeedback, labelOf: (id: str
   return { md: "Find the busiest part in the results, give it the capacity it lacks, and run again.", tone: "try" };
 }
 
+// GH-87: the one follow-up an interviewer would ask about this run, from a template, so it holds no
+// per-problem content and grades nothing. The failed requirement, else the busiest part, else growth.
+export function interviewerAsks(f: ProblemFeedback | ModelFeedback, labelOf: (id: string) => string = (id) => id): string {
+  if ("checks" in f) {
+    const c = f.checks.find((x) => !x.pass);
+    if (c) return `“${c.label}” is over its limit in your model. Which relationship causes it, and what would the fix cost elsewhere?`;
+    return "Which operation would you make cheaper next, and which one would pay for it?";
+  }
+  for (const r of f.results) {
+    const miss = r.invariants.find((i) => !i.pass);
+    if (miss) return `Your design misses “${miss.label}”. Which part causes that, and what is the smallest change that fixes it?`;
+  }
+  const top = f.results[0]?.nodes.find((n) => n.bottleneck);
+  if (top && top.utilisation >= 0.5) return `${labelOf(top.id)} is your busiest part at ${Math.round(top.utilisation * 100)}%. What do you change first when the load doubles, and what does that cost?`;
+  return "If the load doubled tomorrow, which part would reach its limit first, and how would you see it coming?";
+}
+
 const NEXT_LABEL: Record<Next["tone"], string> = { fix: "Fix this next", try: "Try this next", done: "Next" };
 
-export function ResultsDrawer({ passed, title, next, bottleneck, terms, children, aside }: {
+export function ResultsDrawer({ passed, title, next, bottleneck, terms, children, aside, asks }: {
   passed: boolean;
+  asks?: string; // the interviewer's follow-up, from interviewerAsks
   title: string; // "A cache in front of the database", or "A design of your own"
   next: Next;
   bottleneck?: string | null; // "Database at 140%"
@@ -62,6 +80,7 @@ export function ResultsDrawer({ passed, title, next, bottleneck, terms, children
             <strong className="t-label">{NEXT_LABEL[next.tone]}</strong>
             <div className="max-w-[72ch]"><Prose md={next.md} terms={terms} /></div>
           </div>
+          {asks && <p className="t-caption max-w-[72ch]"><span className="font-medium text-ink">An interviewer would ask:</span> {asks}</p>}
         </div>
         {children && (
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-9 shrink-0 rounded-md border border-grid-major px-3 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink pointer-coarse:min-h-11 motion-reduce:transition-none">

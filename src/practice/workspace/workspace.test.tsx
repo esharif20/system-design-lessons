@@ -21,7 +21,7 @@ import type { TutorHintRequest, TutorHintResponse } from "../tutorTypes";
 import { EntityPanel } from "./EntityPanel";
 import { place, racePoint } from "./racePoints";
 import { chipStates, chipSummary, requirementChips } from "./requirements";
-import { nextAction } from "./ResultsDrawer";
+import { interviewerAsks, nextAction } from "./ResultsDrawer";
 import { Chips } from "./RunBar";
 import { addRun, changeSince, loadRuns, RUNS_KEPT } from "./sessionRuns";
 import { LockedApproaches, useWorkspace, Workspace, type Frame } from "./Workspace";
@@ -291,5 +291,15 @@ describe("hints reach recordAttempt", () => {
     render(<Plain />);
     fireEvent.click(screen.getByRole("button", { name: "fail" }));
     expect(vi.mocked(recordAttempt).mock.calls[0][0]).toMatchObject({ passed: false, hints: 0 });
+  });
+});
+
+describe("interviewerAsks (GH-87)", () => {
+  const sim = (inv: { label: string; pass: boolean }[], util: number) => ({ passed: false, results: [{ invariants: inv.map((i) => ({ ...i, id: i.label, actual: 0, threshold: 0 })), nodes: [{ id: "db", utilisation: util, throughputRps: 1, bottleneck: true }], warnings: [], ops: {} }] }) as never;
+  it("asks about the failed requirement first, then the busiest part, then growth", () => {
+    expect(interviewerAsks(sim([{ label: "p99 under 100 ms", pass: false }], 1.2))).toMatch(/misses “p99 under 100 ms”/);
+    expect(interviewerAsks(sim([{ label: "x", pass: true }], 0.72), () => "Shop database")).toMatch(/^Shop database is your busiest part at 72%/);
+    expect(interviewerAsks(sim([], 0.1))).toMatch(/^If the load doubled/);
+    expect(interviewerAsks({ passed: false, checks: [{ label: "Rename", pass: false }], gaps: [], lines: [] } as never)).toMatch(/“Rename” is over its limit/);
   });
 });
