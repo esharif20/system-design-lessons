@@ -72,9 +72,13 @@ export type SubmitPort = {
   estimates: Record<string, string>;
   submitted: boolean;
   onSubmitted: (sessionId: string | null) => void; // null: submitted signed out, no session
+  onGraph?: (graph: DesignGraph, labelOf: (nodeId: string) => string) => void; // GH-93: build mode runs the board itself
 };
 
-export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; step: Step; port: SubmitPort }) {
+// `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
+// starts as a labelled rail and the details panel stays folded until something is selected. The
+// person's saved panel preference is neither read nor changed.
+export function BoardScreen({ scenario, step, port, compact = false }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -85,11 +89,11 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const [boardWarnings, setBoardWarnings] = useState<string[]>([]); // blank boxes, free text, loose arrows
   const [selection, setSelection] = useState<Selection>(null);
   const [entity, setEntity] = useState<EntitySelection>(null);
-  const [panels, setPanels] = useState<Panels>(() => loadPanels(window.localStorage));
+  const [panels, setPanels] = useState<Panels>(() => (compact ? { palette: true, inspector: true } : loadPanels(window.localStorage)));
   const toggle = (k: keyof Panels) => {
     const next = { ...panels, [k]: !panels[k] };
     setPanels(next);
-    savePanels(window.localStorage, next);
+    if (!compact) savePanels(window.localStorage, next);
   };
   // Scenarios graded by model (ADR 0009) have a domain: cards on the board stand for its entities.
   const domain = scenario.grading === "model" ? scenario.domain : undefined;
@@ -141,6 +145,8 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       // These steps live in the right panel, so it opens for them; the saved preference is kept.
       if (sheetFor(step)) setPanels((p) => ({ ...p, inspector: false }));
     } else if (selection || entity) setSheet("details");
+    // Compact: the details panel opens with a selection and folds again when it clears.
+    if (compact && (seen.selection !== selection || seen.entity !== entity)) setPanels((p) => ({ ...p, inspector: !(selection || entity) }));
     setSeen({ selection, entity, step });
   }
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
@@ -186,6 +192,9 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   // Interview: the board reader's suggestions wait until the learner has run (GH-94).
   const [ran, setRan] = useState(false);
   const readBack = useBoardReadBack({ elements, graph, ops: scenario.testCases[0]?.load.operations ?? [], board: `scenario:${scenario.id}`, labelOf: label, patch: (id, fn) => handle.current?.patch(id, fn), interview: true, ran });
+  // GH-93: a host that runs the design itself (slice build mode) hears of every change to it.
+  const tellHost = port.onGraph;
+  useEffect(() => { tellHost?.(graph, label); }, [tellHost, graph, label]);
   const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
   const model = useMemo(() => (domain ? boardToModel(elements, domain) : null), [elements, domain]);
   const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
@@ -295,7 +304,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     return (
       <div className="flex min-h-0 flex-1">
         <div id="component-bar" className="flex shrink-0">
-          <Palette rail={panels.palette} palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+          <Palette rail={panels.palette} labelled={compact} palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
         </div>
         <PanelHandle side="start" collapsed={panels.palette} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
         {board}

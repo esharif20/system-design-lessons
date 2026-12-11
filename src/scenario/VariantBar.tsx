@@ -8,8 +8,13 @@ export function VariantBar({ variant, className = "" }: { variant?: VariantInfo;
   if (!variant) return null;
   // A new seed is a new interview: different numbers, an empty board and a new session. A full load
   // drops every bit of this attempt's state, the clock included.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point
-  const another = () => window.location.assign(`${window.location.pathname}?v=${nextSeed(variant.count, variant.seed)}`);
+  // Other parameters (a slice's level and mode, GH-93) stay as they are.
+  const another = () => {
+    const q = new URLSearchParams(window.location.search);
+    q.set("v", String(nextSeed(variant.count, variant.seed)));
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point
+    window.location.assign(`${window.location.pathname}?${q}`);
+  };
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}>
       <span className="t-caption rounded-full border border-grid-major px-2.5 py-0.5">

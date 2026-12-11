@@ -1,0 +1,231 @@
+{
+  "id": "slice.video-streaming.play-position",
+  "_arithmetic": [
+    "20 million watching / a save every 10 s = 2,000,000 saves a second at the peak.",
+    "Resumes: one start per viewer about every 40 minutes (2,400 s): 20,000,000 / 2,400 = about 8,300 a second.",
+    "Cell: 1/200 of the service = 100,000 viewers = 10,000 saves a second and about 42 resumes a second, so resume is 0.4% of requests.",
+    "The 21:00 case squeezes 20:45 to 21:15 into a minute: saves climb from 40% of the peak (4,000 a second in the cell) to the peak, and when a new episode drops, starts jump tenfold for 10 seconds (about 400 resumes a second in the cell).",
+    "Save on pause only: about one pause or stop per viewer every 20 minutes (1,200 s) = about 16,700 a second, 0.0083 of 2,000,000.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_viewers",
+      "topic": "how many people watch at once at the peak",
+      "answer": "About 20 million people are watching at once at the evening peak.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_interval",
+      "topic": "how often the player sends its position",
+      "answer": "The player sends its position every 10 seconds while a title plays.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume the player sends its position every 10 seconds."
+    },
+    {
+      "id": "f_loss",
+      "topic": "how much progress may be lost",
+      "answer": "Losing up to the last 10 seconds of position is fine. Losing more is a complaint.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume losing up to the last 10 seconds is acceptable."
+    },
+    {
+      "id": "f_devices",
+      "topic": "several devices on one profile",
+      "answer": "A profile can watch on several devices. Resuming on any device should pick up the latest position saved from any other.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume resume must see the latest position from any device."
+    },
+    {
+      "id": "f_resume",
+      "topic": "how fast resume must be",
+      "answer": "The position should be ready within 200 ms at p99 when a title starts.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume resume within 200 ms at p99."
+    },
+    {
+      "id": "f_starts",
+      "topic": "how often titles start",
+      "answer": "A viewer starts a title about every 40 minutes, so about 8,300 resumes a second at the peak.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_killed",
+      "topic": "whether sessions end with a pause or stop",
+      "answer": "About 1 session in 5 ends with no pause or stop event: the app is killed, the phone dies or the TV loses power.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume about 1 session in 5 ends with no pause or stop event."
+    },
+    {
+      "id": "f_history",
+      "topic": "what history is kept",
+      "answer": "Resume needs only the latest position per profile and title. The Continue watching row reads the last 20 titles per profile; history is kept for 90 days.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_order",
+      "topic": "whether saves arrive in order",
+      "answer": "No. A phone that was offline sends its old positions when it reconnects, after newer ones from the TV.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume old saves can arrive after newer ones.",
+      "levels": [
+        "senior",
+        "staff"
+      ]
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $4,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $4,000 a month for the cell.",
+      "levels": [
+        "staff"
+      ]
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "saves_per_s",
+      "low": 1500000,
+      "high": 2500000
+    },
+    {
+      "id": "resumes_per_s",
+      "low": 5000,
+      "high": 12000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_async",
+      "check": "Saves do not wait for the durable history store to commit.",
+      "guide": "A log or queue, or a write-behind store, takes the save; the durable write happens after the reply.",
+      "component": "queue",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_resume",
+      "check": "Resume reads come from a copy built for fast point reads, with a fallback.",
+      "guide": "A cache or key-value store keyed by profile and title, falling back to the store on a miss.",
+      "component": "cache",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_newest",
+      "check": "A late, older save cannot overwrite a newer position.",
+      "guide": "Each save carries the time or a sequence number, and the store keeps the larger one.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_b",
+      "check": "Names saving on pause as the alternative and chooses between it and saving on a timer.",
+      "guide": "Says B cuts writes about a hundredfold but loses whole sessions for the 1 in 5 that end without a pause event.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the save rate worked out from the facts.",
+      "guide": "About 2 million saves a second from 20 million viewers every 10 seconds, or the cell's 10,000.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_client",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Start at the player. What does one save request carry, and what does the server send back?",
+      "good": "Profile, title, position in seconds and the time it was sent; the reply is an acknowledgement only, so the player never waits on it.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_resume_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 100,
+        "op": "resume"
+      },
+      "question": "Resume took {p99} ms at p99 in {case}, against a 200 ms target. Where does that time go?",
+      "good": "Names the box resume waits on and that saves share it; separates the read path from the write path.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_cache",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cache"
+      },
+      "question": "Every resume reads the database. What does that read compete with at the peak?",
+      "good": "With 2 million saves a second; a point read behind that queue misses 200 ms, so keep the latest position where reads are cheap.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the peak grows by half?",
+      "good": "That box saturates and its queue grows without bound; names how to add capacity there or take load off it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if the player saved only when the viewer pauses or stops? When would you choose that?",
+      "good": "Writes fall about a hundredfold, but 1 session in 5 ends with no event and would lose everything; choose it only if nearly every session ends cleanly.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_writer_dies",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "queue"
+      },
+      "question": "A writer crashes after reading saves from the log but before storing them. What does the viewer see?",
+      "good": "The log redelivers them, so a save can be written twice or late; writes must be idempotent and keep the newer position.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_store_slow",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "The store slows to a third of its speed for 20 seconds. What happens to saves while it does?",
+      "good": "Every save waits on it; a log in between turns a slow store into lag the viewer never sees.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_two_devices",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Someone watches the same title on the TV and the phone at once. Which position wins, and who decides?",
+      "good": "Last write by the player's own clock is wrong across devices; use server time or a per-profile sequence, and say which device resume should prefer.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

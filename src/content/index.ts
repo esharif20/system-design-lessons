@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Book, ScenarioPublic, Terms } from "@/src/contracts";
 import { splitVariant, variantPublic } from "@/src/scenario/variants";
+import { isSliceId, sliceAuthored } from "./slices";
 
 const ROOT = path.join(process.cwd(), "content");
 const readJson = (...parts: string[]) => JSON.parse(readFileSync(path.join(ROOT, ...parts), "utf8"));
@@ -18,7 +19,9 @@ export function parseScenarioId(id: string): { book: string; chapter: number; sl
 export const loadBook = (book: string) => Book.parse(readJson(book, "book.json"));
 export const loadTerms = (book: string, chapter: number) => Terms.parse(readJson(book, chapterDir(chapter), "terms.json"));
 // `id` may name a seeded variant, "<id>@<seed>" (GH-89); the variant is derived from the authored file.
+// A slice id ("slice.<product>.<slice>.<level>", GH-93) reads content/slices/ instead.
 export function loadScenario(id: string) {
+  if (isSliceId(id)) return ScenarioPublic.parse(variantPublic(id, sliceAuthored(splitVariant(id).base)));
   const { book, chapter, slug } = parseScenarioId(splitVariant(id).base);
   return ScenarioPublic.parse(variantPublic(id, ScenarioPublic.parse(readJson(book, chapterDir(chapter), "scenarios", slug, "scenario.json"))));
 }

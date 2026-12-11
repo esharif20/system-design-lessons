@@ -1,0 +1,230 @@
+{
+  "id": "slice.ticketing.event-page",
+  "_arithmetic": [
+    "500,000 buyers on the page / a reload every 25 s = 20,000 page loads a second.",
+    "500,000 / a seat map refresh every 10 s = 50,000 seat map reads a second.",
+    "500,000 / a hold attempt every 4 s = 125,000 hold attempts a second.",
+    "The 10:00 case squeezes 09:59:40 to 10:00:40 into a minute: page loads and seat maps climb from 40% to full, holds stay near none (200 a second) until the sale opens, then double for 10 seconds (25,000 in the cell) before settling at 12,500.",
+    "Cell: a tenth of the rush = 50,000 buyers = 2,000 page loads + 5,000 seat map reads + 12,500 holds = 19,500 requests a second.",
+    "Admitted: 10,000 holds a second for the service, 1,000 in the cell. One default database commits about 4,000 writes a second (8 connections / 2 ms), so 1,000 uses a quarter of it.",
+    "The run must answer at least the page loads and seat map reads plus 500 holds a second: 2,000 + 5,000 + 500 = 7,500.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_fans",
+      "topic": "how many people are on the page",
+      "answer": "About 500,000 people are on the event page when tickets go on sale.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_retry",
+      "topic": "how often a buyer tries to hold a seat",
+      "answer": "While seats are going, each buyer tries to hold seats about every 4 seconds.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume each buyer tries to hold a seat every 4 seconds."
+    },
+    {
+      "id": "f_reload",
+      "topic": "how often the page is reloaded",
+      "answer": "Each buyer reloads the event page about every 25 seconds, and the page is the same for everyone.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_stale",
+      "topic": "how fresh the seat map must be",
+      "answer": "The seat map refreshes about every 10 seconds, and it may be at most 2 seconds out of date.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume the seat map may be up to 2 seconds old."
+    },
+    {
+      "id": "f_double",
+      "topic": "whether a seat may be sold twice",
+      "answer": "Never. A hold is checked and written in the database before the buyer is told they have the seat.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a seat must never be held by two buyers."
+    },
+    {
+      "id": "f_admit",
+      "topic": "how fast buyers should be let through",
+      "answer": "The organiser is happy to let about 10,000 hold attempts through each second. Everyone else may wait their turn, as long as they keep their place.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume about 10,000 holds a second may be let through and the rest wait."
+    },
+    {
+      "id": "f_one",
+      "topic": "whether the seats can be split across databases",
+      "answer": "All the seats for this event are in one table on one primary database. Splitting by event does not split this one.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume one primary database takes every hold for this event."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast the site must answer",
+      "answer": "The page, the seat map and a hold should each answer within 200 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 200 ms at p99 for each."
+    },
+    {
+      "id": "f_hold",
+      "topic": "how long a hold lasts",
+      "answer": "A hold lasts 5 minutes; if the buyer does not pay, the seat goes back on sale.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $14,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $14,000 a month for the cell.",
+      "levels": [
+        "staff"
+      ]
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "holds_per_s",
+      "low": 90000,
+      "high": 160000
+    },
+    {
+      "id": "pages_per_s",
+      "low": 14000,
+      "high": 28000
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_room",
+      "check": "Hold attempts are limited before they reach the database, and the rest are made to wait.",
+      "guide": "A waiting room or rate limiter in front of the hold path, set below what the database can commit.",
+      "component": "rate_limiter",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_edge",
+      "check": "The event page is served from the edge or a cache, not rebuilt for each view.",
+      "guide": "A CDN for the parts that are the same for everyone.",
+      "component": "cdn",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_once",
+      "check": "A seat cannot be held twice.",
+      "guide": "The hold is a conditional write or a unique constraint on the primary; a cache or replica is never the record.",
+      "component": "database",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_b",
+      "check": "Names caching the whole page with its seats as the alternative and chooses between them.",
+      "guide": "Says B removes almost all reads but shows seats up to 30 seconds old, past the 2 seconds allowed.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the hold rate worked out from the facts.",
+      "guide": "About 125,000 attempts a second from 500,000 buyers every 4 seconds, or the cell's 12,500, against about 4,000 writes a second on one database.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_hold",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Start with one buyer. What does a hold request carry, and what comes back if the seat has just gone?",
+      "good": "Event, seat and buyer; the reply says held with an expiry, or taken, so the page can update the map.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_hold_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 100,
+        "op": "hold_seat"
+      },
+      "question": "A hold took {p99} ms at p99 in {case}, against a 200 ms target. What is it waiting for?",
+      "good": "Names the database primary and the queue of writes in front of it; adding app servers or replicas does not shorten it.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_cdn",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cdn"
+      },
+      "question": "Every view of the event page reaches your servers. What do they share that work with?",
+      "good": "With seat map reads and holds; the unchanging page belongs at the edge.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if the rush is half as big again?",
+      "good": "That box saturates and its queue grows; says how to add capacity or turn load away before it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if the whole page, seats and all, were cached at the edge for 30 seconds? When would you choose that?",
+      "good": "Almost no reads reach you, but seats shown are up to 30 seconds old; fine for a quiet event, wrong when seats go in seconds.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_no_room",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "rate_limiter"
+      },
+      "question": "Nothing stops every buyer from trying at once. What happens to the people who would have got a seat?",
+      "good": "The database queue grows until requests time out and buyers retry, which adds load; admitting fewer lets more succeed.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_room_dies",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "rate_limiter"
+      },
+      "question": "The waiting room's own store restarts mid-sale. What do buyers see, and who gets in next?",
+      "good": "Fail closed or open and why; places must survive, or the line restarts and is unfair.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_fair",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Bots join the line a thousand times each. What does fair mean here, and where do you enforce it?",
+      "good": "One place per verified account, a random order for those waiting at 10:00, and limits at the edge; says what it cannot stop.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

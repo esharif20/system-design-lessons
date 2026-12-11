@@ -1,5 +1,6 @@
 import { VariantBar } from "./VariantBar";
 import { RevisitPills } from "./RevisitPills";
+import { sliceHref } from "@/src/slices/route";
 import type { ScenarioView } from "./view";
 
 // Minimal markdown for the brief: paragraphs, "- " lists, **bold**. Briefs are our own content.
@@ -31,11 +32,40 @@ export function Markdown({ md }: { md: string }) {
   );
 }
 
+export const LEVEL_LABEL = { mid: "Mid-level", senior: "Senior", staff: "Staff" } as const;
+const HELP_LABEL = { on: "Hints are offered when you stall.", request: "Hints only when you ask.", off: "No hints at this level." } as const;
+
+// GH-93: a slice says its scope at this level, and the fraction of real scale its run uses.
+function SliceNotes({ scenario }: { scenario: ScenarioView }) {
+  const lv = scenario.level && scenario.levels?.[scenario.level];
+  if (!lv && !scenario.simScale) return null;
+  return (
+    <section aria-label="This round" className="mt-4 grid max-w-[34rem] gap-3 text-[0.9375rem] leading-relaxed">
+      {lv && (
+        <div className="border-s-2 border-accent ps-4">
+          <h2 className="t-label">In scope</h2>
+          <Markdown md={lv.scopeMd} />
+          <p className="t-caption">{HELP_LABEL[lv.help]}</p>
+          {scenario.product && scenario.slice && scenario.level && (
+            <p className="t-caption mt-1">Rather work open book? <a className="font-medium text-accent underline-offset-4 hover:underline" href={sliceHref(scenario.product.id, scenario.slice.id, { level: scenario.level, seed: scenario.variant?.seed, mode: "build" })}>Build mode</a> pins every fact beside the board.</p>
+          )}
+        </div>
+      )}
+      {scenario.simScale && (
+        <div className="border-s-2 border-grid-major ps-4">
+          <h2 className="t-label">The run</h2>
+          <Markdown md={scenario.simScale.noteMd} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
   return (
     <div>
       <p className="text-sm font-medium text-muted">
-        {scenario.kind === "classic" ? "Classic scenario" : "AI-native scenario"} · <span className="num">{scenario.timeLimitMin}</span> minutes
+        {scenario.level && scenario.product ? `${scenario.product.title} · ${LEVEL_LABEL[scenario.level]} round` : scenario.kind === "classic" ? "Classic scenario" : "AI-native scenario"} · <span className="num">{scenario.timeLimitMin}</span> minutes
       </p>
       <h1 className="t-h1 mt-2 text-balance">{scenario.title}</h1>
       <VariantBar variant={scenario.variant} className="mt-3" />
@@ -48,6 +78,7 @@ export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
           <p className="t-caption">Anything else that matters: ask in Clarify, or state an assumption.</p>
         </section>
       )}
+      <SliceNotes scenario={scenario} />
       <RevisitPills links={scenario.revisit} />
     </div>
   );

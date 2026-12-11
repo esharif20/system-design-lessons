@@ -1,9 +1,14 @@
 // GH-89: which capstones vary, and the one place a variant id becomes a variant scenario.
-import type { ScenarioHidden, ScenarioPublic } from "@/src/contracts";
+import { LEVELS, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
+import { eventPage } from "./eventPage";
 import { homeTimeline } from "./homeTimeline";
 import { llmLatency } from "./llmLatency";
 import { graphOrNot, profileStore, schemaEvolution } from "./modelScenarios";
+import { playPosition } from "./playPosition";
+
+// A slice (GH-93) is played at three levels, each its own id; the knobs are the same at every level.
+const atEveryLevel = (base: string, spec: VariantSpec) => Object.fromEntries(LEVELS.map((l) => [`${base}.${l}`, spec]));
 
 export { nextSeed, splitVariant, variantId } from "./core";
 
@@ -13,6 +18,8 @@ export const VARIANTS: Record<string, VariantSpec> = {
   "ddia-1e.2.graph-or-not": graphOrNot,
   "ddia-1e.2.profile-store": profileStore,
   "ddia-1e.2.schema-evolution": schemaEvolution,
+  ...atEveryLevel("slice.video-streaming.play-position", playPosition),
+  ...atEveryLevel("slice.ticketing.event-page", eventPage),
 };
 
 // What the page shows about the variant in play; absent for a scenario without knobs.

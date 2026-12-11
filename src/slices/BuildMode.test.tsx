@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DesignGraph } from "@/src/contracts";
+import { loadScenario } from "@/src/content";
+import { toView } from "@/src/scenario/view";
+import { fmt } from "./BuildMode";
+import { buildDoc } from "./doc";
+
+vi.mock("server-only", () => ({}));
+// The whiteboard needs a real browser; a stub hands the host whatever board the test sets.
+let setBoard: (g: DesignGraph) => void = () => {};
+vi.mock("@/src/scenario/BoardScreen", async () => {
+  const { useEffect } = await import("react");
+  return {
+    BoardScreen: ({ port }: { port: { onGraph?: (g: DesignGraph, l: (id: string) => string) => void } }) => {
+      useEffect(() => { setBoard = (g) => port.onGraph?.(g, (id) => id); }, [port]);
+      return <div data-testid="board" />;
+    },
+  };
+});
+vi.mock("@/src/practice/lab/DesignRun", () => ({ DesignRunButton: () => <button type="button">Run for real</button> }));
+const { loadHidden } = await import("@/src/content/hidden");
+const { BuildMode } = await import("./BuildMode");
+afterEach(cleanup);
+
+const id = "slice.video-streaming.play-position.mid";
+const pub = loadScenario(id);
+const graph = (rid: string) => pub.referenceSolutions.find((r) => r.id === rid)!.graph;
+
+describe("build mode", () => {
+  it("runs the board as versions, with the one before as a ghost", async () => {
+    render(<BuildMode doc={buildDoc(pub, loadHidden(id))} scenario={{ ...toView(pub), id: `${id}:build` }} interviewHref="/x" />);
+    expect(screen.getByRole("button", { name: "Run the checks" })).toHaveProperty("disabled", true);
+    act(() => setBoard(graph("one-database")));
+    fireEvent.click(screen.getByRole("button", { name: "Run the checks" }));
+    await waitFor(() => expect(screen.getAllByRole("list", { name: "Versions" })[0].textContent).toMatch(/v1/));
+    act(() => setBoard(graph("cache-and-log")));
+    fireEvent.click(screen.getByRole("button", { name: "Run again" }));
+    await waitFor(() => expect(document.getElementById("results-title-phone")?.textContent).toBe("v2 against v1, in grey"));
+    const versions = screen.getAllByRole("list", { name: "Versions" })[0];
+    const items = within(versions).getAllByRole("listitem");
+    expect(items[0].textContent).toMatch(/v2.*Held/);
+    expect(items[0].textContent).toMatch(/Cache added/);
+    expect(items[1].textContent).toMatch(/v1/);
+    expect(screen.getByRole("button", { name: "Run for real" })).toBeTruthy();
+  }, 60_000);
+});
+
+describe("a check's number", () => {
+  it("carries its unit, a served rate included", () => {
+    expect(fmt("throughput_at_least", 7929.4)).toBe("7,929/s");
+    expect(fmt("error_rate_below", 0.0123)).toBe("1.23%");
+  });
+});
