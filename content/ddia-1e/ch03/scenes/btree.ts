@@ -119,7 +119,7 @@ export const btree: SceneSpec = {
       title: "Updating 251 overwrites its page",
       tag: "insight",
       show: TREE,
-      camera: { focus: ["intB", "leaf"] },
+      camera: { focus: TREE, phoneFocus: ["intB", "leaf"], phoneShow: ["intB", "leaf"] },
       links: { ...pipes, "intB-leaf": "active" },
       flows: [{ link: "intB-leaf", op: "read", rate: "rps" }],
       cells: { ...pages, leaf: { text: LEAF, lit: [1] } },
