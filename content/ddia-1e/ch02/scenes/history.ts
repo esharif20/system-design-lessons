@@ -292,7 +292,7 @@ export const history: SceneSpec = {
       id: "arc",
       lesson: "7.1",
       name: "The arc",
-      title: "One tree, then tables, then two new directions",
+      title: "Your app's data, through fifty years of models",
       tag: "recap",
       show: ARC,
       // A timeline, not a pipeline: no packets, the arrows read "then", and each era carries its year.
@@ -301,9 +301,10 @@ export const history: SceneSpec = {
       tags: { "a-ims": "1968", "a-rel": "1970", "a-doc": "2009, NoSQL", "a-graph": "2009, NoSQL" },
       camera: { focus: ARC },
       body: [
-        "IMS kept data as a single tree. Many-to-many links were hard to express in it, which motivated the relational model.",
-        "Some applications fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything may relate to anything.",
-        "When the book was written, all three were popular, and each suited different kinds of data.",
+        "IMS kept data as one tree, and many-to-many links were hard in it, so the relational model arrived.",
+        "Some apps fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything relates to anything.",
+        "Your profiles touched all three: a tree of jobs, a region in a table, and links like a graph.",
+        "When the book was written, all three were in wide use.",
       ],
       callout: { kind: "key", text: "No single model fits every job; emulating one in another is usually awkward." },
       changed: [{ sign: "+", text: "The whole arc as a timeline, from IMS in 1968 to documents and graphs in 2009" }],

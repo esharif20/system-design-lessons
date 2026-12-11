@@ -457,11 +457,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4), summary frame. The hierarchical lane gives way to relational. Then NoSQL splits two ways: documents (self-contained, few links) and graphs (anything linked to anything).
 
-**Text.** Data began as one big tree, which handled many-to-many badly, so the relational model arrived. Later, some applications fitted the relational model badly too. NoSQL later went two ways: documents for self-contained records, and graphs for data where anything may relate to anything. All three are in wide use, each good in its own domain.
+**Text.** IMS kept data as one tree, and many-to-many links were hard in it, so the relational model arrived. Some apps fitted tables badly too, so NoSQL went two ways: documents for self-contained records, graphs for data where anything relates to anything. When the book was written, all three were in wide use.
 
 **Key idea.** No single model fits every job. You can emulate one model in another, but the result is usually awkward.
 
-**Book example.** Graph data can live in a relational database, but awkwardly, which is why different systems exist for different purposes. Document and graph stores usually do not enforce a schema, which makes it easier to adapt to changing requirements. But the application still assumes some structure, so the real question is whether the schema is explicit (on write) or implicit (on read).
+**Book example.** Graph data can live in a relational database, but awkwardly, which is why different systems exist for different purposes. Document and graph stores usually enforce no schema, though the app still assumes one, explicit on write or implicit on read.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
@@ -469,11 +469,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), closing frame. The model floor lights up with each query language met in this chapter, grouped by the model it serves.
 
-**Text.** Each data model comes with its own way of querying it. The chapter met SQL; MapReduce and MongoDB's aggregation pipeline; and, for graphs, Cypher, SPARQL and Datalog. CSS and XSL/XPath are not database languages, but they show the same declarative idea.
+**Text.** Your app would ask each model in its own language: SQL for tables, MapReduce or the aggregation pipeline for documents, and Cypher, SPARQL or Datalog for graphs. CSS and XSL/XPath are not database languages, but they show the same declarative idea.
 
 **Key idea.** Choose the model and its query language together, to suit the job.
 
-**Book example.** The summary groups the languages by model: SQL for relational data, MapReduce and the aggregation pipeline for MongoDB's documents, and three declarative languages for graphs. It mentions CSS and XSL/XPath again for their interesting parallels with database queries.
+**Book example.** The book's summary groups the languages by data model, and returns to CSS and XSL/XPath only for their parallels with database queries.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
@@ -481,11 +481,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `layers` (S1), last frame. Three more models flicker at the edge of the model floor (genomes, physics data, text search), then the floor dims and hands over to the bytes floor below, which is chapter 3.
 
-**Text.** Many data models go unmentioned in this chapter. The book gives three examples of specialised needs. Chapter 3 then turns to the trade-offs of implementing the models covered here.
+**Text.** The book names three needs these models don't cover: genome search, particle physics data and full-text search. Chapter 3 then goes down a layer, to how databases store data as bytes.
 
 **Key idea.** Specialised data can need specialised tools beyond the relational, document and graph models.
 
-**Book example.** Genome researchers run sequence-similarity searches, matching one very long DNA string against a large database of similar strings, which none of these databases handle, hence specialist software such as GenBank. Particle physics has needed analysis at huge scale for a long time. When the book was written, the Large Hadron Collider held hundreds of petabytes, so it needed custom systems to keep hardware affordable. And full-text search is arguably a model of its own, often used beside databases. Search indexes come up briefly in chapter 3 and again in Part III.
+**Book example.** Genome researchers match one very long DNA string against a large database of similar ones, which needs specialist software such as GenBank. When the book was written, the Large Hadron Collider held hundreds of petabytes and needed custom systems to keep hardware affordable. Full-text search is arguably a model of its own, often used beside databases, and comes up in chapter 3 and Part III.
 
 **Ref.** DDIA 1e, ch. 2, Summary.
 
