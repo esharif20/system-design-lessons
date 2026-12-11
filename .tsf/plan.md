@@ -356,6 +356,6 @@ GH-98 (11 Dec 2026): corpus 28 real drawings (10 held out). After general reader
 GH-99 released 11 Dec 17:54 with GH-100 (URL shortener, rate limiter, notifications). GH-101 (sharding write-wall, metrics flush-burst, search autocomplete) on main 16929b6 with ladder order; awaiting the owner's release yes. All lanes closed.
 
 ## M15 batch 3 (GH-102)
-lane sv: GH-102 part A (owns src/sim/**, content/slices/unique-id-generator/**) — Opus
-lane g2: GH-102 part B (owns content/slices/<new products>/**, .tsf/research/classics-gate-2.md, src/content/slices.test.ts additions only) — Opus
+lane sv: GH-102 part A (done, landed 5e70326)
+lane g2: GH-102 part B (done, landed 2a00d10); awaiting owner release yes and direction decision
 Lead adds SLICE_LADDER entries in src/content/slices.ts at landing.
