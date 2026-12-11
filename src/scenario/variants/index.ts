@@ -1,6 +1,7 @@
 // GH-89: which capstones vary, and the one place a variant id becomes a variant scenario.
 import { LEVELS, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { redirectStorm, runawayClient, saleEmail } from "./classics";
+import { prefixSurge } from "./autocomplete";
 import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
 import { eventPage } from "./eventPage";
 import { homeTimeline } from "./homeTimeline";
@@ -23,6 +24,7 @@ export const VARIANTS: Record<string, VariantSpec> = {
   ...atEveryLevel("slice.video-streaming.play-position", playPosition),
   ...atEveryLevel("slice.ticketing.event-page", eventPage),
   ...atEveryLevel("slice.ride-hailing.stadium-requests", stadiumRequests),
+  ...atEveryLevel("slice.search-autocomplete.prefix-surge", prefixSurge),
   ...atEveryLevel("slice.url-shortener.redirect-storm", redirectStorm),
   ...atEveryLevel("slice.rate-limiter.runaway-client", runawayClient),
   ...atEveryLevel("slice.notifications.sale-email", saleEmail),
