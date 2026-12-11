@@ -62,8 +62,11 @@ describe("pictures agree with the numbers", () => {
   it("the triple-store holds one row per statement drawn into it (triples-datalog/triples)", () => {
     const block = blocks.find((b) => b.scene.id === "triples-datalog")!;
     const step = bound(block).find((s) => s.id === "triples")!;
-    const statements = Object.values(step.linkTags ?? {}).filter((t) => /^\(.+, .+, .+\)$/.test(t));
-    expect(step.rows?.triples).toBe(statements.length);
-    expect(block.scene.entities.find((e) => e.id === "triples")?.cols).toBe(3);
+    // The store is drawn as rows of (subject | predicate | object) cells: three cells a fact.
+    const view = step.cells!.tt;
+    expect(view.n! % 3).toBe(0);
+    expect(view.text!.slice(0, 6)).toEqual(["lucy", "age", "33", "lucy", "marriedTo", "alain"]);
+    const add = step.whatIf!.options.find((o) => o.id === "add")!;
+    expect(add.cells!.tt.n).toBe(view.n! + 3);
   });
 });

@@ -17,6 +17,10 @@ const entities: Entity[] = [
     explain: { line: "A second person, married to Lucy", why: ["He and Lucy are married and live in London.", "He comes from Beaune, in France."], ref: GRAPH } },
   { id: "triples", kind: "table", tone: "async", rows: 6, cols: 3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4,
     explain: { line: "A store of facts, each with three parts", why: ["Every property and link is kept as one such statement.", "One uniform shape makes the data easy to extend."], ref: TRIPLE } },
+  // Step 6.7 draws the store itself: rows of (subject | predicate | object) cells. The third row is
+  // the fact the learner adds, (alain, born_in, beaune), as in the book's Turtle example.
+  { id: "tt", kind: "cells", variant: "page", rows: 3, cells: 9, scale: 1.3, at: onScreen(0, 180, 2.4, 2), label: "Triples", priority: 4,
+    explain: { line: "The triple-store: one row per fact, in three parts", why: ["Subject, predicate, object: the same shape for a property and an edge.", "A new fact is just one more row."], ref: TRIPLE } },
   // Step 6.8: one graph, two file formats.
   { id: "turtle", kind: "code", rows: 3, at: onScreen(0, 0, 3, 2), label: "Turtle", priority: 4,
     explain: { line: "A compact way to write triples as text", why: ["It is a file format that people can read easily.", "It carries the same facts as other formats."], ref: TRIPLE } },
@@ -52,6 +56,8 @@ const entities: Entity[] = [
 const links: Link[] = [
   { id: "married", from: "lucy", to: "alain", ops: ["read"], bend: "direct" },
   { id: "lucy-t", from: "lucy", to: "triples", ops: ["write"], bend: "direct" },
+  { id: "lucy-tt", from: "lucy", to: "tt", ops: ["write"], bend: "direct" },
+  { id: "alain-tt", from: "alain", to: "tt", ops: ["write"], bend: "direct" },
   { id: "alain-t", from: "alain", to: "triples", ops: ["write"], bend: "direct" },
   { id: "convert", from: "turtle", to: "rdfxml", ops: ["write"], bend: "direct" },
   { id: "t-web", from: "turtle", to: "web", ops: ["write"], bend: "direct" },
@@ -66,6 +72,8 @@ const links: Link[] = [
 ];
 
 const STATEMENTS = ["lucy", "alain", "triples"];
+const STORE = ["lucy", "alain", "tt"];
+const TRIPLES = ["lucy", "age", "33", "lucy", "marriedTo", "alain", "alain", "born_in", "beaune"];
 
 export const triples: SceneSpec = {
   id: "triples-datalog",
@@ -81,23 +89,51 @@ export const triples: SceneSpec = {
       title: "Triple-stores: every fact in three parts",
       opLabels: { write: "Fact" },
       tag: "setup",
-      show: STATEMENTS,
-      links: { married: "active", "lucy-t": "active", "alain-t": "active" },
-      flows: [{ link: "lucy-t", op: "write", rate: "rps" }, { link: "alain-t", op: "write", rate: "rps" }],
-      // Two rows, one per statement: the property from Lucy, the edge from the couple.
-      linkTags: { married: "marriedTo", "lucy-t": "(lucy, age, 33)", "alain-t": "(lucy, marriedTo, alain)" },
-      rows: { triples: 2 },
-      scan: { triples: { mode: "sweep", match: [0, 1] } },
-      tags: { triples: "subject | pred. | object" },
-      camera: { focus: STATEMENTS },
+      show: STORE,
+      links: { married: "active", "lucy-tt": "active", "alain-tt": "active" },
+      flows: [{ link: "lucy-tt", op: "write", rate: "rps", quiet: true }, { link: "alain-tt", op: "write", rate: "rps", quiet: true }],
+      linkTags: { married: "marriedTo" },
+      cells: { tt: { n: 6, text: TRIPLES } },
+      tags: { tt: "subject | predicate | object" },
+      camera: { focus: STORE },
+      whatIf: {
+        label: "Show",
+        base: "Both facts",
+        options: [
+          {
+            id: "property", label: "The property", ref: TRIPLE,
+            note: "(lucy, age, 33): the object is a plain value, so this row is a property of Lucy's vertex.",
+            links: { married: "idle", "lucy-tt": "active" },
+            flows: [{ link: "lucy-tt", op: "write", rate: "rps", quiet: true }],
+            cells: { tt: { n: 6, text: TRIPLES, lit: [0, 1, 2] } },
+            highlight: ["lucy"],
+          },
+          {
+            id: "edge", label: "The edge", ref: TRIPLE,
+            note: "(lucy, marriedTo, alain): the object is another vertex, so this row is the edge drawn between them.",
+            links: { married: "active", "alain-tt": "active" },
+            flows: [{ link: "alain-tt", op: "write", rate: "rps", quiet: true }],
+            cells: { tt: { n: 6, text: TRIPLES, lit: [3, 4, 5] } },
+            highlight: ["lucy", "alain"],
+          },
+          {
+            id: "add", label: "Add a fact", ref: TRIPLE,
+            note: "(alain, born_in, beaune) is one more row: no schema to change, the same three parts as every other fact.",
+            links: { married: "active", "alain-tt": "active" },
+            flows: [{ link: "alain-tt", op: "write", rate: "rps", quiet: true }],
+            cells: { tt: { n: 9, text: TRIPLES, lit: [6, 7, 8] } },
+            highlight: ["alain"],
+          },
+        ],
+      },
       body: [
         "A **triple-store** holds every fact as subject, predicate, object, as in (Jim, likes, bananas).",
         "If the object is a plain value, the triple is a property, such as (lucy, age, 33).",
         "If it is another vertex, the triple is an edge, such as (lucy, marriedTo, alain).",
-        "So it is mostly your property graph, said another way.",
+        "Pick a row to see which it is, or add one: it is mostly your property graph, said another way.",
       ],
       callout: { kind: "key", text: "Triples express the same graph with one uniform statement shape." },
-      changed: [{ sign: "+", text: "Every property and edge becomes a three-part statement" }],
+      changed: [{ sign: "+", text: "A readable subject | predicate | object table; switches light a property, an edge, or add a fact" }],
     }),
     step({
       id: "rdf",
