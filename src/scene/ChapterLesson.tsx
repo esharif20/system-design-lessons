@@ -454,7 +454,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             {/* A lesson step's book passage opens in full on its first stage step; the steps after it
                 that share the passage fold it away, so it is never read twice in a row. */}
             {i > 0 && items[i - 1].lesson.id === item.lesson.id ? (
-              <details className="scn-book" key={item.key}>
+              <details className="scn-book" key={`book-${item.key}`}>
                 <summary className="scn-book-label">From the book <span className="scn-book-same">same passage</span></summary>
                 {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
                 <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
