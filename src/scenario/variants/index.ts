@@ -10,6 +10,7 @@ import { llmLatency } from "./llmLatency";
 import { graphOrNot, profileStore, schemaEvolution } from "./modelScenarios";
 import { playPosition } from "./playPosition";
 import { stadiumRequests } from "./stadiumRequests";
+import { orderIds } from "./uniqueId";
 
 // A slice (GH-93) is played at three levels, each its own id; the knobs are the same at every level.
 const atEveryLevel = (base: string, spec: VariantSpec) => Object.fromEntries(LEVELS.map((l) => [`${base}.${l}`, spec]));
@@ -31,6 +32,7 @@ export const VARIANTS: Record<string, VariantSpec> = {
   ...atEveryLevel("slice.notifications.sale-email", saleEmail),
   ...atEveryLevel("slice.consistent-hashing.write-wall", writeWall),
   ...atEveryLevel("slice.metrics-monitoring.flush-burst", flushBurst),
+  ...atEveryLevel("slice.unique-id-generator.order-ids", orderIds),
 };
 
 // What the page shows about the variant in play; absent for a scenario without knobs.

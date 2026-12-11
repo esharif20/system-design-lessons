@@ -1,0 +1,383 @@
+{
+  "id": "slice.unique-id-generator.order-ids",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "unique-id-generator",
+    "title": "Unique ID generator"
+  },
+  "slice": {
+    "id": "order-ids",
+    "title": "Order numbers at a sale"
+  },
+  "title": "Every order needs a number nobody else has",
+  "timeLimitMin": 35,
+  "briefMd": "A flash sale is about to start and every order placed needs an ID. Two orders must never share one, even when they are made on different servers in the same millisecond. Design how the order servers get their IDs.",
+  "contextMd": "- The operation: **next_id**, which hands an order server a new ID.\n- The orders themselves are stored by a service that already exists; only the ID is yours.\n- Today every ID comes from one database sequence.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "ids_per_s",
+      "label": "IDs a second at the peak, whole service",
+      "unit": "IDs/s"
+    },
+    {
+      "id": "years",
+      "label": "Years a 41-bit millisecond clock lasts",
+      "unit": "years"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "sale-start",
+      "label": "The sale opens: 20,000 requests a second in this cell",
+      "load": {
+        "rps": 20000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "next_id",
+            "share": 1,
+            "kind": "write",
+            "servedBy": [
+              "app_server",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "id_p99",
+          "kind": "p99_below",
+          "op": "next_id",
+          "ms": 20
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "sequence",
+      "rank": 1,
+      "title": "One database sequence",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 0.5
+            },
+            "label": "Order servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "ID sequence"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Correct and simple: the database never hands out the same number twice. But every ID is a round trip and a commit on one primary, so it caps out at a few thousand a second and the sale queues behind it."
+    },
+    {
+      "id": "sharded-sequence",
+      "rank": 2,
+      "title": "Two sequences, odd and even",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 0.5
+            },
+            "label": "Order servers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "shards": 2
+            },
+            "label": "ID sequence"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Each shard steps by two from a different start, so their numbers never meet. It doubles the ceiling, but this load needs six of them, and you pay for every one to count."
+    },
+    {
+      "id": "snowflake",
+      "rank": 3,
+      "title": "Each server makes its own IDs",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 0.5
+            },
+            "label": "Order servers"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "An ID is the time in milliseconds, then the server's own number, then a counter that resets each millisecond. No two servers share a number, so none of them has to ask anyone: an ID costs a few microseconds of CPU and the database drops out of the path."
+    }
+  ],
+  "probes": [
+    {
+      "id": "server-down",
+      "label": "Lose one order server",
+      "failures": [
+        {
+          "nodeId": "app",
+          "nodeType": "app_server",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down",
+          "instances": 1
+        }
+      ],
+      "lessonMd": "The others keep making IDs, because none of them waits on the one that died. Say what stops a replacement from reusing the dead server's number, and what happens if its clock is behind."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the peak: 20,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "One use case, given: hand an order server a new ID that no other order has.",
+      "useCases": [
+        "Get a new order ID"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say what each part of an ID is for.",
+      "costCapUsd": 1000
+    },
+    "senior": {
+      "scopeMd": "Get a new order ID, and choose one more from sorting orders by time and keeping IDs short enough to read out. Say which you will go deep on.",
+      "useCases": [
+        "Get a new order ID",
+        "Sort orders by when they were made",
+        "Keep IDs short enough to read out"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to your scheme, what it costs, and why you chose yours.",
+      "costCapUsd": 1000
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build, and what you would do when a clock goes backwards.",
+      "useCases": [
+        "Get a new order ID",
+        "Sort orders by when they were made",
+        "Keep IDs short enough to read out"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how many servers and IDs a millisecond your bits allow, and how long the clock lasts.",
+      "costCapUsd": 1000
+    }
+  },
+  "pairs": [
+    {
+      "id": "random-or-ordered",
+      "a": {
+        "title": "Time first: IDs sort by when they were made",
+        "md": "The top bits are the time, so a newer order has a bigger ID. It fits in 64 bits, and the index on it only ever grows at one end."
+      },
+      "b": {
+        "title": "Random: a 128-bit UUID",
+        "md": "Each server draws 122 random bits. No server number to hand out and no clock to trust, but the ID is twice as long and lands anywhere in the index."
+      },
+      "flipFact": "f_sorted",
+      "flipMd": "Here orders are listed newest first and the ID must fit a 64-bit column, so A is right. If nothing sorts by ID and the column can be wider, B removes the worker numbers and the clock problems.",
+      "patch": []
+    }
+  ],
+  "sources": [
+    {
+      "label": "Twitter engineering: announcing Snowflake",
+      "url": "https://blog.x.com/engineering/en_us/a/2010/announcing-snowflake"
+    },
+    {
+      "label": "Hello Interview: problem breakdowns",
+      "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
+    }
+  ]
+}
