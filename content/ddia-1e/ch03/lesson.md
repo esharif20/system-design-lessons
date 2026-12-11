@@ -198,7 +198,7 @@ sit in the Book example, marked "From the book".
 
 **Key idea.** Splits keep a B-tree balanced and shallow: most databases fit in three or four levels.
 
-**Book example.** In Fig 3-7 the parent's boundaries are 310, 333 and 345, and one of its leaves already holds 333, 335, 337, 340 and 342. Adding 334 splits it into 333, 334, 335 and 337, 340, 342, and the parent gains boundary 337. The book's number: with 4 KB pages, branching factor 500 and four levels, a tree holds up to 256 TB. From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting while keeping the tree balanced is more involved.
+**Book example.** Fig 3-7 adds a key to a leaf that is already full: the leaf splits into two pages and the parent gains a boundary between them (the scene shows the figure's keys). The book's number: with 4 KB pages, branching factor 500 and four levels, a tree holds up to 256 TB. From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting while keeping the tree balanced is more involved.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
