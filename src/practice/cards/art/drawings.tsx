@@ -2,10 +2,12 @@
 // All on a 120 by 80 grid with 8 clear round the edge, three to six shapes, ink for the scene and
 // one accent group on the part that carries the idea. Stroke, caps and width come from Art.
 import type { ReactNode } from "react";
+import { NEXT_DRAWINGS } from "./drawings.next";
 
 const Key = ({ children }: { children: ReactNode }) => <g className="stroke-accent">{children}</g>;
 
 export const DRAWINGS: Record<string, ReactNode> = {
+  ...NEXT_DRAWINGS,
   // Letters pile up in a row of boxes; a lamp at the edge answers the common ones before they get in.
   "slice.search-autocomplete.prefix-surge": (
     <>

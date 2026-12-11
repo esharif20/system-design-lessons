@@ -1,0 +1,448 @@
+{
+  "id": "slice.consistent-hashing.write-wall",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "consistent-hashing",
+    "title": "Consistent hashing"
+  },
+  "slice": {
+    "id": "write-wall",
+    "title": "Writes one database cannot take"
+  },
+  "title": "The writes outgrow the one database",
+  "timeLimitMin": 35,
+  "briefMd": "People send messages faster every month, and every message must be stored. The one database that holds them can no longer commit as fast as they arrive. Design how we store them so a send stays fast.",
+  "contextMd": "- The operations: **save** a message, which must be committed to the database, and **load** a conversation's history.\n- Messages are looked up by conversation, and a conversation never moves.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "writes_per_s",
+      "label": "Messages saved a second, whole service",
+      "unit": "writes/s"
+    },
+    {
+      "id": "per_database",
+      "label": "Writes one database commits a second",
+      "unit": "writes/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "write-wall",
+      "label": "Messages at the peak: 20,000 requests a second in this cell",
+      "load": {
+        "rps": 20000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save",
+            "share": 0.9,
+            "kind": "write"
+          },
+          {
+            "name": "load",
+            "share": 0.1,
+            "kind": "read"
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 250
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "replicas",
+      "rank": 1,
+      "title": "One database with read replicas",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 1
+            },
+            "label": "Message service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "replicas": 5
+            },
+            "label": "Message store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Replicas copy every write, so they take the reads and none of the writes. Nine in ten requests are writes, and they all still land on the one primary."
+    },
+    {
+      "id": "queued",
+      "rank": 2,
+      "title": "Queue the writes into the one database",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 1
+            },
+            "label": "Message service"
+          },
+          {
+            "id": "q",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 8,
+              "consumers": 16
+            },
+            "label": "Write queue"
+          },
+          {
+            "id": "wk",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Writers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Message store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_q",
+            "from": "app",
+            "to": "q",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_q_wk",
+            "from": "q",
+            "to": "wk",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_wk_db",
+            "from": "wk",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "A queue answers the caller at once, but the database behind it still commits only so many a second. The queue never drains and the delay grows with every minute of peak."
+    },
+    {
+      "id": "sharded",
+      "rank": 3,
+      "title": "Split the messages over shards",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 1
+            },
+            "label": "Message service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "shards": 6
+            },
+            "label": "Message store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Each conversation lives on one shard, and each shard takes its share of the writes. Enough shards commit the peak with room to spare, and the cost is one more database for each."
+    }
+  ],
+  "probes": [
+    {
+      "id": "shard-down",
+      "label": "Lose one database",
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With shards, losing one database loses only the conversations on it, not all of them. Say what keeps a copy of each shard, and how you would move its conversations if it did not come back."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the service: 20,000 requests a second, nine in ten of them saves. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run spreads load evenly over shards, so it cannot show one busy conversation landing on one shard."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: save a message, and load a conversation.",
+      "useCases": [
+        "Save a message",
+        "Load a conversation"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say which box each message passes through and where it is stored.",
+      "costCapUsd": 2500
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from saving, loading, searching by word and deleting a conversation, and say which one you will go deep on.",
+      "useCases": [
+        "Save a message",
+        "Load a conversation",
+        "Search messages",
+        "Delete a conversation"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative to your way of splitting the data, what it costs, and why you chose yours.",
+      "costCapUsd": 2500
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Save a message",
+        "Load a conversation",
+        "Search messages",
+        "Delete a conversation"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: writes a database commits, shards bought, and what you chose not to build.",
+      "costCapUsd": 2500
+    }
+  },
+  "pairs": [
+    {
+      "id": "hash-or-range",
+      "a": {
+        "title": "Choose the shard by a range of the key",
+        "md": "Conversations A to F on the first shard, G to M on the next. Easy to read in order, and easy to add a shard to the end."
+      },
+      "b": {
+        "title": "Choose the shard by a hash of the key",
+        "md": "The hash of the conversation id picks the shard, so ids spread evenly whatever they look like. Reading in order is gone, and moving to more shards moves data unless you use consistent hashing."
+      },
+      "flipFact": "f_skew",
+      "flipMd": "The run spreads load evenly over shards, so it cannot tell these apart. A hash fixes uneven keys, not an uneven conversation: one very busy conversation still lands on one shard whichever way you choose it.",
+      "patch": []
+    }
+  ],
+  "sources": [
+    {
+      "label": "ByteByteGo: system design interview chapter list",
+      "url": "https://bytebytego.com/courses/system-design-interview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 import { LEVELS, type ScenarioHidden, type ScenarioPublic } from "@/src/contracts";
 import { redirectStorm, runawayClient, saleEmail } from "./classics";
 import { prefixSurge } from "./autocomplete";
+import { flushBurst, writeWall } from "./classicsNext";
 import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
 import { eventPage } from "./eventPage";
 import { homeTimeline } from "./homeTimeline";
@@ -28,6 +29,8 @@ export const VARIANTS: Record<string, VariantSpec> = {
   ...atEveryLevel("slice.url-shortener.redirect-storm", redirectStorm),
   ...atEveryLevel("slice.rate-limiter.runaway-client", runawayClient),
   ...atEveryLevel("slice.notifications.sale-email", saleEmail),
+  ...atEveryLevel("slice.consistent-hashing.write-wall", writeWall),
+  ...atEveryLevel("slice.metrics-monitoring.flush-burst", flushBurst),
 };
 
 // What the page shows about the variant in play; absent for a scenario without knobs.

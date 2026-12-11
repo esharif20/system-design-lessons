@@ -1,0 +1,195 @@
+{
+  "id": "slice.metrics-monitoring.flush-burst",
+  "_arithmetic": [
+    "The service sends 200,000 points a second on an ordinary second and 400,000 during the flush, twice as many: the cell's 20,000 and 40,000 times 10 cells.",
+    "One default Postgres commits about 4,000 writes a second (8 connections at 2 ms a commit), so the cell's 40,000 a second needs 40,000 / 4,000 = 10 of them.",
+    "One Cassandra node writes at 0.5 ms with 16 at a time, 16 / 0.0005 = 32,000 a second, so two nodes (64,000) take the flush at about 62% busy.",
+    "A queue into one Postgres grows by 40,000 - 4,000 = 36,000 points a second; ten seconds of flush is 360,000 points, which at 4,000 a second take 90 seconds to drain.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_flush",
+      "topic": "how fast points arrive in the flush",
+      "answer": "About 400,000 a second across the service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 400,000 points a second in the flush."
+    },
+    {
+      "id": "f_usual",
+      "topic": "how fast points arrive the rest of the time",
+      "answer": "About 200,000 a second, half the flush.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 200,000 points a second the rest of the time."
+    },
+    {
+      "id": "f_length",
+      "topic": "how long the flush lasts",
+      "answer": "About 10 seconds.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume the flush lasts about 10 seconds."
+    },
+    {
+      "id": "f_ack",
+      "topic": "how fast a point must be accepted",
+      "answer": "The agent should get an answer within 100 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 100 ms at p99 to take a point in."
+    },
+    {
+      "id": "f_late",
+      "topic": "how late a point may show on a dashboard",
+      "answer": "A few seconds is fine; minutes is not.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a point may show a few seconds late, not minutes."
+    },
+    {
+      "id": "f_loss",
+      "topic": "whether a point may be lost",
+      "answer": "A rare lost point is tolerable; losing a whole flush is not.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a rare lost point is fine and a lost flush is not."
+    },
+    {
+      "id": "f_labels",
+      "topic": "how many different series there are",
+      "answer": "Millions, one for each host and metric.",
+      "matters": false,
+      "tag": "scale"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,400 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,400 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "flush_per_s",
+      "low": 300000,
+      "high": 550000
+    },
+    {
+      "id": "flush_factor",
+      "low": 1.5,
+      "high": 3
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_store",
+      "check": "Picks a store built for a stream of small writes.",
+      "guide": "An append-first store such as Cassandra or a time-series store, not a row-by-row commit.",
+      "component": "database",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_why",
+      "check": "Says why one Postgres cannot take the flush.",
+      "guide": "About 4,000 commits a second against 40,000 in the cell.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_count",
+      "check": "Works out how many nodes the flush needs.",
+      "guide": "40,000 a second over about 32,000 a node is 1.3, so two with room to spare.",
+      "signal": "ties_to_requirements"
+    },
+    {
+      "id": "r_queue",
+      "check": "Says what a queue in front of Postgres does and does not fix.",
+      "guide": "The agent gets its answer, but the backlog drains at 4,000 a second, so dashboards are minutes late.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_batch",
+      "check": "Says how batching points would change the picture.",
+      "guide": "One write carrying many points cuts the writes a second; the run does not model it.",
+      "signal": "failure_thinking"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_ack",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What does the agent get back, and what have you promised by replying?",
+      "good": "The point is stored (or durably queued); it does not wait for a dashboard.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_when",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A point arrives at the peak of the flush. When can a dashboard show it?",
+      "good": "As soon as it is stored; with a backlog, after the backlog ahead of it.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_pg",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "database"
+      },
+      "question": "Which part of your design takes the points at the rate they arrive?",
+      "good": "A store that commits fast enough, or one that appends instead of committing each write.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 100,
+        "op": "ingest"
+      },
+      "question": "An ingest took {p99} ms at p99 in {case}, against a 100 ms target. What is it waiting for?",
+      "good": "The store's write queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_shards",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Why not split Postgres over enough shards instead?",
+      "good": "It works at about ten, and costs far more than two append-first nodes.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_batch",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The collector holds points for a second and writes them as one. What changes?",
+      "good": "Far fewer writes a second, at the price of a second's delay and points lost if the collector dies.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_old",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A year of points is kept. How do you keep it cheap?",
+      "good": "Roll old points up to coarser intervals and move them to cheaper storage.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}

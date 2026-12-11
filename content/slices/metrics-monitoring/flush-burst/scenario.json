@@ -1,0 +1,458 @@
+{
+  "id": "slice.metrics-monitoring.flush-burst",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "metrics-monitoring",
+    "title": "Metrics monitoring"
+  },
+  "slice": {
+    "id": "flush-burst",
+    "title": "Every host reports at the same second"
+  },
+  "title": "The hosts all report at once",
+  "timeLimitMin": 35,
+  "briefMd": "Thousands of hosts send us their readings, and their agents flush on the same clock tick, so once a minute the points arrive at twice the usual rate. Design how we take them in and keep them, so no agent is left waiting.",
+  "contextMd": "- The operations: **ingest** one point, which must be stored, and **query** a series for a dashboard.\n- The agents on the hosts and the dashboards already exist.",
+  "palette": [
+    "client",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "flush_per_s",
+      "label": "Points a second during the flush, whole service",
+      "unit": "points/s"
+    },
+    {
+      "id": "flush_factor",
+      "label": "How many times the usual rate the flush is",
+      "unit": "times"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "flush-burst",
+      "label": "The flush lands: 40,000 points a second for 10 seconds",
+      "load": {
+        "rps": 20000,
+        "durationS": 90,
+        "warmupS": 0,
+        "operations": [
+          {
+            "name": "ingest",
+            "share": 0.98,
+            "kind": "write"
+          },
+          {
+            "name": "query",
+            "share": 0.02,
+            "kind": "read"
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 20,
+          "durationS": 10,
+          "rps": 40000,
+          "label": "the agents flush"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "ingest_p99",
+          "kind": "p99_below",
+          "op": "ingest",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 250
+        }
+      ],
+      "seed": 1
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "postgres",
+      "rank": 1,
+      "title": "Write each point into Postgres",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Collector"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Points store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Every point is a commit that waits for the log to reach disk. One Postgres commits about 4,000 a second, so in the flush the agents wait in line."
+    },
+    {
+      "id": "queued",
+      "rank": 2,
+      "title": "Queue the points and write them into Postgres",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Collector"
+          },
+          {
+            "id": "q",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 4,
+              "consumers": 16
+            },
+            "label": "Point queue"
+          },
+          {
+            "id": "wk",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Writers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Points store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_q",
+            "from": "app",
+            "to": "q",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_q_wk",
+            "from": "q",
+            "to": "wk",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_wk_db",
+            "from": "wk",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The queue answers at once, but the points still go into a database that commits 4,000 a second, and the flush brings far more than that. The backlog is not a short delay, it is a long one."
+    },
+    {
+      "id": "write-store",
+      "rank": 3,
+      "title": "A store built for appends",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Collector"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "cassandra",
+            "params": {
+              "shards": 2
+            },
+            "label": "Points store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "Cassandra appends each point to a log and a memory table instead of committing to a tree on disk, so one node takes several times what Postgres does. Two nodes take the flush with room to spare."
+    }
+  ],
+  "probes": [
+    {
+      "id": "node-down",
+      "label": "Lose one store node",
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "Points that arrive while the store is down need somewhere to wait. Say where they are held, and whether an agent resends them."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: take a point in, and answer a dashboard query.",
+      "useCases": [
+        "Ingest a point",
+        "Query a series"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes inside the budget, and you can say what happens to one point from the agent to the store.",
+      "costCapUsd": 1400
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from ingesting, querying, alerting on a threshold and keeping old data cheaply, and say which one you will go deep on.",
+      "useCases": [
+        "Ingest a point",
+        "Query a series",
+        "Alert on a threshold",
+        "Keep old data cheaply"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes inside the budget, and you name the alternative store, what it costs, and why you chose yours.",
+      "costCapUsd": 1400
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "useCases": [
+        "Ingest a point",
+        "Query a series",
+        "Alert on a threshold",
+        "Keep old data cheaply"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: points a second, writes a node takes, and what you chose not to build.",
+      "costCapUsd": 1400
+    }
+  },
+  "pairs": [
+    {
+      "id": "queue-or-direct",
+      "a": {
+        "title": "Write each point straight to the store",
+        "md": "The collector commits the point before it replies. Fewer boxes, and the agent knows the point is kept."
+      },
+      "b": {
+        "title": "Put a queue between the collector and the store",
+        "md": "The collector appends to a queue and replies; writers batch into the store at their own pace. The flush is smoothed out, at the price of delay and more boxes."
+      },
+      "flipFact": "f_late",
+      "flipMd": "The run writes one point at a time, so a queue cannot batch and gains nothing over a store that already takes the flush. B pays off when the store is slow per write and a write can carry many points; the run cannot show that.",
+      "patch": []
+    }
+  ],
+  "sources": [
+    {
+      "label": "ByteByteGo: system design interview chapter list",
+      "url": "https://bytebytego.com/courses/system-design-interview"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    },
+    {
+      "label": "Apache Cassandra: storage engine",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/architecture/storage-engine.html"
+    }
+  ]
+}
