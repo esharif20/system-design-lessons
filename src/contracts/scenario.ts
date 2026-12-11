@@ -248,6 +248,11 @@ export const FollowUp = z.object({
 });
 export type FollowUp = z.infer<typeof FollowUp>;
 
+// GH-87: the signals Review reports, each met or not yet, with evidence; never a hire verdict.
+export const REVIEW_SIGNALS = ["navigation", "working_design", "compares_options", "ties_to_requirements", "failure_thinking"] as const;
+export const ReviewSignal = z.enum(REVIEW_SIGNALS);
+export type ReviewSignal = z.infer<typeof ReviewSignal>;
+
 export const ScenarioHidden = z.object({
   id: z.string(), // same as the public id
   facts: z.array(
@@ -269,6 +274,7 @@ export const ScenarioHidden = z.object({
       check: z.string(), // a binary statement the grader marks pass or fail
       guide: z.string(), // what a pass looks like; for the grader, never shown before submit
       component: ComponentType.optional(), // check is about this kind of component; the grader names the node
+      signal: ReviewSignal.optional(), // GH-87: which interview signal a pass is evidence of, for Review
     }),
   ),
   // Model scenarios: what the data model must do. With `code`, code marks it from the counts (ADR

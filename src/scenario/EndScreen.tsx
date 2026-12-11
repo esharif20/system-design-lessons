@@ -1,3 +1,4 @@
+import { SignalsPanel } from "./SignalsPanel";
 import type { DataModel, GradeResponse } from "@/src/contracts";
 import { conceptIn } from "@/src/explainer/links";
 import { RevisitLink } from "@/src/explainer/Revisit";
@@ -17,6 +18,7 @@ export function EndScreen({ grade, bestReferenceId, nodeLabel, scenario, dataMod
   const s = structureStars(grade.code, bestReferenceId);
   return (
     <div className="space-y-6">
+      <SignalsPanel grade={grade} />
       <section aria-labelledby="structure">
         <h2 id="structure" className="font-[family-name:var(--font-display)] text-[1.625rem] font-normal leading-tight tracking-[-0.015em]">Structure</h2>
         <p className="mt-1 text-xs text-neutral-500">

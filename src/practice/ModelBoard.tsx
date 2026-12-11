@@ -25,7 +25,7 @@ import { ExplainBack, StuckButton } from "./Tutor";
 import { EntityPanel, StorePanel } from "./workspace/EntityPanel";
 import { frameFor, LeanBoard, NextProblem, PhoneAdd } from "./workspace/parts";
 import { COUNTS_CASE, countChips } from "./workspace/requirements";
-import { nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
+import { interviewerAsks, nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
 import { PhoneRunBar, RunBar } from "./workspace/RunBar";
 import { RunsList } from "./workspace/RunsList";
 import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
@@ -145,7 +145,7 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
       phoneBar={<PhoneRunBar chips={chips} onRun={run} busy={false} ran={!!feedback} disabled={!model.model} label={feedback ? "Check again" : "Check"} why="Put an entity in a database first: select a card, then choose where it is kept." />}
       resultEmpty="Check your data model to see what each operation costs."
       drawer={f ? (
-        <ResultsDrawer passed={f.passed} title={f.title ?? "A data model of your own"} next={nextAction(f)} terms={terms}>
+        <ResultsDrawer passed={f.passed} title={f.title ?? "A data model of your own"} next={nextAction(f)} asks={interviewerAsks(f)} terms={terms}>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <ApproachCard feedback={f} unchanged={false} terms={terms} />
             <div className="overflow-x-auto"><LiveCounts model={model.model} scenario={problem} warnings={model.warnings} /></div>

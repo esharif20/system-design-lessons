@@ -34,7 +34,7 @@ import { NodePanel } from "./workspace/NodePanel";
 import { Race, type RunRace } from "./workspace/Race";
 import { racePoint } from "./workspace/racePoints";
 import { chipStates, requirementChips } from "./workspace/requirements";
-import { nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
+import { interviewerAsks, nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
 import { PhoneRunBar, RunBar } from "./workspace/RunBar";
 import { RunsList } from "./workspace/RunsList";
 import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
@@ -292,6 +292,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
       passed={f.passed}
       title={f.title ?? (feedback.unchanged ? "The design you started with" : "A design of your own")}
       next={nextAction(f, label)}
+      asks={interviewerAsks(f, label)}
       bottleneck={top ? `${label(top.id)} at ${Math.round(top.utilisation * 100)}%` : null}
       terms={terms}
       aside={missed && !feedback.unchanged ? <ExplainBack key={`missed-${runCount}`} problemId={problem.id} trigger="prediction_missed" design={{ graph: feedback.graph }} values={values} prediction={{ op: feedback.guess!.op, p99Ms: feedback.guess!.guess!.p99Ms }} terms={terms} /> : undefined}

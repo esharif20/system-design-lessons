@@ -81,27 +81,32 @@
     {
       "id": "r_locality",
       "check": "The answer keeps each profile's own lists (positions, schools, recommendations) together and says why: a profile is read whole.",
-      "guide": "A pass names locality, one read for the profile, or the tree shape of the profile's own data."
+      "guide": "A pass names locality, one read for the profile, or the tree shape of the profile's own data.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_ids",
       "check": "The answer keeps organisations, schools, regions and authors once, referred to by id, and says why.",
-      "guide": "A pass gives a reason: one place to update, no copies that disagree, or consistent names in drop-downs."
+      "guide": "A pass gives a reason: one place to update, no copies that disagree, or consistent names in drop-downs.",
+      "signal": "compares_options"
     },
     {
       "id": "r_growth",
       "check": "The answer expects the data to become more connected as features arrive.",
-      "guide": "A pass points at organisation pages, recommendations or future links as reasons that plain strings will not last."
+      "guide": "A pass points at organisation pages, recommendations or future links as reasons that plain strings will not last.",
+      "signal": "failure_thinking"
     },
     {
       "id": "r_tradeoff",
       "check": "The answer weighs a document model against a relational one for this data.",
-      "guide": "A pass compares the two on at least one concrete point (joins, locality, renames), rather than picking by habit."
+      "guide": "A pass compares the two on at least one concrete point (joins, locality, renames), rather than picking by habit.",
+      "signal": "compares_options"
     },
     {
       "id": "r_hybrid",
       "check": "The answer notes that relational databases can hold JSON, or that document stores can resolve references, so the two can be mixed.",
-      "guide": "A pass mentions JSON columns, a hybrid design or document references resolved by the driver."
+      "guide": "A pass mentions JSON columns, a hybrid design or document references resolved by the driver.",
+      "signal": "compares_options"
     }
   ],
   "requirements": [

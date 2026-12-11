@@ -45,9 +45,9 @@ export const scenarioPublic = ScenarioPublic.parse({
 export const scenarioHidden = ScenarioHidden.parse({
   id: "test-book.1.counter",
   facts: [
-    { id: "traffic", topic: "how much traffic", answer: "About 1,000 views a second at peak.", matters: true },
-    { id: "retention", topic: "how long to keep data", answer: "Keep daily totals for a year.", matters: true },
-    { id: "colour", topic: "visual identity", answer: "The brand colour is teal.", matters: false },
+    { id: "traffic", topic: "how much traffic", answer: "About 1,000 views a second at peak.", matters: true, tag: "scale", assume: "Assume about 1,000 views a second at peak." },
+    { id: "retention", topic: "how long to keep data", answer: "Keep daily totals for a year.", matters: true, tag: "constraint", assume: "Assume daily totals are kept for a year." },
+    { id: "colour", topic: "visual identity", answer: "The brand colour is teal.", matters: false, tag: "functional" },
   ],
   estimateBands: [
     { id: "peak_rps", low: 811, high: 1_237 },
@@ -56,6 +56,11 @@ export const scenarioHidden = ScenarioHidden.parse({
   rubric: [
     { id: "bottleneck", check: "RUBRIC-SECRET names the bottleneck", guide: "RUBRIC-SECRET guide: says the single app server saturates first" },
     { id: "tradeoff", check: "RUBRIC-SECRET weighs a trade-off", guide: "RUBRIC-SECRET guide: batching writes trades freshness for throughput" },
+  ],
+  followUps: [
+    { id: "busy", trigger: { kind: "utilisation", above: 0.01 }, question: "Your {node} reached {util}% in “{case}”. What next?", good: "GOOD-SECRET: add capacity", level: "mid" },
+    { id: "queue", trigger: { kind: "has_node", nodeType: "queue" }, question: "Why a queue?", good: "GOOD-SECRET: lag", level: "senior" },
+    { id: "why", trigger: { kind: "always" }, question: "What would you change at ten times the load?", good: "GOOD-SECRET: shard", level: "senior" },
   ],
 });
 

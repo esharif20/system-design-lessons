@@ -334,4 +334,4 @@ GH-86 later (deferred 11 Dec 2026, Lead): PR1 play-counter, PR3 write-heavy-inge
 GH-88 (lane labs, 11 Dec 2026): LSM engine lab (src/labs/lsm.ts) ships PR3 write-heavy-ingest, PR4 absent-keys, PR10 compaction-tail. Still later: PR1 play-counter (a hash-indexed log, not an LSM-tree: the engine would show the wrong structure), PR9 session-store (in-memory: nothing for this engine to count), PR7 fruit-or-candy (column store), PR2 part (b).
 Release gate (M12): ch2 cite 0 failing (story lane, 11 Dec). ch3 cite after the ch3 story pass.
 GH-87 (lane pw): src/contracts/scenario.ts (ScenarioHidden facts tag/assume, followUps), content/ddia-1e/ch0{1,2}/scenarios/**, src/scenario/** clarify/reason/review steps, src/practice/workspace/** drawer follow-up. Story lane must not touch scenarios/.
-Release gate (M12): GH-87 scenario text needs cite --chapter 1 and 2 (0 failing) before release.
+GH-87 cite ch1 329/0, ch2 298/0 (Lead, 11 Dec).
