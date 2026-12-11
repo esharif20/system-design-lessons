@@ -33,7 +33,7 @@ lane story: GH-81 (pilot; then ch1 rest, ch2, ch3 after owner/Neon review)
 lane lab: GH-82 (spike)
 lane pw: GH-83 (done), reader layout (done), Neon practice fixes, GH-87
 lane pi: GH-84 GH-85 (done)
-lane labs: GH-86
+lane labs: GH-86 (done) GH-88
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
