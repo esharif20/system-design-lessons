@@ -1,7 +1,7 @@
 // GH-97: A beside B on the same seed, and a sweep over the flip fact's number to the flip point.
 // Runs go through `run`, so the page uses the sim worker and tests call the simulator directly.
 // None of this touches the grade or the attempt record: it is practice on the learner's own board.
-import type { DesignGraph, Pair, SimResult, TestCase } from "@/src/contracts";
+import type { ComponentType, DesignGraph, Pair, SimResult, TestCase } from "@/src/contracts";
 import { checkLine } from "./doc";
 import { applyPatch, opRate, scaleLoad, scaleOp, type Patched } from "./patch";
 
@@ -132,18 +132,16 @@ export type Break = {
   points: LoadPoint[]; // every run made, by load
 };
 
+// A queue past 100% busy delays only the work behind it, so it and its workers can go first only
+// where queue lag is the check that fails.
+export const canGoFirst = (type: ComponentType | undefined, lagFails: boolean) => type !== undefined && type !== "client" && (lagFails || (type !== "queue" && type !== "worker"));
+
 export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run, chartTo = 0): Promise<Break> {
   const p99Check = (tc: TestCase) => tc.invariants.find((i) => i.kind === "p99_below");
   const charted = cases.find(p99Check) ?? cases[0];
   const check = p99Check(charted);
   const limit = check?.kind === "p99_below" ? { ...(check.op && { op: check.op }), ms: check.ms } : null;
-  // A queue takes its backlog in its stride: past 100% busy it delays only the work behind it, so it
-  // and its workers go first only when queue lag is the check that fails.
   const typeOf = new Map(graph.nodes.map((n) => [n.id, n.type]));
-  const canFail = (id: string, lag: boolean) => {
-    const t = typeOf.get(id);
-    return t !== undefined && t !== "client" && (lag || (t !== "queue" && t !== "worker"));
-  };
   const seen = new Map<number, LoadPoint>();
   async function pointAt(x: number): Promise<LoadPoint> {
     const known = seen.get(x);
@@ -163,7 +161,7 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
         nodes = r.nodes;
       } else if (!failed) nodes = [...nodes, ...r.nodes];
     }
-    const top = nodes.filter((n) => canFail(n.id, lag)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
+    const top = nodes.filter((n) => canGoFirst(typeOf.get(n.id), lag)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
     const p: LoadPoint = { x, p99Ms, failed, hottest: top && { nodeId: top.id, utilisation: top.utilisation } };
     seen.set(x, p);
     return p;

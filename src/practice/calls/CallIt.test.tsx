@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
@@ -20,6 +21,7 @@ const queued = (g: DesignGraph) => {
   if (!p.ok) throw new Error(p.why);
   return p.graph;
 };
+const appends = (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.type === "database" ? { ...n, profile: "cassandra" } : n)) });
 const times = () => screen.getByLabelText("How many times this load breaks it?") as HTMLInputElement;
 const first = () => screen.getByLabelText("Which part goes first?") as HTMLSelectElement;
 
@@ -75,6 +77,23 @@ describe("breaking point", () => {
     expect(screen.getByText(/A call needs a design that holds/)).toBeTruthy();
   });
 
+  it("offers a queue as the first to fail only where a check judges its lag", () => {
+    const options = () => [...first().options].map((o) => o.value);
+    const view = render(card(queued(cached)));
+    expect(options()).toContain("app");
+    expect(options()).not.toContain("b_queue");
+    const lagged = s.testCases.map((tc) => ({ ...tc, invariants: [...tc.invariants, { id: "lag", kind: "queue_lag_below" as const, ms: 100 }] }));
+    view.rerender(<CallIt graph={queued(cached)} green cases={lagged} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
+    expect(options()).toContain("b_queue");
+  });
+
+  it("writes each call once under Strict Mode", async () => {
+    render(<StrictMode>{card(cached)}</StrictMode>);
+    call("2", "db");
+    await waitFor(() => expect(screen.getByText(/^It broke at/)).toBeTruthy());
+    expect(kept().map((c) => c.kind)).toEqual(["breaking_point", "first_to_fail"]);
+  }, 60_000);
+
   it("unlocks and records nothing when the run itself fails", async () => {
     render(<CallIt graph={cached} green cases={s.testCases} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={() => Promise.reject(new Error("The simulator stopped unexpectedly."))} />);
     call("2", "app");
@@ -95,26 +114,27 @@ describe("smallest fix", () => {
 
   it("rejects a fix that breaks the original case, then scores one that holds both and names the extras", async () => {
     const view = start();
-    view.rerender(card(set(queued(cached), "app", { instances: 2 }), false));
+    view.rerender(card(set(appends(cached), "app", { instances: 2 }), false));
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
     await waitFor(() => expect(screen.getByText("Rejected: it breaks the original load.")).toBeTruthy());
-    expect(kept()).toEqual([]);
+    expect(kept()).toMatchObject([{ kind: "smallest_fix", predicted: 2, actual: 1, score: 0 }]); // a miss counts
     expect(screen.getByRole("button", { name: "Commit this fix" })).toHaveProperty("disabled", true); // the same board again
 
-    view.rerender(card(set(queued(cached), "lb", { instances: 1 }), false));
+    view.rerender(card(set(appends(cached), "lb", { instances: 1 }), false));
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
     await waitFor(() => expect(screen.getByText(/^It holds with/).textContent).toBe("It holds with 2 changes"));
     expect(screen.getByText(/^The reference fix needs/).textContent).toBe("The reference fix needs 1, so yours scores 50%.");
     expect(screen.getByText(/^Extra: Box lb: instances 2 to 1\. It still holds without that one\.$/)).toBeTruthy();
-    expect(kept()).toMatchObject([{ kind: "smallest_fix", predicted: 2, actual: 1, score: 0.5 }]);
+    expect(kept()).toMatchObject([{ score: 0 }, { kind: "smallest_fix", predicted: 2, actual: 1, score: 0.5 }]);
     expect(screen.queryByRole("button", { name: "Commit this fix" })).toBeNull();
-    expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 50% on average\.$/);
+    expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^2 calls so far, scoring 25% on average\.$/);
   }, 60_000);
 
   it("says when the shifted load still fails", async () => {
     start();
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
     await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/failed on “New links arrive ten times as fast”/));
-    expect(kept()).toEqual([]);
+    expect(kept()).toMatchObject([{ kind: "smallest_fix", score: 0 }]);
+    expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 0% on average\.$/);
   }, 60_000);
 });

@@ -7,7 +7,7 @@ import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/sr
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
 import { opRate } from "@/src/slices/patch";
-import { BREAK, breakingPoint, type Break, type FailedCheck, type Run } from "@/src/slices/sweep";
+import { BREAK, breakingPoint, canGoFirst, type Break, type FailedCheck, type Run } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
 import { fixDiff, markFix, type FixVerdict, type Shift } from "./fix";
@@ -21,9 +21,10 @@ type Props = {
   problemId: string;
   variant: number;
   labelOf: (nodeId: string) => string;
+  onBoard?: () => void; // phones: the board is on another tab
   run?: Run; // tests pass the simulator; the page uses the worker
 };
-type Claim = { kind: CallKind; predicted: number | string; actual: number | string };
+type Claim = { kind: CallKind; predicted: number | string; actual: number | string; missed?: boolean }; // missed: scores 0 whatever the numbers
 type Mode = "break" | "fix";
 
 const store = () => {
@@ -43,6 +44,9 @@ const hashOf = (g: DesignGraph) => {
 };
 const missed = (c: FailedCheck) => `“${c.label}” failed on “${c.caseLabel}”`;
 const why = (e: unknown) => (e instanceof Error ? e.message : "The run failed.");
+
+// The verdict and its chart land below the form; bring them up as they appear.
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "start" });
 
 function Calibration({ calls }: { calls: readonly Call[] }) {
   const { n, meanScore, bias } = calibration(calls);
@@ -64,7 +68,8 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   const [locked, setLocked] = useState<{ times: number; first: string; hash: string; names: Record<string, string> } | null>(null);
   const [found, setFound] = useState<Break | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const parts = graph.nodes.filter((n) => n.type !== "client");
+  const lagJudged = cases.some((tc) => tc.invariants.some((i) => i.kind === "queue_lag_below"));
+  const parts = graph.nodes.filter((n) => canGoFirst(n.type, lagJudged)); // only parts that can be the answer
   const n = Number(times);
   const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && parts.some((p) => p.id === first);
 
@@ -124,7 +129,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
         {locked && !found && <p className="t-ui text-muted">Locked in. Raising the load until something fails.</p>}
         {locked && found && (
           <>
-            <div className="grid gap-2">
+            <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
               <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}.`}</p>
               {hot && found.at !== null && (
@@ -146,7 +151,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   );
 }
 
-function FixCall({ graph, green, cases, shift, labelOf, run, record, calls }: PartProps) {
+function FixCall({ graph, green, cases, shift, labelOf, onBoard, run, record, calls }: PartProps) {
   const [from, setFrom] = useState<DesignGraph | null>(null); // the board that held, before the fix
   const [busy, setBusy] = useState(false);
   const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string } | null>(null);
@@ -165,7 +170,8 @@ function FixCall({ graph, green, cases, shift, labelOf, run, record, calls }: Pa
     try {
       const v = await markFix(from, graph, cases, shift, run, labelOf);
       setVerdict({ v, hash });
-      if (v.ok) record([{ kind: "smallest_fix", predicted: v.changes.length, actual: shift.referenceDiff }]);
+      // A rejected fix was a call too: left out, the score would count only the last try.
+      record([{ kind: "smallest_fix", predicted: v.changes.length, actual: shift.referenceDiff, missed: !v.ok }]);
     } catch (err) {
       setError(why(err));
     } finally {
@@ -183,7 +189,7 @@ function FixCall({ graph, green, cases, shift, labelOf, run, record, calls }: Pa
       <div className="grid gap-1">
         <p className="t-ui font-semibold">{shift.label}</p>
         <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second. Change as little as you can so your design holds this load and the one it already held.</p>
-        <p className="t-caption">Each box added or removed and each setting changed counts as one. Arrows are free.</p>
+        <p className="t-caption">Each box added or removed and each setting changed counts as one. Arrows are free. A queue you add has to keep up with what arrives.</p>
       </div>
       {!from && (green
         ? <button type="button" onClick={() => setFrom(graph)} className={primary("md")}>Start from this board</button>
@@ -194,16 +200,20 @@ function FixCall({ graph, green, cases, shift, labelOf, run, record, calls }: Pa
             <p className="t-label">{changes.length === 0 ? "No changes yet. Edit the board, then commit." : <><span className="num">{changes.length}</span> {changes.length === 1 ? "change" : "changes"} so far</>}</p>
             {changes.length > 0 && <ul className="t-caption mt-1 grid gap-0.5">{changes.map((c, i) => <li key={i}>{c.text}</li>)}</ul>}
           </div>
+          {onBoard && <button type="button" onClick={onBoard} className="min-h-11 rounded-lg border border-grid-major text-sm font-semibold hover:border-ink lg:hidden">Go to the board</button>}
           <button type="button" onClick={commit} disabled={busy || tried} className={primary("md")}>{busy ? "Running both loads" : "Commit this fix"}</button>
         </div>
       )}
       {error && <p role="alert" className="t-ui text-bad">{error}</p>}
       <div aria-live="polite" className="grid gap-4">
         {v && !v.ok && (
+          <>
           <div className="grid gap-1">
             <p className="t-ui"><span className="font-semibold text-bad">{v.broke === "original" ? "Rejected: it breaks the original load." : "Not fixed yet."}</span> {missed(v.check)}.</p>
-            <p className="t-caption">Not scored. Change the board and commit again.</p>
+            <p className="t-caption">This try scores <span className="num">0%</span>. Change the board and commit again.</p>
           </div>
+          <Calibration calls={calls} />
+          </>
         )}
         {v?.ok && (
           <>
@@ -212,7 +222,7 @@ function FixCall({ graph, green, cases, shift, labelOf, run, record, calls }: Pa
               <p className="t-ui">The reference fix needs <span className="num">{shift.referenceDiff}</span>, so yours scores <span className="num">{pct(scoreCall("smallest_fix", v.changes.length, shift.referenceDiff))}</span>.</p>
               {v.changes.length > 0 && <ul className="t-caption grid gap-0.5">{v.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
               {v.changes.length > shift.referenceDiff && (
-                <p className="t-ui">{v.spare.length > 0 ? <>Extra: {v.spare.join("; ")}. It still holds without {v.spare.length === 1 ? "that one" : "any one of those"}.</> : "No single setting here can be put back. A smaller fix takes a different approach."}</p>
+                <p className="t-ui">{v.spare.length > 0 ? <>Extra: {v.spare.join("; ")}. It still holds without {v.spare.length === 1 ? "that one" : "any one of those"}.</> : "None of these can be dropped on its own. A smaller fix takes a different approach."}</p>
               )}
             </div>
             <Calibration calls={calls} />
@@ -241,13 +251,15 @@ export function CallIt({ problemId, variant, run, ...rest }: Props) {
 
   function record(claims: Claim[]) {
     const at = new Date().toISOString();
-    const made = claims.map((c) => ({ ...c, id: `${problemId}:${c.kind}:${at}`, problemId, variant, seed: rest.cases[0].seed, score: scoreCall(c.kind, c.predicted, c.actual), at }));
+    const made = claims.map(({ missed: zero, ...c }) => ({ ...c, id: `${problemId}:${c.kind}:${at}`, problemId, variant, seed: rest.cases[0].seed, score: zero ? 0 : scoreCall(c.kind, c.predicted, c.actual), at }));
     const s = store();
-    setCalls((old) => (s ? recordCalls(s, made) : [...old, ...made]));
+    // Written here, not in a state updater: Strict Mode runs those twice.
+    if (s) setCalls(recordCalls(s, made));
+    else setCalls((old) => [...old, ...made]);
   }
   const part = { ...rest, run: runner, record, calls };
   return (
-    <section aria-labelledby="call-title" className="grid gap-4 rounded-[10px] border border-grid-major bg-paper p-4">
+    <section aria-labelledby="call-title" className="grid gap-4">
       <header>
         <h2 id="call-title" className="t-title">Call it</h2>
         <p className="t-caption">Commit to a claim about your design, then the simulator marks it. Calls stay in this browser.</p>

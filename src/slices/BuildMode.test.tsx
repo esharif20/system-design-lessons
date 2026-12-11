@@ -13,9 +13,9 @@ let setBoard: (g: DesignGraph) => void = () => {};
 vi.mock("@/src/scenario/BoardScreen", async () => {
   const { useEffect } = await import("react");
   return {
-    BoardScreen: ({ port, foldDetails }: { foldDetails: number; port: { onGraph?: (g: DesignGraph, l: (id: string) => string) => void } }) => {
+    BoardScreen: ({ port, foldDetails, refit }: { foldDetails: number; refit: number; port: { onGraph?: (g: DesignGraph, l: (id: string) => string) => void } }) => {
       useEffect(() => { setBoard = (g) => port.onGraph?.(g, (id) => id); }, [port]);
-      return <div data-testid="board" data-fold={foldDetails} />;
+      return <div data-testid="board" data-fold={foldDetails} data-refit={refit} />;
     },
   };
 });
@@ -73,11 +73,30 @@ describe("Call it", () => {
     act(() => setBoard(board("cache-aside")));
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Call it" }).length).toBeGreaterThan(0));
+    expect(screen.queryByRole("tab", { name: "Call" })).toBeNull();
+    const refits = Number(screen.getByTestId("board").getAttribute("data-refit"));
     fireEvent.click(screen.getAllByRole("button", { name: "Call it" })[0]);
+    const call = document.getElementById("call-it")!;
+    const doc = document.getElementById("design-doc")!;
+    // Wide: the call stands in the doc's column, so it never lies over the board; results fold away.
+    expect(call.className).not.toMatch(/fixed|absolute/);
+    expect(call.className).toMatch(/^flex /); // shown at every width while its tab is picked
+    expect(doc.className).toMatch(/lg:hidden/);
+    expect(document.getElementById("results-tray")!.hidden).toBe(true);
+    expect(Number(screen.getByTestId("board").getAttribute("data-refit"))).toBeGreaterThan(refits);
+    // Phone: the call is a tab of its own, and the fix sends you to the board and back.
+    const tab = (name: string | RegExp) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
+    expect(tab("Call")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
     fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
-    fireEvent.click(within(document.getElementById("call-it")!).getByRole("button", { name: "Close" }));
-    expect(document.getElementById("call-it")!.hidden).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Go to the board" }));
+    expect(tab("Board")).toBe("true");
+    expect(call.className).toMatch(/(^| )hidden lg:flex/);
+    // Put away and opened again, the fix is still under way.
+    fireEvent.click(within(call).getByRole("button", { name: "Close" }));
+    expect(call.className).not.toMatch(/flex /);
+    expect(doc.className).toMatch(/lg:flex/);
+    expect(screen.queryByRole("tab", { name: "Call" })).toBeNull();
     const base = board("cache-aside");
     act(() => setBoard({ ...base, nodes: base.nodes.map((n) => (n.id === "db" ? { ...n, params: { shards: 2 } } : n)) }));
     fireEvent.click(screen.getAllByRole("button", { name: "Call it" })[0]);
