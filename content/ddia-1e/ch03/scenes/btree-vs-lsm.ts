@@ -15,6 +15,7 @@ export const compareMetrics = (): Metrics => ({
   "b.copies": 2,
   "l.bytes": UPDATE * 2, // log record plus its share of the memtable flush
   "l.later": UPDATE * (2 + REWRITES), // after compaction has rewritten it
+  "l.one": UPDATE * 3, // after the first merge
   rewrites: REWRITES,
   "share.small": 0.1, // compaction's share of write bandwidth, small database (example)
   "share.big": 0.6, // and once the database has grown (example)
@@ -26,7 +27,7 @@ const entities: Entity[] = [
     explain: { line: "The same small update sent to both engines", why: ["It changes about 100 bytes of one record (our example)."], ours: true } },
   { id: "bwal", kind: "cells", variant: "log", cells: 4, at: onScreen(70, -90, 4.2, 1.2), label: "B-tree: write-ahead log", priority: 5,
     explain: { line: "The B-tree's log, written before the page", why: ["Every change is written here first, then to its page."], ref: SEC.LSM_GOOD } },
-  { id: "bpage", kind: "cells", variant: "page", cells: 5, at: onScreen(70, 90, 5.2, 1.2), label: "B-tree: 4 KB page", priority: 5,
+  { id: "bpage", kind: "cells", variant: "page", cells: 5, at: onScreen(70, 190, 5.2, 1.2), label: "B-tree: 4 KB page", priority: 5,
     explain: { line: "The whole page is written back for a small change", why: ["Even a few changed bytes cost a full page write.", "Some engines write the page twice, to survive a power failure mid-write."], ref: SEC.LSM_GOOD } },
   { id: "lwal", kind: "cells", variant: "log", cells: 4, at: onScreen(70, -130, 4.2, 1.2), label: "LSM: log", priority: 5,
     explain: { line: "The LSM engine's log of recent writes", why: ["It is appended to sequentially, never overwritten."], ref: SEC.SSTABLES } },
@@ -108,16 +109,47 @@ export const compare: SceneSpec = {
       name: "Rewrites",
       title: "Compaction writes the same bytes again",
       tag: "problem",
-      show: [...B, ...L],
+      show: L,
       camera: { focus: L },
-      panes: [
-        btreePane(),
-        lsmPane({ links: { "c-sst": "active" }, flows: [{ link: "c-sst", op: "write", rate: "rps" }], cells: { lwal: { n: 0 }, sst: { n: 5, lit: [1, 2, 3] } }, tags: { sst: "rewritten {rewrites} times (example)" } }),
-      ],
+      // One engine on the stage: this step follows a single LSM update through its rewrites.
+      links: { "w-lwal": "idle", "c-sst": "active" },
+      flows: [{ link: "c-sst", op: "write", rate: "rps" }],
+      cells: { lwal: { n: 1 }, sst: { n: 5, lit: [1, 2, 3] } },
+      tags: { sst: "rewritten {rewrites} times (example)", writes: "one {update} B update (example)" },
       chips: [
-        { id: "b", label: "B-tree bytes written (example)", metric: "b.bytes", format: "int" },
-        { id: "l", label: "LSM bytes, after compaction (example)", metric: "l.later", format: "int" },
+        { id: "l", label: "LSM bytes, after compaction (example)", metric: "l.later", format: "int", level: "warn" },
+        { id: "b", label: "B-tree bytes, for comparison (example)", metric: "b.bytes", format: "int" },
       ],
+      whatIf: {
+        label: "Follow one update",
+        base: "After 3 merges",
+        options: [
+          {
+            id: "fresh",
+            label: "Just written",
+            note: "The log record and the memtable flush: {l.bytes} bytes on disk so far for a {update}-byte update (example).",
+            show: L,
+            links: { "w-lwal": "active", "w-sst": "active" },
+            flows: [{ link: "w-lwal", op: "write", rate: "rps" }, { link: "w-sst", op: "write", rate: "rps" }],
+            cells: { lwal: { n: 1, lit: [0] }, sst: { n: 1, lit: [0] } },
+            tags: { sst: "flushed once" },
+            chips: [{ id: "l", label: "LSM bytes so far (example)", metric: "l.bytes", format: "int" }],
+            ref: SEC.LSM_GOOD,
+          },
+          {
+            id: "one",
+            label: "After 1 merge",
+            note: "Compaction merges that SSTable with others and writes the record out again: {l.one} bytes so far (example).",
+            show: L,
+            links: { "c-sst": "active" },
+            flows: [{ link: "c-sst", op: "write", rate: "rps" }],
+            cells: { lwal: { n: 1 }, sst: { n: 3, lit: [1] } },
+            tags: { sst: "rewritten once" },
+            chips: [{ id: "l", label: "LSM bytes so far (example)", metric: "l.one", format: "int" }],
+            ref: SEC.LSM_GOOD,
+          },
+        ],
+      },
       body: [
         "Over the data's lifetime, compaction and merging rewrite the LSM-tree's record several more times.",
         "One database write becoming many disk writes is **write amplification**.",
@@ -133,12 +165,11 @@ export const compare: SceneSpec = {
       name: "Where LSM wins",
       title: "Where LSM-trees win",
       tag: "insight",
-      show: [...B, ...L],
-      camera: { focus: L },
-      panes: [
-        btreePane({ cells: { bwal: { n: 1 }, bpage: { n: 3 } }, tags: { bpage: "space left empty" } }),
-        lsmPane({ cells: { lwal: { n: 1 }, sst: { n: 5 } }, tags: { sst: "dense, compressed" } }),
-      ],
+      show: ["bpage", "sst"],
+      camera: { focus: ["bpage", "sst"] },
+      // The two files side by side, no traffic: what each leaves on disk.
+      cells: { bpage: { n: 3 }, sst: { n: 5, lit: [0, 1, 2, 3, 4] } },
+      tags: { bpage: "split page: space left empty", sst: "dense, compressed" },
       whatIf: {
         label: "The disk underneath",
         base: "Spinning disk",
@@ -200,12 +231,29 @@ export const compare: SceneSpec = {
       name: "One place per key",
       title: "A B-tree keeps each key in one place",
       tag: "recap",
-      show: [...B, ...L],
-      camera: { focus: B },
-      panes: [
-        btreePane({ links: {}, flows: [], cells: { bwal: { n: 1 }, bpage: { lit: [2] } }, tags: { bpage: "key in one page" } }),
-        lsmPane({ links: {}, flows: [], cells: { lwal: { n: 1, lit: [0] }, sst: { n: 5, lit: [1, 3] } }, tags: { sst: "copies in several files" } }),
-      ],
+      show: ["writes", "bpage"],
+      camera: { focus: ["writes", "bpage"] },
+      // Two transactions want the same key: in a B-tree the lock has one place to attach.
+      links: { "w-bpage": "active" },
+      flows: [{ link: "w-bpage", op: "write", rate: "rps" }],
+      cells: { bpage: { lit: [2] } },
+      tags: { writes: "two transactions, one key", bpage: "lock on the key's one place" },
+      whatIf: {
+        label: "The same key in",
+        base: "B-tree",
+        options: [{
+          id: "lsm",
+          label: "LSM-tree",
+          note: "The key has copies in the log and in more than one SSTable, so there is no single place in the index to attach a lock to.",
+          show: ["writes", "lwal", "sst"],
+          links: {},
+          flows: [],
+          cells: { lwal: { n: 1, lit: [0] }, sst: { n: 5, lit: [1, 3] } },
+          tags: { sst: "copies in several files" },
+          chips: [],
+          ref: SEC.LSM_BAD,
+        }],
+      },
       body: [
         "An LSM engine may hold copies of a key in several segments, while a B-tree holds it in exactly one place.",
         "That suits strong transactions: many relational databases lock ranges of keys, and those locks attach straight to the tree.",
