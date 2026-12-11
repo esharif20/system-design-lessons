@@ -8,6 +8,7 @@ import { LsmLab } from "./LsmLab";
 import type { Explained } from "@/src/labs/pg";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
 import { CacheLab } from "./CacheLab";
+import { DesignRunSection } from "./DesignRunCard";
 import { PgLab, type PgQuery } from "./PgLab";
 import { QueueLab } from "./QueueLab";
 import type { CacheRun } from "./useCacheRun";
@@ -44,13 +45,14 @@ function useSolved() {
   return { solved, mark };
 }
 
-// Four labs, one open at a time: a card says in one sentence what you will learn. The open lab is
+// Five labs, one open at a time: a card says in one sentence what you will learn. The open lab is
 // kept in the URL's hash, so a link or the back button lands on it.
 export const LABS = [
   { id: "caches", title: "Caches", learn: "How big a cache must be for most reads to skip the database, and which keys it should throw out." },
   { id: "indexes", title: "Indexes", learn: "Why one index turns a read of the whole table into a read of a few pages, and when Postgres ignores it." },
   { id: "storage", title: "Storage engines", learn: "What an LSM-tree costs for its fast writes: bytes rewritten by merges, and disk reads for every get." },
   { id: "queues", title: "Queues", learn: "How far consumers fall behind when one dies or a key runs hot, and what a poison message does to a partition." },
+  { id: "design", title: "Your design", learn: "Your whole drawing on real engines: what your cache really answers, how far your queue falls behind, what reaches your database." },
 ] as const;
 type LabId = (typeof LABS)[number]["id"];
 const isLab = (h: string): h is LabId => LABS.some((l) => l.id === h);
@@ -94,6 +96,7 @@ export function LabsIndex() {
       {open === "caches" && <CacheSection solved={solved} mark={mark} />}
       {open === "indexes" && <PgSection solved={solved} mark={mark} />}
       {open === "storage" && <LsmSection solved={solved} mark={mark} />}
+      {open === "design" && <DesignRunSection />}
       {open === "queues" && (
         <section aria-labelledby="queue-lab" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <div>

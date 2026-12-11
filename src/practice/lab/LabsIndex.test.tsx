@@ -70,3 +70,12 @@ it("opens the queue lab from its card", () => {
   expect(screen.getByRole("heading", { name: "Queues and consumers" })).toBeTruthy();
   expect(screen.queryByRole("region", { name: "Cache lab" })).toBeNull();
 });
+
+it("has a Your design card that links to practice boards with Run for real (GH-92)", () => {
+  render(<LabsIndex />);
+  fireEvent.click(screen.getByRole("button", { name: /Your design/ }));
+  const section = screen.getByRole("region", { name: "Your design" });
+  const links = within(section).getAllByRole("link").map((a) => a.getAttribute("href"));
+  expect(links).toEqual(["/practice/one-database-melts", "/practice/cache-goes-down", "/practice/burst-you-cannot-absorb", "/practice"]);
+  expect(section.textContent).toContain("Run for real");
+});
