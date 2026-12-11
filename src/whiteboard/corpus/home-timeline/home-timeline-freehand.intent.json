@@ -1,0 +1,143 @@
+{
+  "scenario": "ddia-1e.1.home-timeline",
+  "style": "freehand",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "7cF4kPtNMg2rD4w6AnSTI",
+      "type": "client",
+      "label": "Users",
+      "params": {}
+    },
+    {
+      "elementId": "IQHISngDcYbfmTXkHOeN5",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "0kAjRdvyXQoqgp4jHralH",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 20
+      }
+    },
+    {
+      "elementId": "HhB_6mqfRjiadVnk1LRVD",
+      "type": "cache",
+      "label": "Timeline cache",
+      "params": {
+        "instances": 6
+      }
+    },
+    {
+      "elementId": "pkuzkG5OzGvKfP9S_0gJu",
+      "type": "database",
+      "label": "Tweets DB",
+      "params": {
+        "shards": 8
+      }
+    },
+    {
+      "elementId": "pcwKCX0HYaCcplNED9Ycq",
+      "type": "queue",
+      "label": "Fan-out queue",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "7cF4kPtNMg2rD4w6AnSTI",
+      "to": "IQHISngDcYbfmTXkHOeN5",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Wl8aminGdUstgnJgCrmh8"
+      ]
+    },
+    {
+      "from": "IQHISngDcYbfmTXkHOeN5",
+      "to": "0kAjRdvyXQoqgp4jHralH",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "ahHOQIga2kjqs8EUgY2v_"
+      ]
+    },
+    {
+      "from": "0kAjRdvyXQoqgp4jHralH",
+      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "fanout": 2,
+      "elementIds": [
+        "uWBXqDUd6dnC6Ek3BJWVy"
+      ]
+    },
+    {
+      "from": "0kAjRdvyXQoqgp4jHralH",
+      "to": "pkuzkG5OzGvKfP9S_0gJu",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "missOf": "HhB_6mqfRjiadVnk1LRVD",
+      "elementIds": [
+        "MH8S5wMjUBVBCIkCAyvOO"
+      ]
+    },
+    {
+      "from": "0kAjRdvyXQoqgp4jHralH",
+      "to": "pkuzkG5OzGvKfP9S_0gJu",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "B8BQctvq_3BxWk-281m5V"
+      ]
+    },
+    {
+      "from": "0kAjRdvyXQoqgp4jHralH",
+      "to": "pcwKCX0HYaCcplNED9Ycq",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "eogwjb1iD3mCdLGkWENOi"
+      ]
+    },
+    {
+      "from": "pcwKCX0HYaCcplNED9Ycq",
+      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "ops": [
+        "post_tweet"
+      ],
+      "async": false,
+      "fanout": 30,
+      "elementIds": [
+        "vj1ISvRvfA5qd2v5VSW6D"
+      ]
+    },
+    {
+      "from": "pcwKCX0HYaCcplNED9Ycq",
+      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "ops": [
+        "celebrity_post"
+      ],
+      "async": false,
+      "fanout": 1,
+      "elementIds": [
+        "Ju2u1EdMUYMCHdxuXnRy0"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "The hybrid design as plain boxes: the read fan-out of 2 is not drawn, only \"get timeline\"."
+}

@@ -1,0 +1,106 @@
+{
+  "scenario": "cache-goes-down",
+  "style": "messy",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "ewKoh8RVVLxLXRB9HSlhY",
+      "type": "client",
+      "label": "readers",
+      "params": {}
+    },
+    {
+      "elementId": "dU6DZEr7T3rLAmVNAPq3C",
+      "type": "load_balancer",
+      "label": "lb",
+      "params": {}
+    },
+    {
+      "elementId": "z4cb1Au7gA3FVPwrXVZAg",
+      "type": "app_server",
+      "label": "web",
+      "params": {}
+    },
+    {
+      "elementId": "PGcJ6_4wHuva-MAqSt6By",
+      "type": "cache",
+      "label": "redis",
+      "params": {}
+    },
+    {
+      "elementId": "ODBpV4c4qb1sA5qIPYJE0",
+      "type": "database",
+      "label": "mysql",
+      "params": {
+        "replicas": 4
+      },
+      "copies": [
+        "sa7zcS2i67sn7tjtSWTpy",
+        "bm9XGnt5J6vzD89xk-cF6",
+        "oBSJotTCM0Ziluu-sCMV4"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "ewKoh8RVVLxLXRB9HSlhY",
+      "to": "dU6DZEr7T3rLAmVNAPq3C",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "4fBU4lxhGkKRZtBhGk7Bj"
+      ]
+    },
+    {
+      "from": "dU6DZEr7T3rLAmVNAPq3C",
+      "to": "z4cb1Au7gA3FVPwrXVZAg",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Vc8tLhtu3rQHlnAczNUBe"
+      ]
+    },
+    {
+      "from": "z4cb1Au7gA3FVPwrXVZAg",
+      "to": "PGcJ6_4wHuva-MAqSt6By",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "elementIds": [
+        "Ia1ztbmTzmgIX-Jon0cW0"
+      ]
+    },
+    {
+      "from": "z4cb1Au7gA3FVPwrXVZAg",
+      "to": "ODBpV4c4qb1sA5qIPYJE0",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "missOf": "PGcJ6_4wHuva-MAqSt6By",
+      "elementIds": [
+        "b8sv2oHEx9263SEVb2Aqc"
+      ]
+    },
+    {
+      "from": "z4cb1Au7gA3FVPwrXVZAg",
+      "to": "ODBpV4c4qb1sA5qIPYJE0",
+      "ops": [
+        "save_comment"
+      ],
+      "async": false,
+      "elementIds": [
+        "YQ98VFvRA_xm1ojPtpDOF"
+      ]
+    }
+  ],
+  "ignore": [
+    "z3tjJgFuquHwBHiBBh4tI",
+    "7QcRzeUUUGzNJ3QQwQKeA",
+    "lZAnUqks4T1Wth0SIJU5R",
+    "iebxLySDzGWVWRB7QMwi4",
+    "yaCze0BL5OHEtjP-Xa3Li"
+  ],
+  "why": "Replicas as four stacked copies; the fallback read drawn as a line and explained by a legend; a hit arrow drawn back from the cache. Drawn on the one-database-melts board: cache-goes-down's own page has no board to draw on."
+}

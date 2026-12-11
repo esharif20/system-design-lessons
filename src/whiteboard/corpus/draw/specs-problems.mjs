@@ -9,6 +9,8 @@ const chain = [
   { from: 'client', to: 'lb', via: ['a1'] },
   { from: 'lb', to: 'app', via: ['a2'] },
 ];
+// cache-goes-down's own page is a prediction question with a read-only board (Lead, 11 Dec 2026).
+const ON_ODM = "Drawn on the one-database-melts board: cache-goes-down's own page has no board to draw on.";
 const place = (pos) => Object.entries(pos).map(([key, at]) => ({ k: 'place', key, at }));
 
 export const specs = [
@@ -110,16 +112,27 @@ export const specs = [
 
   // ---------------- cache goes down ----------------
   mk('cache-goes-down-kit', CGD, 'kit', {
-    start: { client: 'Readers', lb: 'Load balancer', app: 'App servers', cache: 'Article cache', db: 'Articles database' },
-    startEdges: { a1: 'e_client_lb', a2: 'e_lb_app', a3: 'e_app_cache', a4: 'e_app_db_miss', a5: 'e_app_db_write' },
-    ops: [{ k: 'params', key: 'db', params: { Replicas: 4 } }],
+    board: ODM,
+    clear: true,
+    ops: [
+      { k: 'kit', key: 'client', type: 'client', at: [160, 400], label: 'Readers' },
+      { k: 'kit', key: 'lb', type: 'load_balancer', at: [440, 400], params: { Instances: 2 } },
+      { k: 'kit', key: 'app', type: 'app_server', at: [720, 400], label: 'App servers', params: { Instances: 4, 'Workers per instance': 8 } },
+      { k: 'kit', key: 'cache', type: 'cache', at: [1080, 200], label: 'Article cache', params: { Instances: 2, 'Hit rate': 0.9 } },
+      { k: 'kit', key: 'db', type: 'database', at: [1080, 620], label: 'Articles database', params: { 'Workers per instance': 1, Replicas: 4 } },
+      { k: 'arrow', key: 'a1', from: 'client', to: 'lb' },
+      { k: 'arrow', key: 'a2', from: 'lb', to: 'app' },
+      { k: 'arrow', key: 'a3', from: 'app', to: 'cache', label: 'read article' },
+      { k: 'arrow', key: 'a4', from: 'app', to: 'db', label: 'miss', offset: [-30, 0] },
+      { k: 'arrow', key: 'a5', from: 'app', to: 'db', label: 'save comment', offset: [30, 0] },
+    ],
     intent: {
       nodes: [
         { key: 'client', type: 'client', label: 'Readers' },
         { key: 'lb', type: 'load_balancer', label: 'Load balancer', params: { instances: 2 } },
-        { key: 'app', type: 'app_server', label: 'App servers', params: { instances: 4, concurrency: 8, serviceMs: 4 } },
-        { key: 'cache', type: 'cache', label: 'Article cache', params: { hitRate: 0.9, serviceMs: 0.5, instances: 2 } },
-        { key: 'db', type: 'database', label: 'Articles database', params: { concurrency: 1, serviceMs: 2, replicas: 4 } },
+        { key: 'app', type: 'app_server', label: 'App servers', params: { instances: 4, concurrency: 8 } },
+        { key: 'cache', type: 'cache', label: 'Article cache', params: { instances: 2, hitRate: 0.9 } },
+        { key: 'db', type: 'database', label: 'Articles database', params: { concurrency: 1, replicas: 4 } },
       ],
       edges: [
         ...chain,
@@ -127,10 +140,11 @@ export const specs = [
         { from: 'app', to: 'db', ops: ['read_article'], missOf: 'cache', via: ['a4'] },
         { from: 'app', to: 'db', ops: ['save_comment'], via: ['a5'] },
       ],
-      why: 'Give the database room for every read with four replicas, so a cache restart only slows the misses.',
+      why: 'Give the database room for every read with four replicas, so a cache restart only slows the misses. ' + ON_ODM,
     },
   }),
   mk('cache-goes-down-freehand', CGD, 'freehand', {
+    board: ODM,
     clear: true,
     ops: [
       { k: 'rect', key: 'client', at: [80, 380, 150, 80], label: 'Readers' },
@@ -158,10 +172,11 @@ export const specs = [
         { from: 'app', to: 'db', ops: ['read_article'], missOf: 'cache', via: ['a4'] },
         { from: 'app', to: 'db', ops: ['save_comment'], via: ['a5'] },
       ],
-      why: 'Cache-aside kept, the database split three ways so it can take every read while the cache is down.',
+      why: 'Cache-aside kept, the database split three ways so it can take every read while the cache is down.' + ' ' + ON_ODM,
     },
   }),
   mk('cache-goes-down-messy', CGD, 'messy', {
+    board: ODM,
     clear: true,
     ops: [
       { k: 'text', key: 'title', at: [140, 60], text: 'What if redis restarts?' },
@@ -199,20 +214,31 @@ export const specs = [
         { from: 'app', to: 'db', ops: ['save_comment'], via: ['a5'] },
       ],
       ignore: ['title', 'note', 'legend', 'frame', 'ret'],
-      why: 'Replicas as four stacked copies; the fallback read drawn as a line and explained by a legend; a hit arrow drawn back from the cache.',
+      why: 'Replicas as four stacked copies; the fallback read drawn as a line and explained by a legend; a hit arrow drawn back from the cache.' + ' ' + ON_ODM,
     },
   }),
   mk('cache-goes-down-tempting', CGD, 'tempting', {
-    start: { client: 'Readers', lb: 'Load balancer', app: 'App servers', cache: 'Article cache', db: 'Articles database' },
-    startEdges: { a1: 'e_client_lb', a2: 'e_lb_app', a3: 'e_app_cache', a4: 'e_app_db_miss', a5: 'e_app_db_write' },
-    ops: [{ k: 'params', key: 'cache', params: { Instances: 4 } }],
+    board: ODM,
+    clear: true,
+    ops: [
+      { k: 'kit', key: 'client', type: 'client', at: [160, 400], label: 'Readers' },
+      { k: 'kit', key: 'lb', type: 'load_balancer', at: [440, 400], params: { Instances: 2 } },
+      { k: 'kit', key: 'app', type: 'app_server', at: [720, 400], label: 'App servers', params: { Instances: 4, 'Workers per instance': 8 } },
+      { k: 'kit', key: 'cache', type: 'cache', at: [1080, 200], label: 'Article cache', params: { Instances: 4, 'Hit rate': 0.9 } },
+      { k: 'kit', key: 'db', type: 'database', at: [1080, 620], label: 'Articles database', params: { 'Workers per instance': 1 } },
+      { k: 'arrow', key: 'a1', from: 'client', to: 'lb' },
+      { k: 'arrow', key: 'a2', from: 'lb', to: 'app' },
+      { k: 'arrow', key: 'a3', from: 'app', to: 'cache', label: 'read article' },
+      { k: 'arrow', key: 'a4', from: 'app', to: 'db', label: 'miss', offset: [-30, 0] },
+      { k: 'arrow', key: 'a5', from: 'app', to: 'db', label: 'save comment', offset: [30, 0] },
+    ],
     intent: {
       nodes: [
         { key: 'client', type: 'client', label: 'Readers' },
         { key: 'lb', type: 'load_balancer', label: 'Load balancer', params: { instances: 2 } },
-        { key: 'app', type: 'app_server', label: 'App servers', params: { instances: 4, concurrency: 8, serviceMs: 4 } },
-        { key: 'cache', type: 'cache', label: 'Article cache', params: { hitRate: 0.9, serviceMs: 0.5, instances: 4 } },
-        { key: 'db', type: 'database', label: 'Articles database', params: { concurrency: 1, serviceMs: 2 } },
+        { key: 'app', type: 'app_server', label: 'App servers', params: { instances: 4, concurrency: 8 } },
+        { key: 'cache', type: 'cache', label: 'Article cache', params: { instances: 4, hitRate: 0.9 } },
+        { key: 'db', type: 'database', label: 'Articles database', params: { concurrency: 1 } },
       ],
       edges: [
         ...chain,
@@ -220,11 +246,9 @@ export const specs = [
         { from: 'app', to: 'db', ops: ['read_article'], missOf: 'cache', via: ['a4'] },
         { from: 'app', to: 'db', ops: ['save_comment'], via: ['a5'] },
       ],
-      why: 'More cache servers: the restart takes them all down at once, so reads should still slow past 100 ms.',
+      why: 'More cache servers: the restart takes them all down at once, so reads should still slow past 100 ms. ' + ON_ODM,
     },
   }),
-
-  // ---------------- a burst you cannot absorb ----------------
   mk('burst-you-cannot-absorb-kit', BRS, 'kit', {
     start: { client: "Fans' browsers", lb: 'Load balancer', app: 'App servers', db: 'Orders database' },
     startEdges: { a1: 'e_client_lb', a2: 'e_lb_app', a3: 'e_app_db' },

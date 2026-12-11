@@ -1,0 +1,69 @@
+{
+  "scenario": "one-database-melts",
+  "style": "freehand",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "DwOgT_sK1GmJQ8yc_wb5a",
+      "type": "client",
+      "label": "Shoppers",
+      "params": {}
+    },
+    {
+      "elementId": "dR1OltaiDnAW5qo7rVGmy",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "Jge8hwn2LUgsg-pqOzlA6",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "0rNRlul8Vp6sBgQA2cR5h",
+      "type": "database",
+      "label": "Shop DB",
+      "params": {
+        "shards": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "DwOgT_sK1GmJQ8yc_wb5a",
+      "to": "dR1OltaiDnAW5qo7rVGmy",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "hXd8P1YHetnZ9vNpD_1G-"
+      ]
+    },
+    {
+      "from": "dR1OltaiDnAW5qo7rVGmy",
+      "to": "Jge8hwn2LUgsg-pqOzlA6",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "8WKxl7tZ2G9vtJnPJ33Ow"
+      ]
+    },
+    {
+      "from": "Jge8hwn2LUgsg-pqOzlA6",
+      "to": "0rNRlul8Vp6sBgQA2cR5h",
+      "ops": [
+        "view_product",
+        "place_order"
+      ],
+      "async": false,
+      "elementIds": [
+        "kc-i4t2Rvvm8aJPf8cBtT"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Split the shop database three ways so each part takes a third of the load."
+}

@@ -1,0 +1,151 @@
+{
+  "scenario": "ddia-1e.1.home-timeline",
+  "style": "kit",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "MzQs7kl9Zl7wPX9mrbv-a",
+      "type": "client",
+      "label": "Browsers and apps",
+      "params": {}
+    },
+    {
+      "elementId": "eUjK2PkQDpx7ezUKU_RKi",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "cusa5kXU-pSb3kIk-qkjo",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 20,
+        "concurrency": 8
+      }
+    },
+    {
+      "elementId": "CqzhQzIWfWsFCrRyiXGkc",
+      "type": "cache",
+      "label": "Timeline cache",
+      "params": {
+        "instances": 6,
+        "hitRate": 0.98
+      }
+    },
+    {
+      "elementId": "lj6ljtaIqm-ebJLPrKxHl",
+      "type": "database",
+      "label": "Tweet and follow store",
+      "params": {
+        "shards": 8,
+        "concurrency": 4
+      }
+    },
+    {
+      "elementId": "M_m7Pt2g9rsG5bbwwvGKi",
+      "type": "queue",
+      "label": "Fan-out queue",
+      "params": {
+        "partitions": 12,
+        "consumers": 16
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "MzQs7kl9Zl7wPX9mrbv-a",
+      "to": "eUjK2PkQDpx7ezUKU_RKi",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "v2jRc6u7cEfsyk2zLwpQh"
+      ]
+    },
+    {
+      "from": "eUjK2PkQDpx7ezUKU_RKi",
+      "to": "cusa5kXU-pSb3kIk-qkjo",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "P59e5sd1iO0anHsMIiTcT"
+      ]
+    },
+    {
+      "from": "cusa5kXU-pSb3kIk-qkjo",
+      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "fanout": 2,
+      "elementIds": [
+        "bytPRaqhQAzr2lSjM4J2Z"
+      ]
+    },
+    {
+      "from": "cusa5kXU-pSb3kIk-qkjo",
+      "to": "lj6ljtaIqm-ebJLPrKxHl",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "missOf": "CqzhQzIWfWsFCrRyiXGkc",
+      "elementIds": [
+        "unxMErvUDaM7GEP8zstgs"
+      ]
+    },
+    {
+      "from": "cusa5kXU-pSb3kIk-qkjo",
+      "to": "lj6ljtaIqm-ebJLPrKxHl",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "NkRPCE1qyqxT0cWl7_Iyn"
+      ]
+    },
+    {
+      "from": "cusa5kXU-pSb3kIk-qkjo",
+      "to": "M_m7Pt2g9rsG5bbwwvGKi",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "Jm0qnBWCFnzDB5zLHdsK2"
+      ]
+    },
+    {
+      "from": "M_m7Pt2g9rsG5bbwwvGKi",
+      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "ops": [
+        "post_tweet"
+      ],
+      "async": false,
+      "fanout": 30,
+      "elementIds": [
+        "kvIatbIYFukuCavPCRVAP"
+      ]
+    },
+    {
+      "from": "M_m7Pt2g9rsG5bbwwvGKi",
+      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "ops": [
+        "celebrity_post"
+      ],
+      "async": false,
+      "fanout": 1,
+      "elementIds": [
+        "QeFMiYauwgsBZIi4J26hp"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Hybrid: posts fan out to followers' cached timelines, except celebrities, whose posts are merged in at read time."
+}

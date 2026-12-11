@@ -9,7 +9,7 @@ drawing → simulation. 7 scenarios × 4 styles = 28 drawings, one folder per sc
 | slice.ticketing.event-page | `event-page/` | slice, Build mode |
 | slice.ride-hailing.stadium-requests | `stadium-requests/` | slice, Build mode |
 | one-database-melts | `one-database-melts/` | problem board |
-| cache-goes-down | `cache-goes-down/` | problem board |
+| cache-goes-down | `cache-goes-down/` | the one-database-melts board (its own page is a prediction question with a read-only board; the Lead agreed this on 11 Dec 2026) |
 | burst-you-cannot-absorb | `burst-you-cannot-absorb/` | problem board |
 | ddia-1e.1.home-timeline | `home-timeline/` | capstone, Draw step |
 

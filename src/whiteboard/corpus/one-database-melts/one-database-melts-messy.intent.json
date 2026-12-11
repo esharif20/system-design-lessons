@@ -1,0 +1,78 @@
+{
+  "scenario": "one-database-melts",
+  "style": "messy",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "g50ZrPqMeon8pI0Ym9Pw0",
+      "type": "client",
+      "label": "browser",
+      "params": {}
+    },
+    {
+      "elementId": "xy9hMikBiNXcVijZPcRxb",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "0HtHWA4HQRtiqwnAIi_LZ",
+      "type": "app_server",
+      "label": "app",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "ZIEHRusA-cHH15j8_8A2a",
+      "type": "database",
+      "label": "DB",
+      "params": {
+        "replicas": 3
+      },
+      "copies": [
+        "pxW0pfics15SSYtzmXGjX",
+        "1j8EmWGueb0k56IypL4A2"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "g50ZrPqMeon8pI0Ym9Pw0",
+      "to": "xy9hMikBiNXcVijZPcRxb",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "BGpwnebtth0Adc-Oro5Zu"
+      ]
+    },
+    {
+      "from": "xy9hMikBiNXcVijZPcRxb",
+      "to": "0HtHWA4HQRtiqwnAIi_LZ",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "_x3jCV86DjB3I8yhDFunV"
+      ]
+    },
+    {
+      "from": "0HtHWA4HQRtiqwnAIi_LZ",
+      "to": "ZIEHRusA-cHH15j8_8A2a",
+      "ops": [
+        "view_product",
+        "place_order"
+      ],
+      "async": false,
+      "elementIds": [
+        "71dxF8EICTEhW0rqlQPlA"
+      ]
+    }
+  ],
+  "ignore": [
+    "JVFoO4enoq_EYZonV5c3U",
+    "0-5TDU55G0gMz_syo2A8H",
+    "sJVXBT3teMfdCBByaNUks",
+    "h-1El6Bzp59Mg6uGd5FLY"
+  ],
+  "why": "Read replicas drawn as three stacked copies of the database, with a line for the LB link, an arrow short of the database, a reply arrow, a frame, a title and a note."
+}

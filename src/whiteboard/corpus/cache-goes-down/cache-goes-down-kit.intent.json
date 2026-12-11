@@ -1,0 +1,104 @@
+{
+  "scenario": "cache-goes-down",
+  "style": "kit",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "9dZlfdl9a-dLqBye3k0zq",
+      "type": "client",
+      "label": "Readers",
+      "params": {}
+    },
+    {
+      "elementId": "v58IFJ595H0UmQFtjdL5B",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "U5nHLDz_7y_giLHtU_cou",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4,
+        "concurrency": 8
+      }
+    },
+    {
+      "elementId": "78VM8rE-AdfLnMI8xq1fo",
+      "type": "cache",
+      "label": "Article cache",
+      "params": {
+        "instances": 2,
+        "hitRate": 0.9
+      }
+    },
+    {
+      "elementId": "bghwrcIEWkIqFbO67oDK2",
+      "type": "database",
+      "label": "Articles database",
+      "params": {
+        "concurrency": 1,
+        "replicas": 4
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "9dZlfdl9a-dLqBye3k0zq",
+      "to": "v58IFJ595H0UmQFtjdL5B",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "tpT7NLKpOUaqAMx0JsBR4"
+      ]
+    },
+    {
+      "from": "v58IFJ595H0UmQFtjdL5B",
+      "to": "U5nHLDz_7y_giLHtU_cou",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "8E3uDBNL02ucHeULgi3Ef"
+      ]
+    },
+    {
+      "from": "U5nHLDz_7y_giLHtU_cou",
+      "to": "78VM8rE-AdfLnMI8xq1fo",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "elementIds": [
+        "oW8V7kQyvp9An3MIrWl9v"
+      ]
+    },
+    {
+      "from": "U5nHLDz_7y_giLHtU_cou",
+      "to": "bghwrcIEWkIqFbO67oDK2",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "missOf": "78VM8rE-AdfLnMI8xq1fo",
+      "elementIds": [
+        "C69h4UkRO9jIegmEFq9fa"
+      ]
+    },
+    {
+      "from": "U5nHLDz_7y_giLHtU_cou",
+      "to": "bghwrcIEWkIqFbO67oDK2",
+      "ops": [
+        "save_comment"
+      ],
+      "async": false,
+      "elementIds": [
+        "-nBa7othiFrAWNWRaQUX1"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Give the database room for every read with four replicas, so a cache restart only slows the misses. Drawn on the one-database-melts board: cache-goes-down's own page has no board to draw on."
+}

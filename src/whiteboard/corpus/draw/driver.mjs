@@ -8,15 +8,15 @@ const ENTRY = {
   'slice.video-streaming.play-position': { url: '/practice/slices/video-streaming/play-position?mode=build', key: 'sdm:scenario:slice.video-streaming.play-position.senior:build' },
   'slice.ticketing.event-page': { url: '/practice/slices/ticketing/event-page?mode=build', key: 'sdm:scenario:slice.ticketing.event-page.senior:build' },
   'slice.ride-hailing.stadium-requests': { url: '/practice/slices/ride-hailing/stadium-requests?mode=build', key: 'sdm:scenario:slice.ride-hailing.stadium-requests.senior:build' },
-  'one-database-melts': { url: '/practice/one-database-melts', key: 'sdm:scenario:one-database-melts' },
-  'cache-goes-down': { url: '/practice/cache-goes-down', key: 'sdm:scenario:cache-goes-down' },
-  'burst-you-cannot-absorb': { url: '/practice/burst-you-cannot-absorb', key: 'sdm:scenario:burst-you-cannot-absorb' },
+  'one-database-melts': { url: '/practice/one-database-melts', key: 'sdm:scenario:problem:one-database-melts' },
+  'cache-goes-down': { url: '/practice/cache-goes-down', key: 'sdm:scenario:problem:cache-goes-down' },
+  'burst-you-cannot-absorb': { url: '/practice/burst-you-cannot-absorb', key: 'sdm:scenario:problem:burst-you-cannot-absorb' },
   'ddia-1e.1.home-timeline': { url: '/books/ddia-1e/ch01/home-timeline', key: 'sdm:scenario:ddia-1e.1.home-timeline', flow: 2 },
 };
 const PALETTE = { client: 'Client', load_balancer: 'Load balancer', app_server: 'App server', cache: 'Cache', database: 'Database', queue: 'Queue', worker: 'Worker', rate_limiter: 'Rate limiter', cdn: 'CDN', api_gateway: 'API gateway' };
 
 export async function draw(spec, outDir) {
-  const entry = ENTRY[spec.scenario];
+  const entry = ENTRY[spec.board ?? spec.scenario];
   const { b, p } = await open();
   const errors = [];
   const warnings = [];
@@ -36,11 +36,13 @@ export async function draw(spec, outDir) {
     const drop = async (type, x, y) => {
       await p.getByRole('button', { name: PALETTE[type], exact: true }).first().dragTo(canvas, { targetPosition: { x, y }, force: true, timeout: 10000 });
     };
+    // Problem boards fit the start design to the window, which can zoom far in: draw at 100%.
+    { const c = await canvas.boundingBox(); await p.mouse.click(c.x + 30, c.y + c.height - 160); await p.keyboard.press('Shift+0'); await W(400); }
     let before = new Set((await live()).map((e) => e.id));
     const pts = [[260, 260], [760, 560]];
     const sc = [];
     for (const [x, y] of pts) {
-      await drop('worker', x, y);
+      await drop('client', x, y); // every palette has a client
       const els = await live();
       const o = els.find((e) => !before.has(e.id) && e.customData?.sdmPart?.outline);
       sc.push([o.x + o.width / 2, o.y + o.height / 2]);
@@ -52,6 +54,10 @@ export async function draw(spec, outDir) {
     await p.keyboard.press('Escape');
     // scene -> page
     const S = (x, y) => [cb.x + ox + x * z, cb.y + oy + y * z];
+    // Spec coordinates are measured from the top-left of what the board shows, so a scrolled board
+    // draws in view: P turns them into scene coordinates.
+    const org = [-ox / z, -oy / z];
+    const P = (x, y) => [org[0] + x, org[1] + y];
     const els0 = await live();
     const ids = {}; // spec key -> element id
     const bboxes = {}; // spec key -> scene box
@@ -119,7 +125,7 @@ export async function draw(spec, outDir) {
     async function doOp(op) {
       if (op.k === 'kit') {
         await p.keyboard.press('Escape');
-        await drop(op.type, ...S(...op.at).map((v, i) => v - (i ? cb.y : cb.x)));
+        await drop(op.type, ...S(...P(...op.at)).map((v, i) => v - (i ? cb.y : cb.x)));
         const { n } = await fresh();
         const m = n.find((e) => e.customData?.sdm);
         const o = n.find((e) => e.customData?.sdmPart?.outline);
@@ -132,7 +138,7 @@ export async function draw(spec, outDir) {
       } else if (op.k === 'params') {
         await setParams(op.key, op.params);
       } else if (op.k === 'rect' || op.k === 'ellipse' || op.k === 'diamond') {
-        const [x, y, w, h] = op.at;
+        const [x, y] = P(op.at[0], op.at[1]), [w, h] = op.at.slice(2);
         await tool({ rect: 'r', ellipse: 'o', diamond: 'd' }[op.k]);
         await drag([x, y], [x + w, y + h]);
         const { n } = await fresh();
@@ -142,12 +148,12 @@ export async function draw(spec, outDir) {
         if (op.label) { await relabelAt([x + w / 2, y + h / 2], op.label); await fresh(); }
       } else if (op.k === 'text') {
         await tool('t');
-        await p.mouse.click(...S(...op.at)); await W(300);
+        await p.mouse.click(...S(...P(...op.at))); await W(300);
         await p.keyboard.type(op.text); await W(150); await p.keyboard.press('Escape'); await W(250);
         const { n } = await fresh();
         ids[op.key] = n.find((e) => e.type === 'text')?.id;
       } else if (op.k === 'frame') {
-        const [x, y, w, h] = op.at;
+        const [x, y] = P(op.at[0], op.at[1]), [w, h] = op.at.slice(2);
         await tool('f');
         await drag([x, y], [x + w, y + h]);
         const { n } = await fresh();
@@ -192,9 +198,10 @@ export async function draw(spec, outDir) {
         // Puts a start component where the layout wants it, dragged by its middle.
         await tool('v');
         const q = bboxes[op.key];
-        await drag([q.x + q.w / 2, q.y + q.h / 2], op.at);
+        const to = P(...op.at);
+        await drag([q.x + q.w / 2, q.y + q.h / 2], to);
         await p.keyboard.press('Escape');
-        q.x = op.at[0] - q.w / 2; q.y = op.at[1] - q.h / 2;
+        q.x = to[0] - q.w / 2; q.y = to[1] - q.h / 2;
         await fresh();
       } else if (op.k === 'move') {
         // Drag a box by its corner, as a learner tidying up would.

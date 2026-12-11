@@ -1,0 +1,115 @@
+{
+  "scenario": "burst-you-cannot-absorb",
+  "style": "messy",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "hm3VF-AE3ktn9B-9Zq4KF",
+      "type": "client",
+      "label": "fans",
+      "params": {}
+    },
+    {
+      "elementId": "GmBFrV3FEySnIbJRKMQua",
+      "type": "load_balancer",
+      "label": "lb",
+      "params": {}
+    },
+    {
+      "elementId": "qexp95lpAQCgFq0czcJIc",
+      "type": "app_server",
+      "label": "app",
+      "params": {}
+    },
+    {
+      "elementId": "q_EbKlDDItJo4YcQJ4Lkt",
+      "type": "queue",
+      "label": "orders q",
+      "params": {}
+    },
+    {
+      "elementId": "MIjS93UiPGc6OoREN_8NM",
+      "type": "worker",
+      "label": "writer",
+      "params": {
+        "instances": 2
+      },
+      "copies": [
+        "c1zJIvXqDIr2-nL7smkPm"
+      ]
+    },
+    {
+      "elementId": "z7Mdai_UdajYiadx51Nfg",
+      "type": "database",
+      "label": "db",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "hm3VF-AE3ktn9B-9Zq4KF",
+      "to": "GmBFrV3FEySnIbJRKMQua",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "rpIVPbA0TODZwVBA4igqv"
+      ]
+    },
+    {
+      "from": "GmBFrV3FEySnIbJRKMQua",
+      "to": "qexp95lpAQCgFq0czcJIc",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "da_FT9L635RgxhAufwLNH"
+      ]
+    },
+    {
+      "from": "qexp95lpAQCgFq0czcJIc",
+      "to": "z7Mdai_UdajYiadx51Nfg",
+      "ops": [
+        "view_event"
+      ],
+      "async": false,
+      "elementIds": [
+        "HEn0aqaOBC4FCrsLBWuya"
+      ]
+    },
+    {
+      "from": "qexp95lpAQCgFq0czcJIc",
+      "to": "q_EbKlDDItJo4YcQJ4Lkt",
+      "ops": [
+        "buy_ticket"
+      ],
+      "async": false,
+      "elementIds": [
+        "xcQUDzBToUUakyJrDe5Xh"
+      ]
+    },
+    {
+      "from": "q_EbKlDDItJo4YcQJ4Lkt",
+      "to": "MIjS93UiPGc6OoREN_8NM",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "QHGKbH4sNB3KHT1mj4uUC"
+      ]
+    },
+    {
+      "from": "MIjS93UiPGc6OoREN_8NM",
+      "to": "z7Mdai_UdajYiadx51Nfg",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "B9vtAbhkItoP915tj6BJ0"
+      ]
+    }
+  ],
+  "ignore": [
+    "Mi-1oo766YNBoyyOvyn6u",
+    "BwchZzN-hg7KH3AfA3uJi",
+    "mUr2g29AFuj4Fc50iHf5d",
+    "j37LHVNSqXfDiOuslCVPf"
+  ],
+  "why": "Queue and writers in shorthand: two stacked writer boxes, a line from the queue, an arrow short of the db, a 202 reply arrow."
+}
