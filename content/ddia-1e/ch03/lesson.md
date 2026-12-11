@@ -94,11 +94,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `sstable` (S3), opening. Three segment trays relabel themselves: their records reorder by key, and each key appears once per tray.
 
-**Text.** Change one rule about segment files: keep the records in each one sorted by key. The book calls this format a Sorted String Table, or **SSTable**. Each key also appears only once in a merged segment, which compaction already ensures. Sorting seems to clash with sequential appends, but it buys three advantages, and the memtable step shows how writes stay sequential.
+**Text.** Your hash index stalls on ranges, so change one rule: keep each segment sorted by key, each key at most once. The book calls this a Sorted String Table, or **SSTable**. Sorting seems to clash with sequential appends, but it buys three advantages, and the memtable step shows how writes stay sequential.
 
 **Key idea.** Sorting each segment by key is a small change with large benefits for merging, indexing and compression.
 
-**Book example.** The data is still a series of key-value pairs, as in the hash-indexed log, just ordered by key within each segment. The book raises the obvious worry, that sorting would rule out sequential writes, and answers it a few pages later with the in-memory sorted structure (the memtable).
+**Book example.** The data is still a series of key-value pairs, just ordered by key within each segment; compaction already ensures each key appears once per merged segment.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -106,11 +106,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `sstable` (S3). Three sorted input trays (oldest to newest) with a pointer on each. The merge head copies the smallest current key to the output tray and moves on. At handful all three pointers collide, and the value from the newest segment wins.
 
-**Text.** Merging sorted files works like the merge step of mergesort. Read the inputs side by side, copy whichever current key is lowest to the output, and repeat. It needs only one pointer per file, so it works even when the files are bigger than memory. When several inputs hold the same key, the value from the most recent segment is kept.
+**Text.** Merging sorted files works like the merge step of mergesort, with one pointer per file, so it works even when the files are bigger than memory. When several inputs hold the same key, the newest segment's value is kept. Fig 3-4's output reads handbag 8786, handcuffs 2729, handful 44662, handicap 70836, handiwork 45521, handkerchief 20952, handlebars 3869, handoff 5741, handprinted 33632.
 
 **Key idea.** Sorted segments merge in one sequential pass, and the newest segment wins on duplicates.
 
-**Book example.** Fig 3-4 merges three segments, with segment 3 the newest. The output reads handbag 8786, handcuffs 2729, handful 44662, handicap 70836, handiwork 45521, handkerchief 20952, handlebars 3869, handoff 5741, handprinted 33632. Segments cover successive stretches of time, assuming adjacent ones are merged, so a newer segment's value always postdates an older one's. On a clash the newer value wins, and a key found in only one segment, such as handbag, passes straight through.
+**Book example.** A key found in only one segment, such as handbag, passes straight through the merge.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -118,11 +118,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `sstable` (S3). A sorted file with a small index card above it holding only a few keys: hammock, handbag, handsome, hangout. A lookup for handiwork jumps to handbag and scans forward. Then the file splits into shaded blocks that compress, with each index entry pointing at a block's start.
 
-**Text.** With sorted files, the index no longer needs every key. To find a key, look up the nearest indexed keys either side of it, jump to the lower one and scan. One index entry for every few kilobytes is enough, because a few kilobytes scan very quickly. Since reads scan a short range anyway, records can be grouped into blocks and compressed.
+**Text.** With sorted files, the index no longer needs every key: look up the nearest indexed keys either side, jump to the lower one and scan. One entry every few kilobytes is enough. Since reads scan a short range anyway, records can be grouped into blocks and compressed.
 
 **Key idea.** Sorting lets a **sparse index** stand in for a full one, and lets blocks of records be compressed.
 
-**Book example.** In Fig 3-5 the index holds hammock 100491, handbag 102134, handsome 104667 and hangout 106812. Handiwork is not in the index, but it must lie between handbag and handsome, so the reader jumps to handbag's offset and scans until it finds it. Compressing each block (the shaded part of the figure) saves disk space and I/O bandwidth. From the book (footnote i): if every key and value had one fixed size, binary search over the file would work with no index at all; in practice records usually vary in length, which makes it hard to tell where one ends without an index.
+**Book example.** In Fig 3-5 the index holds hammock 100491, handbag 102134, handsome 104667 and hangout 106812, and the file shows hand: 91541 just before handbag's block. From the book (footnote i): with one fixed size for every key and value, binary search over the file would need no index at all, but records usually vary in length, so without an index you cannot tell where one ends.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -130,11 +130,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `lsm-engine` (S4), opening. Writes arrive in random key order and land in two places: an unsorted append-only log on disk and an in-memory balanced tree, which keeps them sorted. When the tree passes its threshold it freezes and flushes as a new SSTable, a fresh tree takes new writes, and the old log is thrown away. A crash lever shows what the log is for.
 
-**Text.** Keeping data sorted on disk is possible, but keeping it sorted in memory is much easier, using a red-black tree or an AVL tree. So each write goes into an in-memory balanced tree, the **memtable**. When the memtable grows past a threshold, typically a few megabytes, it is written to disk as a new SSTable, which is cheap because it is already sorted. A read checks the memtable, then the on-disk segments from newest to oldest.
+**Text.** Keeping data sorted in memory is much easier than on disk, so each write goes into an in-memory balanced tree, the **memtable**. When it passes a threshold, typically a few megabytes, it is written to disk as a new SSTable. Every write is also appended to an unsorted log, which rebuilds the memtable after a crash.
 
 **Key idea.** Sort in memory, write sequentially to disk, and keep a log so the memtable survives a crash.
 
-**Book example.** Merging and compaction of the segments run in the background from time to time. While a memtable is being flushed, a new one takes the incoming writes. The weak spot is a crash: writes still in the memtable would be lost. So every write is also appended at once to a separate unsorted log on disk. Its only use is rebuilding the memtable after a crash, and it is discarded once that memtable has been flushed as an SSTable.
+**Book example.** Red-black and AVL trees both accept keys in any order and return them in sorted order. Merging and compaction of the segments run in the background from time to time, and the crash log is discarded once its memtable has been flushed.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -142,11 +142,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `lsm-engine` (S4). A read for a key that exists stops at the newest SSTable that holds it. A read for a key that does not exist walks every SSTable to the oldest, possibly one disk read each. Then a Bloom filter gate appears in front of each SSTable, and most of them answer "definitely not here" from memory.
 
-**Text.** This design is what the book calls an **LSM-tree**, after the Log-Structured Merge-Tree, and engines built on merging and compacting sorted files are LSM storage engines. Its weak case is a key that is not there: proving it absent means checking the memtable and every segment back to the oldest. A **Bloom filter**, a compact in-memory structure that approximates a set, can say a key is definitely absent and so skip those disk reads.
+**Text.** A read checks the memtable, then the SSTables from newest to oldest; this design is the **LSM-tree**. Its weak case is a key that is not there, which means checking every segment. A **Bloom filter** can say a key is definitely absent and so skip those disk reads.
 
 **Key idea.** LSM engines make writes sequential; Bloom filters spare many missing-key lookups a disk read per segment.
 
-**Book example.** As of the 2017 text, this is essentially how LevelDB and RocksDB work, key-value engine libraries built to be embedded in other software; LevelDB can be used in Riak instead of Bitcask. Cassandra and HBase use similar engines, both inspired by Google's Bigtable paper, which introduced the terms SSTable and memtable. Patrick O'Neil and colleagues first described the structure under the name Log-Structured Merge-Tree, which drew on earlier log-structured filesystems. Lucene, the indexing engine for full-text search in Elasticsearch and Solr, keeps its term dictionary in a similar way: the key is a word (a term), the value lists the IDs of every document that contains it (the postings list), held in SSTable-like sorted files merged in the background. Without a Bloom filter, an absent-key lookup may need a disk read for every segment.
+**Book example.** LevelDB and RocksDB are key-value libraries built to be embedded in other software, and LevelDB can replace Bitcask in Riak; Cassandra and HBase were inspired by Google's Bigtable paper, which coined SSTable and memtable. Patrick O'Neil and colleagues first described the Log-Structured Merge-Tree, drawing on earlier log-structured filesystems. Lucene, behind Elasticsearch and Solr, keeps its term dictionary the same way: each term maps to its postings list, the IDs of documents containing it, in sorted files merged in the background.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
@@ -154,11 +154,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `lsm-engine` (S4), toggle. Size-tiered: newer, smaller SSTables roll into older, larger ones. Levelled: the key range splits into small SSTables that move down into separate levels a little at a time. A background merge keeps running beside the reads.
 
-**Text.** Engines differ in how they decide when and what to merge. The two most common choices are **size-tiered compaction** and **levelled compaction**. Levelled compaction proceeds more incrementally and uses less disk space. Either way, the idea of a cascade of SSTables merged in the background is simple and works well.
+**Text.** Engines differ in when and what they merge. The two most common choices are **size-tiered compaction** and **levelled compaction**. Either way, a cascade of SSTables merged in the background is simple and works well.
 
 **Key idea.** LSM-trees keep working when data far exceeds memory, handle range queries because data is sorted, and sustain high write throughput because disk writes are sequential.
 
-**Book example.** Size-tiered: the newer, smaller tables keep getting folded into the older, bigger ones. Levelled: the key space is cut into smaller tables, and older data sits in levels of its own. As of the 2017 text, LevelDB and RocksDB use levelled compaction (hence LevelDB's name), HBase is size-tiered, and Cassandra offers either. In practice there are many fine points, but the basic idea holds.
+**Book example.** In levelled compaction the key range is split into smaller SSTables and older data moves into separate levels, so compaction is more incremental and uses less disk space; LevelDB is named after it. There are many fine points in practice, but the basic idea holds.
 
 **Ref.** DDIA 1e, ch. 3, SSTables and LSM-Trees.
 
