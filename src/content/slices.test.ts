@@ -106,3 +106,30 @@ describe("the 21:00 ramp", () => {
     expect(busy.schedule!.find((g) => g.op === "resume")!.rps).toBe(600);
   });
 });
+
+describe("ticketing, event page under a rush", () => {
+  const seeds = Array.from({ length: variantCount(VARIANTS["slice.ticketing.event-page.mid"]) }, (_, i) => i + 1);
+  const at = (seed: number) => loadScenario(variantId(sliceId("ticketing", "event-page", "senior"), seed));
+  const graph = (s: ReturnType<typeof at>, id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
+
+  it.each(seeds)("seed %i: a CDN and cache without a waiting room still fails", (seed) => {
+    const s = at(seed);
+    expect(passes(graph(s, "cached"), s.testCases)).toBe(false);
+  }, 60_000);
+
+  it("a waiting room that shuts the door does not pass", () => {
+    const s = at(1);
+    const shut = structuredClone(graph(s, "waiting-room"));
+    shut.nodes.find((n) => n.type === "rate_limiter")!.params = { rps: 1 };
+    expect(passes(shut, s.testCases)).toBe(false);
+  }, 60_000);
+
+  it("every seed's operation shares add up and its numbers reach the learner's text", () => {
+    for (const seed of seeds) {
+      const s = at(seed);
+      for (const tc of s.testCases) expect(tc.load.operations.reduce((t, o) => t + o.share, 0)).toBeCloseTo(1, 6);
+      expect(s.simScale!.noteMd).toContain(`${s.testCases[0].load.rps.toLocaleString("en-GB")} requests`);
+      expect(() => loadHidden(variantId(sliceId("ticketing", "event-page", "staff"), seed))).not.toThrow();
+    }
+  });
+});

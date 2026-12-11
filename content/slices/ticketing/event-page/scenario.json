@@ -1,0 +1,784 @@
+{
+  "id": "slice.ticketing.event-page",
+  "book": "slices",
+  "kind": "classic",
+  "product": {
+    "id": "ticketing",
+    "title": "Ticketing"
+  },
+  "slice": {
+    "id": "event-page",
+    "title": "Event page under a rush"
+  },
+  "title": "A stadium tour goes on sale",
+  "timeLimitMin": 35,
+  "briefMd": "Tickets for a stadium tour go on sale at 10:00, and about 500,000 people are already waiting on the event page. Design the event page, the seat map and holding a seat, so that the site stays up and no seat is sold twice.",
+  "contextMd": "- The operations: **view the event page**, **read the seat map** and **hold a seat** while the buyer pays.\n- A hold is a seat, a buyer and the time it expires.\n- Accounts, payment and the tickets themselves already exist.",
+  "palette": [
+    "client",
+    "cdn",
+    "load_balancer",
+    "rate_limiter",
+    "app_server",
+    "cache",
+    "database",
+    "queue",
+    "worker"
+  ],
+  "estimates": [
+    {
+      "id": "holds_per_s",
+      "label": "Hold attempts per second at 10:00",
+      "unit": "holds/s"
+    },
+    {
+      "id": "pages_per_s",
+      "label": "Event page loads per second",
+      "unit": "loads/s"
+    }
+  ],
+  "grading": "sim",
+  "testCases": [
+    {
+      "id": "on-sale",
+      "label": "On sale at 10:00: 19,500 requests a second in this cell",
+      "load": {
+        "rps": 19500,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "view_page",
+            "share": 0.1026,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "seat_map",
+            "share": 0.2564,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "hold_seat",
+            "share": 0.641,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "view_page",
+          "ms": 200
+        },
+        {
+          "id": "seats_p99",
+          "kind": "p99_below",
+          "op": "seat_map",
+          "ms": 200
+        },
+        {
+          "id": "hold_p99",
+          "kind": "p99_below",
+          "op": "hold_seat",
+          "ms": 200
+        },
+        {
+          "id": "answered",
+          "kind": "throughput_at_least",
+          "rps": 7500
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "ten-oclock",
+      "label": "10:00 in one minute: the page fills, then hold attempts jump when the sale opens",
+      "load": {
+        "rps": 19500,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "view_page",
+            "share": 0.1026,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "seat_map",
+            "share": 0.2564,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "hold_seat",
+            "share": 0.641,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 800,
+          "toRps": 2000,
+          "op": "view_page"
+        },
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 2000,
+          "toRps": 5000,
+          "op": "seat_map"
+        },
+        {
+          "atS": 0,
+          "durationS": 20,
+          "rps": 200,
+          "op": "hold_seat"
+        },
+        {
+          "atS": 20,
+          "durationS": 10,
+          "rps": 25000,
+          "op": "hold_seat"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "view_page",
+          "ms": 200
+        },
+        {
+          "id": "seats_p99",
+          "kind": "p99_below",
+          "op": "seat_map",
+          "ms": 200
+        },
+        {
+          "id": "hold_p99",
+          "kind": "p99_below",
+          "op": "hold_seat",
+          "ms": 200
+        }
+      ],
+      "seed": 3
+    },
+    {
+      "id": "second-wave",
+      "label": "A second date is announced: the rush doubles for 10 seconds",
+      "load": {
+        "rps": 19500,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "view_page",
+            "share": 0.1026,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "seat_map",
+            "share": 0.2564,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "hold_seat",
+            "share": 0.641,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ],
+        "burst": {
+          "atS": 25,
+          "durationS": 10,
+          "multiplier": 2
+        }
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "page_p99",
+          "kind": "p99_below",
+          "op": "view_page",
+          "ms": 200
+        },
+        {
+          "id": "seats_p99",
+          "kind": "p99_below",
+          "op": "seat_map",
+          "ms": 200
+        },
+        {
+          "id": "hold_p99",
+          "kind": "p99_below",
+          "op": "hold_seat",
+          "ms": 200
+        },
+        {
+          "id": "answered",
+          "kind": "throughput_at_least",
+          "rps": 7500
+        }
+      ],
+      "seed": 2
+    }
+  ],
+  "referenceSolutions": [
+    {
+      "id": "replicas",
+      "rank": 1,
+      "title": "More app servers and read replicas",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Buyers' phones and browsers"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 20
+            },
+            "label": "Event service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "replicas": 3
+            },
+            "label": "Seats and holds"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "This is the usual way to scale a page that is mostly read, and it does nothing for a rush to buy. Replicas take reads, but every hold is a write and all of them go to the primary. At 12,500 holds a second in the cell it commits about 4,000, so the queue only grows and the page's own reads wait with it."
+    },
+    {
+      "id": "cached",
+      "rank": 2,
+      "title": "CDN and cache, every buyer straight through",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Buyers' phones and browsers"
+          },
+          {
+            "id": "cdn",
+            "type": "cdn",
+            "profile": "cloudfront",
+            "params": {
+              "hitRate": 0.95
+            },
+            "label": "CDN for the event page"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 20
+            },
+            "label": "Event service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.98
+            },
+            "label": "Event page and seat map"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Seats and holds"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_cdn",
+            "from": "client",
+            "to": "cdn",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "view_page"
+            ]
+          },
+          {
+            "id": "e_cdn_lb",
+            "from": "cdn",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "seat_map",
+              "hold_seat"
+            ]
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "view_page",
+              "seat_map"
+            ]
+          },
+          {
+            "id": "e_read_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "view_page",
+              "seat_map"
+            ],
+            "missOf": "e_read"
+          },
+          {
+            "id": "e_hold",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "hold_seat"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The reads are solved: the CDN answers the event page and the cache answers the seat map. The holds are not. Every attempt still reaches the primary, which cannot commit 12,500 a second, and splitting by event would not help because this is one event."
+    },
+    {
+      "id": "waiting-room",
+      "rank": 3,
+      "title": "CDN, cache and a waiting room before the holds",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {},
+            "label": "Buyers' phones and browsers"
+          },
+          {
+            "id": "cdn",
+            "type": "cdn",
+            "profile": "cloudfront",
+            "params": {
+              "hitRate": 0.95
+            },
+            "label": "CDN for the event page"
+          },
+          {
+            "id": "room",
+            "type": "rate_limiter",
+            "profile": "redis_token_bucket",
+            "params": {
+              "rps": 1000
+            },
+            "label": "Waiting room: 1,000 holds a second"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 20
+            },
+            "label": "Event service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.98
+            },
+            "label": "Event page and seat map"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Seats and holds"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_cdn",
+            "from": "client",
+            "to": "cdn",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "view_page"
+            ]
+          },
+          {
+            "id": "e_cdn_lb",
+            "from": "cdn",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "seat_map"
+            ]
+          },
+          {
+            "id": "e_client_room",
+            "from": "client",
+            "to": "room",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "hold_seat"
+            ]
+          },
+          {
+            "id": "e_room_lb",
+            "from": "room",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_read",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "view_page",
+              "seat_map"
+            ]
+          },
+          {
+            "id": "e_read_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "view_page",
+              "seat_map"
+            ],
+            "missOf": "e_read"
+          },
+          {
+            "id": "e_hold",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "hold_seat"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The waiting room admits 1,000 holds a second in the cell and tells everyone else to wait, keeping their place. The database runs at about a quarter of what it can commit however big the rush is, and the page and seat map come from the edge and the cache. The cost is that most buyers wait, and the room itself must be fair and must not fall over."
+    }
+  ],
+  "probes": [
+    {
+      "id": "cache-down",
+      "label": "Kill the cache",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "With the cache gone every seat map read lands on the database that is also taking holds. Decide what the page shows then: a stale map from the edge, or none, is better than holds that time out."
+    },
+    {
+      "id": "db-slow",
+      "label": "The database slows to half its speed",
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "slow",
+          "factor": 2
+        }
+      ],
+      "lessonMd": "A waiting room set well under what the database can commit leaves room for a bad spell. One set close to the limit does not: lower the admit rate when the store slows."
+    }
+  ],
+  "concepts": [],
+  "simScale": {
+    "fraction": 0.1,
+    "noteMd": "The run is one cell, a tenth of the rush: 50,000 buyers sending 19,500 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The seats of one event still sit on one database."
+  },
+  "levels": {
+    "mid": {
+      "scopeMd": "Two use cases, given: show the event page, and hold a seat without selling it twice.",
+      "useCases": [
+        "Show the event page",
+        "Hold a seat"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "help": "on",
+      "passMd": "The run passes, and you can say what each box does for a page view and for a hold."
+    },
+    "senior": {
+      "scopeMd": "Choose three use cases from the event page, the live seat map, holding a seat and the waiting line, and say which one you will go deep on.",
+      "useCases": [
+        "Hold a seat",
+        "Show the event page",
+        "Show the live seat map",
+        "Make buyers wait their turn"
+      ],
+      "rungs": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "help": "request",
+      "passMd": "The run passes, and you name the alternative to your read path, what it costs, and why you chose yours."
+    },
+    "staff": {
+      "scopeMd": "You lead. Same use cases as senior, and the cell you run has a budget: say what you would not build to stay inside it.",
+      "useCases": [
+        "Hold a seat",
+        "Show the event page",
+        "Show the live seat map",
+        "Make buyers wait their turn"
+      ],
+      "rungs": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "help": "off",
+      "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks if the rush is ten times larger, and what you chose not to build.",
+      "costCapUsd": 14000
+    }
+  },
+  "pairs": [
+    {
+      "id": "seat-map",
+      "a": {
+        "title": "Seat map read live from a cache",
+        "md": "The CDN holds only the parts of the page that never change. The seat map is fetched on its own from a cache the service updates as holds land, so it is at most a second or two old."
+      },
+      "b": {
+        "title": "Whole page, seats included, cached at the edge for 30 seconds",
+        "md": "One cached page, almost nothing reaches your servers for reads. The seats it shows are up to 30 seconds old."
+      },
+      "flipFact": "f_stale",
+      "flipMd": "B is fine when a map half a minute old costs nothing. Here seats go in seconds and the map may be at most 2 seconds old, so with B buyers keep choosing seats that are already gone, and each failed choice is another hold attempt on the database.",
+      "patch": [
+        {
+          "op": "load",
+          "operation": "seat_map",
+          "factor": 0.05
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "Hello Interview: Ticketmaster problem breakdown",
+      "url": "https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster"
+    },
+    {
+      "label": "Hello Interview: what is expected at each level",
+      "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
+    }
+  ]
+}
