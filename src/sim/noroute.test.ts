@@ -95,6 +95,21 @@ describe("requests that stop before anything can serve them", () => {
     const g = graph([node("c", "client"), node("app", "app_server"), node("q", "queue"), node("w", "worker"), node("db", "database")], [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]]);
     expect(unservedOps(g, tc)).toEqual([]);
   });
+  it("an app server serves an operation only when its servedBy names app_server", () => {
+    const op = (servedBy?: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "next_id", share: 1, kind: "write", servedBy }] } });
+    const alone = graph([node("c", "client"), node("lb", "load_balancer"), node("app", "app_server", "generic", big)], [["c", "lb"], ["lb", "app"]]);
+    expect(unservedOps(alone, op())).toHaveLength(1);
+    expect(unservedOps(alone, op(["database"]))).toHaveLength(1);
+    expect(unservedOps(alone, op(["app_server"]))).toEqual([]);
+    expect(unservedOps(alone, op(["app_server", "database"]))).toEqual([]);
+    expect(unservedOps(graph([node("c", "client"), node("w", "worker", "generic", big)], [["c", "w"]]), op(["app_server"]))[0].stoppedAt).toBe("w");
+    const lbOnly = graph([node("c", "client"), node("lb", "load_balancer")], [["c", "lb"]]);
+    expect(unservedOps(lbOnly, op(["app_server"]))[0].reason).toBe("nothing behind it can serve next_id; a load balancer only passes requests on. Add an app server behind it");
+    const r = simulate(alone, op(["app_server"]), { maxRequests: 2000 });
+    expect(r.ops.next_id.errorRate).toBe(0);
+    expect(r).toEqual(simulateRaw(alone, op(["app_server"]), { maxRequests: 2000 }));
+    expect(analyse(alone, op(["app_server"]))).toEqual(analyseRaw(alone, op(["app_server"])));
+  });
   it("defaults by kind: a write needs a database or object store, not a cache", () => {
     const g = graph([node("c", "client"), node("app", "app_server"), node("k", "cache"), node("db", "database")], [["c", "app"], ["app", "k"], ["k", "db", { ops: ["read"] }]]);
     expect(unservedOps(g, tc)).toEqual([{ op: "write", stoppedAt: "k", reason: "a cache only holds copies, and no store sits behind it; add a database or object store behind it" }]);

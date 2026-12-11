@@ -3,6 +3,9 @@
 // design with nothing behind its front door passed every check (GH-48). An operation is served when
 // some path its arrows take from a client reaches a component of a type that can answer it
 // (Operation.servedBy, or a default from its kind). Everything else fails every request.
+// A compute node serves only an operation whose servedBy names its type, such as an ID an app
+// server makes from its own clock and counter (GH-102). The defaults never name one, so a design
+// judged by them is unchanged.
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
@@ -73,17 +76,20 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
     const reached = reachFrom(firstHops);
     const serves = (id: string) => {
       const t = type.get(id)!;
-      if (!servedBy.includes(t) || ROLE[t] === "forwarder" || ROLE[t] === "compute") return false;
+      if (!servedBy.includes(t) || ROLE[t] === "forwarder") return false;
       return t !== "cache" || cacheIsSource || backed(id);
     };
     if (reached.some(serves)) continue;
     // Where it stopped: the first dead end in breadth-first order, or the last node reached on a cycle.
     const stoppedAt = reached.find((id) => next(id).every((e) => e.to === id)) ?? reached[reached.length - 1];
     const t = type.get(stoppedAt)!;
-    const want = orList(servedBy.filter((s) => ROLE[s] !== "forwarder" && ROLE[s] !== "compute"));
+    const stores = servedBy.filter((s) => ROLE[s] !== "forwarder" && ROLE[s] !== "compute");
+    const want = orList(stores.length ? stores : servedBy.filter((s) => ROLE[s] === "compute"));
     const reason =
       ROLE[t] === "forwarder"
-        ? `nothing behind it can serve ${o.name}; ${a(NAME[t])} only passes requests on. Add an app server and a ${want} behind it`
+        ? stores.length
+          ? `nothing behind it can serve ${o.name}; ${a(NAME[t])} only passes requests on. Add an app server and a ${want} behind it`
+          : `nothing behind it can serve ${o.name}; ${a(NAME[t])} only passes requests on. Add ${a(want)} behind it`
         : ROLE[t] === "compute"
           ? `${a(NAME[t])} runs code but keeps no data; add a ${want} behind it`
           : ROLE[t] === "buffer"
