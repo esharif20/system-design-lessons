@@ -66,7 +66,7 @@ export type PacketTint = "shardA" | "shardB";
 // ---- authored (content/<book>/<ch>/scenes/*.ts) -------------------------------------------------
 
 export type Metrics = Record<string, number>;
-export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x" | "days";
+export type Format = "int" | "pct" | "times" | "ms" | "ratio" | "x" | "days" | "pass";
 export type Level = "ok" | "warn" | "bad";
 
 export type ChipSpec = { id: string; label: string; metric: string; format: Format; level?: Level; levelFrom?: string /* a utilisation metric */ };
@@ -106,7 +106,7 @@ export type PaneSpec = ViewSpec & { label: string; phoneFocus?: string[] };
 export type Series = Record<string, number[]>;
 export type ChartSpec = {
   kind: "bars" | "histogram";
-  series: string; // bars: one value per request; histogram: counts, with edges in "<series>.edges"
+  series: string; // bars: one value per request; histogram: counts, with edges in "<series>.edges"; may hold "{metric}"
   sorted?: boolean; // bars: slide into ascending order
   markers?: { label: string; metric: string }[]; // vertical lines: p50, p99...
   limits?: { label: string; metric: string }[]; // dashed targets: "SLO: p99 under 1 s"

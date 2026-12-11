@@ -262,7 +262,7 @@ export const indexShapes: SceneSpec = {
             cells: { map: mapView(BAND_N, RECT_N, false) },
             tags: { map: "latitude band, rows 0 and 1", query: "rectangle: north-west" },
             chips: [{ id: "read", label: "Restaurants checked (example)", metric: "map.bandN", format: "int", level: "warn" }],
-            ref: SEC.MULTI,
+            ours: true,
           },
           {
             id: "north-rtree",

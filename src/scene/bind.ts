@@ -19,6 +19,7 @@ export function format(n: number, f: Format): string {
     case "ratio": return `${int.format(n)} to 1`;
     case "x": return `×${int.format(n)}`;
     case "days": return duration(n);
+    case "pass": return n >= 1 ? "PASS" : "BREACH";
   }
 }
 
@@ -85,12 +86,14 @@ export function bindView(v: ViewSpec, m: Metrics): View {
 }
 
 export function bindChart(c: ChartSpec, m: Metrics, series: Series): Chart {
-  const values = series[c.series];
-  if (!values) throw new Error(`scene series "${c.series}" is not defined`);
+  // A series name may hold "{metric}", so a slider can pick among precomputed runs.
+  const name = fill(c.series, m);
+  const values = series[name];
+  if (!values) throw new Error(`scene series "${name}" is not defined`);
   return {
     kind: c.kind,
     values,
-    edges: c.kind === "histogram" ? series[`${c.series}.edges`] ?? [] : [],
+    edges: c.kind === "histogram" ? series[`${name}.edges`] ?? [] : [],
     sorted: !!c.sorted,
     markers: (c.markers ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),
     limits: (c.limits ?? []).map((k) => ({ label: k.label, value: need(m, k.metric) })),

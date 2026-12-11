@@ -179,7 +179,7 @@ export const btree: SceneSpec = {
             cells: { p2: { n: 4, text: ["310", "333", "337", "345"], lit: [2] }, l2: { n: 3, text: ["333", "334", "335"] }, l2b: { n: 4, text: ["337", "340", "341", "342"], lit: [2] } },
             tags: {},
             chips: [],
-            ref: SEC.BTREES,
+            ours: true,
           },
           {
             id: "crash",
