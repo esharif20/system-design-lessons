@@ -1,11 +1,12 @@
 "use client";
-// The /labs page body: both labs in free play, each with three guided challenges. A challenge is
-// solved on seeded counts or on the plan Postgres chose, and remembered on this device.
+// The /labs page body: three labs, one open at a time, each in free play or one of its challenges. A
+// challenge is solved on seeded counts or on the plan Postgres chose, and remembered on this device.
 import { useCallback, useEffect, useState } from "react";
 import { CACHE_CHALLENGES, LSM_CHALLENGES, LSM_FREE, PG_CHALLENGES, type CacheOutcome } from "@/src/labs/challenges";
 import type { LsmCounters } from "@/src/labs/lsm";
 import { LsmLab } from "./LsmLab";
 import type { Explained } from "@/src/labs/pg";
+import SpotlightCard from "@/src/ui/bits/SpotlightCard";
 import { CacheLab } from "./CacheLab";
 import { PgLab, type PgQuery } from "./PgLab";
 import type { CacheRun } from "./useCacheRun";
@@ -42,13 +43,55 @@ function useSolved() {
   return { solved, mark };
 }
 
+// Three labs, one open at a time: a card says in one sentence what you will learn. The open lab is
+// kept in the URL's hash, so a link or the back button lands on it.
+export const LABS = [
+  { id: "caches", title: "Caches", learn: "How big a cache must be for most reads to skip the database, and which keys it should throw out." },
+  { id: "indexes", title: "Indexes", learn: "Why one index turns a read of the whole table into a read of a few pages, and when Postgres ignores it." },
+  { id: "storage", title: "Storage engines", learn: "What an LSM-tree costs for its fast writes: bytes rewritten by merges, and disk reads for every get." },
+] as const;
+type LabId = (typeof LABS)[number]["id"];
+const isLab = (h: string): h is LabId => LABS.some((l) => l.id === h);
+
+function useOpenLab(): [LabId, (id: LabId) => void] {
+  const [open, setOpen] = useState<LabId>("caches");
+  useEffect(() => {
+    const read = () => {
+      const h = location.hash.slice(1);
+      if (isLab(h)) setOpen(h);
+    };
+    read();
+    addEventListener("hashchange", read);
+    return () => removeEventListener("hashchange", read);
+  }, []);
+  const pick = useCallback((id: LabId) => {
+    setOpen(id);
+    try {
+      history.replaceState(null, "", `#${id}`);
+    } catch {}
+  }, []);
+  return [open, pick];
+}
+
 export function LabsIndex() {
   const { solved, mark } = useSolved();
+  const [open, pick] = useOpenLab();
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-12">
-      <CacheSection solved={solved} mark={mark} />
-      <PgSection solved={solved} mark={mark} />
-      <LsmSection solved={solved} mark={mark} />
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+      <nav aria-label="Labs" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
+        {LABS.map((l) => (
+          <SpotlightCard key={l.id} theme="light" className={`!rounded-[10px] !p-0 ${open === l.id ? "ring-2 ring-accent" : ""}`}>
+            <button type="button" aria-pressed={open === l.id} onClick={() => pick(l.id)} className="grid h-full w-full content-start gap-1.5 rounded-[10px] p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <span className="t-title text-ink">{l.title}</span>
+              <span className="t-ui text-muted">{l.learn}</span>
+              <span className="t-caption mt-1 text-accent">{open === l.id ? "Open below" : "Open this lab"}</span>
+            </button>
+          </SpotlightCard>
+        ))}
+      </nav>
+      {open === "caches" && <CacheSection solved={solved} mark={mark} />}
+      {open === "indexes" && <PgSection solved={solved} mark={mark} />}
+      {open === "storage" && <LsmSection solved={solved} mark={mark} />}
     </div>
   );
 }
