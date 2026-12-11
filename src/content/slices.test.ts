@@ -7,6 +7,7 @@ import { VARIANTS } from "@/src/scenario/variants";
 import { variantCount, variantId } from "@/src/scenario/variants/core";
 import { loadScenario } from "./index";
 import { listSlices, parseSliceId, sliceId } from "./slices";
+import { applyPatch } from "@/src/slices/patch";
 
 vi.mock("server-only", () => ({}));
 const { loadHidden } = await import("./hidden");
@@ -79,17 +80,13 @@ describe.each(slices.map((s) => [s.id, s] as const))("%s", (base, authored) => {
 describe("video streaming, play position", () => {
   it("B is honest: saving on pause only lets the one-database design pass the peak", () => {
     const pub = loadScenario(sliceId("video-streaming", "play-position", "senior"));
-    const pair = pub.pairs[0];
-    const load = pair.patch.find((p) => p.op === "load")!;
-    if (load.op !== "load") throw new Error("expected a load patch");
+    const pair = pub.pairs.find((p) => p.id === "save-interval")!;
     const one = pub.referenceSolutions.find((r) => r.id === "one-database")!.graph;
-    const peak = pub.testCases.find((t) => t.id === "evening-peak")!;
-    const save = peak.load.operations.find((o) => o.name === load.operation)!.share;
-    const scaledRps = peak.load.rps * (save * load.factor + (1 - save));
-    const resumeShare = (1 - save) / (save * load.factor + (1 - save));
-    const onPause = { ...peak, load: { ...peak.load, rps: scaledRps, operations: peak.load.operations.map((o) => ({ ...o, share: o.name === load.operation ? 1 - resumeShare : resumeShare })) } };
-    expect(passes(one, [peak])).toBe(false);
-    expect(passes(one, [onPause])).toBe(true);
+    const peak = pub.testCases.filter((t) => t.id === "evening-peak");
+    const b = applyPatch(one, pair.patch, peak);
+    if (!b.ok) throw new Error(b.why);
+    expect(passes(one, peak)).toBe(false);
+    expect(passes(b.graph, b.cases)).toBe(true);
   });
 });
 

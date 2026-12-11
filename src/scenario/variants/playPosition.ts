@@ -42,7 +42,7 @@ export const playPosition: VariantSpec = {
     }));
     if (s.simScale) s.simScale = { ...s.simScale, noteMd: swap(swap(s.simScale.noteMd, `${words(d.viewers / CELL)} viewers`, `${words(k.viewers / CELL)} viewers`), `${was} saves`, `${words(saves)} saves`) };
     const every = (n: number) => `every ${n} seconds`;
-    s.pairs = s.pairs.map((p) => ({
+    s.pairs = s.pairs.map((p) => (p.id !== "save-interval" ? p : {
       ...p,
       a: {
         title: swap(p.a.title, every(d.interval), every(k.interval)),

@@ -44,6 +44,9 @@ describe("build mode", () => {
     expect(items[0].textContent).toMatch(/Cache added/);
     expect(items[1].textContent).toMatch(/v1/);
     expect(screen.getByRole("button", { name: "Run for real" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "What about B?" }));
+    expect(screen.getByRole("heading", { name: "What about B?" })).toBeTruthy();
+    expect(screen.getByText(/never change your grade or your attempt record/)).toBeTruthy();
   }, 60_000);
 });
 

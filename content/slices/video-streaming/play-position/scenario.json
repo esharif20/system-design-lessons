@@ -616,6 +616,60 @@
   },
   "pairs": [
     {
+      "id": "log-or-direct",
+      "a": {
+        "title": "Write each save straight to the store",
+        "md": "The service commits every save before it replies. One copy and nothing to lag, but the store has to take the whole save rate, even at its worst moment."
+      },
+      "b": {
+        "title": "Put a log and writers in between",
+        "md": "The service appends the save to a log and replies; writers drain the log into the store at their own pace. Saves stay fast while the store is busy or slow, at the price of more boxes and a short delay before the store has the save."
+      },
+      "flipFact": "f_interval",
+      "flipMd": "B pays off once the save rate is more than the store commits comfortably; below that, A is cheaper and has nothing to lag. The save rate comes from the viewers and the save interval.",
+      "patch": [
+        {
+          "op": "add",
+          "nodeType": "queue",
+          "between": [
+            "app_server",
+            "database"
+          ],
+          "ops": [
+            "save_position"
+          ],
+          "profile": "kafka",
+          "params": {
+            "partitions": 24,
+            "consumers": 32
+          }
+        },
+        {
+          "op": "add",
+          "nodeType": "worker",
+          "between": [
+            "queue",
+            "database"
+          ],
+          "ops": [
+            "save_position"
+          ],
+          "profile": "go",
+          "params": {
+            "instances": 4,
+            "serviceMs": 0.5
+          }
+        }
+      ],
+      "sweep": {
+        "op": "save_position",
+        "from": 1000,
+        "to": 25000,
+        "steps": 8,
+        "unit": "saves a second"
+      }
+    },
+    {
       "id": "save-interval",
       "a": {
         "title": "Save every 10 seconds while playing",

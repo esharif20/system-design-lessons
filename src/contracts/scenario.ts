@@ -177,7 +177,9 @@ export const SimScale = z.object({ fraction: z.number().positive().max(1), noteM
 // turns a board into B. The patch works by component type, as a probe does, because every learner's
 // board has its own ids.
 export const PairPatch = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("add"), nodeType: ComponentType, between: z.tuple([ComponentType, ComponentType]), params: z.record(z.string(), z.number()).default({}) }),
+  // add: puts a box on every arrow between the two types (only the arrows carrying `ops`, if given;
+  // an arrow that carries more is split), with `profile` and `params` sized for this slice.
+  z.object({ op: z.literal("add"), nodeType: ComponentType, between: z.tuple([ComponentType, ComponentType]), ops: z.array(z.string()).optional(), profile: z.string().optional(), params: z.record(z.string(), z.number()).default({}) }),
   z.object({ op: z.literal("remove"), nodeType: ComponentType }),
   z.object({ op: z.literal("set"), nodeType: ComponentType, params: z.record(z.string(), z.number()) }),
   z.object({ op: z.literal("load"), operation: z.string(), factor: z.number().positive() }), // scales one operation's rate
@@ -189,6 +191,9 @@ export const Pair = z.object({
   flipFact: z.string().min(1), // a hidden fact id
   flipMd: z.string().min(1), // the number that flips it, in our words
   patch: z.array(PairPatch).default([]),
+  // GH-97: where the flip fact can be run, the rate of one operation in the cell is swept from `from`
+  // to `to` to find where B starts (or stops) winning. Absent where the sim cannot measure the flip.
+  sweep: z.object({ op: z.string().min(1), from: z.number().positive(), to: z.number().positive(), steps: z.number().int().min(3).max(12), unit: z.string().min(1) }).optional(),
 });
 export type Pair = z.infer<typeof Pair>;
 // Public non-book sources, linked and never quoted.
