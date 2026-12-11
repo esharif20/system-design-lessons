@@ -158,7 +158,7 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
         p.born.push(now);
         produced++;
       } else if (e.kind === "hot") hot = e.on;
-      else dlqOn = e.on;
+      else if (e.kind === "dlq") dlqOn = e.on;
     }
     if (group.some((c) => c.diedAt !== null && now - c.diedAt >= DETECT_MS)) rebalance(now);
     if (paused && now >= pauseUntil) paused = false;
