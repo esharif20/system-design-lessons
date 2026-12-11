@@ -91,8 +91,8 @@ export const layers: SceneSpec = {
       tags: { doc: "easy: one fetch", tbl: "easy: joins", graph: "easy: links" },
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [
-        "The stage stores the same objects three ways: as a document, as tables and as a graph.",
-        "Each makes some tasks easy and fast, and others clumsy or slow; no model is neutral.",
+        "Each of the three shapes on stage makes some tasks easy and fast, and others clumsy or slow.",
+        "No model is neutral, so the one you pick shapes what your app can do.",
         "So which should hold your users' profiles? Start with the one that has led for decades.",
       ],
       callout: { kind: "key", text: "Pick the data model to suit the application: it decides which operations come easily." },
@@ -112,7 +112,8 @@ export const layers: SceneSpec = {
       highlight: ["doc", "tbl", "graph"],
       camera: { focus: ["objects", "doc", "tbl", "graph"], phoneFocus: ["objects", "tbl"] },
       body: [
-        "The chapter met SQL; MapReduce and MongoDB's aggregation pipeline; and, for graphs, Cypher, SPARQL and Datalog.",
+        "Your app would ask each model in its own language: SQL for tables, MapReduce or the aggregation pipeline for documents.",
+        "For graphs there are Cypher, SPARQL and Datalog.",
         "CSS and XSL/XPath are not database languages, but they show the same declarative idea.",
       ],
       callout: { kind: "key", text: "Choose the model and its query language together, to suit the job." },
@@ -130,11 +131,11 @@ export const layers: SceneSpec = {
       highlight: ["bytes"],
       camera: { focus: ["model", "bytes", "genome", "physics", "text"], phoneFocus: ["model", "bytes", "genome", "physics", "text"] },
       body: [
-        "Many data models go unmentioned. The book names three specialised needs: genome search, particle physics data and full-text search.",
-        "Chapter 3 turns to how databases store these models as bytes.",
+        "The book names three needs these models don't cover: genome search, particle physics data and full-text search.",
+        "Next, chapter 3 goes down a layer, to how databases store your data as bytes.",
       ],
       callout: { kind: "watch", text: "Specialised data can need specialised tools beyond relational, document and graph models." },
-      changed: [{ sign: "+", text: "Three specialised models, and the bytes layer next" }, { sign: "−", text: "The hardware floor, to make room" }],
+      changed: [{ sign: "+", text: "Three specialised models, with the bytes layer in place of hardware" }],
     }),
   ],
 };
