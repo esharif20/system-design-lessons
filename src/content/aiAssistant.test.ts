@@ -60,12 +60,15 @@ describe("ai assistant, the model bill", () => {
     expect(failed(g["answer-cache"], tc, 50_000)).toContain("simple_p99");
   }, 120_000);
 
-  // The run cannot judge an answer, so it passes the small model on everything. The slice says so
-  // and asks it as a pick, rather than pretending the run settles it.
-  it("passes the small model for everything, and says plainly that the run cannot judge answers", () => {
-    const s = at(1);
+  // The run cannot judge an answer, so the cell takes f_quality as given: a hard question needs the
+  // large model (Operation.profiles), and the small model for everything fails as unanswered.
+  it.each(SEEDS)("size %i: fails the small model for everything on hard questions, and says the run cannot judge answers", (size) => {
+    const s = at(size);
     const g = graphs(s);
-    expect(failed(profile(g.routed, "big", "gemini_flash_lite"), s.testCases[0], 5000)).toEqual([]);
+    const [tc] = s.testCases;
+    for (const budget of BUDGETS) expect(failed(profile(g.routed, "big", "gemini_flash_lite"), tc, budget), `${budget}`).toEqual(expect.arrayContaining(["hard_p99", "errors"]));
+    expect(failed(profile(g.routed, "big", "claude_haiku"), tc, 5000)).toContain("hard_p99");
+    expect(simulate(profile(g.routed, "big", "gemini_flash_lite"), tc, { maxRequests: 5000 }).warnings.some((w) => w.startsWith("unserved: hard stops at big"))).toBe(true);
     expect(s.referenceSolutions.find((r) => r.id === "routed")!.whyMd).toMatch(/cannot judge/);
     expect(s.pairs.map((p) => [p.id, p.flipFact])).toEqual([["route-or-small", "f_quality"]]);
     expect(loadHidden(sliceId("ai-assistant", "model-bill", "mid")).followUps.map((f) => f.id)).toContain("fu_quality");
