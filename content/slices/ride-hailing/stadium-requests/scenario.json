@@ -13,7 +13,7 @@
   "title": "Everyone leaves the stadium at once",
   "timeLimitMin": 35,
   "briefMd": "The concert ends and about 160,000 people leave the stadium, most of them opening our app to ask for a ride. Design how we take their requests, match them with drivers and tell them what is happening.",
-  "contextMd": "- The operations: **request a ride**, which has to end with a driver claimed for that rider, and **ride status**, read while the rider waits.\n- A driver can be claimed by one rider at a time.\n- Accounts, payment, maps and driver positions already exist.",
+  "contextMd": "- The operations: **request a ride**, which has to end with a driver claimed for that rider, and **ride status**, read while the rider waits.\n- A driver can be claimed by one rider at a time.\n- A zone's drivers are in one table on one primary database.\n- Accounts, payment, maps and driver positions already exist.",
   "palette": [
     "client",
     "api_gateway",
@@ -151,6 +151,69 @@
         }
       ],
       "seed": 2
+    },
+    {
+      "id": "slow-store",
+      "label": "The database slows to an eighth of its speed for 4 seconds of the surge",
+      "load": {
+        "rps": 12000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.6667,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.3333,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "db",
+          "nodeType": "database",
+          "atS": 3,
+          "durationS": 4,
+          "kind": "slow",
+          "factor": 8
+        }
+      ],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 3
     }
   ],
   "referenceSolutions": [
@@ -611,19 +674,18 @@
       "lessonMd": "With a queue in front, losing matchers makes riders wait longer and loses no request. Without one, the requests in flight are gone. Say how a request half-matched when a matcher dies is picked up again."
     },
     {
-      "id": "db-slow",
-      "label": "The database slows to half its speed",
+      "id": "cache-down",
+      "label": "Kill the status cache",
       "failures": [
         {
-          "nodeId": "db",
-          "nodeType": "database",
+          "nodeId": "*",
+          "nodeType": "cache",
           "atS": 3,
           "durationS": 4,
-          "kind": "slow",
-          "factor": 2
+          "kind": "down"
         }
       ],
-      "lessonMd": "A slow store should become a longer wait, not failed requests. Anything that calls the store while the rider waits passes its slowness straight to them."
+      "lessonMd": "With the cache gone every status read lands on the database that is also claiming drivers. Decide what a waiting rider is shown then, and whether status can be pushed to them instead of read."
     }
   ],
   "concepts": [],

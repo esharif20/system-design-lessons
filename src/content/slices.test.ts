@@ -146,7 +146,17 @@ describe("ride requests at a stadium", () => {
     }
   }, 60_000);
 
-  // No invariant grades queue lag yet, so the trade the slice teaches is checked here.
+  // Sharding the claim store lets a design with no queue keep up with the surge, so a store that slows
+  // has to be what fails it: only a queue turns that into waiting.
+  it.each(seeds)("seed %i: matching while the rider waits fails, sharded or not", (seed) => {
+    const s = at(seed);
+    for (const shards of [1, 2, 4, 8]) {
+      const g = structuredClone(graph(s, "synchronous"));
+      g.nodes.find((n) => n.type === "database")!.params = { shards };
+      expect(passes(g, s.testCases), `${shards} shards`).toBe(false);
+    }
+  }, 60_000);
+
   it("a queue turns the surge into a wait, and one consumer makes it far longer", () => {
     const s = at(1);
     const tc = s.testCases[0];

@@ -56,6 +56,14 @@
       "assume": "Assume one driver can be claimed by only one rider."
     },
     {
+      "id": "f_primary",
+      "topic": "whether the drivers can be split across databases",
+      "answer": "A zone's drivers are in one table on one primary database. Adding databases for other zones does not split this one.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume one primary database takes every claim in the zone."
+    },
+    {
       "id": "f_speed",
       "topic": "how fast the app must answer",
       "answer": "A request or a status read should be answered within 200 ms at p99.",
