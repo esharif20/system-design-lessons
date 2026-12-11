@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DesignGraph, TestCase } from "@/src/contracts";
 import { runForReal } from "@/src/labs/design/run";
@@ -34,11 +34,15 @@ class FakeWorker {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
 const begin = (stallMs = 200) => {
   vi.stubGlobal("Worker", FakeWorker);
-  const h = renderHook(() => useDesignRun(stallMs), { wrapper: strict });
-  act(() => h.result.current.start(g, tc, 1, {}));
+  // Started on mount, as the panel does, under React's replayed mount (RTL's reactStrictMode).
+  const h = renderHook(() => {
+    const r = useDesignRun(stallMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => r.start(g, tc, 1, {}), []);
+    return r;
+  }, { reactStrictMode: true });
   return h;
 };
 
