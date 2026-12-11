@@ -330,5 +330,5 @@ GH-83 (lane pw, lane-builder; skills frontend): app/practice/[id]/**, src/practi
 GH-84 GH-85 (lane pi; skills frontend): app/practice/page.tsx, src/practice/{Catalogue,roadmap,filter,progress,data}*, app/today/**, src/progress/**, src/db/schema.ts, drizzle/0008*, app/api/progress/**.
 Neon (agy template neon) reviews each UI landing and the story pilot: content flow, formatting, layout at 1440/390.
 GH-86 (lane labs, lane-builder; skills frontend motion): src/labs/**, app/labs/**, new src/practice/lab/** (lab panels; pw wires the inspector button in its own files after landing, or labs adds one prop), content/problems/** (new P6 problems PR1-PR10 with lab.pg, from the hidden ch3 outline; plus lab.cache on caching problems), content/patterns.json (P6 live). Contract on main: cache capacityKeys/policy, Problem.lab. Never src/sim defaults; run the hidden sim gate.
-Release gate (M12): ch2 story lands before its cite run; run cite --chapter 2 (0 failing) before any release.
+Release gate (M12): ch2 cite 0 failing (story lane, 11 Dec). ch3 cite after the ch3 story pass.
 GH-87 (lane pw): src/contracts/scenario.ts (ScenarioHidden facts tag/assume, followUps), content/ddia-1e/ch0{1,2}/scenarios/**, src/scenario/** clarify/reason/review steps, src/practice/workspace/** drawer follow-up. Story lane must not touch scenarios/.
