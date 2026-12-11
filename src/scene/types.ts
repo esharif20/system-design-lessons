@@ -8,8 +8,9 @@ export type Tone = "neutral" | "compute" | "memory" | "storage" | "async" | "mod
 // and newer palette types (CDN, object store, ...) appear on the whiteboard, not in the scene kit.
 export type SceneComponentKind = "client" | "load_balancer" | "app_server" | "cache" | "database" | "queue" | "llm_call";
 // Data-model kinds (chapter 2): a table of rows, a JSON document, a graph vertex, a query or code
-// card, and a layer (one floor in a stack of models).
-export type ModelKind = "table" | "document" | "vertex" | "code" | "layer";
+// card, and a layer (one floor in a stack of models). Chapter 3 adds "cells": a flat strip or grid of
+// cells, for a log file, a B-tree page, a column file or a bit array (a Bloom filter, a bitmap).
+export type ModelKind = "table" | "document" | "vertex" | "code" | "layer" | "cells";
 export type EntityKind = SceneComponentKind | "crowd" | "followers" | "author" | ModelKind;
 
 // What a block says about itself on hover (GH-56): one plain line, then at most three sentences.
@@ -28,12 +29,23 @@ export type Entity = {
   faultedShard?: number; // database (sharded): 0-based index of one failing/slow cylinder
   instances?: number; // app_server: up to 4 slabs, then a "×n" tag
   scale?: number; // visual scale multiplier for vertical scale-up (e.g. 1.38) or compact helpers
-  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "fleet" | "person" | "place" | "graph";
+  variant?: "timelines" | "celebrity" | "search" | "worker" | "monitor" | "router" | "fleet" | "person" | "place" | "graph" | "tree" | CellsVariant;
   rows?: number; // table, document, code: rows or lines drawn on the top face (default 4)
   cols?: number; // table: columns drawn (default 2, a key column and the rest), e.g. 3 for (subject, predicate, object)
+  cells?: number; // cells: how many cells the strip holds (default 6); log, page and bits run along x, column along y
   priority?: number; // label priority when two labels collide (higher stays expanded)
   explain?: Explain; // every lesson and chapter-map block has one (explain.test.ts)
 };
+
+// A cells block: log (records appended left to right), page (a B-tree page of keys), column (one
+// column's values, top to bottom) or bits (a bit array).
+export type CellsVariant = "log" | "page" | "column" | "bits";
+// What one step shows in a cells block. Cells index left to right, then row by row. `n`: cells
+// filled (the rest are drawn empty); lit: read or matched; stale: superseded, greyed; bad: torn,
+// deleted or rejected; text: up to about 6 characters per cell, on its top face. `head` is a reader:
+// it sweeps from cell 0 to `head`, or jumps straight there with `jump`; under reduced motion it rests
+// on `head`.
+export type CellView = { n?: number; lit?: number[]; stale?: number[]; bad?: number[]; text?: string[]; head?: number; jump?: boolean };
 
 export type LinkStyle = "idle" | "active" | "async" | "warn" | "cut" | "off";
 export type Link = {
@@ -78,6 +90,7 @@ export type ViewSpec = {
   linkTags?: Record<string, string>; // link id -> short caption beside the link, e.g. "keys A–M"
   rows?: Record<string, number>; // table/document/code id -> rows drawn this step (tables split and join, documents grow)
   scan?: Record<string, Scan>; // table/code id -> a query running over its rows
+  cells?: Record<string, CellView>; // cells id -> what its cells show this step
 };
 // A query over a table's rows: "loop" walks a cursor row by row (imperative code); "sweep" lights
 // every matching row at once (a declarative query). `match` lists the 0-based rows that qualify.
@@ -178,6 +191,7 @@ export type View = {
   linkTags?: Record<string, string>;
   rows?: Record<string, number>;
   scan?: Record<string, Scan>;
+  cells?: Record<string, CellView>;
   // Phones: instance counts (×128) leave the stage label for the step's notes, so a crowded
   // phone stage loses no information.
   countsOff?: boolean;

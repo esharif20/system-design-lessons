@@ -5,11 +5,12 @@ import DecryptedText from "@/src/ui/bits/DecryptedText";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
 import { ch01Map } from "@/content/ddia-1e/ch01/scenes/map";
 import { ch02Map } from "@/content/ddia-1e/ch02/scenes/map";
+import { ch03Map } from "@/content/ddia-1e/ch03/scenes/map";
 import { ChapterMap, type MapSpec } from "@/src/scene/ChapterMap";
 import type { ChapterCard } from "./chapters";
 
 // Each live chapter's card shows the chapter at a glance, drawn with the lessons' own scene kit.
-const MAPS: Record<number, MapSpec> = { 1: ch01Map, 2: ch02Map };
+const MAPS: Record<number, MapSpec> = { 1: ch01Map, 2: ch02Map, 3: ch03Map };
 // Chapter 1's map is squarer than 2:1, so on large screens a 2:1 box would leave it short of both sides.
 const WIDE_BOX: Record<number, string> = { 1: "min-[120rem]:aspect-[16/9]" };
 

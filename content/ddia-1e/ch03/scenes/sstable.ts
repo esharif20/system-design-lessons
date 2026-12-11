@@ -1,0 +1,241 @@
+// Scene "sstable" (S3; DDIA 1e, ch. 3, SSTables and LSM-Trees; lesson.md 3.1-3.3). Segments sorted by
+// key: merged like mergesort with one pointer per file (Fig 3-4), then searched through a sparse
+// in-memory index that holds only some keys (Fig 3-5).
+import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
+import { CH3_NOTE, CH3_RPS, SEC, onScreen, step } from "./step";
+
+// Fig 3-4's merged output, in key order. Every key starts "hand", so the cells show the rest.
+export const MERGED = ["handbag", "handcuffs", "handful", "handicap", "handiwork", "handkerchief", "handlebars", "handoff", "handprinted"];
+export const cellText = (k: string): string => `-${k.slice(4, 10)}`;
+// Where handful sits in each sorted input segment (Fig 3-4): segment 3, the newest, wins.
+const HANDFUL = { s1: 1, s2: 1, s3: 0 };
+// Fig 3-5's file, from the handbag entry to the handsome entry: handiwork lies between them.
+export const FILE = ["handbag", "handcuffs", "handful", "handicap", "handiwork", "handkerchief", "handsome"];
+
+// Index sizes for an example file: 1,000,000 records of about 100 bytes, one index key per 4 KB block.
+const KEYS = 1_000_000, RECORD = 100, BLOCK = 4096;
+
+export const sstableMetrics = (): Metrics => ({
+  rps: CH3_RPS,
+  "merged.keys": MERGED.length,
+  "index.full": KEYS,
+  "index.sparse": Math.ceil((KEYS * RECORD) / BLOCK),
+  "scan.records": FILE.indexOf("handiwork") + 1,
+});
+
+const strip = (n: number) => ({ kind: "cells" as const, variant: "log" as const, cells: n });
+
+const entities: Entity[] = [
+  { id: "s1", ...strip(6), at: onScreen(-200, -130, 6.2, 1.2), label: "segment 1 (oldest)", priority: 5,
+    explain: { line: "A segment file kept sorted by key", why: ["Each key appears only once within a merged segment.", "Its values are older than the same keys in later segments."], ref: SEC.SSTABLES } },
+  { id: "s2", ...strip(6), at: onScreen(-200, 20, 6.2, 1.2), label: "segment 2", priority: 5,
+    explain: { line: "A sorted segment written after segment 1", why: ["Where it shares a key with segment 1, its value is newer."], ref: SEC.SSTABLES } },
+  { id: "s3", ...strip(6), at: onScreen(-200, 170, 6.2, 1.2), label: "segment 3 (newest)", priority: 5,
+    explain: { line: "The most recently written sorted segment", why: ["Its values win over the same keys in older segments."], ref: SEC.SSTABLES } },
+  { id: "merger", kind: "app_server", variant: "worker", at: onScreen(110, 40, 2, 2), label: "merge", priority: 4,
+    explain: { line: "Reads the inputs side by side, like mergesort", why: ["It copies the smallest current key to the output, then moves on.", "It needs one pointer per file, so files may exceed memory."], ref: SEC.SSTABLES } },
+  { id: "out", ...strip(9), at: onScreen(170, 300, 9.2, 1.2), label: "merged segment", priority: 5,
+    explain: { line: "The merged file, still sorted by key", why: ["Each key appears once, with its newest value."], ref: SEC.SSTABLES } },
+  { id: "index", kind: "table", rows: 4, tone: "memory", at: onScreen(-200, -60, 2.4, 2), label: "sparse index (in memory)", priority: 4,
+    explain: { line: "Some keys and their offsets, not every key", why: ["Sorting means any key lies between two indexed neighbours.", "One key every few kilobytes is enough."], ref: SEC.SSTABLES } },
+  { id: "file", ...strip(7), at: onScreen(120, 80, 7.2, 1.2), label: "SSTable on disk", priority: 5,
+    explain: { line: "A sorted segment file of key-value records", why: ["Reads jump to an indexed key and scan forward from there."], ref: SEC.SSTABLES } },
+  { id: "reader", kind: "client", at: onScreen(-260, 140, 1.6, 1.2), label: "Find handiwork", priority: 4,
+    explain: { line: "Looking up handiwork, whose offset is not indexed", why: ["It jumps to handbag's offset and scans forward from there."], ref: SEC.SSTABLES } },
+];
+
+const links: Link[] = [
+  { id: "s1-m", from: "s1", to: "merger", ops: ["read"], bend: "direct" },
+  { id: "s2-m", from: "s2", to: "merger", ops: ["read"], bend: "direct" },
+  { id: "s3-m", from: "s3", to: "merger", ops: ["read"], bend: "direct" },
+  { id: "m-out", from: "merger", to: "out", ops: ["write"], bend: "direct" },
+  { id: "r-index", from: "reader", to: "index", ops: ["read"], bend: "direct" },
+  { id: "index-file", from: "index", to: "file", ops: ["read"], bend: "direct" },
+];
+
+const INPUTS = ["s1", "s2", "s3"];
+const MERGE = [...INPUTS, "merger", "out"];
+const LOOKUP = ["reader", "index", "file"];
+const mergeLinks = { "s1-m": "active", "s2-m": "active", "s3-m": "active", "m-out": "active" } as const;
+const mergeFlows = [
+  { link: "s1-m", op: "read" as const, rate: "rps" },
+  { link: "s2-m", op: "read" as const, rate: "rps" },
+  { link: "s3-m", op: "read" as const, rate: "rps" },
+  { link: "m-out", op: "write" as const, rate: "rps" },
+];
+const handful = (lit: boolean) => Object.fromEntries(INPUTS.map((id) => {
+  const i = HANDFUL[id as keyof typeof HANDFUL];
+  const text: string[] = [];
+  text[i] = "-ful";
+  return [id, { n: 6, text, ...(lit ? { lit: [i] } : {}), ...(lit && id !== "s3" ? { stale: [i] } : {}) }];
+}));
+const fileText = FILE.map((k) => (k === "handbag" || k === "handiwork" || k === "handsome" ? cellText(k) : ""));
+
+export const sstable: SceneSpec = {
+  id: "sstable",
+  title: "Sorted segments: SSTables",
+  entities,
+  links,
+  legend: ["read", "write"],
+  steps: [
+    step({
+      id: "sorted",
+      lesson: "3.1",
+      name: "Sort the segments",
+      title: "One change: keep each segment sorted",
+      tag: "setup",
+      show: INPUTS,
+      camera: { focus: INPUTS },
+      cells: handful(false),
+      tags: { s1: "sorted by key", s3: "written last" },
+      body: [
+        "Keep the log segments, but require each one to be sorted by key, with each key at most once.",
+        "This format is called a Sorted String Table, or SSTable for short.",
+      ],
+      callout: { kind: "key", text: "Sorting looks as if it breaks sequential writes. The next scene shows how it does not." },
+      changed: [{ sign: "~", text: "Each segment is sorted by key" }],
+    }),
+    step({
+      id: "pointers",
+      lesson: "3.2",
+      name: "Merge",
+      title: "Merging with one pointer per file",
+      tag: "solution",
+      show: MERGE,
+      camera: { focus: MERGE, phoneFocus: ["merger", "out"] },
+      links: mergeLinks,
+      flows: mergeFlows,
+      cells: { ...handful(false), s1: { n: 6, head: 0, jump: true }, s2: { n: 6, head: 0, jump: true }, s3: { n: 6, head: 0, jump: true }, out: { n: 2, text: MERGED.slice(0, 2).map(cellText) } },
+      tags: { merger: "copy the smallest key" },
+      body: [
+        "Read the three files side by side, look at each one's first key, and copy the smallest to the output.",
+        "Repeat until every input is used up. Like mergesort, this works even when the files are bigger than memory.",
+      ],
+      callout: { kind: "key", text: "Merging sorted files needs one pointer per file, never the whole file in memory." },
+      changed: [{ sign: "+", text: "A merge reading all three segments" }],
+    }),
+    step({
+      id: "collide",
+      lesson: "3.2",
+      name: "Same key",
+      title: "Three segments hold handful",
+      tag: "problem",
+      show: MERGE,
+      camera: { focus: MERGE, phoneFocus: ["merger", "out"] },
+      links: mergeLinks,
+      flows: mergeFlows,
+      cells: { ...handful(true), out: { n: 3, text: MERGED.slice(0, 3).map(cellText), lit: [2] } },
+      tags: { out: "handful 44662" },
+      predict: {
+        question: "All three segments hold a value for handful. Which one does the merged segment keep?",
+        options: [{ id: "newest", label: "Segment 3's, the newest" }, { id: "oldest", label: "Segment 1's, the first" }, { id: "largest", label: "The largest value" }],
+        answer: "newest",
+        why: "Each segment holds the writes from one period, so the newest segment's value is the latest one. The others are dropped (this assumes adjacent segments are merged).",
+        ref: SEC.SSTABLES,
+      },
+      body: [
+        "When the same key is in several inputs, keep the value from the newest segment and drop the rest.",
+        "Segment 3 is newest, so handful keeps 44662.",
+      ],
+      callout: { kind: "key", text: "Every segment covers a stretch of time, so the newest segment always holds the latest value." },
+      changed: [{ sign: "−", text: "The older handful values" }],
+    }),
+    step({
+      id: "merged",
+      lesson: "3.2",
+      name: "Merged",
+      title: "The merged segment, still sorted",
+      tag: "recap",
+      show: MERGE,
+      highlight: ["out"],
+      camera: { focus: MERGE, phoneFocus: ["merger", "out"] },
+      cells: { out: { n: 9, text: MERGED.map(cellText) } },
+      tags: { out: "9 keys, newest values" },
+      chips: [{ id: "keys", label: "Keys in the merged segment (Fig 3-4)", metric: "merged.keys", format: "int" }],
+      body: [
+        "The output is again sorted by key, with one value per key, so it is itself an SSTable.",
+        "Merged segments can be merged again later, the same way.",
+      ],
+      callout: { kind: "key", text: "Merging sorted files yields a sorted file: compaction keeps the format intact." },
+      changed: [{ sign: "+", text: "A sorted merged segment" }],
+    }),
+    step({
+      id: "sparse",
+      lesson: "3.3",
+      name: "Sparse index",
+      title: "Find handiwork with a sparse index",
+      tag: "solution",
+      show: LOOKUP,
+      camera: { focus: LOOKUP },
+      links: { "r-index": "active", "index-file": "active" },
+      flows: [{ link: "r-index", op: "read", rate: "rps" }, { link: "index-file", op: "read", rate: "rps" }],
+      cells: { file: { n: 7, text: fileText, lit: [4], head: 4 } },
+      tags: { index: "handbag 102134 · handsome 104667" },
+      chips: [
+        { id: "index", label: "Index entries, sparse (example)", metric: "index.sparse", format: "int" },
+        { id: "scan", label: "Records scanned from handbag", metric: "scan.records", format: "int" },
+      ],
+      whatIf: {
+        label: "How much to index",
+        base: "One key per block",
+        options: [
+          {
+            id: "full",
+            label: "Every key",
+            note: "A hash index keeps every key in memory. Sorting means you need only some: here {index.full} entries instead of {index.sparse} (example sizes).",
+            chips: [{ id: "index", label: "Index entries, full (example)", metric: "index.full", format: "int", level: "warn" }],
+            cells: { file: { n: 7, text: fileText, lit: [4], head: 4, jump: true } },
+            ref: SEC.SSTABLES,
+          },
+          {
+            id: "fixed",
+            label: "Fixed-size records",
+            note: "If every key and value had the same size, binary search on the file would work with no index. Real records vary, so you cannot tell where one ends.",
+            show: ["reader", "file"],
+            links: {},
+            flows: [],
+            cells: { file: { n: 7, text: fileText, lit: [3, 4] } },
+            tags: { file: "binary search" },
+            ref: SEC.SSTABLES,
+          },
+        ],
+      },
+      body: [
+        "The index does not hold handiwork, but it holds handbag and handsome, and sorting puts handiwork between them.",
+        "So jump to handbag's offset and scan forward until handiwork turns up.",
+        "One index key every few kilobytes is enough, because scanning a few kilobytes is very fast.",
+      ],
+      callout: { kind: "key", text: "Sorted keys let the index hold a few keys yet still reach every key with a short scan." },
+      changed: [{ sign: "+", text: "A sparse in-memory index" }],
+    }),
+    step({
+      id: "blocks",
+      lesson: "3.3",
+      name: "Compress blocks",
+      title: "Compress the blocks between index keys",
+      tag: "insight",
+      show: LOOKUP,
+      camera: { focus: ["index", "file"] },
+      links: { "index-file": "active" },
+      flows: [{ link: "index-file", op: "read", rate: "rps" }],
+      cells: { file: { n: 7, text: fileText, lit: [0, 1, 2, 3, 4, 5] } },
+      tags: { file: "one compressed block", index: "points at block starts" },
+      body: [
+        "A read scans a run of records anyway, so pack neighbouring records into blocks, each compressed before it goes to disk.",
+        "Each index entry then marks where a compressed block begins. That saves disk space and I/O bandwidth.",
+      ],
+      callout: { kind: "key", text: "Because reads scan whole blocks, the blocks can be compressed for free." },
+      changed: [{ sign: "~", text: "Records grouped into a compressed block" }],
+    }),
+  ],
+};
+
+export const sstableBlock: SceneBlock = {
+  scene: sstable,
+  title: "SSTables: merging and sparse indexes",
+  covers: ["3.1", "3.2", "3.3"],
+  featured: true,
+  metrics: sstableMetrics,
+  source: "book",
+  sourceNote: CH3_NOTE,
+};

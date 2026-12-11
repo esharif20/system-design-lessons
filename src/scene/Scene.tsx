@@ -542,6 +542,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                   queueFill={view.queueFill?.[e.id]}
                   rows={view.rows?.[e.id]}
                   scan={view.scan?.[e.id]}
+                  cells={view.cells?.[e.id]}
                   staticFill={reduced}
                 />
                 </g>

@@ -4,7 +4,8 @@ import type { ComponentType } from "@/src/contracts/components";
 import { sizeOf, SLAB_H, MAX_SLABS, toneOf } from "../geometry";
 import { pathOf, project, tile, topFaceMatrix } from "../iso";
 import { BAD, FAULT_FACES, INK, TONES } from "../tones";
-import type { Entity, Scan } from "../types";
+import type { CellView, Entity, Scan } from "../types";
+import { CellsShape } from "./cells";
 import { Block, Footprint, STROKE } from "./block";
 import { Cylinder } from "./cylinder";
 import { ModelShape } from "./model";
@@ -75,6 +76,7 @@ export function EntityShape({
   staticFill,
   rows,
   scan,
+  cells,
 }: {
   e: Entity;
   ghost: boolean;
@@ -85,6 +87,7 @@ export function EntityShape({
   staticFill: boolean;
   rows?: number;
   scan?: Scan;
+  cells?: CellView;
 }) {
   const s = sizeOf(e);
   const k = e.scale ?? 1;
@@ -105,6 +108,8 @@ export function EntityShape({
     case "code":
     case "layer":
       return <ModelShape e={e} faces={faces} rows={rows} scan={scan} still={staticFill} halo={halo} />;
+    case "cells":
+      return <CellsShape e={e} faces={faces} view={cells} still={staticFill} halo={halo} />;
     case "crowd":
       return <g>{halo}<Crowd x={x} y={y} w={s.w} d={s.d} count={pawns} faces={faces} /></g>;
     case "author":

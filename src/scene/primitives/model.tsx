@@ -135,6 +135,12 @@ function VertexGlyph({ variant, cx, cy, z, size }: { variant?: Entity["variant"]
           <path d="M6.5 7.5L17.5 6.5M6.5 7.5L7 17.5M17.5 6.5L17 17M7 17.5L17 17M6.5 7.5L17 17" />
           {[[6.5, 7.5], [17.5, 6.5], [7, 17.5], [17, 17]].map(([gx, gy]) => <circle key={`${gx}`} cx={gx} cy={gy} r={2.4} fill={INK} fillOpacity={0.12} />)}
         </>
+      ) : variant === "tree" ? (
+        // A balanced tree kept in memory (a memtable): a root over two children over four leaves.
+        <>
+          <path d="M12 6L7 12M12 6L17 12M7 12L4.5 18M7 12L9.5 18M17 12L14.5 18M17 12L19.5 18" />
+          {[[12, 6], [7, 12], [17, 12], [4.5, 18], [9.5, 18], [14.5, 18], [19.5, 18]].map(([gx, gy]) => <circle key={`${gx},${gy}`} cx={gx} cy={gy} r={1.6} fill={INK} fillOpacity={0.15} />)}
+        </>
       ) : (
         <circle cx={12} cy={12} r={3} />
       )}
@@ -173,7 +179,7 @@ export function ModelShape({ e, faces, rows, scan, still, halo }: { e: Entity; f
         <g>
           {halo}
           <Cylinder cx={cx} cy={cy} r={VERTEX_R * k} h={s.h} faces={faces} />
-          <VertexGlyph variant={e.variant} cx={cx} cy={cy} z={s.h} size={(e.variant === "graph" ? 1.3 : 0.95) * k} />
+          <VertexGlyph variant={e.variant} cx={cx} cy={cy} z={s.h} size={(e.variant === "graph" || e.variant === "tree" ? 1.3 : 0.95) * k} />
         </g>
       );
     }

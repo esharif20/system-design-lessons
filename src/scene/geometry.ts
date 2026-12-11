@@ -21,7 +21,17 @@ const SIZE: Record<EntityKind, Size> = {
   vertex: { w: 1.6, d: 1.6, h: 0.55 },
   code: { w: 3, d: 2, h: 0.22 },
   layer: { w: 2.8, d: 2.8, h: 0.22 },
+  cells: { w: 6.4, d: 1.2, h: 0.2 }, // the default strip; sizeOf derives the real one from its cells
 };
+
+// A cells block: one cell is CELL_L long along the strip and CELL_D across, inside a CELLS_PAD rim.
+export const CELL_L = 1, CELL_D = 1, CELLS_PAD = 0.1;
+export function cellsGrid(e: Entity): { across: number; down: number } {
+  const n = Math.max(1, e.cells ?? 6);
+  if (e.variant === "column") return { across: 1, down: n };
+  const down = Math.max(1, e.rows ?? 1);
+  return { across: Math.ceil(n / down), down };
+}
 
 export const VERTEX_R = 0.72; // a graph vertex is a short puck of this radius
 export const SLAB_H = 0.36; // one app-server instance
@@ -33,7 +43,10 @@ export function sizeOf(e: Entity): Size {
   if (e.kind === "database" && (e.shards ?? 1) > 1) base = { w: 3.6, d: 2, h: 1.0 };
   else if (e.kind === "cache" && e.variant === "timelines") base = { w: 4.1, d: 3.0, h: 0.95 };
   else if (e.kind === "app_server") base = { w: 2, d: 2, h: Math.min(MAX_SLABS, Math.max(1, e.instances ?? 1)) * SLAB_H + 0.05 };
-  else if (e.kind === "author" && e.variant === "celebrity") base = { w: 1.2, d: 1.2, h: 1.45 };
+  else if (e.kind === "cells") {
+    const g = cellsGrid(e);
+    base = { w: g.across * CELL_L + CELLS_PAD * 2, d: g.down * CELL_D + CELLS_PAD * 2, h: SIZE.cells.h };
+  } else if (e.kind === "author" && e.variant === "celebrity") base = { w: 1.2, d: 1.2, h: 1.45 };
   else base = SIZE[e.kind];
   return k === 1 ? base : { w: base.w * k, d: base.d * k, h: base.h * k };
 }
@@ -41,7 +54,7 @@ export function sizeOf(e: Entity): Size {
 export const DEFAULT_TONE: Record<EntityKind, Tone> = {
   client: "neutral", crowd: "neutral", author: "neutral", followers: "memory",
   load_balancer: "compute", app_server: "compute", cache: "memory", database: "storage", queue: "async", llm_call: "model",
-  table: "storage", document: "memory", vertex: "compute", code: "neutral", layer: "neutral",
+  table: "storage", document: "memory", vertex: "compute", code: "neutral", layer: "neutral", cells: "storage",
 };
 export const toneOf = (e: Entity): Tone => e.tone ?? DEFAULT_TONE[e.kind];
 
