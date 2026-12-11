@@ -72,4 +72,8 @@ describe("caseConflict", () => {
     expect(caseConflict(graph, tc, p({ failures: [{ nodeId: "*", nodeType: "cache", atS: 1, durationS: 1, kind: "down" }] }))).toBeNull();
     expect(caseConflict(graph, tc, p({ patch: [{ nodeType: "database", params: { concurrency: 1 } }] }))).toBeNull();
   });
+  it("turns every probe off on a case with its own timeline", () => {
+    const timed = { ...tc, schedule: [{ atS: 1, durationS: 1, rps: 5 }] };
+    expect(caseConflict(graph, timed, p({ patch: [{ nodeType: "database", params: { concurrency: 1 } }] }))).toBe("This test case already plays its own timeline");
+  });
 });
