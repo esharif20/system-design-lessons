@@ -13,7 +13,9 @@ export const lsmMetrics = (): Metrics => ({
   rps: CH3_RPS,
   "present.disk": 1, // a key in the newest SSTable: memtable miss, then one SSTable read
   "absent.disk": SST, // a key nowhere: possibly one disk read per SSTable, back to the oldest
-  "bloom.disk": 1, // two filters answer "definitely not here"; one says "maybe", so one SSTable is still read (example)
+  "bloom.disk": 0, // "zebra": every filter has a 0 where it hashes, so no SSTable is read (example)
+  "bloom.phantom": 1, // "phantom": filter 1 has all its bits set by other keys, a false maybe, so one SSTable is read for nothing (example)
+  "bloom.present": 1, // "handiwork": filter 3 says maybe and SSTable 3 holds it, so one read finds it (example)
   sstables: SST,
 });
 
@@ -69,8 +71,11 @@ const BLOOMS = ["b1", "b2", "b3"];
 const READ = ["reader", "mem", ...BLOOMS, ...SSTS];
 const full = { n: 5 };
 const walFull = { n: 5, text: ARRIVALS };
-// A filter that answers "definitely not here": no bits set where the key would hash.
-const clear = { n: 4, lit: [0, 2] };
+// Our example filters, 4 bits each. A key hashes to three positions: lit where a bit is 1, bad where
+// it is 0. One 0 is enough for "definitely not here"; all three 1 means "maybe".
+const rejects = (one: number[], zero: number) => ({ n: 4, lit: one, bad: [zero] });
+const maybe = (one: number[]) => ({ n: 4, lit: one });
+const clear = rejects([0, 2], 3);
 
 export const lsmEngine: SceneSpec = {
   id: "lsm-engine",
@@ -206,21 +211,45 @@ export const lsmEngine: SceneSpec = {
       tag: "solution",
       show: ["reader", "mem", ...SSTS, ...BLOOMS],
       highlight: BLOOMS,
-      camera: { focus: ["reader", ...BLOOMS, ...SSTS], phoneFocus: [...BLOOMS, ...SSTS], phoneShow: [...BLOOMS, ...SSTS] },
-      links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "active" },
+      // The memtable is in the focus, so the read's first arrow stays on the stage.
+      camera: { focus: ["reader", "mem", ...BLOOMS, ...SSTS], phoneFocus: [...BLOOMS, ...SSTS], phoneShow: [...BLOOMS, ...SSTS] },
+      links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "off" },
       flows: [
         { link: "r-b1", op: "read", rate: "rps" },
         { link: "r-b2", op: "read", rate: "rps" },
         { link: "r-b3", op: "read", rate: "rps" },
-        { link: "b3-s3", op: "read", rate: "rps" },
       ],
-      cells: { s1: full, s2: full, s3: { ...full, head: 4 }, b1: clear, b2: clear, b3: { n: 4, lit: [0, 1, 2] } },
-
+      cells: { s1: full, s2: full, s3: full, b1: clear, b2: rejects([1, 3], 0), b3: rejects([0, 3], 2) },
+      tags: { reader: "get zebra (example)" },
       chips: [{ id: "disk", label: "Disk reads (example)", metric: "bloom.disk", format: "int" }],
       whatIf: {
-        label: "Bloom filters",
-        base: "Filters on",
+        label: "Look up a key",
+        base: "zebra: not there",
         options: [{
+          id: "phantom",
+          label: "phantom: not there, false maybe",
+          note: "Filters 3 and 2 each find a 0. Filter 1 finds all three bits set, by other keys, so it says maybe: {bloom.phantom} disk read, and the key is not there after all (example).",
+          show: ["reader", "mem", ...SSTS, ...BLOOMS],
+          highlight: ["b3"],
+          links: { "r-mem": "active", "r-b1": "active", "r-b2": "active", "r-b3": "active", "b1-s1": "off", "b2-s2": "off", "b3-s3": "warn" },
+          flows: [{ link: "r-b1", op: "read", rate: "rps" }, { link: "r-b2", op: "read", rate: "rps" }, { link: "r-b3", op: "read", rate: "rps" }, { link: "b3-s3", op: "fail", rate: "rps" }],
+          cells: { s1: full, s2: full, s3: { ...full, head: 4 }, b1: rejects([1, 3], 2), b2: rejects([0, 2], 1), b3: maybe([0, 1, 3]) },
+          tags: { reader: "get phantom (example)" },
+          chips: [{ id: "disk", label: "Disk reads (example)", metric: "bloom.phantom", format: "int", level: "warn" }],
+          ref: SEC.PERF,
+        }, {
+          id: "present",
+          label: "handiwork: there",
+          note: "Filter 3 finds all three bits set and says maybe. SSTable 3 is newest, holds the key, and the read stops there: {bloom.present} disk read (example).",
+          show: ["reader", "mem", ...SSTS, ...BLOOMS],
+          highlight: ["b1", "s1"],
+          links: { "r-mem": "active", "r-b1": "active", "b1-s1": "active" },
+          flows: [{ link: "r-b1", op: "read", rate: "rps" }, { link: "b1-s1", op: "read", rate: "rps" }],
+          cells: { s1: { ...full, head: 2 }, s2: full, s3: full, b1: maybe([0, 2, 3]), b2: { n: 4 }, b3: { n: 4 } },
+          tags: { reader: "get handiwork" },
+          chips: [{ id: "disk", label: "Disk reads (example)", metric: "bloom.present", format: "int" }],
+          ref: SEC.PERF,
+        }, {
           id: "off",
           label: "Filters off",
           note: "Without the filters, the missing key costs {absent.disk} disk reads again, one per SSTable (example cascade).",
@@ -237,7 +266,7 @@ export const lsmEngine: SceneSpec = {
       body: [
         "A **Bloom filter** is a memory-efficient structure that approximates which keys a set holds.",
         "It can say a key is definitely absent, so the read skips that SSTable without touching the disk.",
-        "In this model one filter still answers maybe, so one file is read.",
+        "Pick a key: one 0 among its bits rules a file out, but bits other keys set can give a false maybe.",
         "Meanwhile, who tidies the growing pile of SSTables?",
       ],
       callout: { kind: "key", text: "Filters in memory spare the disk many reads for keys that are not there, though not every one." },

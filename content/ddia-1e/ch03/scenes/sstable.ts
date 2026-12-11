@@ -69,6 +69,42 @@ const handful = (lit: boolean) => Object.fromEntries(INPUTS.map((id) => {
   text[i] = "-ful";
   return [id, { n: 6, text, ...(lit ? { lit: [i] } : {}), ...(lit && id !== "s3" ? { stale: [i] } : {}) }];
 }));
+// Fig 3-4's three input segments, keys only, each sorted. Stepping the merge moves one pointer per file.
+export const SEGMENTS: Record<"s1" | "s2" | "s3", string[]> = {
+  s1: ["handbag", "handful", "handicap", "handkerchief", "handlebars", "handprinted"],
+  s2: ["handcuffs", "handful", "handicap", "handiwork", "handkerchief", "handprinted"],
+  s3: ["handful", "handicap", "handiwork", "handlebars", "handoff", "handprinted"],
+};
+// After `k` merge steps: each file's pointer, the cell each step took from (lit) or dropped (stale,
+// an older copy of a clashing key), and the output so far. Newest segment wins a clash.
+export function mergeAt(k: number) {
+  const at = { s1: 0, s2: 0, s3: 0 };
+  const took: Record<string, number[]> = { s1: [], s2: [], s3: [] };
+  const dropped: Record<string, number[]> = { s1: [], s2: [], s3: [] };
+  const out: string[] = [];
+  for (let i = 0; i < k; i++) {
+    const fronts = INPUTS.filter((id) => at[id as keyof typeof at] < 6).map((id) => ({ id, key: SEGMENTS[id as keyof typeof SEGMENTS][at[id as keyof typeof at]] }));
+    if (!fronts.length) break;
+    for (const id of INPUTS) { took[id] = []; dropped[id] = []; }
+    const min = fronts.reduce((a, b) => (b.key < a.key ? b : a)).key;
+    const same = fronts.filter((f) => f.key === min);
+    const win = same[same.length - 1]; // INPUTS run oldest to newest
+    for (const f of same) {
+      const pos = at[f.id as keyof typeof at];
+      (f === win ? took : dropped)[f.id] = [pos];
+      at[f.id as keyof typeof at] = pos + 1;
+    }
+    out.push(min);
+  }
+  return { at, took, dropped, out };
+}
+const mergeView = (k: number) => {
+  const m = mergeAt(k);
+  const segs = Object.fromEntries(INPUTS.map((id) => [id, { n: 6, text: SEGMENTS[id as keyof typeof SEGMENTS].map(cellText), head: Math.min(5, m.at[id as keyof typeof m.at]), jump: true, lit: m.took[id], stale: m.dropped[id] }]));
+  return { ...segs, out: { n: m.out.length, text: m.out.map(cellText), lit: m.out.length ? [m.out.length - 1] : [] } };
+};
+const STEPS = [1, 2, 3, 4];
+
 const fileText = FILE.map((k) => (k === "handbag" || k === "handiwork" || k === "handsome" ? cellText(k) : ""));
 
 export const sstable: SceneSpec = {
@@ -106,11 +142,33 @@ export const sstable: SceneSpec = {
       camera: { focus: MERGE, phoneFocus: ["merger", "out"] },
       links: mergeLinks,
       flows: mergeFlows,
-      cells: { ...handful(false), s1: { n: 6, head: 0, jump: true }, s2: { n: 6, head: 0, jump: true }, s3: { n: 6, head: 0, jump: true }, out: { n: 2, text: MERGED.slice(0, 2).map(cellText) } },
+      cells: mergeView(0),
       tags: { merger: "copy the smallest key" },
+      whatIf: {
+        label: "Step the merge",
+        base: "Start",
+        options: STEPS.map((k) => {
+          const m = mergeAt(k);
+          const key = m.out[k - 1];
+          const clash = Object.values(m.dropped).some((d) => d.length);
+          return {
+            id: `step-${k}`,
+            label: `${k}: ${key}`,
+            note: clash ? `Every front key is ${key}: segment 3's copy goes to the output, the older copies are skipped, and all three pointers move on.` : `The smallest front key is ${key}: it goes to the output and only its file's pointer moves on.`,
+            show: MERGE,
+            highlight: ["out"],
+            links: mergeLinks,
+            flows: mergeFlows,
+            cells: mergeView(k),
+            tags: { merger: clash ? "newest copy wins" : "copy the smallest key" },
+            chips: [],
+            ref: SEC.SSTABLES,
+          };
+        }),
+      },
       body: [
         "Read the three files side by side, and copy whichever current key is smallest to the output.",
-        "Repeat until every input is used up.",
+        "Repeat until every input is used up: step through the first four keys.",
         "Like mergesort, this works even when the files are bigger than memory.",
         "But what if two files hold the same key?",
       ],
