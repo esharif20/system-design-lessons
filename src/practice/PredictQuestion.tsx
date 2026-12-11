@@ -1,8 +1,8 @@
 "use client";
-// "Predict the p99" (GH-64): no board. A guess per load case on GH-58's log slider, then the start
-// design is run and each guess is set beside the real p99 and the mean. The gap between the mean and
+// "Predict the p99" (GH-64): the start design, read-only. A guess per load case on GH-58's log
+// slider, then the start design is run and each guess is set beside the real p99 and the mean. The gap between the mean and
 // the p99 is the lesson, so both are drawn.
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Problem } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import type { PredictRow } from "@/src/problems/questions";
@@ -12,17 +12,24 @@ import { Prose } from "./Prose";
 import { useAsk, type Ask } from "./questionClient";
 import { variant } from "@/src/problems/variant";
 import { ExplainBack } from "./Tutor";
+import { ReadOnlyLoader } from "@/src/scenario/ReadOnlyLoader";
+import type { ReadOnlySource } from "@/src/scenario/ReadOnlyBoard";
+import { frameFor } from "./workspace/parts";
+import { RunButton } from "./workspace/RunBar";
+import { useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
 
 // Off by more than three times either way, as GH-58 counts a big miss.
 export const farOff = (r: PredictRow) => r.guess !== undefined && (r.actual / r.guess > 3 || r.guess / r.actual > 3);
 
 const START_MS = 50;
 
-// `fix` is the board for the problem's second half (change the design so the tail fits), opened once
-// the guesses have been run so the prediction comes first.
-export function PredictQuestion({ problem, terms, ask: injected, fix }: { problem: Problem; terms: Terms; ask?: Ask; fix?: ReactNode }) {
+// `fix` is the board for the problem's second half (change the design so the tail fits), opened from
+// the results once the guesses have been run, so the prediction comes first. The question sits in the
+// workspace's bar under the start design; the answer opens in its results drawer.
+export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: { problem: Problem; terms: Terms; ask?: Ask; fix?: ReactNode; frame?: Frame }) {
   const own = useAsk();
   const ask = injected ?? own;
+  const ws = useWorkspace();
   const { values, record } = useAttempt(problem);
   const bands = problem.predict?.bands ?? [];
   const label = (id: string) => problem.testCases.find((t) => t.id === id)?.label ?? id;
@@ -30,18 +37,20 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
   const [rows, setRows] = useState<PredictRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ran, setRan] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const op = problem.predict?.op?.replaceAll("_", " ");
   const line = variantLine(problem, values);
+  const start = variant(problem, values).start;
+  const source = useMemo<ReadOnlySource | null>(() => (start ? { kind: "graph", graph: start } : null), [start]);
 
   async function run() {
     setBusy(true);
     setError(null);
+    ws.setPhone("result");
     try {
       const guesses = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sliderToMs(v)]));
       const { rows } = await ask({ kind: "predict", problem, guesses, values });
       setRows(rows);
-      setRan(true);
       record(rows.every((r) => r.inBand));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The run failed.");
@@ -50,52 +59,68 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
     }
   }
 
+  if (fix && fixing) return <>{fix}</>;
+
   const hits = rows?.filter((r) => r.inBand).length ?? 0;
   // The tutor checks a missed guess on the problem's main load, the first test case.
   const main = rows?.find((r) => r.testCase === problem.testCases[0]?.id);
-  const start = variant(problem, values).start;
-  return (
-    // min-w-0 throughout: the results table scrolls in its own box instead of widening the page.
-    <div className="grid min-w-0 gap-6">
-      {line && <p className="t-ui rounded-[10px] border border-accent bg-paper p-3">{line}</p>}
-      <section aria-labelledby="predict-title" className="min-w-0 rounded-[10px] border border-grid-major bg-paper p-4 sm:p-6">
-        <h2 id="predict-title" className="t-h3">Your guesses</h2>
-        <p className="t-ui mt-1 text-muted">Guess the p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. The slider is on a log scale.</p>
-        <ul className="mt-4 grid gap-5">
+
+  const bar = (
+    <section aria-labelledby="predict-title" className="grid gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="predict-title" className="t-title">Your guesses</h2>
+        <p className="t-caption max-sm:hidden">The p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. Log scale.</p>
+      </div>
+      {line && <p className="t-caption text-ink">{line}</p>}
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <ul className="grid min-w-0 flex-1 basis-full gap-x-6 gap-y-1 sm:basis-0 sm:gap-y-2 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
           {bands.map((b) => {
             const v = sliderToMs(t[b.testCase]);
             return (
               <li key={b.testCase}>
-                <label className="grid gap-1">
-                  <span className="t-ui flex flex-wrap justify-between gap-x-3">
+                <label className="grid gap-0.5">
+                  <span className="t-ui flex justify-between gap-x-3 max-sm:text-[13px]">
                     <span>{label(b.testCase)}</span>
-                    <output className="num font-semibold">{ms(v)}</output>
+                    <output className="num shrink-0 whitespace-nowrap font-semibold">{ms(v)}</output>
                   </span>
                   <input
                     type="range" min={0} max={1} step={0.005} value={t[b.testCase]} disabled={busy}
                     onChange={(e) => { setT((x) => ({ ...x, [b.testCase]: Number(e.target.value) })); setRows(null); }}
                     aria-valuetext={ms(v)}
-                    className="min-h-11 w-full accent-[#004add]"
+                    className="min-h-9 w-full accent-[#004add] pointer-coarse:min-h-11"
                   />
-                  <span className="t-caption flex justify-between" aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
+                  <span className="t-caption flex justify-between max-sm:hidden" aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
                 </label>
               </li>
             );
           })}
         </ul>
-        <button type="button" onClick={run} disabled={busy} className="mt-4 min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50">
-          {busy ? "Running" : rows ? "Run again" : "Run"}
-        </button>
-      </section>
+        <RunButton onRun={() => void run()} busy={busy} ran={!!rows} />
+      </div>
+    </section>
+  );
 
-      <div aria-live="polite" className="grid min-w-0 gap-4">
-        {error && <p role="alert" className="t-ui text-bad">{error}</p>}
-        {rows && !busy && (
-          <section aria-labelledby="predict-result" className="min-w-0 rounded-[10px] border-[1.5px] border-ink bg-paper p-4 sm:p-6">
-            <h2 id="predict-result" className="t-h3">How close you were</h2>
-            <p className={`t-ui mt-1 font-semibold ${hits === rows.length ? "text-good" : "text-bad"}`}>
-              {hits === rows.length ? "Every guess was in range." : `${hits} of ${rows.length} guesses in range.`}
-            </p>
+  const drawer = error ? (
+    <p role="alert" className="t-ui border-t border-grid-major px-5 py-3 text-bad">{error}</p>
+  ) : rows && !busy ? (
+    <section aria-labelledby="predict-result" className="flex min-h-0 flex-1 flex-col border-t-2 border-ink bg-paper">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-3">
+        <div>
+          <h2 id="predict-result" className="t-title">How close you were</h2>
+          <p className={`t-ui font-semibold ${hits === rows.length ? "text-good" : "text-bad"}`}>
+            {hits === rows.length ? "Every guess was in range." : `${hits} of ${rows.length} guesses in range.`}
+          </p>
+        </div>
+        {fix && (
+          <div className="flex items-center gap-3">
+            <h3 className="t-ui text-muted max-sm:sr-only">Now fix it</h3>
+            <button type="button" onClick={() => setFixing(true)} className="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white shadow-[2px_2px_0_var(--ink)] hover:bg-accent-hover">Fix the design</button>
+          </div>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-grid-major px-5 py-4">
+        <div className="grid max-w-[60rem] gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8">
+          <div className="min-w-0">
             <PredictChart rows={rows} />
             <div className="mt-4 overflow-x-auto">
               <table className="t-ui w-full min-w-[30rem] text-left">
@@ -116,26 +141,29 @@ export function PredictQuestion({ problem, terms, ask: injected, fix }: { proble
                 </tbody>
               </table>
             </div>
-            <div className="t-body mt-4 max-w-[68ch]">
-              <Prose md={lesson(rows)} terms={terms} />
-            </div>
-          </section>
-        )}
-        {rows && !busy && main && farOff(main) && start && (
-          <ExplainBack key={JSON.stringify(rows.map((r) => r.guess))} problemId={problem.id} trigger="prediction_missed" design={{ graph: start }} values={values} prediction={{ ...(problem.predict?.op ? { op: problem.predict.op } : {}), p99Ms: main.guess! }} terms={terms} />
-        )}
-      </div>
-
-      {fix && ran && (
-        <section aria-labelledby="fix-title" className="grid min-w-0 gap-4">
-          <div>
-            <h2 id="fix-title" className="t-h3">Now fix it</h2>
-            <p className="t-ui mt-1 text-muted">Change the design so the p99 stays under the limit at the busiest load, then run it.</p>
           </div>
-          {fix}
-        </section>
-      )}
-    </div>
+          <div className="grid content-start gap-4">
+            <div className="t-body"><Prose md={lesson(rows)} terms={terms} /></div>
+            {main && farOff(main) && start && (
+              <ExplainBack key={JSON.stringify(rows.map((r) => r.guess))} problemId={problem.id} trigger="prediction_missed" design={{ graph: start }} values={values} prediction={{ ...(problem.predict?.op ? { op: problem.predict.op } : {}), p99Ms: main.guess! }} terms={terms} />
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  ) : busy ? (
+    <section aria-label="Results" className="border-t-2 border-ink bg-paper px-5 py-4"><p className="t-ui text-muted" aria-live="polite">Running the design at each load</p></section>
+  ) : undefined;
+
+  return (
+    <Workspace
+      frame={frame ?? frameFor(problem)}
+      ws={ws}
+      board={source ? <div className="absolute inset-0"><ReadOnlyLoader source={source} /></div> : <p className="t-ui p-6 text-muted">No design to show.</p>}
+      bar={bar}
+      drawer={drawer}
+      resultEmpty="Make your guesses under the design, then run it."
+    />
   );
 }
 
@@ -158,7 +186,7 @@ function PredictChart({ rows }: { rows: PredictRow[] }) {
   const ticks = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].filter((v) => Math.log10(v) >= lo && Math.log10(v) <= hi);
   const H = TOP + rows.length * ROW + 18;
   return (
-    <figure className="mt-4" aria-hidden>
+    <figure aria-hidden>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="presentation">
         {ticks.map((v) => (
           <g key={v}>

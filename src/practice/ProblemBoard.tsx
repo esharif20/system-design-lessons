@@ -1,22 +1,22 @@
 "use client";
-// The problem's board: the lesson scenarios' whiteboard, component bar, inspector and run drawer,
-// without their submit and review steps.
+// The problem's board in the practice workspace (GH-83): the lessons' whiteboard and palette, a run
+// bar of requirement chips, the results drawer and the approaches, in one screen.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type Problem, type SimResult } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
 import { variant } from "@/src/problems/variant";
 import { analyse } from "@/src/sim";
-import { bigMiss, loadPredictions } from "@/src/scenario/runs";
+import { actualOf, askedFor, bigMiss, loadPredictions, predictionOp, savePrediction, type LocalPrediction } from "@/src/scenario/runs";
 import { boardToGraph, inferredCacheAside, nodeLabels, patchParams, patchSdm, sdmOf, type BoardElement } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
-import { EdgeInspector, NodeInspector } from "@/src/scenario/Inspector";
+import { EdgeInspector } from "@/src/scenario/Inspector";
 import { Palette } from "@/src/scenario/Palette";
 import { load, save } from "@/src/scenario/persist";
-import { RunDrawer } from "@/src/scenario/RunDrawer";
+import type { Guess } from "@/src/scenario/PredictPanel";
+import { checkRunnable } from "@/src/scenario/runCheck";
 import { SplitView } from "@/src/scenario/SplitView";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
-import type { ScenarioView } from "@/src/scenario/view";
 import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
 import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
@@ -28,6 +28,17 @@ import { Prose } from "./Prose";
 import { plain, Reveal } from "./Reveal";
 import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
+import { GuessPanel } from "./workspace/GuessPanel";
+import { NodePanel } from "./workspace/NodePanel";
+import { Race, type RunRace } from "./workspace/Race";
+import { racePoint } from "./workspace/racePoints";
+import { chipStates, requirementChips } from "./workspace/requirements";
+import { nextAction, ResultsDrawer } from "./workspace/ResultsDrawer";
+import { PhoneRunBar, RunBar } from "./workspace/RunBar";
+import { RunsList } from "./workspace/RunsList";
+import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
+import { LockedApproaches, useDesktop, useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
+import { PhoneAdd, frameFor, NextProblem } from "./workspace/parts";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // Each variant keeps its own board: its start design has different numbers.
@@ -43,11 +54,33 @@ async function initialElements(key: string, start: DesignGraph | undefined): Pro
   return convertToExcalidrawElements(graphToElements(start, { labels: true }) as never) as unknown[];
 }
 
-export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Terms }) {
+// Predictions live beside the board in localStorage; a blocked store gets a throwaway one.
+function predictionStore(): Pick<Storage, "getItem" | "setItem"> {
+  try {
+    return window.localStorage;
+  } catch {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+  }
+}
+const hashOf = (g: DesignGraph) => {
+  try {
+    return graphHash(g);
+  } catch {
+    return "";
+  }
+};
+
+type Shown = { value: ProblemFeedback; unchanged: boolean; graph: DesignGraph; guess: LocalPrediction | null };
+
+export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem; terms: Terms; frame?: Frame; race?: RunRace }) {
   const reduced = useReducedMotion();
+  const desktop = useDesktop();
+  const ws = useWorkspace();
   const { seed, values, record } = useAttempt(problem);
   const v = useMemo(() => variant(problem, values), [problem, values]);
   const key = boardKey(problem.id, seed ?? 0);
+  const scenarioId = `problem:${problem.id}`;
   // Cost is only shown where the problem checks it; elsewhere every design reads "0.0p".
   const costed = useMemo(() => v.testCases.some((tc) => tc.invariants.some((i) => i.kind === "monthly_cost_below")), [v.testCases]);
   const [initial, setInitial] = useState<{ n: number; elements: unknown[] } | null>(null);
@@ -55,17 +88,18 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [boardWarnings, setBoardWarnings] = useState<string[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
-  const [bottleneck, setBottleneck] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ value: ProblemFeedback; unchanged: boolean } | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null); // the selection whose inspector was closed
+  const [feedback, setFeedback] = useState<Shown | null>(null);
   const [why, setWhy] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const [runs, setRuns] = useState(0); // keys explain-back afresh for each run
-  const [ranGraph, setRanGraph] = useState<DesignGraph | null>(null); // the design the feedback is for
-  // The last run's GH-58 guess, when it was more than 3 times off on the main test case: the one the
-  // tutor's server checks a missed prediction against.
-  const [missed, setMissed] = useState<{ op?: string; p99Ms: number } | null>(null);
+  const [runCount, setRunCount] = useState(0); // keys explain-back afresh for each run
+  const [asking, setAsking] = useState<((g: Guess | null) => void) | null>(null);
+  const [rung, setRung] = useState(0); // the highest hint rung reached this attempt
+  const log = useSessionRuns(problem.id);
+  const [adding, setAdding] = useState(false);
   // The approach set beside the board, with the board as it was when asked.
   const [compared, setCompared] = useState<{ id: string; graph: DesignGraph; elements: unknown[]; runs?: { mine: SimResult; theirs: SimResult }; error?: string } | null>(null);
   const compareWorker = useRef<Worker | null>(null);
@@ -85,8 +119,10 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
 
   useEffect(() => () => { worker.current?.terminate(); compareWorker.current?.terminate(); }, []);
 
+  const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
+
   // With no graph: only the numbers the wrong designs' text quotes.
-  function check(ran?: DesignGraph) {
+  function check(ran?: DesignGraph, guess?: Guess | null) {
     worker.current ??= new Worker(new URL("./feedback.worker.ts", import.meta.url), { type: "module" });
     const id = ++request.current;
     setChecking(ran !== undefined);
@@ -99,15 +135,28 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       const f = e.data.feedback;
       if (!f || !ran) return;
       const unchanged = !!v.start && graphHash(v.start) === graphHash(ran);
-      setFeedback({ value: f, unchanged });
       saveResult(problem.id, f.match.kind === "approach" ? f.match.id : null, f.passed);
       // Running the untouched start design is how you find the fault, not an attempt at fixing it.
-      if (!unchanged) record(f.passed);
-      // The run drawer keeps the guess under this view's id; a big miss on this design asks why.
-      setRanGraph(ran);
-      const latest = loadPredictions(window.localStorage, `problem:${problem.id}`).filter((p) => !p.probeId && p.graphHash === graphHash(ran)).at(-1);
-      const off = latest?.guess && latest.actual && latest.testCaseId === v.testCases[0].id && bigMiss(latest) && Math.max(latest.actual.p99Ms / latest.guess.p99Ms, latest.guess.p99Ms / latest.actual.p99Ms) > 3;
-      setMissed(off ? { op: latest.op, p99Ms: latest.guess!.p99Ms } : null);
+      if (!unchanged) record(f.passed, rung);
+      const tc = v.testCases[0];
+      const op = predictionOp(tc);
+      let p: LocalPrediction | null = null;
+      if (guess !== undefined) {
+        p = { graphHash: hashOf(ran), testCaseId: tc.id, at: new Date().toISOString(), skipped: guess === null, op, ...(guess ? { guess, actual: actualOf(f.results[0], op) } : {}) };
+        savePrediction(predictionStore(), scenarioId, p);
+      }
+      setFeedback({ value: f, unchanged, graph: ran, guess: p });
+      setRunCount((n) => n + 1);
+      const states = chipStates(requirementChips(v.testCases, costed), v.testCases, f.results);
+      const top = f.results[0]?.nodes.find((n) => n.bottleneck);
+      const p99s = Object.values(f.results[0]?.ops ?? {}).map((o) => o.p99Ms);
+      addRun(sessionStore(), problem.id, { passed: f.passed, met: states.filter((s) => s.status === "pass").length, total: states.length, ...(p99s.length ? { p99Ms: Math.max(...p99s) } : {}), ...(top ? { bottleneck: label(top.id) } : {}), ...(f.title ? { title: f.title } : {}) });
+      handle.current?.reveal();
+      // A pass opens the approaches, with the race of yours against each.
+      if (f.passed && !unchanged) {
+        ws.setTab("approaches");
+        ws.setOpen(true);
+      }
     };
     worker.current.onerror = () => {
       setChecking(false);
@@ -116,6 +165,17 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       worker.current = null;
     };
     worker.current.postMessage({ id, problem, graph: ran, values } satisfies FeedbackRequest);
+  }
+
+  async function run() {
+    const verdict = checkRunnable(graph, label);
+    if (!verdict.ok) return setRefusal(verdict.message);
+    setRefusal(null);
+    ws.setPhone("result");
+    // Asked before the first run of each design, and again once the board changes.
+    const hash = hashOf(graph);
+    const g = hash && !askedFor(loadPredictions(predictionStore(), scenarioId), hash) ? await new Promise<Guess | null>((resolve) => setAsking(() => (x: Guess | null) => { setAsking(null); resolve(x); })) : undefined;
+    check(graph, g);
   }
 
   // Its own worker, so a comparison and a run's feedback cannot take each other's replies.
@@ -153,6 +213,7 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     [key],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
+  const onSelect = useCallback((s: Selection) => { setSelection(s); setDismissed(null); }, []);
 
   const reset = async () => {
     save(window.localStorage, key, { elements: [] });
@@ -160,87 +221,127 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
     setInitial((i) => ({ n: (i?.n ?? 0) + 1, elements: els }));
     setGraph(boardToGraph(els as BoardElement[]).graph);
     setSelection(null);
-    setBottleneck(null);
     setFeedback(null);
     fitted.current = false;
   };
 
+  const ran = feedback?.graph;
+  const bottleneck = ran && hashOf(ran) === hashOf(graph) ? feedback.value.results[0]?.nodes.find((n) => n.bottleneck)?.id ?? null : null;
   const util = useMemo(() => {
     const out: Record<string, { u: number; bottleneck: boolean }> = {};
     if (!graph.nodes.length) return out;
     try {
-      for (const n of analyse(graph, v.testCases[0]).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
+      for (const n of analyse(graph, v.testCases[0]).nodes) {
+        // Phones show a badge only on the selected part and the bottleneck, or the board is all badges.
+        if (!desktop && n.id !== bottleneck && n.id !== selection?.sdmId) continue;
+        out[n.id] = { u: n.utilisation, bottleneck: n.id === bottleneck };
+      }
     } catch {
       // An unfinished design has no figures yet.
     }
     return out;
-  }, [graph, v.testCases, bottleneck]);
+  }, [graph, v.testCases, bottleneck, desktop, selection]);
 
-  // The run drawer reads only the test cases and the reference graphs, which it draws as unlabelled ticks.
-  const scenario = useMemo(
-    () => ({ id: `problem:${problem.id}`, testCases: v.testCases, references: problem.approaches.map((a) => ({ id: a.id, rank: a.rank, graph: a.graph })), grading: "sim", probes: [] }) as unknown as ScenarioView,
-    [problem, v.testCases],
-  );
-
-  const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
   const edit = (sdmId: string, fn: (e: BoardElement) => BoardElement) => {
     const el = elements.find((e) => !e.isDeleted && sdmOf(e).id === sdmId);
     if (el) handle.current?.patch(el.id, fn);
   };
-  const node = selection?.kind === "node" ? graph.nodes.find((n) => n.id === selection.sdmId) : undefined;
-  const edge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
+  const open = selection && selection.elementId !== dismissed ? selection : null;
+  const node = open?.kind === "node" ? graph.nodes.find((n) => n.id === open.sdmId) : undefined;
+  const edge = open?.kind === "edge" ? graph.edges.find((e) => e.id === open.sdmId) : undefined;
 
+  const chips = useMemo(() => requirementChips(v.testCases, costed), [v.testCases, costed]);
+  const stale = !!ran && hashOf(ran) !== hashOf(graph);
+  const states = chipStates(chips, v.testCases, feedback?.value.results);
   const line = variantLine(problem, values);
+  const passedNow = !!feedback && !feedback.unchanged && feedback.value.passed;
+  const locked = !showApproaches(feedback?.value.passed, revealed);
+  const f = feedback?.value;
+  const top = f?.results[0]?.nodes.find((n) => n.bottleneck);
+  const missed = feedback?.guess && feedback.guess.actual && bigMiss(feedback.guess) && Math.max(feedback.guess.actual.p99Ms / feedback.guess.guess!.p99Ms, feedback.guess.guess!.p99Ms / feedback.guess.actual.p99Ms) > 3;
+  const nodesForGuess = graph.nodes.filter((n) => n.type !== "client").map((n) => ({ id: n.id, label: label(n.id) }));
+  const limit = v.testCases[0].invariants.find((i) => i.kind === "p99_below");
+
+  const drawer = asking ? (
+    <section aria-label="Results" className="border-t-2 border-ink bg-paper">
+      <GuessPanel nodes={nodesForGuess} op={predictionOp(v.testCases[0])} onDone={asking} />
+    </section>
+  ) : checking ? (
+    <section aria-label="Results" className="border-t-2 border-ink bg-paper px-5 py-4"><p className="t-ui text-muted" aria-live="polite">Running your design on each load</p></section>
+  ) : f ? (
+    <ResultsDrawer
+      passed={f.passed}
+      title={f.title ?? (feedback.unchanged ? "The design you started with" : "A design of your own")}
+      next={nextAction(f, label)}
+      bottleneck={top ? `${label(top.id)} at ${Math.round(top.utilisation * 100)}%` : null}
+      terms={terms}
+      aside={missed && !feedback.unchanged ? <ExplainBack key={`missed-${runCount}`} problemId={problem.id} trigger="prediction_missed" design={{ graph: feedback.graph }} values={values} prediction={{ op: feedback.guess!.op, p99Ms: feedback.guess!.guess!.p99Ms }} terms={terms} /> : undefined}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {feedback.guess?.guess && feedback.guess.actual && (
+          <p className="t-ui">You guessed <span className="num">{Math.round(feedback.guess.guess.p99Ms)} ms</span> for the p99 and {label(feedback.guess.guess.nodeId)} as the busiest; it was <span className="num">{Math.round(feedback.guess.actual.p99Ms)} ms</span> and {label(feedback.guess.actual.nodeId)}.</p>
+        )}
+        {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} />}
+      </div>
+    </ResultsDrawer>
+  ) : error ? (
+    <p role="alert" className="t-ui border-t border-grid-major px-5 py-3 text-bad">{error}</p>
+  ) : undefined;
+
+  const approaches = problem.approaches.length === 0 ? undefined : locked ? (
+    <LockedApproaches onShow={() => { setRevealed(true); check(); }} />
+  ) : (
+    <div className="grid gap-6">
+      {problem.approaches.some((a) => a.graph) && (
+        <section aria-label="Approach race" className="grid gap-2">
+          <h2 className="t-title">Yours against each approach</h2>
+          <Race problem={problem} values={values} race={race} costed={costed} limitMs={limit?.kind === "p99_below" ? limit.ms : undefined} mine={f && !feedback.unchanged ? racePoint("mine", "Your design", f.results[0], true) : undefined} />
+        </section>
+      )}
+      {passedNow && <ExplainBack key={`solved-${runCount}`} problemId={problem.id} trigger="solved" design={{ graph: feedback.graph }} values={values} terms={terms} />}
+      <Reveal problem={problem} yours={f?.match.kind === "other" ? undefined : f?.match.id} why={why} terms={terms} onCompare={onCompare} stacked />
+      {frame?.next && <NextProblem next={frame.next} />}
+    </div>
+  );
 
   return (
-    <div className="grid gap-6">
-      {line && <p className="t-ui rounded-[10px] border border-accent bg-paper p-3">{line}</p>}
-      <section aria-label="Board" className="overflow-hidden rounded-[10px] border border-grid-major bg-paper">
-        <div className="flex flex-col md:flex-row">
-          <div className="hidden shrink-0 md:flex">
-            <Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
+    <>
+      <Workspace
+        frame={frame ?? frameFor(problem)}
+        ws={ws}
+        hints={
+          <div className="grid gap-4">
+            {line && <p className="t-ui border-s-2 border-accent ps-3">{line}</p>}
+            {!passedNow ? <StuckButton problemId={problem.id} design={() => (graph.nodes.length ? { graph } : null)} values={values} terms={terms} onRung={(r) => setRung((x) => Math.max(x, r))} /> : <p className="t-ui text-muted">Solved. The approaches are open.</p>}
           </div>
-          <div className="relative h-[28rem] min-w-0 md:h-[34rem] md:flex-1">
-            {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={setSelection} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} />}
+        }
+        approaches={approaches}
+        approachesLocked={locked}
+        runs={<RunsList runs={log} />}
+        rail={<Palette rail palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />}
+        board={
+          <div className="absolute inset-0 max-lg:[&_.App-toolbar]:hidden! max-lg:[&_.App-bottom-bar]:hidden! max-lg:[&_.App-toolbar-container]:hidden!">
+            {initial && <WhiteboardLoader key={initial.n} initial={initial.elements} utilisation={util} bottleneckGlow={bottleneck !== null} onGraph={onGraph} onSelect={onSelect} onDrill={() => {}} onHandle={onHandle} reducedMotion={reduced} />}
+            <PhoneAdd open={adding} onOpen={setAdding} palette={problem.palette} onAdd={(t) => { handle.current?.add(t); setAdding(false); }} />
           </div>
-          <aside aria-label="Details" className="shrink-0 border-t border-grid-major p-4 md:w-72 md:overflow-y-auto md:border-s md:border-t-0">
-            {node ? (
-              <NodeInspector node={node} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, v) => edit(node.id, (e) => patchParams(e, k, v))} onDrill={() => {}} />
-            ) : edge && selection ? (
-              <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))} />
-            ) : (
-              <p className="t-ui text-muted">Add components, connect them with arrows, and select one to tune it.</p>
-            )}
-            <button type="button" onClick={reset} className="mt-4 min-h-11 w-full rounded-lg border border-grid-major px-3 text-sm font-medium text-ink hover:border-ink">Start again</button>
-          </aside>
-        </div>
-        <details className="border-t border-grid-major md:hidden">
-          <summary className="min-h-11 cursor-pointer px-4 py-3 text-base font-semibold text-accent">Add a component</summary>
-          <Palette sheet palette={problem.palette} onAdd={(t) => handle.current?.add(t)} />
-        </details>
-        <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} showCost={costed} onRan={() => handle.current?.reveal()} onBottleneck={(id) => { setBottleneck(id); if (id) { setRuns((n) => n + 1); check(graph); } }} />
-      </section>
-
-      <div aria-live="polite">
-        {checking && <p className="t-ui text-muted">Working out your approach</p>}
-        {error && <p role="alert" className="t-ui text-bad">{error}</p>}
-        {feedback && !checking && problem.approaches.length > 0 && <ApproachCard feedback={feedback.value} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} />}
-      </div>
-
-      {feedback && !checking && ranGraph && !feedback.unchanged && feedback.value.passed ? (
-        <ExplainBack key={`solved-${runs}`} problemId={problem.id} trigger="solved" design={{ graph: ranGraph }} values={values} terms={terms} />
-      ) : feedback && !checking && ranGraph && missed ? (
-        <ExplainBack key={`missed-${runs}`} problemId={problem.id} trigger="prediction_missed" design={{ graph: ranGraph }} values={values} prediction={missed} terms={terms} />
-      ) : null}
-      {!feedback?.value.passed && <StuckButton problemId={problem.id} design={() => (graph.nodes.length ? { graph } : null)} values={values} terms={terms} />}
-
-      {/* A problem with no approaches has nothing to reveal; the rest stay hidden until solved or asked for. */}
-      {problem.approaches.length === 0 ? null : showApproaches(feedback?.value.passed, revealed) ? (
-        <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} onCompare={onCompare} />
-      ) : (
-        <button type="button" onClick={() => { setRevealed(true); check(); }} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
-      )}
-
+        }
+        inspector={node ? (
+          <NodePanel node={node} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
+        ) : edge && open ? (
+          <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(open.elementId, (e) => patchSdm(e, p))} />
+        ) : null}
+        inspectorLabel={edge ? "Arrow" : "Component"}
+        onCloseInspector={() => setDismissed(open?.elementId ?? null)}
+        bar={
+          <RunBar
+            chips={states} testCases={v.testCases} onRun={() => void run()} busy={checking || asking !== null} ran={!!feedback} stale={stale}
+            note={refusal ? <p role="status" className="t-caption text-bad">{refusal}</p> : boardWarnings.length ? <p className="t-caption">{boardWarnings[0]}</p> : null}
+            extra={<button type="button" onClick={() => void reset()} className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink motion-reduce:transition-none">Start again</button>}
+          />
+        }
+        phoneBar={<PhoneRunBar chips={states} onRun={() => void run()} busy={checking || asking !== null} ran={!!feedback} />}
+        drawer={drawer}
+      />
       {compared && shown && (
         <SplitView
           full
@@ -256,6 +357,6 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
           onClose={closeCompare}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -32,7 +32,8 @@ function Blocked({ error }: { error: unknown }) {
 }
 
 // The server works out the ceiling from the designs it has run for this attempt, so no run count is sent.
-export function StuckButton({ problemId, design, values, terms }: { problemId: string; design: () => TutorDesign | null; values?: Record<string, number>; terms: Terms }) {
+// `onRung` hears each rung reached, so the attempt can be recorded with the hints it took.
+export function StuckButton({ problemId, design, values, terms, onRung }: { problemId: string; design: () => TutorDesign | null; values?: Record<string, number>; terms: Terms; onRung?: (rung: number) => void }) {
   const session = useTutor();
   const id = useId();
   const [hints, setHints] = useState<TutorHintResponse[]>([]);
@@ -54,6 +55,7 @@ export function StuckButton({ problemId, design, values, terms }: { problemId: s
       const sessionId = await session.ensure();
       const h = await session.api.hint({ sessionId, problemId, design: d, ...(values && Object.keys(values).length ? { values } : {}), ...(showMe ? { showMe: true } : {}) });
       setHints((x) => [...x, h]);
+      onRung?.(h.rung);
     } catch (e) {
       setError(e);
     } finally {
@@ -62,7 +64,7 @@ export function StuckButton({ problemId, design, values, terms }: { problemId: s
   }
 
   return (
-    <section aria-labelledby={`${id}-h`} className="grid gap-3 rounded-[10px] border border-grid-major bg-paper p-4 sm:p-5">
+    <section aria-labelledby={`${id}-h`} className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={`${id}-h`} className="t-title">Stuck?</h2>
         {last && <p className="t-caption num">Hint {last.rung} of {last.ceiling} · {hintsLeft} left this attempt</p>}
@@ -133,7 +135,7 @@ export function ExplainBack({ problemId, trigger, design, values, prediction, te
   }
 
   return (
-    <section aria-labelledby={`${id}-h`} className="grid gap-3 rounded-[10px] border border-grid-major bg-paper p-4 sm:p-5">
+    <section aria-labelledby={`${id}-h`} className="grid gap-3">
       <h2 id={`${id}-h`} className="t-title">Explain it back</h2>
       <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <label htmlFor={`${id}-t`} className="t-ui">{PROMPT[trigger]}</label>
