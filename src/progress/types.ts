@@ -7,7 +7,8 @@ export const MAX_MS = 86_400_000;
 
 export const AttemptInput = z.object({
   id: z.string().min(8).max(64), // made by the browser, so a repeated send is ignored
-  itemKind: z.enum(["problem", "capstone"]),
+  // "slice" (GH-93): an interview slice; a text column with a TypeScript enum, so no migration.
+  itemKind: z.enum(["problem", "capstone", "slice"]),
   itemId: z.string().min(1).max(100),
   patternIds: z.array(PatternId).max(4),
   seed: z.number().int().min(0).max(1_000_000),

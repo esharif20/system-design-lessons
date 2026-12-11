@@ -125,7 +125,7 @@ export const attempt = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    itemKind: text("item_kind", { enum: ["problem", "capstone"] }).notNull(),
+    itemKind: text("item_kind", { enum: ["problem", "capstone", "slice"] }).notNull(),
     itemId: text("item_id").notNull(),
     patternIds: text("pattern_ids").array().notNull(),
     seed: integer("seed").notNull(),
