@@ -9,7 +9,7 @@ import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { primary } from "@/src/ui/Button";
 import { readLedger, recheck, recordChoice, type Choice } from "./ledger";
 import { opRate } from "./patch";
-import { duel, type Duel, type Run, type Side, type SweepPoint, type Winner } from "./sweep";
+import { duel, roundRate, type Duel, type Runners, type Side, type SweepPoint, type Winner } from "./sweep";
 
 type Props = {
   pairs: readonly Pair[];
@@ -20,7 +20,7 @@ type Props = {
   level: Level;
   labelOf: (nodeId: string) => string;
   onShow?: (nodeId: string) => void;
-  run?: Run; // tests pass the simulator; the page uses the worker
+  run?: Runners; // tests pass the simulator; the page uses the worker
 };
 
 const store = () => {
@@ -85,13 +85,19 @@ export function WhatAboutB({ pairs, graph, cases, sliceBase, seed, level, labelO
     sim.current = createSimClient(() => new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" }));
     return () => sim.current?.dispose();
   }, [run]);
-  const runner: Run = useMemo(() => run ?? ((g, tc, maxRequests) => sim.current!.run<SimResult>({ kind: "simulate", graph: g, testCase: tc, opts: { maxRequests } })), [run]);
+  const runner: Runners = useMemo(
+    () => run ?? {
+      simulate: (g, tc, maxRequests) => sim.current!.run<SimResult>({ kind: "simulate", graph: g, testCase: tc, opts: { maxRequests } }),
+      analyse: (g, tc) => sim.current!.run<SimResult>({ kind: "analyse", graph: g, testCase: tc }),
+    },
+    [run],
+  );
 
   if (!pair) return null;
   const prior = ledger[pair.id];
   // This variant's number, known before any run, so the ledger can ask its question first.
   const base = cases.find((tc) => !tc.schedule && tc.failures.length === 0) ?? cases[0];
-  const nowValue = pair.sweep && base ? Number(opRate(base, pair.sweep.op).toPrecision(2)) : undefined;
+  const nowValue = pair.sweep && base ? roundRate(opRate(base, pair.sweep.op)) : undefined;
   const again = prior ? recheck(prior, nowValue, seed) : null;
   const choose = (i: number) => { setPick(i); setPredicted(null); setResult(null); setError(null); };
 
@@ -143,7 +149,7 @@ export function WhatAboutB({ pairs, graph, cases, sliceBase, seed, level, labelO
             ))}
           </div>
           <button type="button" disabled={!predicted || busy || graph.nodes.length === 0} onClick={go} className={primary("md")}>{busy ? "Running A and B" : "Run A and B"}</button>
-          {pair.sweep && <p className="t-caption">Both run on every case on the same seeds, then on {pair.sweep.steps} rates from {num(pair.sweep.from)} to {num(pair.sweep.to)} {pair.sweep.unit} to find the flip point.</p>}
+          {pair.sweep && <p className="t-caption">Both run on every case on the same seeds. Then the steady-state model tries {pair.sweep.steps} rates from {num(pair.sweep.from)} to {num(pair.sweep.to)} {pair.sweep.unit} to find the flip point, once queues have settled.</p>}
         </fieldset>
       )}
       {error && <p className="t-ui text-bad">{error}</p>}

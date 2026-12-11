@@ -626,7 +626,7 @@
         "md": "The service appends the save to a log and replies; writers drain the log into the store at their own pace. Saves stay fast while the store is busy or slow, at the price of more boxes and a short delay before the store has the save."
       },
       "flipFact": "f_interval",
-      "flipMd": "B pays off once the save rate is more than the store commits comfortably; below that, A is cheaper and has nothing to lag. The save rate comes from the viewers and the save interval.",
+      "flipMd": "A log buys time, not capacity. It keeps saves fast through a slow spell or a short rush, and the writers catch up afterwards; if saves outrun the store for good, the lag grows without end and B fails too. Choose B when the store's bad moments are short, and size the store for the steady rate either way.",
       "patch": [
         {
           "op": "add",
@@ -660,14 +660,7 @@
             "serviceMs": 0.5
           }
         }
-      ],
-      "sweep": {
-        "op": "save_position",
-        "from": 1000,
-        "to": 25000,
-        "steps": 8,
-        "unit": "saves a second"
-      }
+      ]
     },
     {
       "id": "save-interval",
