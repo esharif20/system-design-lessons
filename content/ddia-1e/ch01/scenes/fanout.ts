@@ -57,10 +57,10 @@ export const fanout: SceneSpec = {
       camera: { focus: ["readers", "author", "api"], phoneFocus: ["readers", "author", "api"] },
       card: { label: "Requirement", text: "A timeline opens fast. A new post should reach followers within about five seconds." },
       body: [
-        "Suppose your app lets people follow each other, as Twitter does. The book gives Twitter's numbers from 2012.",
+        "Suppose your app lets people follow each other, as Twitter does; the book gives Twitter's numbers from 2012.",
         "Readers open home timelines {reads} times a second, while authors post only {posts} times a second.",
         "Each post must reach its author's followers, {followers} of them on average.",
-        "The Timeline API isn't designed yet. Should the work happen when someone posts, or when someone reads?",
+        "Should the Timeline API do that work when someone posts, or when someone reads?",
       ],
       callout: { kind: "key", text: "The hard part isn't raw volume. It is **fan-out**: one post reaching many followers." },
       changed: [{ sign: "+", text: "Readers, an author and a Timeline API to design" }],
@@ -93,7 +93,7 @@ export const fanout: SceneSpec = {
       ],
       camera: { focus: ["readers", "author", "api", "store"], phoneFocus: ["api", "store"] },
       body: [
-        "The first design writes each post once, into a post store. A timeline read gathers the latest posts of every account the reader follows.",
+        "The first design writes each post once, into a post store, and each timeline read gathers the latest posts of everyone the reader follows.",
         "In this model a reader follows {read.lookups} accounts, so each read bursts into {read.lookups} lookups on the way to the store.",
         "In this model the store must answer {read.ops} lookups a second, {read.over|times} more than it can, and turns red.",
         "What if the work happened when someone posts instead?",
@@ -106,7 +106,7 @@ export const fanout: SceneSpec = {
         why: "The book says this first approach had trouble keeping up with the load of timeline reads, so Twitter moved to filling timelines when posts are written. In our simulator the store would need {read.over|times} the work it can do.",
         ref: LOAD,
       },
-      changed: [{ sign: "+", text: "A post store, and reads that fan out to it" }],
+      changed: [{ sign: "+", text: "A sharded post store; each read bursts into lookups" }],
     },
     {
       id: "write",
@@ -135,7 +135,7 @@ export const fanout: SceneSpec = {
       camera: { focus: ["readers", "author", "api", "store", "cache"], phoneFocus: ["api", "cache"] },
       body: [
         "Keep the post store, and add timeline caches: one inbox per reader, filled before anyone asks.",
-        "An author posts once, and the post is copied into all {followers} followers' timelines; watch their stacks grow.",
+        "An author posts once, and the post is copied into all {followers} followers' timelines.",
         "A read is now a single lookup, and posting carries the cost.",
         "In this model the caches do {write.ops} operations a second and stay {write.util|pct} busy.",
       ],
@@ -191,7 +191,7 @@ export const fanout: SceneSpec = {
           },
         ],
       },
-      changed: [{ sign: "+", text: "Timeline caches, one inbox per reader" }],
+      changed: [{ sign: "+", text: "Timeline caches beside the post store, their stacks growing with each post" }],
     },
     {
       id: "compare",
@@ -241,13 +241,13 @@ export const fanout: SceneSpec = {
       ],
       camera: { focus: ["readers", "author", "api", "store", "cache"] },
       body: [
-        "Side by side: the left merges posts when someone reads, the right copies them when someone writes.",
+        "The two views run the same readers and authors through each design.",
         "Posts are much rarer than timeline reads, so paying at write time costs far less overall.",
-        "In this model the left store's queue grows all run and timelines arrive far too late, while the right's p99 is {write.p99|ms}.",
+        "In this model the Fan-out on read store falls ever further behind, while Fan-out on write keeps p99 at {write.p99|ms}.",
         "But the average post hides some very unusual authors.",
       ],
       callout: { kind: "key", text: "Move work to the operation that happens less often." },
-      changed: [{ sign: "~", text: "Both designs side by side" }],
+      changed: [{ sign: "~", text: "Both designs, one view each" }],
     },
     {
       id: "celebrity",
@@ -275,10 +275,10 @@ export const fanout: SceneSpec = {
       ],
       camera: { focus: ["readers", "author", "celebrity", "api", "cache"], phoneFocus: ["api", "cache"], phoneShow: [] },
       body: [
-        "Some accounts have over 30 million followers, and with fan-out on write each of their posts is copied to every one.",
-        "Drag the slider to grow one celebrity's audience, and watch the cache's load climb until it turns red and posts queue.",
+        "Some accounts have over 30 million followers, and fan-out on write copies each of their posts to every one.",
+        "Drag the slider to grow one celebrity's audience, and watch the cache's load climb until it turns red.",
         "In this model the celebrity posts {celebrity.posts} times a second.",
-        "Copying to everyone breaks down here. What if these few authors were treated differently?",
+        "What if these few authors were treated differently?",
       ],
       callout: { kind: "watch", text: "How followers are spread across accounts is a load parameter in its own right." },
       predict: {
@@ -348,13 +348,13 @@ export const fanout: SceneSpec = {
       ],
       camera: { focus: ["readers", "author", "celebrity", "api", "store", "cache"], phoneFocus: ["api", "store", "cache"] },
       body: [
-        "Every post still lands in the post store, and ordinary posts still fan out into timelines.",
-        "The celebrity's posts skip fan-out; when someone reads, the API merges them in along the dashed link.",
-        "In this model the cache stays {hybrid.util|pct} busy however large the audience grows; drag the slider to check.",
-        "You can now say what load means for your app. What about speed?",
+        "Ordinary posts still fan out into timelines, but the celebrity's posts stay in the post store.",
+        "When someone reads, the API merges those few posts in along the dashed link.",
+        "In this model the cache stays {hybrid.util|pct} busy however large the audience grows.",
+        "You can now say what load means for your app; what about speed?",
       ],
       callout: { kind: "key", text: "Mixing both designs beats either one alone." },
-      changed: [{ sign: "~", text: "Celebrity posts are merged in at read time" }],
+      changed: [{ sign: "+", text: "A dashed link from the post store to the API" }],
     },
   ]),
 };
