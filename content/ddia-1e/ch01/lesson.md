@@ -386,7 +386,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 5.1: The chapter on one page
 
-**Scene.** The three lens tiles from Step 1.2 return, each now showing its sub-concepts as chips: reliability (hardware, software, human), scalability (load, performance, coping), maintainability (operability, simplicity, evolvability). Tapping a chip replays its key scene in miniature.
+**Scene.** The three lens tiles from Step 1.2 return, each now showing its sub-concepts as chips: reliability (hardware, software, human), scalability (load, performance, coping), maintainability (operability, simplicity, evolvability). Three stress buttons then test the whole app through each lens: a fault kills the cache and the database takes the reads, ten times the load overflows the API and fills the queue, and a new requirement lights every part that must change.
 
 **Text.** Your app has met faults, growth and years of change. Reliability keeps it correct through faults. Scalability starts by putting load and performance into numbers. Maintainability keeps it easy to run, understand and change.
 

@@ -4,6 +4,7 @@
 // `datasystemsMetrics`: book facts, counts of the book's own lists, or examples marked in their label.
 import type { Entity, Link, Metrics, SceneBlock, SceneSpec } from "@/src/scene/types";
 
+const SUMMARY = { book: "ddia-1e", chapter: 1, section: "Summary" };
 const THINKING = { book: "ddia-1e", chapter: 1, section: "Thinking About Data Systems" };
 
 // The cast shared with maintainability.ts. Positions are floor cells; hidden entities are not drawn.
@@ -44,6 +45,15 @@ export const datasystemsMetrics: Metrics = {
   "hardware.kinds": 3, // hardware, software and human faults
   "load.parts": 3, // ideas: describe load, describe performance, ways of coping
   "care.parts": 3, // operability, simplicity, evolvability
+  // Examples for the recap's three lenses (ours, not the book's): the cache answers 80% of reads, so
+  // losing it sends five times the reads to the database; ten times the traffic on an API that runs
+  // 14% busy today; and a new field that the database, search index, cache and worker must all learn.
+  "lens.dbReads": 5,
+  "lens.served": 1,
+  "lens.load": 10,
+  "lens.apiUtil": 1.4,
+  "lens.queue": 5,
+  "lens.touched": 4,
 };
 
 export const datasystems: SceneSpec = {
@@ -219,13 +229,68 @@ export const datasystems: SceneSpec = {
         { id: "scalability", label: "Scalability: ideas (load, performance, coping)", metric: "load.parts", format: "int" },
         { id: "maintainability", label: "Maintainability: habits", metric: "care.parts", format: "int" },
       ],
+      // Each lens is a stress test on the same app: break a part, grow the load, change what it stores.
+      whatIf: {
+        label: "Stress it",
+        base: "Running",
+        options: [
+          {
+            id: "fault", label: "Inject a fault", ref: SUMMARY,
+            note: "Reliability: the cache dies. In our example it answered 80% of reads, so the database now takes five times the reads, and users are still served.",
+            down: ["cache"],
+            links: { "c-api": "active", "api-db": "warn", "api-cache": "cut", "api-index": "active", "api-queue": "active" },
+            flows: [
+              { link: "c-api", op: "read", rate: "rps" },
+              { link: "api-db", op: "read", rate: "rps", speed: 1.6 },
+              { link: "api-cache", op: "fail", rate: "rps" },
+              { link: "api-index", op: "read", rate: "rps" },
+              { link: "api-queue", op: "write", rate: "rps" },
+            ],
+            flags: [{ at: "cache", text: "Fault: down", level: "bad" }, { at: "db", text: "{lens.dbReads|times} the reads", level: "warn" }],
+            chips: [
+              { id: "served", label: "Users served", metric: "lens.served", format: "pct" },
+              { id: "db", label: "Database reads (our example)", metric: "lens.dbReads", format: "times", level: "warn" },
+            ],
+          },
+          {
+            id: "load", label: "10× the load", ref: SUMMARY,
+            note: "Scalability: ten times the traffic. Our example API, 14% busy today, would need 140% of itself, and work piles up in the queue.",
+            links: { "c-api": "warn", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "warn" },
+            flows: [
+              { link: "c-api", op: "read", rate: "rps", speed: 1.8 },
+              { link: "api-db", op: "read", rate: "rps" },
+              { link: "api-cache", op: "read", rate: "rps" },
+              { link: "api-index", op: "read", rate: "rps" },
+              { link: "api-queue", op: "write", rate: "rps", speed: 1.8 },
+            ],
+            util: { api: "lens.apiUtil" },
+            queueFill: { queue: 5 },
+            flags: [{ at: "api", text: "{lens.apiUtil|pct} of capacity", level: "bad" }],
+            chips: [
+              { id: "load", label: "Load", metric: "lens.load", format: "times" },
+              { id: "api", label: "API busy (our example)", metric: "lens.apiUtil", format: "pct", levelFrom: "lens.apiUtil" },
+            ],
+          },
+          {
+            id: "change", label: "Change a requirement", ref: SUMMARY,
+            note: "Maintainability: profiles gain a new field. In our example the database, search index, cache and worker all have to learn it; the simpler each part, the cheaper that is.",
+            show: ["client", "api", "db", "cache", "index", "queue", "worker"],
+            highlight: ["db", "index", "cache", "worker"],
+            links: { "c-api": "active", "api-db": "async", "api-cache": "async", "api-index": "async", "api-queue": "async", "q-worker": "async" },
+            flows: [{ link: "api-db", op: "write", rate: "rps" }, { link: "api-index", op: "write", rate: "rps" }, { link: "api-cache", op: "write", rate: "rps" }, { link: "q-worker", op: "write", rate: "rps" }],
+            tags: { db: "new column", index: "re-index", cache: "new key shape", worker: "new code" },
+            chips: [{ id: "touched", label: "Parts that must change (our example)", metric: "lens.touched", format: "int", level: "warn" }],
+          },
+        ],
+      },
       camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
       body: [
         "Your app has met faults of hardware, software and people. Reliability is staying correct through them.",
         "It has grown, and scalability starts by putting load and performance into numbers.",
         "It will live for years, so maintainability keeps it easy to run, understand and change.",
+        "Stress it each way: break a part, grow the load, change a requirement.",
       ],
-      callout: { kind: "key", text: "First name the numbers, then ask how the system copes." },
+      callout: { kind: "key", text: "Reliable through faults, scalable as load grows, maintainable as needs change." },
       changed: [{ sign: "~", text: "Three lenses over the whole system" }],
     },
   ],
