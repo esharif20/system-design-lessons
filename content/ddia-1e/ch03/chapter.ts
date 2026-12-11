@@ -6,11 +6,13 @@ import { compactionBlock } from "./scenes/compaction";
 import { sstableBlock } from "./scenes/sstable";
 import { lsmEngineBlock } from "./scenes/lsm-engine";
 import { btreeBlock } from "./scenes/btree";
+import { btreeCrashBlock } from "./scenes/btree-crash";
+import { compareBlock } from "./scenes/btree-vs-lsm";
 import { indexShapesBlock } from "./scenes/index-shapes";
 import { inMemoryBlock } from "./scenes/in-memory";
 import { warehouseBlock } from "./scenes/warehouse";
 import { columnStoreBlock } from "./scenes/column-store";
 
 export const ch03: ChapterOutline = {
-  blocks: [appendLogBlock, compactionBlock, sstableBlock, lsmEngineBlock, btreeBlock, indexShapesBlock, inMemoryBlock, warehouseBlock, columnStoreBlock],
+  blocks: [appendLogBlock, compactionBlock, sstableBlock, lsmEngineBlock, btreeBlock, btreeCrashBlock, compareBlock, indexShapesBlock, inMemoryBlock, warehouseBlock, columnStoreBlock],
 };
