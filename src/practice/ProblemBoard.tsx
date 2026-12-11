@@ -26,6 +26,7 @@ import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
 import { Prose } from "./Prose";
 import { plain, Reveal } from "./Reveal";
+import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };

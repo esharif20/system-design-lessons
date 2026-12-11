@@ -20,7 +20,7 @@ import { ApproachCard } from "./ApproachCard";
 import { useAttempt } from "./attempts";
 import { saveResult } from "./progress";
 import { Reveal } from "./Reveal";
-import { showApproaches } from "./reveal";
+import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
 
 const boardKey = (id: string) => `problem:${id}`;

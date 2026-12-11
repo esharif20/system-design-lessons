@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showApproaches } from "./reveal";
+import { showApproaches } from "./showApproaches";
 
 describe("showApproaches", () => {
   it("stays hidden after a failed run or before any run, until asked", () => {
