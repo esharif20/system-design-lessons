@@ -29,7 +29,8 @@ export const Intent = z.object({
 });
 export type Intent = z.infer<typeof Intent>;
 
-export type Drawing = { id: string; elements: El[]; intent: Intent; png?: string; error?: string };
+// generated: a board drawn by rule (boardFixtures), a smoke test only, never used to fix the reader.
+export type Drawing = { id: string; elements: El[]; intent: Intent; png?: string; error?: string; generated?: boolean };
 
 export const CORPUS_DIR = path.join(process.cwd(), "src", "whiteboard", "corpus");
 

@@ -218,6 +218,7 @@ export type Row = {
   style: Intent["style"];
   heldOut: boolean;
   png?: string;
+  generated?: boolean;
   error?: string;
   tier1: Tier1;
   readBack: string[]; // node labels as read, "type label"
@@ -237,7 +238,7 @@ export type Row = {
 export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
 
 export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean } = {}): Row {
-  const base = { id: d.id, scenario: d.intent.scenario, style: d.intent.style, heldOut: d.intent.heldOut, png: d.png };
+  const base = { id: d.id, scenario: d.intent.scenario, style: d.intent.style, heldOut: d.intent.heldOut, png: d.png, ...(d.generated ? { generated: true } : {}) };
   const empty: Diff = { missingNodes: [], extraNodes: [], nodeAttrs: [], missingEdges: [], extraEdges: [], edgeAttrs: [] };
   const broken = (stage: Stage, note: string): Row => ({ ...base, error: note, tier1: { accounted: [], untapped: [], ignoredRead: [], entryPoints: true, pure: true }, readBack: [], diff: empty, expected: [], actual: [], verdictMatches: false, taps: { accepted: 0, rejected: 0, manual: 0, total: 0 }, offered: 0, rightShare: 0, stage, note });
   if (d.error) return broken("draw→scene", d.error);
@@ -310,7 +311,8 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
     stage = "graph→sim";
     note = `simulator threw: ${(e as Error).message.slice(0, 120)}`;
   }
-  const verdictMatches = expected.length > 0 && expected.every((v, i) => sameVerdict(v, actual[i]));
+  // A scenario with no simulated cases (a data-model board) is compared by graph alone.
+  const verdictMatches = sc.testCases.length ? expected.length > 0 && expected.every((v, i) => sameVerdict(v, actual[i])) : diffSize(dif) === 0;
   const temptingFails = d.intent.style === "tempting" ? expected.some((v) => Object.values(v.checks).some((p) => !p)) : undefined;
 
   if (stage === "none" && !verdictMatches) {
