@@ -279,7 +279,7 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 ### Step 5.3: Declarative styling in the browser
 
-**Scene.** `declarative` (S6), web panel. An ocean-animals page whose navigation has Sharks marked selected. The CSS rule matches its title in one sweep. The DOM loop walks the tree node by node. Then the user clicks Whales: CSS moves the blue highlight, but the loop leaves Sharks blue.
+**Scene.** `declarative` (S6). The ocean-animals menu twice, side by side: one styled by a CSS rule, one by DOM code, with Sharks selected and blue in both. The CSS rule matches in one sweep; the DOM code's cursor walks its lines. The learner selects Whales: the CSS page moves the blue highlight, but the DOM page leaves Sharks blue.
 
 **Text.** Your app's web page shows the same split. One CSS rule says a p directly inside the selected li gets a blue background. The JavaScript version walks the page node by node, and it is long, hard to read and buggy.
 

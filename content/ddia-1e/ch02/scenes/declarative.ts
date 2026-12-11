@@ -20,13 +20,16 @@ const entities: Entity[] = [
   { id: "animals", kind: "table", rows: 6, at: [8.2, 8.4], label: "animals", priority: 4,
     explain: { line: "A table of animals, including some sharks", why: ["Each row is one animal with its family.", "Both approaches are trying to pick out the sharks."], ref: QUERY } },
   // The browser example: a navigation list styled by a CSS rule or by DOM code.
-  { id: "css", kind: "code", rows: 1, at: [3.7, 4.2], label: "CSS rule", priority: 3,
+  { id: "css", kind: "code", rows: 1, at: [1, 5.2], label: "CSS rule", priority: 3,
     explain: { line: "One styling rule describing what should look highlighted", why: ["CSS says which elements match, and the browser does the rest.", "When the page changes, the styling updates by itself."], ref: WEB } },
-  { id: "dom", kind: "code", rows: 6, at: [3.7, 4.2], label: "DOM code", priority: 3,
+  { id: "dom", kind: "code", rows: 6, at: [5.2, 1], label: "DOM code", priority: 3,
     explain: { line: "Code that finds page parts and recolours them", why: ["The DOM is the browser’s live tree of page elements.", "This code spells out every step and misses later changes."], ref: WEB } },
-  // An HTML page, not a table: lines 0-1 are the Sharks item and its title, lines 2-3 the Whales one.
-  { id: "nav", kind: "document", tone: "compute", rows: 4, at: [8.2, 8.4], label: "Page: Sharks, Whales", priority: 4,
-    explain: { line: "A web page menu with two animal sections", why: ["It is the thing both styling methods try to colour.", "The selected item can change when someone clicks."], ref: WEB } },
+  // The same two-item menu twice, as the browser draws it: cell 0 is Sharks, cell 1 Whales; a lit
+  // cell is a blue title. One copy is styled by the CSS rule, the other by the DOM code.
+  { id: "pagecss", kind: "cells", variant: "column", cells: 2, scale: 1.3, at: [5.4, 9.4], label: "Page (CSS)", priority: 4,
+    explain: { line: "The ocean-animals menu, styled by the CSS rule", why: ["The rule says which title is blue, not how to paint it.", "When the selected item changes, the browser re-applies the rule by itself."], ref: WEB } },
+  { id: "pagedom", kind: "cells", variant: "column", cells: 2, scale: 1.3, at: [9.6, 5.2], label: "Page (DOM code)", priority: 4,
+    explain: { line: "The same menu, painted by hand-written DOM code", why: ["The code set Sharks' title blue when Sharks was selected.", "Nothing takes that colour off when the selection moves."], ref: WEB } },
   // MapReduce: two December 1995 sightings emit one key each; reduce adds them.
   { id: "s1", kind: "document", rows: 3, at: [0.4, 7.4], label: "Sighting: 3 sharks", priority: 3,
     explain: { line: "One record of sharks seen at one time", why: ["It notes when they were seen and how many.", "The map step turns it into a month and a count."], ref: MR } },
@@ -59,8 +62,8 @@ const links: Link[] = [
   { id: "core1", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: -0.4 },
   { id: "core2", from: "opt", to: "animals", ops: ["read"], bend: "direct", offset: 0.4 },
   { id: "loop-animals", from: "loop", to: "animals", ops: ["read"], bend: "direct" },
-  { id: "css-nav", from: "css", to: "nav", ops: ["write"], bend: "direct" },
-  { id: "dom-nav", from: "dom", to: "nav", ops: ["write"], bend: "direct" },
+  { id: "css-page", from: "css", to: "pagecss", ops: ["write"], bend: "direct" },
+  { id: "dom-page", from: "dom", to: "pagedom", ops: ["write"], bend: "direct" },
   { id: "s1-reduce", from: "s1", to: "reduce", ops: ["write"] },
   { id: "s2-reduce", from: "s2", to: "reduce", ops: ["write"] },
   { id: "reduce-report", from: "reduce", to: "report", ops: ["write"], bend: "direct" },
@@ -175,38 +178,40 @@ export const declarative: SceneSpec = {
       name: "In the browser",
       title: "The same contrast in your app's front end",
       tag: "insight",
-      show: ["css", "nav"],
-      camera: { focus: ["css", "nav"] },
-      panes: [
-        {
-          label: "CSS",
-          show: ["css", "nav"],
-          // After a click on Whales, only the selected item's title is blue.
-          links: { "css-nav": "active" },
-          flows: [],
-          util: {},
-          scan: { nav: { mode: "sweep", match: [3] } },
-          tags: { css: "li.selected > p", nav: "only Whales blue" },
-        },
-        {
-          label: "JavaScript DOM",
-          show: ["dom", "nav"],
-          // The code painted Sharks blue and nothing takes it off: both titles stay blue.
-          links: { "dom-nav": "active" },
-          flows: [],
-          util: {},
-          scan: { nav: { mode: "sweep", match: [1, 3] } },
-          flags: [{ at: "nav", text: "Sharks stays blue", level: "warn" }],
-        },
-      ],
+      show: ["css", "pagecss", "dom", "pagedom"],
+      camera: { focus: ["css", "pagecss", "dom", "pagedom"] },
+      // Before the click: Sharks is selected, and both pages show its title blue. The DOM code's
+      // cursor walks its lines one by one; the CSS rule matches in one sweep.
+      links: { "css-page": "active", "dom-page": "active" },
+      scan: { dom: { mode: "loop", match: [] }, css: { mode: "sweep", match: [0] } },
+      cells: {
+        pagecss: { text: ["Sharks", "Whales"], lit: [0] },
+        pagedom: { text: ["Sharks", "Whales"], lit: [0] },
+      },
+      tags: { css: "li.selected > p" },
+      whatIf: {
+        label: "The reader clicks",
+        base: "Sharks selected",
+        options: [
+          {
+            id: "whales", label: "Select Whales", ref: WEB,
+            note: "The selected class moves to Whales. The CSS page follows by itself; the DOM code painted Sharks once and never takes the blue off, so both titles stay blue.",
+            cells: {
+              pagecss: { text: ["Sharks", "Whales"], lit: [1] },
+              pagedom: { text: ["Sharks", "Whales"], lit: [0, 1] },
+            },
+            flags: [{ at: "pagedom", text: "Sharks stays blue", level: "warn" }],
+          },
+        ],
+      },
       body: [
-        "Your app's web page shows the same split.",
-        "In the CSS view, one rule says a p directly inside the selected li gets a blue background.",
-        "In the JavaScript DOM view, code walks the page node by node, and it is long, hard to read and buggy.",
-        "Back on the server, big jobs need something in between.",
+        "Your app's web page shows the same split: one menu, Sharks and Whales, styled two ways.",
+        "On the left, one CSS rule says a p directly inside the selected li gets a blue background.",
+        "On the right, JavaScript walks the page node by node and paints the title: long, hard to read and buggy.",
+        "Select Whales and watch which page keeps up.",
       ],
       callout: { kind: "key", text: "Declarative patterns stay correct as things change and get faster for free." },
-      changed: [{ sign: "+", text: "An ocean-animals page, just after a click moves the selection from Sharks to Whales" }],
+      changed: [{ sign: "+", text: "The ocean-animals menu twice, one styled by CSS, one by DOM code; a switch selects Whales" }],
     }),
     step({
       id: "mapreduce",
