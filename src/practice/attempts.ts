@@ -16,16 +16,17 @@ const readSeed = () => parseSeed(window.location.search);
 const noSubscribe = () => () => {};
 
 // The seed (null on the server, before the URL can be read), its values, and a recorder that times
-// each attempt from the last one.
+// each attempt from the last one. `hints` is the highest tutor rung reached (0 to 5), so a pass after
+// a big hint is scheduled as a hard one.
 export function useAttempt(problem: Pick<Problem, "id" | "pattern" | "secondary" | "params">) {
   const seed = useSyncExternalStore(noSubscribe, readSeed, () => null);
   const values = useMemo(() => variantValues(problem.params, seed ?? 0), [problem.params, seed]);
   const since = useRef<number | null>(null);
-  const record = (passed: boolean) => {
+  const record = (passed: boolean, hints = 0) => {
     const now = performance.now();
     const ms = Math.max(0, Math.round(now - (since.current ?? 0)));
     since.current = now;
-    void recordAttempt({ itemKind: "problem", itemId: problem.id, patternIds: [problem.pattern, ...problem.secondary].slice(0, 4), seed: seed ?? 0, passed, ms });
+    void recordAttempt({ itemKind: "problem", itemId: problem.id, patternIds: [problem.pattern, ...problem.secondary].slice(0, 4), seed: seed ?? 0, passed, ms, hints: Math.max(0, Math.min(5, Math.round(hints))) });
   };
   return { seed, values, record };
 }

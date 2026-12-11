@@ -20,8 +20,8 @@ export function ApproachCard({ feedback: f, unchanged, terms, onCompare }: { fee
   const model = "checks" in f;
   const title = f.title ?? (model ? "A data model of your own" : unchanged ? "The design you started with" : "A design of your own");
   return (
-    <section aria-labelledby="approach-title" className="rounded-[10px] border-[1.5px] border-ink bg-paper p-4 sm:p-6">
-      <h2 id="approach-title" className="t-h3">Your approach: {title}</h2>
+    <section aria-labelledby="approach-title">
+      <h2 id="approach-title" className="t-title">Your approach: {title}</h2>
       <p className={`t-ui mt-1 font-semibold ${f.passed ? "text-good" : "text-bad"}`}>
         {f.passed ? "It meets every requirement." : "It does not meet every requirement yet."}
       </p>
