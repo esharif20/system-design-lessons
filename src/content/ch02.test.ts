@@ -101,3 +101,17 @@ describe("chapter 2 registration", () => {
     expect(loadBook(BOOK).chapters.find((c) => c.n === 2)?.status).toBe("live");
   });
 });
+
+describe("chapter 2 query languages step", () => {
+  const step = CHAPTERS["ddia-1e/2"].blocks.flatMap((b) => b.scene.steps).find((s) => s.id === "languages")!;
+
+  it("lights the models that fit each task, and says how every model would go", () => {
+    const options = step.whatIf!.options;
+    expect(options.map((o) => [o.id, o.highlight])).toEqual([["profile", ["doc"]], ["report", ["tbl", "doc"]], ["friends", ["graph"]], ["emigrants", ["graph"]]]);
+    for (const o of options) {
+      expect(Object.keys(o.tags!).sort(), o.id).toEqual(["doc", "graph", "tbl"]);
+      const active = Object.entries(o.links!).filter(([, style]) => style === "active").map(([id]) => id.slice(2));
+      expect(active.sort(), o.id).toEqual([...o.highlight!].sort());
+    }
+  });
+});
