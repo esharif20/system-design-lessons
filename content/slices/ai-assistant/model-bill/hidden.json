@@ -167,8 +167,8 @@
       "trigger": {
         "kind": "always"
       },
-      "question": "The run would pass with the small model answering everything, and more cheaply. Why not do that?",
-      "good": "The run cannot judge an answer; the small model gets hard questions wrong too often, and that costs more than the call.",
+      "question": "The small model costs a fraction of the large one per answer. Why not send it every question?",
+      "good": "It gets hard questions wrong about one time in five, and a wrong refund costs more than the call; the run counts those as unanswered. An evaluation set would show if that changed.",
       "level": "mid",
       "rung": "L3"
     },

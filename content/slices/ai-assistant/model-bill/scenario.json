@@ -62,6 +62,9 @@
             "kind": "read",
             "servedBy": [
               "llm_call"
+            ],
+            "profiles": [
+              "claude_sonnet"
             ]
           }
         ]
@@ -346,7 +349,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "Simple questions go to a small, fast, cheap model: about 1.2 s and $0.0002 each. Only hard ones pay for the large model. Four in five questions get cheaper and faster, and the large model's line is short enough that hard ones stay inside 12 s.\n\nWhat the run cannot judge: answer quality. To the simulator a model is a time and a price, so sending every question to the small model would pass too, and cost even less. Hard questions go to the large model because the small one gets them wrong too often. That is a judgement you make and defend, not a number the run checks."
+      "whyMd": "Simple questions go to a small, fast, cheap model: about 1.2 s and $0.0002 each. Only hard ones pay for the large model. Four in five questions get cheaper and faster, and the large model's line is short enough that hard ones stay inside 12 s.\n\nWhat the run cannot judge is an answer itself. To the simulator a model is a time and a price, so this cell takes the fact you learn in Clarify as given: only the large model answers hard questions well enough, and a hard question sent to the small one counts as unanswered. Whether that holds for your product is a judgement you make and defend with an evaluation set, not a number the run measures."
     }
   ],
   "probes": [
@@ -438,7 +441,7 @@
         "md": "One cheap, fast model. The bill falls to about a seventh of routing's and every answer is quick."
       },
       "flipFact": "f_quality",
-      "flipMd": "The run passes B, and more cheaply, because it cannot judge an answer. Here the small model gets refunds and disputes wrong too often, and a wrong refund costs more than the call saved, so A is right. B suits a product whose hard questions the small model answers well enough, which you would show with an evaluation set, not with this run.",
+      "flipMd": "The run fails B, because this cell says only the large model answers hard questions well enough, and counts a hard question sent to the small one as unanswered. Here the small model gets refunds and disputes wrong about one time in five, and a wrong refund costs more than the call saved, so A is right. B suits a product whose hard questions the small model answers well enough, which you would show with an evaluation set; there it would pass, and more cheaply.",
       "patch": []
     }
   ],

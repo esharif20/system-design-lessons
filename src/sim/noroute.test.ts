@@ -110,6 +110,18 @@ describe("requests that stop before anything can serve them", () => {
     expect(r).toEqual(simulateRaw(alone, op(["app_server"]), { maxRequests: 2000 }));
     expect(analyse(alone, op(["app_server"]))).toEqual(analyseRaw(alone, op(["app_server"])));
   });
+  it("an operation that names profiles is served only by a node of one of them", () => {
+    const op = (profiles?: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "hard", share: 1, kind: "read", servedBy: ["llm_call"], ...(profiles ? { profiles } : {}) }] } });
+    const to = (p: string) => graph([node("c", "client"), node("app", "app_server", "go"), node("m", "llm_call", p)], [["c", "app"], ["app", "m"]]);
+    expect(unservedOps(to("gemini_flash_lite"), op())).toEqual([]);
+    expect(unservedOps(to("claude_sonnet"), op(["claude_sonnet"]))).toEqual([]);
+    expect(unservedOps(to("gemini_flash_lite"), op(["claude_sonnet"]))).toEqual([{ op: "hard", stoppedAt: "m", reason: "gemini_flash_lite cannot answer hard well enough; send it to claude_sonnet" }]);
+    const r = simulate(to("gemini_flash_lite"), op(["claude_sonnet"]), { maxRequests: 500 });
+    expect(r.ops.hard.errorRate).toBe(1);
+    expect(r.warnings).toContain("unserved: hard stops at m: gemini_flash_lite cannot answer hard well enough; send it to claude_sonnet");
+    // Absent, the field changes nothing: the parsed test case has no key, so its hash is the same.
+    expect("profiles" in op().load.operations[0]).toBe(false);
+  });
   it("defaults by kind: a write needs a database or object store, not a cache", () => {
     const g = graph([node("c", "client"), node("app", "app_server"), node("k", "cache"), node("db", "database")], [["c", "app"], ["app", "k"], ["k", "db", { ops: ["read"] }]]);
     expect(unservedOps(g, tc)).toEqual([{ op: "write", stoppedAt: "k", reason: "a cache only holds copies, and no store sits behind it; add a database or object store behind it" }]);

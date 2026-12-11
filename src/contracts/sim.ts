@@ -13,6 +13,9 @@ export const Operation = z.object({
   // database or object store. A cache counts only with a store behind it, unless this list names
   // cache and no other store (the cache is then the source of truth). See src/sim/noroute.ts.
   servedBy: z.array(ComponentType).min(1).optional(),
+  // Catalogue profile ids that can answer it, where the type alone is not enough: a hard question
+  // needs a large model, not any llm_call (GH-102). Absent: any profile of a servedBy type will do.
+  profiles: z.array(z.string().min(1)).min(1).optional(),
 });
 
 export const LoadProfile = z.object({

@@ -5,7 +5,9 @@
 // (Operation.servedBy, or a default from its kind). Everything else fails every request.
 // A compute node serves only an operation whose servedBy names its type, such as an ID an app
 // server makes from its own clock and counter (GH-102). The defaults never name one, so a design
-// judged by them is unchanged.
+// judged by them is unchanged. Operation.profiles narrows it further to named profiles, so a test
+// case can say a hard question needs a large model; a node of the right type with another profile
+// does not serve it.
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
@@ -47,6 +49,7 @@ const orList = (types: ComponentType[]) => {
 
 export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const type = new Map(graph.nodes.map((n) => [n.id, n.type]));
+  const profile = new Map(graph.nodes.map((n) => [n.id, n.profile]));
   // The same arrows the model keeps (src/sim/model.ts): known ends, no self-loops, none into a client.
   const edges = graph.edges.filter((e) => type.has(e.from) && type.has(e.to) && e.from !== e.to && type.get(e.to) !== "client");
   const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
@@ -77,6 +80,7 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
     const serves = (id: string) => {
       const t = type.get(id)!;
       if (!servedBy.includes(t) || ROLE[t] === "forwarder") return false;
+      if (o.profiles && !o.profiles.includes(profile.get(id)!)) return false;
       return t !== "cache" || cacheIsSource || backed(id);
     };
     if (reached.some(serves)) continue;
@@ -85,6 +89,12 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
     const t = type.get(stoppedAt)!;
     const stores = servedBy.filter((s) => ROLE[s] !== "forwarder" && ROLE[s] !== "compute");
     const want = orList(stores.length ? stores : servedBy.filter((s) => ROLE[s] === "compute"));
+    const wrongProfile = reached.find((id) => o.profiles && servedBy.includes(type.get(id)!) && ROLE[type.get(id)!] !== "forwarder" && !o.profiles.includes(profile.get(id)!));
+    if (wrongProfile) {
+      const names = o.profiles!.length <= 1 ? o.profiles!.join("") : `${o.profiles!.slice(0, -1).join(", ")} or ${o.profiles!.at(-1)}`;
+      out.push({ op: o.name, stoppedAt: wrongProfile, reason: `${profile.get(wrongProfile)} cannot answer ${o.name} well enough; send it to ${names}` });
+      continue;
+    }
     const reason =
       ROLE[t] === "forwarder"
         ? stores.length
