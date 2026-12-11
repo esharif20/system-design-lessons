@@ -14,7 +14,7 @@ import { EdgeInspector } from "@/src/scenario/Inspector";
 import { Palette } from "@/src/scenario/Palette";
 import { load, save } from "@/src/scenario/persist";
 import type { Guess } from "@/src/scenario/PredictPanel";
-import { checkRunnable, friendlyWarnings } from "@/src/scenario/runCheck";
+import { checkRunnable } from "@/src/scenario/runCheck";
 import { SplitView } from "@/src/scenario/SplitView";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
@@ -259,7 +259,6 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   const f = feedback?.value;
   const top = f?.results[0]?.nodes.find((n) => n.bottleneck);
   const missed = feedback?.guess && feedback.guess.actual && bigMiss(feedback.guess) && Math.max(feedback.guess.actual.p99Ms / feedback.guess.guess!.p99Ms, feedback.guess.guess!.p99Ms / feedback.guess.actual.p99Ms) > 3;
-  const warnings = f ? friendlyWarnings(f.results[0]?.warnings ?? [], feedback.graph, label) : [];
   const nodesForGuess = graph.nodes.filter((n) => n.type !== "client").map((n) => ({ id: n.id, label: label(n.id) }));
   const limit = v.testCases[0].invariants.find((i) => i.kind === "p99_below");
 
@@ -278,12 +277,11 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
       terms={terms}
       aside={missed && !feedback.unchanged ? <ExplainBack key={`missed-${runCount}`} problemId={problem.id} trigger="prediction_missed" design={{ graph: feedback.graph }} values={values} prediction={{ op: feedback.guess!.op, p99Ms: feedback.guess!.guess!.p99Ms }} terms={terms} /> : undefined}
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {feedback.guess?.guess && feedback.guess.actual && (
           <p className="t-ui">You guessed <span className="num">{Math.round(feedback.guess.guess.p99Ms)} ms</span> for the p99 and {label(feedback.guess.guess.nodeId)} as the busiest; it was <span className="num">{Math.round(feedback.guess.actual.p99Ms)} ms</span> and {label(feedback.guess.actual.nodeId)}.</p>
         )}
         {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} />}
-        {warnings.length > 0 && <ul className="t-caption">{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
       </div>
     </ResultsDrawer>
   ) : error ? (

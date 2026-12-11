@@ -103,8 +103,8 @@ function TopBar({ frame, ws, collapsible }: { frame: Frame; ws: WorkspaceState; 
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-display text-[19px] leading-tight tracking-[-0.01em] text-ink">{frame.title}</h1>
-        <p className="t-caption truncate">{frame.pattern} · {frame.tier} · <span className="num">{frame.minutes}</span> min</p>
+        <h1 style={{ textWrap: "nowrap" }} className="truncate font-display text-[19px] leading-tight tracking-[-0.01em] text-ink">{frame.title}</h1>
+        <p style={{ textWrap: "nowrap" }} className="t-caption truncate">{frame.pattern} · {frame.tier} · <span className="num">{frame.minutes}</span> min</p>
       </div>
       <nav aria-label="Other problems" className="flex shrink-0 items-center gap-1">
         {frame.prev ? (
@@ -157,16 +157,18 @@ export function Workspace({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#f3f5f9]" data-workspace>
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]" data-workspace>
       <TopBar frame={frame} ws={ws} collapsible />
       <div className="bg-paper lg:hidden">
         <Tabs label="Workspace" tabs={["brief", "board", "result"] as PhoneTab[]} value={phone} onChange={ws.setPhone} idOf={phoneId} mark={(t) => (t === "result" && drawer ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null)} />
       </div>
-      <div className="flex min-h-0 flex-1">
+      {/* On phones the Brief tab covers the board rather than replacing it, so the board keeps its size
+          and fits the design when it is first drawn. */}
+      <div className="relative flex min-h-0 flex-1">
         <aside
           id="workspace-panel"
           aria-label="Problem"
-          className={`min-h-0 w-full flex-col border-grid-major bg-paper lg:w-[360px] lg:shrink-0 lg:border-e ${phone === "brief" ? "flex" : "hidden"} ${ws.open ? "lg:flex" : "lg:hidden"}`}
+          className={`min-h-0 w-full flex-col border-grid-major bg-paper max-lg:absolute max-lg:inset-0 max-lg:z-10 lg:w-[360px] lg:shrink-0 lg:border-e ${phone === "brief" ? "flex" : "hidden"} ${ws.open ? "lg:flex" : "lg:hidden"}`}
         >
           <Tabs label="Problem panel" tabs={tabs} value={tabs.includes(ws.tab) ? ws.tab : "brief"} onChange={ws.setTab} idOf={tabId} mark={(t) => (t === "approaches" && approachesLocked ? <Lock /> : null)} />
           {tabs.map((t) => (
@@ -178,7 +180,7 @@ export function Workspace({
 
         {rail && <div className="hidden w-14 shrink-0 border-e border-grid-major bg-paper lg:flex">{rail}</div>}
 
-        <div className={`relative min-h-0 min-w-0 flex-1 flex-col ${phone === "brief" ? "hidden lg:flex" : "flex"}`}>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <section aria-label="Board" className={`relative min-h-0 flex-1 bg-paper ${phone === "board" ? "" : "max-lg:invisible max-lg:absolute max-lg:inset-0"}`}>
             {board}
             {inspector && (

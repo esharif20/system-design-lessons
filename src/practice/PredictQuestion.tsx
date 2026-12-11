@@ -69,19 +69,19 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
     <section aria-labelledby="predict-title" className="grid gap-3 px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="predict-title" className="t-title">Your guesses</h2>
-        <p className="t-caption">The p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. Log scale.</p>
+        <p className="t-caption max-sm:hidden">The p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. Log scale.</p>
       </div>
       {line && <p className="t-caption text-ink">{line}</p>}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <ul className="grid min-w-0 flex-1 gap-x-6 gap-y-2 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
+        <ul className="grid min-w-0 flex-1 basis-full gap-x-6 gap-y-1 sm:basis-0 sm:gap-y-2 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
           {bands.map((b) => {
             const v = sliderToMs(t[b.testCase]);
             return (
               <li key={b.testCase}>
                 <label className="grid gap-0.5">
-                  <span className="t-ui flex justify-between gap-x-3">
+                  <span className="t-ui flex justify-between gap-x-3 max-sm:text-[13px]">
                     <span>{label(b.testCase)}</span>
-                    <output className="num font-semibold">{ms(v)}</output>
+                    <output className="num shrink-0 whitespace-nowrap font-semibold">{ms(v)}</output>
                   </span>
                   <input
                     type="range" min={0} max={1} step={0.005} value={t[b.testCase]} disabled={busy}
@@ -89,7 +89,7 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
                     aria-valuetext={ms(v)}
                     className="min-h-9 w-full accent-[#004add] pointer-coarse:min-h-11"
                   />
-                  <span className="t-caption flex justify-between" aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
+                  <span className="t-caption flex justify-between max-sm:hidden" aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
                 </label>
               </li>
             );

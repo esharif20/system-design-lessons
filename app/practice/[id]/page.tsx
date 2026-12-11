@@ -65,7 +65,7 @@ async function Problem({ params }: { params: Params }) {
 export default function ProblemPage({ params }: { params: Params }) {
   return (
     <main className="flex-1 bg-[#f3f5f9]">
-      <Suspense fallback={<div className="fixed inset-0 z-40 bg-[#f3f5f9]"><p className="t-ui p-8 text-muted">Loading the problem</p></div>}>
+      <Suspense fallback={<div className="fixed inset-0 z-50 bg-[#f3f5f9]"><p className="t-ui p-8 text-muted">Loading the problem</p></div>}>
         <Problem params={params} />
       </Suspense>
     </main>

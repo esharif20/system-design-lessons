@@ -140,9 +140,9 @@ export function ModelBoard({ problem, terms, check = modelFeedback, frame }: { p
       resultEmpty="Check your data model to see what each operation costs."
       drawer={f ? (
         <ResultsDrawer passed={f.passed} title={f.title ?? "A data model of your own"} next={nextAction(f)} terms={terms}>
-          <div className="grid gap-5">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <ApproachCard feedback={f} unchanged={false} terms={terms} />
-            <LiveCounts model={model.model} scenario={problem} warnings={model.warnings} />
+            <div className="overflow-x-auto"><LiveCounts model={model.model} scenario={problem} warnings={model.warnings} /></div>
           </div>
         </ResultsDrawer>
       ) : undefined}

@@ -2,6 +2,7 @@
 // The results drawer, opened under the board by a run: the verdict, one next action and the busiest
 // part in a strip that stays in view, then the full feedback (approach, probes, notes) below it.
 import { useState, type ReactNode } from "react";
+import { useDesktop } from "./Workspace";
 import type { Terms } from "@/src/explainer/parse";
 import type { ProblemFeedback } from "@/src/problems/feedback";
 import type { ModelFeedback } from "@/src/problems/model";
@@ -11,7 +12,8 @@ import { Prose } from "../Prose";
 export type Next = { md: string; tone: "fix" | "try" | "done" };
 
 // The one thing to do next, in order: a request that reaches nothing, the approach's "fix this" line,
-// its "try this" line, a failing count, and once it passes, the approaches.
+// its "try this" line, a failing count, the part that is out of capacity, and once it passes, the
+// approaches.
 export function nextAction(f: ProblemFeedback | ModelFeedback, labelOf: (id: string) => string = (id) => id): Next {
   if (f.passed) return { md: "It meets every requirement. Open Approaches to see how it compares with the others.", tone: "done" };
   if ("results" in f) {
@@ -27,6 +29,8 @@ export function nextAction(f: ProblemFeedback | ModelFeedback, labelOf: (id: str
     const c = f.checks.find((x) => !x.pass);
     if (c) return { md: `${c.label} is over its limit. Change how that relationship is kept and check again.`, tone: "try" };
   }
+  const top = "results" in f ? f.results[0]?.nodes.find((n) => n.bottleneck) : undefined;
+  if (top && top.utilisation >= 0.9) return { md: `${labelOf(top.id)} is at ${Math.round(top.utilisation * 100)}% of its capacity, so requests queue there. Give it the capacity it lacks, or take load off it, and run again.`, tone: "try" };
   return { md: "Find the busiest part in the results, give it the capacity it lacks, and run again.", tone: "try" };
 }
 
@@ -41,7 +45,10 @@ export function ResultsDrawer({ passed, title, next, bottleneck, terms, children
   children?: ReactNode; // the full feedback, under the strip
   aside?: ReactNode; // beside the strip on desktops: the missed-guess prompt
 }) {
-  const [open, setOpen] = useState(true);
+  // Folded on desktops, so the board stays in view; open on a phone's Result tab, which has the room.
+  const desktop = useDesktop();
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? !desktop;
   return (
     <section aria-label="Results" className="flex min-h-0 flex-1 flex-col border-t-2 border-ink bg-paper transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none">
       <div className="flex shrink-0 flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
