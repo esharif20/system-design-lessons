@@ -1,3 +1,4 @@
+import { VariantBar } from "./VariantBar";
 import { RevisitPills } from "./RevisitPills";
 import type { ScenarioView } from "./view";
 
@@ -37,6 +38,7 @@ export function BriefPanel({ scenario }: { scenario: ScenarioView }) {
         {scenario.kind === "classic" ? "Classic scenario" : "AI-native scenario"} · <span className="num">{scenario.timeLimitMin}</span> minutes
       </p>
       <h1 className="t-h1 mt-2 text-balance">{scenario.title}</h1>
+      <VariantBar variant={scenario.variant} className="mt-3" />
       <div data-brief-body className="mt-3 max-w-[34rem] text-[1.0625rem] leading-relaxed"><Markdown md={scenario.briefMd} /></div>
       {/* GH-87: what the interviewer hands over up front; everything else is asked for in Clarify. */}
       {scenario.contextMd && (

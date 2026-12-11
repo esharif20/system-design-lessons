@@ -11,7 +11,8 @@ export type RevealDeps = {
   submittedSession: (userId: string, sessionId: string) => Promise<{ scenarioId: string }>;
 };
 
-export async function reveal(deps: RevealDeps, scenarioId: string, sessionId?: string) {
+export async function reveal(deps: RevealDeps, rawId: string, sessionId?: string) {
+  const scenarioId = decodeURIComponent(rawId); // a variant id ("…@3") may arrive percent-encoded from the path
   const scenario = deps.scenario(scenarioId);
   if (sessionId) {
     if (!deps.userId) throw new ApiFailure("auth_required", "Sign in to use a saved session.");

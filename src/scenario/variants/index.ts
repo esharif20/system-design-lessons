@@ -1,0 +1,46 @@
+// GH-89: which capstones vary, and the one place a variant id becomes a variant scenario.
+import type { ScenarioHidden, ScenarioPublic } from "@/src/contracts";
+import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
+import { homeTimeline } from "./homeTimeline";
+import { llmLatency } from "./llmLatency";
+import { graphOrNot, profileStore, schemaEvolution } from "./modelScenarios";
+
+export { nextSeed, splitVariant, variantId } from "./core";
+
+export const VARIANTS: Record<string, VariantSpec> = {
+  "ddia-1e.1.home-timeline": homeTimeline,
+  "ddia-1e.1.llm-latency-budget": llmLatency,
+  "ddia-1e.2.graph-or-not": graphOrNot,
+  "ddia-1e.2.profile-store": profileStore,
+  "ddia-1e.2.schema-evolution": schemaEvolution,
+};
+
+// What the page shows about the variant in play; absent for a scenario without knobs.
+// No knob values: they are facts the learner earns in Clarify, so the browser only learns the number.
+export type VariantInfo = { baseId: string; seed: number; count: number };
+export function variantInfo(id: string): VariantInfo | undefined {
+  const { base, seed } = splitVariant(id);
+  const spec = VARIANTS[base];
+  return spec && { baseId: base, seed, count: variantCount(spec) };
+}
+
+// Loaders hand over the authored files with the variant's seed; an unknown seed throws, so a made-up
+// id is a 404 rather than the default scenario under a false name.
+export function variantPublic(id: string, authored: ScenarioPublic): ScenarioPublic {
+  const { base, seed } = splitVariant(id);
+  const spec = VARIANTS[base];
+  if (!spec) {
+    if (seed !== 1 || base !== id) throw new Error(`${base} has no variants`);
+    return authored;
+  }
+  return applyPublic(spec, authored, seed);
+}
+export function variantHidden(id: string, authored: ScenarioHidden): ScenarioHidden {
+  const { base, seed } = splitVariant(id);
+  const spec = VARIANTS[base];
+  if (!spec) {
+    if (seed !== 1 || base !== id) throw new Error(`${base} has no variants`);
+    return authored;
+  }
+  return applyHidden(spec, authored, seed);
+}

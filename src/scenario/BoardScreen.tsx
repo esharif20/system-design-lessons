@@ -9,6 +9,7 @@ import { loadPredictions, submittablePredictions } from "./runs";
 import { RevealCards } from "./RevealCards";
 import { SplitView } from "./SplitView";
 import { ReviewChat } from "./ReviewChat";
+import { VariantBar } from "./VariantBar";
 import { EndScreen } from "./EndScreen";
 import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
@@ -210,7 +211,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
       else setSubmitError(e);
     } finally {
       setSubmitting(false);
-      if (fixed) recordCapstone(scenario, graph);
+      if (fixed) recordCapstone(scenario.variant ? { ...scenario, id: scenario.variant.baseId } : scenario, graph, scenario.variant?.seed);
     }
   }
 
@@ -259,6 +260,7 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
         {step === "reveal" && ownerOnly && <div className="mb-3"><ErrorNotice error={new ScenarioApiError("owner_only", "", 403)} /></div>}
         {step === "reveal" && (after.refs ? <RevealCards refs={after.refs} onOpen={setOpen} /> : after.error ? <ErrorNotice error={after.error} /> : <p className="text-sm text-neutral-600">Loading the reference designs</p>)}
         {(step === "reveal" || step === "review") && <div className="mb-4"><RevisitPills links={scenario.revisit} /></div>}
+        {step === "review" && <VariantBar variant={scenario.variant} className="mb-4" />}
         {step === "review" && !port.sessionId && <ErrorNotice error={ownerOnly ? new ScenarioApiError("owner_only", "", 403) : new ScenarioApiError("auth_required", "", 401)} />}
         {step === "review" && port.sessionId && (
           <div className="flex h-full flex-col">
