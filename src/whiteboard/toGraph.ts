@@ -89,3 +89,22 @@ function inferCacheAside(nodes: GraphNode[], edges: GraphEdge[]): GraphEdge[] {
   }
   return out;
 }
+
+// A pasted or duplicated component keeps its source's customData, so two shapes would share one
+// sdm.id and the converter would drop the copy and its arrows. Learners copy boxes to mean replicas:
+// give each later copy its own id, derived from its element id so it is stable once saved.
+export function reidCopies<T extends CanvasElement>(elements: readonly T[]): readonly T[] {
+  const seen = new Set<string>();
+  let changed = false;
+  const out = elements.map((el) => {
+    const sdm = el.customData?.sdm as Record<string, unknown> | undefined;
+    if (el.isDeleted || !sdm || typeof sdm.id !== "string") return el;
+    if (!seen.has(sdm.id)) { seen.add(sdm.id); return el; }
+    changed = true;
+    let id = `${sdm.id}_${el.id.slice(0, 6)}`;
+    for (let k = 2; seen.has(id); k++) id = `${sdm.id}_${el.id.slice(0, 6)}${k}`;
+    seen.add(id);
+    return { ...el, customData: { ...el.customData, sdm: { ...sdm, id } } };
+  });
+  return changed ? out : elements;
+}

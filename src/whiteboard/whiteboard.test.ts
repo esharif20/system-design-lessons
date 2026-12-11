@@ -154,3 +154,17 @@ describe("whiteboard", () => {
     expect(back.warnings).toEqual([]);
   });
 });
+
+describe("a pasted copy of a component (research, 11 Dec 2026)", () => {
+  it("becomes its own node once copies get their own ids", async () => {
+    const { reidCopies } = await import("./toGraph");
+    const els = toCanvas(graphToElements(graph)) as { id: string; customData?: { sdm?: { id: string } } }[];
+    const app = els.find((e) => e.customData?.sdm?.id === "app")!;
+    const copy = { ...app, id: "pasted123456", customData: { ...app.customData } } as never;
+    const before = canvasToGraph([...els, copy] as never);
+    expect(before.graph.nodes.filter((n) => n.type === "app_server")).toHaveLength(1);
+    const after = canvasToGraph(reidCopies([...els, copy] as never) as never);
+    expect(after.graph.nodes.filter((n) => n.type === "app_server").map((n) => n.id)).toEqual(["app", "app_pasted"]);
+    expect(reidCopies(els as never)).toBe(els);
+  });
+});
