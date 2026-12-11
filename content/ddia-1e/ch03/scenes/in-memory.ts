@@ -70,7 +70,7 @@ export const inMemory: SceneSpec = {
       id: "reads",
       lesson: "6.5",
       name: "Served from RAM",
-      title: "Reads never touch the disk",
+      title: "Reads come entirely from memory",
       tag: "setup",
       show: CORE,
       camera: { focus: CORE },
@@ -80,11 +80,11 @@ export const inMemory: SceneSpec = {
       tags: { log: "durability only" },
       chips: [{ id: "reads", label: "Reads served from disk (example)", metric: "disk.reads", format: "int" }],
       body: [
-        "Memory keeps getting cheaper, and many datasets are small enough to hold entirely in RAM, possibly spread over several machines.",
+        "As RAM gets cheaper, keeping a dataset wholly in memory becomes practical, since many are not that large; it may span several machines.",
         "Reads are then served entirely from memory.",
         "The disk may still hold an append-only log, used only for durability.",
       ],
-      callout: { kind: "key", text: "A database with a disk log is still in-memory: the disk is for durability, and reads never use it." },
+      callout: { kind: "key", text: "A database with a disk log is still in-memory: the disk is only for durability, and reads are served from memory." },
       changed: [{ sign: "+", text: "A RAM store with a disk log beside it" }],
     }),
     step({

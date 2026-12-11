@@ -27,7 +27,7 @@ const strip = (n: number) => ({ kind: "cells" as const, variant: "log" as const,
 
 const entities: Entity[] = [
   { id: "s1", ...strip(6), at: onScreen(-200, -130, 6.2, 1.2), label: "segment 1 (oldest)", priority: 5,
-    explain: { line: "A segment file kept sorted by key", why: ["Each key appears only once within a merged segment.", "Its values are older than the same keys in later segments."], ref: SEC.SSTABLES } },
+    explain: { line: "A segment file kept sorted by key", why: ["Each key appears only once within a merged segment.", "Each segment holds the writes from one period, so a later segment holds newer values."], ref: SEC.SSTABLES } },
   { id: "s2", ...strip(6), at: onScreen(-200, 20, 6.2, 1.2), label: "segment 2", priority: 5,
     explain: { line: "A sorted segment written after segment 1", why: ["Where it shares a key with segment 1, its value is newer."], ref: SEC.SSTABLES } },
   { id: "s3", ...strip(6), at: onScreen(-200, 170, 6.2, 1.2), label: "segment 3 (newest)", priority: 5,
