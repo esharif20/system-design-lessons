@@ -60,8 +60,14 @@ export function sliceAuthoredHidden(id: string): ScenarioHidden {
   return levelHidden(ScenarioHidden.parse(read(product, slice, "hidden.json")), pub, level);
 }
 
-// Every authored slice, for the list page: the public files only, at no level.
+// The ladder: each product teaches one new general skill, easiest first (.tsf/research/classics-gate.md).
+// A product not listed goes last, alphabetically.
+export const SLICE_LADDER = ["url-shortener", "rate-limiter", "notifications", "consistent-hashing", "metrics-monitoring", "search-autocomplete", "ticketing", "video-streaming", "ride-hailing"];
+
+// Every authored slice, for the list page: the public files only, at no level, in ladder order.
 export function listSlices(): ScenarioPublic[] {
   const dirs = (p: string) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-  return dirs(ROOT).flatMap((product) => dirs(path.join(ROOT, product)).map((slice) => ScenarioPublic.parse(read(product, slice, "scenario.json"))));
+  const step = (p: string) => (SLICE_LADDER.includes(p) ? SLICE_LADDER.indexOf(p) : SLICE_LADDER.length);
+  const products = dirs(ROOT).sort((a, b) => step(a) - step(b));
+  return products.flatMap((product) => dirs(path.join(ROOT, product)).map((slice) => ScenarioPublic.parse(read(product, slice, "scenario.json"))));
 }

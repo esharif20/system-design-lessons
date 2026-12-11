@@ -175,3 +175,13 @@ describe("ride requests at a stadium", () => {
     }
   });
 });
+
+describe("slice order", () => {
+  it("lists real systems in ladder order, URL shortener first", async () => {
+    const { listSlices, SLICE_LADDER } = await import("./slices");
+    const products = [...new Set(listSlices().map((s) => s.product!.id))];
+    expect(products[0]).toBe("url-shortener");
+    const known = products.filter((p) => SLICE_LADDER.includes(p));
+    expect(known).toEqual(SLICE_LADDER.filter((p) => known.includes(p)));
+  });
+});
