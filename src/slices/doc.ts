@@ -1,7 +1,8 @@
 // GH-93 build mode: the design doc pinned beside the board. Build mode is the open-book half of a
 // slice, so the doc holds every fact the level asks for (interview mode makes you ask) and the checks
 // are listed before the first run.
-import { formatGbp, type FactTag, type Invariant, type Level, type ScenarioHidden, type ScenarioPublic, type TestCase } from "@/src/contracts";
+import { type FactTag, type Invariant, type Level, type ScenarioHidden, type ScenarioPublic, type TestCase } from "@/src/contracts";
+import { gbpMonth } from "./format";
 
 export type DocFact = { id: string; tag: FactTag; text: string };
 export type DocCheck = { caseId: string; caseLabel: string; checks: string[] };
@@ -36,7 +37,7 @@ export function checkLine(i: Invariant): string {
     case "throughput_at_least":
       return `At least ${i.rps.toLocaleString("en-GB")} requests a second served`;
     case "monthly_cost_below":
-      return `Costs under ${formatGbp(i.usd)} a month`;
+      return `Costs under ${gbpMonth(i.usd)} a month`;
     case "queue_lag_below":
       return `Queue lag p99 under ${i.ms} ms`;
   }

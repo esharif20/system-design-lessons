@@ -125,8 +125,16 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<(() => void) | null>(null); // the save the timer will run
 
+  // Build mode starts with the client already drawn: nothing runs without one.
+  const needsClient = useRef(compact && initial.length === 0);
+  const boardRef = useRef<HTMLDivElement>(null);
   const onGraph = useCallback(
     (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+      // A hidden board (build mode's other phone tabs) has no size, and would place it off screen.
+      if (needsClient.current && handle.current && boardRef.current?.clientWidth) {
+        needsClient.current = false;
+        if (els.length === 0) handle.current.add("client");
+      }
       setBoardWarnings((prev) => (prev.join("\n") === warnings.join("\n") ? prev : warnings));
       // Excalidraw calls onChange on every update; keep the same object when the design is unchanged.
       setGraph((prev) => (graphHash(prev) === graphHash(g) ? prev : g));
@@ -305,7 +313,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     </>
   );
   const board = (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
+    <div ref={boardRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
       {/* The run panel sits under the board, not over it, so zoom and undo stay in reach. */}
       <div className="relative min-h-0 flex-1">
       <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} />

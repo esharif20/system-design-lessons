@@ -1,8 +1,8 @@
 // GH-93 build mode: the design doc, pinned beside the board. Everything a build needs is here: the
 // story, the use cases, every fact, the scale the run uses, the checks and the budget.
-import { formatGbp } from "@/src/contracts";
 import { LEVEL_LABEL, Markdown } from "@/src/scenario/BriefPanel";
 import { TAG_LABEL, type BuildDoc, type DocFact } from "./doc";
+import { gbpMonth } from "./format";
 
 function Facts({ facts }: { facts: DocFact[] }) {
   const groups = [...new Set(facts.map((f) => f.tag))];
@@ -47,7 +47,7 @@ export function DesignDoc({ doc }: { doc: BuildDoc }) {
       </section>
       <section aria-labelledby="doc-checks">
         <h2 id="doc-checks" className="t-title">Checks</h2>
-        <p className="t-caption mt-0.5">Every run holds the board to all of these. Budget: <span className="num text-ink">{formatGbp(doc.budgetUsd)}</span> a month.</p>
+        <p className="t-caption mt-0.5">Every run holds the board to all of these. Budget: <span className="num text-ink">{gbpMonth(doc.budgetUsd)}</span> a month.</p>
         <div className="mt-3 grid gap-4">
           {doc.checks.map((c) => (
             <div key={c.caseId}>

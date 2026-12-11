@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DesignGraph } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { simulate } from "@/src/sim/des";
-import { addVersion, boardDiff, makeVersion } from "./versions";
+import { caseResult, addVersion, boardDiff, makeVersion, checkValue } from "./versions";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const graph = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -41,4 +41,9 @@ describe("check values", () => {
     expect(checkValue(tc.invariants.find((i) => i.id === "resume_p99")!, c, v.costUsd)).toBe(c.p99Ms.resume);
     expect(checkValue({ id: "b", kind: "monthly_cost_below", usd: 1 }, c, v.costUsd)).toBe(v.costUsd);
   });
+});
+
+it("keeps the served rate, so the throughput check shows a number", () => {
+  const c = caseResult({ id: "t" } as never, { invariants: [], ops: { a: { p99Ms: 1, errorRate: 0, throughputRps: 700 }, b: { p99Ms: 1, errorRate: 0, throughputRps: 300 } } } as never);
+  expect(checkValue({ id: "x", kind: "throughput_at_least", rps: 900 }, c, 0)).toBe(1000);
 });

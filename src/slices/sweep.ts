@@ -10,7 +10,7 @@ export type Analyse = (graph: DesignGraph, tc: TestCase) => Promise<SimResult>;
 // steady-state model instead: a short simulated window at each rate ends before a queue has time to
 // build, so it would put the flip far past the point where a box really saturates.
 export type Runners = { simulate: Run; analyse: Analyse };
-export type Side = { met: number; total: number; costUsd: number; p99Ms: number };
+export type Side = { met: number; total: number; costUsd: number; p99Ms: number; over?: Record<string, number> };
 export type Winner = "a" | "b" | "tie";
 export type CaseFace = { caseId: string; label: string; a: Side; b: Side; winner: Winner };
 export type SweepPoint = { x: number; a: Side; b: Side; winner: Winner };
@@ -25,6 +25,7 @@ export function side(r: SimResult): Side {
     met: r.invariants.filter((i) => i.pass).length,
     total: r.invariants.length,
     costUsd: r.monthlyCostUsd,
+    over: Object.fromEntries((r.nodes ?? []).filter((n) => n.utilisation > 1).map((n) => [n.id, n.utilisation])),
     p99Ms: Math.max(0, ...Object.values(r.ops).map((o) => o.p99Ms)),
   };
 }
@@ -43,6 +44,18 @@ const overall = (ws: Winner[]): Winner => {
   return a === b ? "tie" : a > b ? "a" : "b";
 };
 
+// Why neither side held: the busiest box that is past its capacity under A and under B alike, in a
+// case both fail. B never had a chance to show against it.
+export function sharedBottleneck(cases: readonly CaseFace[]): { nodeId: string; utilisation: number } | null {
+  let worst: { nodeId: string; utilisation: number } | null = null;
+  for (const { a, b } of cases) {
+    if (a.met === a.total || b.met === b.total) continue;
+    for (const [nodeId, u] of Object.entries(b.over ?? {})) {
+      if (a.over?.[nodeId] !== undefined && u > (worst?.utilisation ?? 0)) worst = { nodeId, utilisation: u };
+    }
+  }
+  return worst;
+}
 // The rate a case runs at, as a person would say it: 9,960 is "10,000".
 export const roundRate = (n: number) => Math.round(n / 100) * 100;
 

@@ -9,7 +9,7 @@ import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { primary } from "@/src/ui/Button";
 import { readLedger, recheck, recordChoice, type Choice } from "./ledger";
 import { opRate } from "./patch";
-import { duel, roundRate, type Duel, type Runners, type Side, type SweepPoint, type Winner } from "./sweep";
+import { duel, roundRate, sharedBottleneck, type Duel, type Runners, type Side, type SweepPoint, type Winner } from "./sweep";
 
 type Props = {
   pairs: readonly Pair[];
@@ -122,6 +122,8 @@ export function WhatAboutB({ pairs, graph, cases, sliceBase, seed, level, labelO
 
   const d = result?.duel;
   const flip = d?.sweep?.flip;
+  const allTie = d && (d.winner === "tie" || d.sweep?.points.every((p) => p.winner === "tie"));
+  const stuck = d && allTie ? sharedBottleneck(d.cases) : null;
   return (
     <section aria-labelledby="b-title" className="grid gap-3 rounded-[10px] border border-grid-major bg-paper p-4">
       <header>
@@ -165,6 +167,11 @@ export function WhatAboutB({ pairs, graph, cases, sliceBase, seed, level, labelO
       {d && (
         <div className="grid gap-3" aria-live="polite">
           <p className="t-ui"><span className="font-semibold">{d.winner === "tie" ? "Level." : `${d.winner.toUpperCase()} wins on your board.`}</span> {predicted && d.winner !== "tie" && (predicted === d.winner ? "As you predicted." : "Not what you predicted.")}</p>
+          {stuck && (
+            <p className="t-ui rounded-md bg-[#fbf6e9] px-3 py-2">
+              Why level: A and B both fail while <span className="font-semibold">{labelOf(stuck.nodeId)}</span> is at <span className="num">{num(Math.round(stuck.utilisation * 100))}%</span> busy under each. Scale {labelOf(stuck.nodeId)} first, then run again to see where B pulls ahead.
+            </p>
+          )}
           <table className="t-ui w-full">
             <thead><tr className="t-caption text-start"><th className="pb-1 pe-3 text-start font-normal">Case</th><th className="pb-1 pe-3 text-start font-normal">A</th><th className="pb-1 text-start font-normal">B</th></tr></thead>
             <tbody>

@@ -20,11 +20,13 @@ export default function SlicesPage() {
           <p className="t-caption"><Link href="/practice" className="text-accent underline-offset-4 hover:underline">Practice</Link> / Interview slices</p>
           <h1 className="t-h2">Interview slices</h1>
           <p className="t-ui text-muted">A round is one data path of a product, not the whole product: the play position of a video service, the event page of a ticket sale. Ask for what the opener leaves out, draw, run it at a stated fraction of real scale, then answer the follow-ups your run sets off.</p>
+          <p className="t-ui text-muted"><span className="font-medium text-ink">Mid-level</span>: paths given, hints when you stall. <span className="font-medium text-ink">Senior</span>: you choose paths and go deep. <span className="font-medium text-ink">Staff</span>: you lead, within a budget.</p>
         </header>
+        <div className="grid items-start gap-6 lg:grid-cols-2 2xl:grid-cols-3">
         {products.map(([pid, title]) => (
-          <section key={pid} aria-labelledby={`p-${pid}`} className="grid gap-3">
+          <section key={pid} aria-labelledby={`p-${pid}`} className="grid content-start gap-3">
             <h2 id={`p-${pid}`} className="t-h3">{title}</h2>
-            <ul className="grid gap-3 lg:grid-cols-2">
+            <ul className="grid gap-3">
               {slices.filter((s) => s.product!.id === pid).map((s) => {
                 const sid = s.slice!.id;
                 const seeds = variantCount(VARIANTS[`${s.id}.mid`]);
@@ -42,7 +44,7 @@ export default function SlicesPage() {
                           <tr key={l} className="border-t border-grid-fine">
                             <td className="py-1.5 pe-3 font-medium">{LEVEL_LABEL[l]}</td>
                             <td className="py-1.5 pe-3"><Link href={sliceHref(pid, sid, { level: l })} className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-4 hover:underline">Start the round</Link></td>
-                            <td className="py-1.5"><Link href={sliceHref(pid, sid, { level: l, mode: "build" })} className="inline-flex min-h-11 items-center text-ink underline-offset-4 hover:underline">Open the doc</Link></td>
+                            <td className="py-1.5"><Link href={sliceHref(pid, sid, { level: l, mode: "build" })} className="my-1 inline-flex min-h-11 items-center rounded-lg border border-accent px-3 font-medium text-accent transition-colors hover:bg-accent hover:text-paper">Open build mode</Link></td>
                           </tr>
                         ))}
                       </tbody>
@@ -53,6 +55,7 @@ export default function SlicesPage() {
             </ul>
           </section>
         ))}
+        </div>
       </div>
     </main>
   );

@@ -21,7 +21,8 @@ function StatusMark({ status }: { status: Status }) {
   );
 }
 
-export type Card = { id: string; title: string; status: Status; sketch?: Sketch };
+// `product` marks an interview slice: a long round, not a short problem, so its card says so.
+export type Card = { id: string; title: string; status: Status; sketch?: Sketch; product?: string };
 
 type Props<T extends Card> = {
   label?: string; // the list's accessible name
@@ -40,7 +41,7 @@ export function ProblemCards<T extends Card>({ label = "Problem cards", rows, nu
           <Link
             href={href(p.id)}
             aria-current={p.id === upNext ? "step" : undefined}
-            className={`flex h-full flex-col gap-2 rounded-[10px] bg-paper transition-colors ${p.id === upNext ? "border-2 border-accent p-[11px]" : "border border-grid-major p-3 hover:border-ink"}`}
+            className={`flex h-full flex-col gap-2 rounded-[10px] transition-colors ${p.product ? "bg-[#eef2f8]" : "bg-paper"} ${p.id === upNext ? "border-2 border-accent p-[11px]" : "border border-grid-major p-3 hover:border-ink"}`}
           >
             <span className="t-caption flex items-center justify-between gap-2">
               <span className="num">{numberOf.get(p.id)}</span>
@@ -51,6 +52,7 @@ export function ProblemCards<T extends Card>({ label = "Problem cards", rows, nu
               <span className="t-ui font-semibold leading-snug">{p.title}</span>
               <span className="t-caption leading-snug">
                 {category(p)}
+                {p.product && <span className="block font-semibold text-accent">Full round · Interview or Build</span>}
                 {p.id === upNext && <span className="sr-only">, up next</span>}
               </span>
             </span>
