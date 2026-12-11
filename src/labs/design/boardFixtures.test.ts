@@ -83,5 +83,6 @@ describe("board fixtures", () => {
     expect(readRow("stripSdm").nodes.precision).toBeGreaterThanOrEqual(0.95);
     expect(readRow("arrowOff").edges.recall).toBeGreaterThan(row("arrowOff").edges.recall);
     expect(readRow("arrowOff").edges.precision).toBe(1);
+    expect(readRow("arrowLabel").edgeAttrs.recall).toBeGreaterThan(row("arrowLabel").edgeAttrs.recall);
   });
 });

@@ -128,13 +128,66 @@ export function nearMissRule(s: Scene, extra: ReadonlySet<string> = new Set()): 
   return out;
 }
 
+// ---- rule: arrow labels -----------------------------------------------------------------------------
+
+const READ_WORDS = ["read", "reads", "get", "gets", "fetch", "fetches", "query", "queries", "lookup", "lookups", "load", "loads"];
+const WRITE_WORDS = ["write", "writes", "post", "posts", "save", "saves", "update", "updates", "put", "puts", "insert", "inserts", "store", "stores"];
+const ASYNC_WORDS = ["async", "asynchronous", "publish", "publishes", "enqueue", "enqueues", "event", "events", "emit", "emits", "background"];
+const has = (ws: string[], list: string[]) => ws.some((w) => list.includes(w));
+
+export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] {
+  const out: Suggestion[] = [];
+  const arrowId = (a: El) => ((sdmOf(a)?.id as string | undefined) ?? a.id);
+  const target = (b: { elementId: string } | null | undefined) => (b ? (s.owner.get(b.elementId) ?? b.elementId) : undefined);
+  const typeOf = (elId: string | undefined) => (elId ? (sdmOf(s.byId.get(elId)!)?.type as string | undefined) : undefined);
+  for (const a of s.live) {
+    if (a.type !== "arrow") continue;
+    const label = s.textOf.get(a.id);
+    if (!label) continue;
+    const lower = label.toLowerCase();
+    const ws = lower.split(/[^a-z0-9_]+/).filter(Boolean);
+    const cur = sdmOf(a) ?? {};
+    const patch: { ops?: string[]; async?: boolean; order?: number; missOf?: string } = {};
+    const why: string[] = [];
+    // Operation names written as they are ("get_timeline"), else read and write words by kind.
+    const named = ops.filter((o) => ws.includes(o.name.toLowerCase()));
+    const reads = has(ws, READ_WORDS);
+    const writes = has(ws, WRITE_WORDS);
+    const byKind = named.length ? named : ops.filter((o) => (reads && o.kind === "read") || (writes && o.kind === "write"));
+    if (byKind.length && byKind.length < ops.length && !cur.ops) {
+      patch.ops = byKind.map((o) => o.name);
+      why.push(`carries ${patch.ops.join(", ")}`);
+    }
+    if (has(ws, ASYNC_WORDS) && cur.async !== true) {
+      patch.async = true;
+      why.push("does not wait for a reply");
+    }
+    // "1.", "2)", "step 3": the order this call runs in, from its caller.
+    const n = lower.match(/^\s*(?:step\s*)?(\d+)\s*[.):]?(?:\s|$)/);
+    if (n && Number(n[1]) >= 1 && Number(n[1]) <= 20 && cur.order === undefined) {
+      patch.order = Number(n[1]) - 1;
+      why.push(`runs as step ${n[1]}`);
+    }
+    // "on miss": cache-aside, after the same caller's arrow to a cache.
+    if (ws.includes("miss") || ws.includes("misses")) {
+      const from = target(a.startBinding);
+      const cacheCall = s.live.find((b) => b !== a && b.type === "arrow" && target(b.startBinding) === from && typeOf(target(b.endBinding)) === "cache");
+      if (cacheCall && !cur.missOf) {
+        patch.missOf = arrowId(cacheCall);
+        why.push("runs only when the cache misses");
+      }
+    }
+    if (why.length) out.push({ kind: "edge", arrowId: a.id, patch, why: `"${label}": ${why.join("; ")}` });
+  }
+  return out;
+}
+
 export type ReadOptions = { ops?: readonly Op[] };
 
 export function suggest(elements: readonly CanvasElement[], opts: ReadOptions = {}): Suggestion[] {
-  void opts;
   const s = scene(elements);
   const boxes = boxRule(s);
-  return [...boxes, ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId)))];
+  return [...boxes, ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops)];
 }
 
 // Writes accepted suggestions into the scene. Only these change what the converter reads.

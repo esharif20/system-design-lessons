@@ -41,3 +41,29 @@ describe("near-miss arrows", () => {
     expect(suggest(two)).toEqual([]);
   });
 });
+
+describe("arrow labels", () => {
+  const ops = [{ name: "get_timeline", kind: "read" as const }, { name: "post_tweet", kind: "write" as const }];
+  const label = (arrowId: string, text: string) => ({ id: `${arrowId}_t`, type: "text", containerId: arrowId, text });
+  const base = [comp("c", "client"), comp("app", "app_server"), comp("cache", "cache"), comp("db", "database"), comp("q", "queue")];
+
+  it("reads 'reads', 'async', '2.' and 'on miss' into the edge", () => {
+    const els = [...base, arrow("a1", "app", "cache"), label("a1", "1. reads"), arrow("a2", "app", "db"), label("a2", "2. on miss"), arrow("a3", "app", "q"), label("a3", "publish event")] as CanvasElement[];
+    const s = suggest(els, { ops });
+    const patch = (id: string) => s.find((x) => x.kind === "edge" && x.arrowId === id) as { patch: object } | undefined;
+    expect(patch("a1")!.patch).toEqual({ ops: ["get_timeline"], order: 0 });
+    expect(patch("a2")!.patch).toEqual({ order: 1, missOf: "a1" });
+    expect(patch("a3")!.patch).toEqual({ async: true });
+    const g = canvasToGraph(accept(els, s)).graph;
+    expect(g.edges.find((e) => e.id === "a1")!.ops).toEqual(["get_timeline"]);
+    expect(g.edges.find((e) => e.id === "a3")!.async).toBe(true);
+    expect(g.edges.find((e) => e.id === "a2")!.missOf).toBe("a1");
+  });
+
+  it("uses an operation's own name, and says nothing when a label names every operation or none", () => {
+    const named = [...base, arrow("a", "app", "db"), label("a", "post_tweet")] as CanvasElement[];
+    expect((suggest(named, { ops })[0] as { patch: object }).patch).toEqual({ ops: ["post_tweet"] });
+    expect(suggest([...base, arrow("a", "app", "db"), label("a", "reads and writes")] as CanvasElement[], { ops })).toEqual([]);
+    expect(suggest([...base, arrow("a", "app", "db"), label("a", "HTTPS")] as CanvasElement[], { ops })).toEqual([]);
+  });
+});
