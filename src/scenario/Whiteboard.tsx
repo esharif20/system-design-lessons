@@ -17,6 +17,7 @@ import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
+import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
 import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
 
 export type BoardHandle = {
@@ -72,7 +73,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
-  const [boxes, setBoxes] = useState<{ sdmId: string; x: number; y: number; w: number; h: number; group: Box }[]>([]);
+  const [boxes, setBoxes] = useState<OverlayBox[]>([]);
   const selected = useRef<Selection>(null);
   const [chosen, setChosen] = useState<string | null>(null); // the one selected component
   const card = useRef<string | null>(null);
@@ -86,8 +87,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   const refresh = useCallback(
     (els: readonly BoardElement[], app: { scrollX: number; scrollY: number; zoom: { value: number }; selectedElementIds: Record<string, boolean>; activeTool?: { type: string }; currentItemArrowType?: ArrowType }) => {
       setView((v) => (v.scrollX === app.scrollX && v.scrollY === app.scrollY && v.zoom === app.zoom.value ? v : { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }));
-      const shapes = els.filter((e) => !e.isDeleted && e.type !== "arrow" && sdmOf(e).type);
-      const next = shapes.map((e) => ({ sdmId: String(sdmOf(e).id), x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0, group: groupBox(els, e) }));
+      const next = overlayBoxes(els);
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       lastEls.current = els;
@@ -319,10 +319,10 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       {/* Utilisation badges follow their component as the camera moves. */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
         {/* Where an arrow can start or end. Over the canvas while the arrow tool is on, so presses go through. */}
-        {!locked && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ sdmId, group: g }) =>
+        {!locked && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ key, sdmId, group: g }) =>
           DOTS.map(([fx, fy]) => (
             <span
-              key={`dot-${sdmId}-${fx}-${fy}`}
+              key={`dot-${key}-${fx}-${fy}`}
               data-connection-dot={sdmId}
               aria-hidden
               onPointerDown={startArrow}
@@ -335,13 +335,13 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         )}
         {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
-          <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
+          <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
           </div>
         ))}
         {/* Under the whole drawing, not the outline: the funnel's neck and the laptop's base hang below it. */}
-        {!locked && boxes.filter((b) => b.sdmId === chosen).map(({ sdmId, group: g }) => (
-          <button key={`notes-${sdmId}`} type="button" onClick={() => onDrill(sdmId)} style={{ left: (g.x + g.w / 2 + view.scrollX) * view.zoom, top: (g.y + g.h + view.scrollY) * view.zoom + 12 }} className="pointer-events-auto absolute min-h-9 -translate-x-1/2 whitespace-nowrap rounded-lg border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-sm active:scale-[0.97]">
+        {!locked && firstPerComponent(boxes).filter((b) => b.sdmId === chosen).map(({ key, sdmId, group: g }) => (
+          <button key={`notes-${key}`} type="button" onClick={() => onDrill(sdmId)} style={{ left: (g.x + g.w / 2 + view.scrollX) * view.zoom, top: (g.y + g.h + view.scrollY) * view.zoom + 12 }} className="pointer-events-auto absolute min-h-9 -translate-x-1/2 whitespace-nowrap rounded-lg border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-sm active:scale-[0.97]">
             Open notes
           </button>
         ))}
@@ -355,7 +355,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           const red = over || (bottleneckGlow && u.bottleneck);
           const tone = red ? "#c2410c" : hot ? "#9a6700" : "#004add";
           return (
-            <div key={b.sdmId} style={{ left, top, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute">
+            <div key={b.key} style={{ left, top, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute">
               {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
               {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
               <span
