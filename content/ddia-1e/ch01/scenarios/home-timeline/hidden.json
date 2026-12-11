@@ -112,42 +112,50 @@
     {
       "id": "r_asymmetry",
       "check": "The answer says reads far outnumber writes and uses that to choose where the work happens.",
-      "guide": "A pass states a ratio or says reads dominate, then links it to doing work at post time or read time."
+      "guide": "A pass states a ratio or says reads dominate, then links it to doing work at post time or read time.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_fanout_param",
       "check": "The answer treats followers per account, including the long tail, as a load parameter.",
-      "guide": "A pass mentions the distribution of followers or accounts with very large audiences, not just the average."
+      "guide": "A pass mentions the distribution of followers or accounts with very large audiences, not just the average.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_precompute",
       "check": "The chosen design computes timelines ahead of time for ordinary accounts.",
-      "guide": "A pass has a cache or store of per-user timelines written when a post is made."
+      "guide": "A pass has a cache or store of per-user timelines written when a post is made.",
+      "signal": "compares_options"
     },
     {
       "id": "r_celebrity",
       "check": "The answer handles very large accounts differently from ordinary ones.",
-      "guide": "A pass skips write fan-out for them and merges their posts at read time, or batches or throttles the fan-out."
+      "guide": "A pass skips write fan-out for them and merges their posts at read time, or batches or throttles the fan-out.",
+      "signal": "compares_options"
     },
     {
       "id": "r_percentile",
       "check": "The latency target is stated as a percentile, not an average.",
-      "guide": "A pass uses p99 or similar for the timeline read."
+      "guide": "A pass uses p99 or similar for the timeline read.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_async",
       "check": "Fan-out is done asynchronously, for example through a queue, and the delay is discussed.",
-      "guide": "A pass puts a queue or background workers between the post and the timeline writes and mentions freshness."
+      "guide": "A pass puts a queue or background workers between the post and the timeline writes and mentions freshness.",
+      "signal": "compares_options"
     },
     {
       "id": "r_numbers",
       "check": "The answer sizes the system with numbers: requests per second and cache or store capacity.",
-      "guide": "A pass shows arithmetic from users to requests per second and from entries to gigabytes."
+      "guide": "A pass shows arithmetic from users to requests per second and from entries to gigabytes.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_failure",
       "check": "The answer names at least one failure or overload case and what the design does about it.",
-      "guide": "A pass covers a slow or lost store or cache, a spike, or a backlog in the queue."
+      "guide": "A pass covers a slow or lost store or cache, a spike, or a backlog in the queue.",
+      "signal": "failure_thinking"
     }
   ],
   "followUps": [

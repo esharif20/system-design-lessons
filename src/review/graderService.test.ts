@@ -83,6 +83,14 @@ describe("gradeSession", () => {
     expect(prompts[0]).toContain("tl-cache (cache): Keeps each home timeline ready.");
   });
 
+  it("labels each result with its rubric item's signal, which the grader prompt never sees (GH-87)", async () => {
+    await insertSession();
+    const res = await gradeSession(deps, who, "s1");
+    expect(res.rubric.map((r) => r.signal)).toEqual(loadHidden(ID).rubric.map((r) => r.signal));
+    expect(res.rubric.every((r) => r.signal)).toBe(true);
+    for (const s of ["ties_to_requirements", "compares_options", "failure_thinking"]) expect(prompts[0]).not.toContain(s);
+  });
+
   it("does not leak rubric text or bands in the response", async () => {
     await insertSession();
     const body = JSON.stringify(await gradeSession(deps, who, "s1"));

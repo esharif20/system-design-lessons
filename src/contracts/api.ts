@@ -2,7 +2,7 @@
 // { error: ErrorCode, message } with the status below.
 import { z } from "zod";
 import { DesignGraph } from "./graph";
-import { DataModel, type OpCounts } from "./scenario";
+import { DataModel, type OpCounts, type ReviewSignal } from "./scenario";
 import { Prediction } from "./sim";
 
 export const ERROR_STATUS = {
@@ -70,7 +70,7 @@ export type GradeResponse = {
       requirements: { id: string; check: string; pass: boolean; by: "code" | "ai"; critique?: string }[];
     };
   };
-  rubric: { id: string; pass: boolean; critique: string; component?: string }[]; // component = graph node id
+  rubric: { id: string; pass: boolean; critique: string; component?: string; signal?: ReviewSignal }[]; // component = graph node id; signal copied from the hidden rubric after grading
   validated: false; // grades are unvalidated until the first calibration run (ADR 0005)
 };
 

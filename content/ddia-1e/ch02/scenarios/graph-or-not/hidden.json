@@ -72,32 +72,38 @@
     {
       "id": "r_interconnected",
       "check": "The answer says this data is highly interconnected (many-to-many), which documents handle awkwardly.",
-      "guide": "A pass ties the choice to connections or nested places linking to many others."
+      "guide": "A pass ties the choice to connections or nested places linking to many others.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_variable_depth",
       "check": "The answer separates fixed-depth queries from variable-depth ones.",
-      "guide": "A pass names the profile card as fixed depth and the place climb or deeper suggestions as variable depth."
+      "guide": "A pass names the profile card as fixed depth and the place climb or deeper suggestions as variable depth.",
+      "signal": "ties_to_requirements"
     },
     {
       "id": "r_sql_cost",
       "check": "The answer notes that SQL can follow variable-depth paths with recursive queries, but they are much clumsier than a graph query.",
-      "guide": "A pass mentions WITH RECURSIVE or recursive common table expressions and their cost in clarity."
+      "guide": "A pass mentions WITH RECURSIVE or recursive common table expressions and their cost in clarity.",
+      "signal": "compares_options"
     },
     {
       "id": "r_evolve",
       "check": "The answer considers how new kinds of link (events, skills) would be added.",
-      "guide": "A pass says how the model takes a new kind of link: a new edge label, or new tables and joins."
+      "guide": "A pass says how the model takes a new kind of link: a new edge label, or new tables and joins.",
+      "signal": "failure_thinking"
     },
     {
       "id": "r_growth",
       "check": "The answer notices that the records reached grow fast with depth, whatever the model.",
-      "guide": "A pass says each step multiplies the records by about 20, so three or four steps need limits or ranking."
+      "guide": "A pass says each step multiplies the records by about 20, so three or four steps need limits or ranking.",
+      "signal": "failure_thinking"
     },
     {
       "id": "r_one_offs",
       "check": "The answer separates everyday queries from one-off or experimental ones, and lets that shape the choice.",
-      "guide": "A pass names the hot queries (profile cards, two-step suggestions) and treats deeper suggestions or new kinds of link as experiments, which favour a model that takes new queries easily."
+      "guide": "A pass names the hot queries (profile cards, two-step suggestions) and treats deeper suggestions or new kinds of link as experiments, which favour a model that takes new queries easily.",
+      "signal": "compares_options"
     }
   ],
   "requirements": [
