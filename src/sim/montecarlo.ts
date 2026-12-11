@@ -31,7 +31,7 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
   const results: SimResult[] = [];
   for (let i = 0; i < runs; i++) {
     const s = runSeed(seed, i);
-    results.push(simulate(graph, tc, { seed: s, maxRequests }, samplePick(s)));
+    results.push(simulate(graph, tc, { seed: s, maxRequests, series: false }, samplePick(s)));
   }
 
   const samples: Record<string, number[]> = {};
