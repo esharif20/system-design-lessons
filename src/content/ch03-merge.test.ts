@@ -17,3 +17,8 @@ it("moves only the winning file's pointer, and on a clash takes the newest copy 
   expect(three.took).toEqual({ s1: [], s2: [], s3: [0] });
   expect(three.dropped).toEqual({ s1: [1], s2: [1], s3: [] });
 });
+
+it("the map's example counts match its pins", async () => {
+  const { MAP_COUNTS } = await import("@/content/ddia-1e/ch03/scenes/index-shapes");
+  expect(MAP_COUNTS).toEqual({ band: 11, rect: 7, bandN: 7, rectN: 4 });
+});

@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DesignGraph, TestCase } from "@/src/contracts";
+import { DesignRunButton, DesignRunPanel } from "./DesignRun";
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} })) as never;
+});
+afterEach(cleanup);
+
+const g = DesignGraph.parse({
+  version: 1,
+  nodes: [
+    { id: "c", type: "client", profile: "browser" },
+    { id: "app", type: "app_server", profile: "generic", params: { instances: 2 } },
+    { id: "cache", type: "cache", profile: "redis", params: { capacityKeys: 2000 } },
+    { id: "db", type: "database", profile: "postgres" },
+  ],
+  edges: [
+    { id: "e1", from: "c", to: "app" },
+    { id: "e2", from: "app", to: "cache" },
+    { id: "e3", from: "app", to: "db", order: 1, missOf: "e2" },
+  ],
+});
+const tc = TestCase.parse({ id: "t", label: "Normal day", seed: 1, load: { rps: 300, durationS: 10, operations: [{ name: "get", share: 0.9, kind: "read" }, { name: "put", share: 0.1, kind: "write" }] } });
+const labelOf = (id: string) => ({ c: "Users", app: "API", cache: "Redis", db: "Postgres" })[id] ?? id;
+
+it("is off until the board has a client wired to something", () => {
+  render(<DesignRunButton graph={{ version: 1, nodes: [], edges: [] }} testCases={[tc]} />);
+  expect((screen.getByRole("button", { name: "Run for real" }) as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+  render(<DesignRunButton graph={g} testCases={[tc]} />);
+  expect((screen.getByRole("button", { name: "Run for real" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("replays the learner's board and puts the model beside the engines, in plain words", async () => {
+  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} />);
+  const table = await screen.findByRole("table", {}, { timeout: 5000 });
+  expect(document.querySelector("[data-design-replay]")).toBeTruthy();
+  expect(table.textContent).toContain("Redis");
+  expect(table.textContent).toMatch(/Your cache answered \d+% of reads, not the 90% the model assumes/);
+  expect(table.textContent).toMatch(/Postgres took/);
+  expect(screen.getByText(/Keys assumed: 100,000 keys/)).toBeTruthy();
+  expect(screen.getByText(/model's p99 is/)).toBeTruthy();
+});
+
+it("runs again with a fault and shows the after state", async () => {
+  render(<DesignRunPanel graph={g} testCases={[tc]} labelOf={labelOf} />);
+  await screen.findByRole("table", {}, { timeout: 5000 });
+  fireEvent.click(screen.getByRole("radio", { name: /Slow Postgres/ }));
+  expect(await screen.findByText(/After: Postgres slowed 10×/, {}, { timeout: 5000 })).toBeTruthy();
+});
