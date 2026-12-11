@@ -32,7 +32,8 @@ lane c3s: GH-79 (done)
 lane story: GH-81 (pilot; then ch1 rest, ch2, ch3 after owner/Neon review)
 lane lab: GH-82 (spike)
 lane pw: GH-83
-lane pi: GH-84 GH-85
+lane pi: GH-84 GH-85 (done)
+lane labs: GH-86
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -328,3 +329,4 @@ GH-82 (lane lab, standard): src/labs/**, app/labs/spike/** (unlinked). Spike onl
 GH-83 (lane pw, lane-builder; skills frontend): app/practice/[id]/**, src/practice/{ProblemBoard,ModelBoard,ApproachCard,Reveal,Tutor,PredictQuestion,SpotQuestion,Limits,Prose,attempts,showApproaches}* and new src/practice/workspace/**. Composes src/scenario/*, never edits it.
 GH-84 GH-85 (lane pi; skills frontend): app/practice/page.tsx, src/practice/{Catalogue,roadmap,filter,progress,data}*, app/today/**, src/progress/**, src/db/schema.ts, drizzle/0008*, app/api/progress/**.
 Neon (agy template neon) reviews each UI landing and the story pilot: content flow, formatting, layout at 1440/390.
+GH-86 (lane labs, lane-builder; skills frontend motion): src/labs/**, app/labs/**, new src/practice/lab/** (lab panels; pw wires the inspector button in its own files after landing, or labs adds one prop), content/problems/** (new P6 problems PR1-PR10 with lab.pg, from the hidden ch3 outline; plus lab.cache on caching problems), content/patterns.json (P6 live). Contract on main: cache capacityKeys/policy, Problem.lab. Never src/sim defaults; run the hidden sim gate.

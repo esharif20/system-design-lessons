@@ -1,54 +1,136 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { lessonsFor } from "@/src/explainer/data";
 import { loadProblems } from "@/src/problems/load";
 import { catalogue, problemPage } from "@/src/practice/data";
-import { lessonsFor } from "@/src/explainer/data";
-import PracticePage from "./page";
+import { STORE_KEY } from "@/src/progress/store";
+import type { AttemptInput } from "@/src/progress/types";
+
+// Next's hook follows history.replaceState; outside the router this stands in for that.
+vi.mock("next/navigation", () => {
+  const listeners = new Set<() => void>();
+  const replace = window.history.replaceState.bind(window.history);
+  window.history.replaceState = (...args) => {
+    replace(...args);
+    listeners.forEach((l) => l());
+  };
+  const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+  return { useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)) };
+});
+
+const { patterns, problems } = catalogue();
+const old: AttemptInput = { id: "attempt-0001", itemKind: "problem", itemId: "one-database-melts", patternIds: ["P3"], seed: 0, passed: true, ms: 1000, createdAt: "2026-12-01T10:00:00.000Z" };
+const json = (body: unknown) => new Response(JSON.stringify(body));
+
+// The client caches the sign-in answer for a visit, so each test loads the page afresh.
+async function open(signedIn = false, query = "") {
+  vi.resetModules();
+  window.history.replaceState(null, "", `/practice${query}`);
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => json(url === "/api/me" ? { signedIn, owner: false } : { mastery: [], sent: init?.body }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { default: PracticePage } = await import("./page");
+  render(<PracticePage />);
+  await within(screen.getByRole("region", { name: "Up next" })).findByRole("link");
+  return fetchMock;
+}
+
+const upNext = () => screen.getByRole("region", { name: "Up next" });
+const table = () => screen.getByRole("table");
+const listed = () => within(table()).queryAllByRole("link").map((a) => a.getAttribute("href")!.split("?")[0].replace("/practice/", ""));
+const rowOf = (id: string) => within(table()).getByRole("link", { name: new RegExp(problems.find((p) => p.id === id)!.title) }).closest("tr")!;
+const chip = (group: string, name: RegExp) => within(screen.getByRole("group", { name: group })).getByRole("button", { name });
 
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 describe("/practice", () => {
-  const { patterns, problems } = catalogue();
+  it("offers a newcomer the warm-up, with no scores and no database read", async () => {
+    const fetchMock = await open();
+    expect(upNext().textContent).toContain("A warm-up to start with");
+    expect(within(upNext()).getByRole("link").getAttribute("href")).toBe("/practice/p99-is-not-the-mean");
+    expect(upNext().textContent).toContain(`of ${problems.length}`);
+    expect(document.body.textContent).not.toContain("%");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(["/api/me"]);
+  });
 
-  it("shows every pattern, with no count for those without problems", () => {
-    render(<PracticePage />);
-    const roadmap = screen.getByRole("region", { name: "Patterns" });
-    for (const p of patterns) expect(within(roadmap).getAllByText(p.title).length).toBeGreaterThan(0);
+  it("lists every problem with a status, and the due one carries a fresh variant", async () => {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ anon: [old], failed: { "one-database-melts": false, "scale-up-or-out": true } }));
+    window.localStorage.setItem("sdm:practice", JSON.stringify({ solved: ["p99-is-not-the-mean"], seen: { "p99-is-not-the-mean": [problems.find((p) => p.id === "p99-is-not-the-mean")!.approaches[0]] } }));
+    await open();
+    expect(listed().sort()).toEqual(problems.map((p) => p.id).sort());
+    expect(upNext().textContent).toMatch(/You last practised this \d+ days ago/);
+    expect(within(upNext()).getByRole("link").getAttribute("href")).toBe("/practice/one-database-melts?seed=1");
+    expect(rowOf("one-database-melts").textContent).toContain("Due");
+    expect(rowOf("scale-up-or-out").textContent).toContain("Tried");
+    expect(rowOf("p99-is-not-the-mean").textContent).toContain("Solved");
+    expect(rowOf("p99-is-not-the-mean").textContent).toContain("1 of 2");
+    expect(rowOf("celebrity-timeline").textContent).toContain("New");
+    // Due, and still counted as solved in the totals and on the path.
+    expect(upNext().textContent).toContain(`2 of ${problems.length}`);
+    expect(screen.getByRole("button", { name: /^Caching/ }).textContent).toContain("1 of 1 solved");
+  });
+
+  it("filters by chip and keeps the choice in the URL", async () => {
+    await open();
+    fireEvent.click(chip("Tier", /^Warm-up/));
+    expect(window.location.search).toBe("?tier=warmup");
+    expect(listed().sort()).toEqual(problems.filter((p) => p.tier === "warmup").map((p) => p.id).sort());
+    // Counts follow the other filters.
+    expect(chip("Format", /^Predict/).textContent).toContain("1");
+    fireEvent.click(chip("Tier", /^Warm-up/));
+    expect(window.location.search).toBe("");
+    expect(listed()).toHaveLength(problems.length);
+  });
+
+  it("starts from the URL's filters", async () => {
+    await open(false, "?format=predict");
+    expect(listed()).toEqual(problems.filter((p) => p.format === "predict").map((p) => p.id));
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(listed()).toHaveLength(problems.length);
+  });
+
+  it("filters from the pattern path, folds patterns with no problems and links lessons", async () => {
+    await open();
+    const path = screen.getByRole("region", { name: "Patterns" });
+    fireEvent.click(within(path).getByRole("button", { name: /^Caching/ }));
+    expect(listed()).toEqual(problems.filter((p) => p.pattern === "P3").map((p) => p.id));
     const empty = patterns.filter((p) => !problems.some((x) => x.pattern === p.id)).length;
-    // Drawn twice: the graph for wide screens and the list for narrow ones.
-    expect(within(roadmap).queryAllByText("Coming soon")).toHaveLength(empty * 2);
-  });
-
-  it("links each problem, filters by tier and keeps the capstones", () => {
-    render(<PracticePage />);
-    for (const p of problems) expect(screen.getByRole("link", { name: new RegExp(p.title) }).getAttribute("href")).toBe(`/practice/${p.id}`);
-    fireEvent.change(screen.getByLabelText("Tier"), { target: { value: "stretch" } });
-    for (const p of problems.filter((x) => x.tier !== "stretch")) expect(screen.queryByRole("link", { name: new RegExp(p.title) })).toBeNull();
-    expect(within(screen.getByRole("region", { name: "Capstones" })).getAllByRole("link").length).toBeGreaterThan(0);
-  });
-
-  it("links each taught pattern to its first lesson step", () => {
-    render(<PracticePage />);
-    const taught = patterns.filter((p) => lessonsFor(p.id).length > 0);
-    expect(taught.length).toBeGreaterThan(0);
-    for (const p of taught) {
+    expect(path.querySelector("summary")!.textContent).toBe(`${empty} more patterns coming soon`);
+    for (const p of patterns) {
       const first = lessonsFor(p.id)[0];
-      // Drawn twice, like every card: the graph and the narrow list.
-      const links = screen.getAllByRole("link", { name: `Learn ${p.title} in chapter ${first.chapter}: ${first.title}` });
-      expect(links).toHaveLength(2);
-      expect(links[0].getAttribute("href")).toBe(first.href);
+      if (!first) continue;
+      expect(within(path).getByRole("link", { name: `Learn ${p.title} in chapter ${first.chapter}: ${first.title}`, hidden: true }).getAttribute("href")).toBe(first.href);
     }
-    expect(screen.getAllByRole("link", { name: /^Learn / })).toHaveLength(taught.length * 2);
   });
 
-  it("counts what this browser has solved", () => {
-    window.localStorage.setItem("sdm:practice", JSON.stringify({ solved: [problems[0].id], seen: {} }));
-    render(<PracticePage />);
-    expect(screen.getByText("Solved")).toBeTruthy();
+  it("keeps the filters in a sheet on phones", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const sheet = screen.getByRole("dialog", { name: "Filters" });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Core/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Show \d+ problems$/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(window.location.search).toBe("?tier=core");
+  });
+
+  it("offers to upload signed-out attempts on sign-in and sends them once", async () => {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ anon: [old] }));
+    const fetchMock = await open(true);
+    fireEvent.click(screen.getByRole("button", { name: "Add them to my account" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Add them to my account" })).toBeNull());
+    const posts = fetchMock.mock.calls.filter((c) => c[1]?.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ attempts: [old] });
+  });
+
+  it("keeps the capstones", async () => {
+    await open();
+    expect(within(screen.getByRole("region", { name: "Capstones" })).getAllByRole("link").length).toBeGreaterThan(0);
   });
 
   it("never sends a PDF page number to the browser", () => {
@@ -59,9 +141,9 @@ describe("/practice", () => {
 
 describe("every format plays", () => {
   it("lists every problem, count-graded ones included, each with a page", () => {
-    const listed = new Set(catalogue().problems.map((p) => p.id));
+    const ids = new Set(problems.map((p) => p.id));
     for (const p of loadProblems()) {
-      expect(listed.has(p.id)).toBe(true);
+      expect(ids.has(p.id)).toBe(true);
       expect(problemPage(p.id)).not.toBeNull();
     }
   });

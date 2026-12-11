@@ -3,7 +3,7 @@
 import { sql } from "drizzle-orm";
 import type { Prediction } from "@/src/contracts";
 import type { StoredCard } from "@/src/progress/types";
-import { bigint, boolean, customType, halfvec, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, customType, halfvec, index, integer, smallint, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -128,6 +128,7 @@ export const attempt = pgTable(
     seed: integer("seed").notNull(),
     passed: boolean("passed").notNull(),
     ms: integer("ms").notNull(),
+    hints: smallint("hints").notNull().default(0), // highest hint rung reached (GH-85)
     createdAt: createdAt(),
   },
   (t) => [index("attempt_user_item_idx").on(t.userId, t.itemId, t.createdAt)],

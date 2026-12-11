@@ -1,126 +1,203 @@
 "use client";
-// The pattern roadmap and the filterable problem list, with this browser's solved counts.
+// The Practice index: what to do next, the pattern path, and every problem with its status. Filters
+// live in the URL; progress comes from this browser and, signed in, from the server once a visit.
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Pattern } from "@/src/contracts";
-import { filterProblems, TIER_LABEL, type Filter, type Summary } from "./filter";
+import { snapshot, upload, type Snapshot } from "@/src/progress/client";
+import { read } from "@/src/progress/store";
+import { pickToday } from "@/src/progress/today";
+import { CatalogueFilters } from "./CatalogueFilters";
+import { CataloguePath, type LearnIt } from "./CataloguePath";
+import { CatalogueUpNext, problemHref, type Next } from "./CatalogueUpNext";
+import { FORMAT_LABEL, isSolved, matches, NO_FILTER, parseFilter, STATUS_LABEL, statusOf, TIER_LABEL, toQuery, type Filter, type Row, type Status, type Summary } from "./filter";
 import { parseProgress, readRaw, subscribe } from "./progress";
-import { layout } from "./roadmap";
 
-// Roadmap geometry in rem, so it grows with the root size on large screens like the rest of the page.
-const W = 12.5;
-const H = 6.25;
-const GX = 2.25;
-const GY = 0.75;
+type Props = { patterns: Pattern[]; problems: Summary[]; learn?: LearnIt };
 
-// Where each pattern is taught (lessonsFor, read on the server), first in reading order.
-export type LearnIt = Record<string, { chapter: number; title: string; href: string } | undefined>;
+// The URL is only known in the browser, so the prerendered page shows the unfiltered list.
+export function Catalogue(props: Props) {
+  return (
+    <Suspense fallback={<Index {...props} filter={NO_FILTER} />}>
+      <FromUrl {...props} />
+    </Suspense>
+  );
+}
 
-export function Catalogue({ patterns, problems, learn = {} }: { patterns: Pattern[]; problems: Summary[]; learn?: LearnIt }) {
+function FromUrl(props: Props) {
+  return <Index {...props} filter={parseFilter(useSearchParams())} />;
+}
+
+const STATUS_STYLE: Record<Status, { text: string; dot: string }> = {
+  due: { text: "font-semibold text-accent", dot: "bg-accent" },
+  tried: { text: "text-gold", dot: "border-2 border-gold" },
+  solved: { text: "font-semibold text-good", dot: "bg-good" },
+  new: { text: "text-muted", dot: "border border-faint" },
+};
+
+type Seen = { snap: Snapshot; last: Record<string, boolean>; now: Date };
+
+function Index({ patterns, problems, learn = {}, filter }: Props & { filter: Filter }) {
   const progress = parseProgress(useSyncExternalStore(subscribe, readRaw, () => null));
-  const [filter, setFilter] = useState<Filter>({ pattern: "", tier: "", minutes: 0 });
-  const map = useMemo(() => layout(patterns), [patterns]);
-  const at = new Map(map.nodes.map((n) => [n.id, n]));
-  const title = new Map(patterns.map((p) => [p.id, p.title]));
-  const solved = new Set(progress.solved);
-  const shown = filterProblems(problems, filter);
+  const [seen, setSeen] = useState<Seen | null>(null);
+  const [version, setVersion] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [view, setView] = useState<"problems" | "map">("problems"); // phones show one at a time
+  const [sheet, setSheet] = useState(false);
 
-  const pick = (pattern: string) => {
-    setFilter((f) => ({ ...f, pattern }));
-    document.getElementById("problems")?.scrollIntoView({ block: "start" });
-  };
+  useEffect(() => {
+    let live = true;
+    // snapshot() settles with what it has even when the server cannot be reached.
+    void snapshot().then((snap) => live && setSeen({ snap, last: read(window.localStorage).failed, now: new Date() }));
+    return () => {
+      live = false;
+    };
+  }, [version]);
 
-  const card = (p: (typeof map.nodes)[number]) => {
-    const mine = problems.filter((x) => x.pattern === p.id);
-    const done = mine.filter((x) => solved.has(x.id)).length;
-    const body = (
-      <>
-        <span className="t-ui block font-semibold leading-snug">{p.title}</span>
-        <span className="t-caption mt-1 block">
-          {mine.length === 0 ? "Coming soon" : <><span className="num">{done}</span> of <span className="num">{mine.length}</span> solved</>}
-        </span>
-        {p.needs.length > 0 && <span className="t-caption mt-1 block xl:sr-only">Builds on {p.needs.map((n) => title.get(n)!.split(/[:,]/)[0].toLowerCase()).join(" and ")}.</span>}
-      </>
-    );
-    const box = "flex h-full w-full flex-col overflow-hidden rounded-lg border-[1.5px] px-3 py-2 text-left";
-    const lesson = learn[p.id];
-    // A link cannot sit inside the card's button, so the box holds both side by side in the flow.
-    const learnIt = lesson && (
-      <Link href={lesson.href} className="t-caption mt-auto self-start pt-1 text-accent underline" aria-label={`Learn ${p.title} in chapter ${lesson.chapter}: ${lesson.title}`}>Learn it</Link>
-    );
-    return mine.length ? (
-      <div className={`${box} border-ink bg-paper transition-colors hover:border-accent hover:bg-[#eef0fb] ${done === mine.length ? "bg-[#eaf6ee]" : ""}`}>
-        <button type="button" onClick={() => pick(p.id)} className="min-w-0 text-left">{body}</button>
-        {learnIt}
-      </div>
-    ) : (
-      <div className={`${box} border-dashed border-faint bg-paper`}>{body}{learnIt}</div>
-    );
-  };
+  const title = useMemo(() => new Map<string, string>(patterns.map((p) => [p.id, p.title])), [patterns]);
+  const picks = useMemo(() => (seen ? pickToday(patterns, seen.snap.mastery, problems, seen.now, Infinity) : []), [seen, patterns, problems]);
+  const due = new Map(picks.filter((p) => p.kind === "due").map((p) => [p.problemId, p.seed]));
+  const dueIds = new Set(due.keys());
+  const rows: Row[] = problems.map((p) => ({ ...p, status: statusOf(p.id, dueIds, progress, seen?.last ?? {}), solved: isSolved(p.id, progress, seen?.last ?? {}) }));
+  const shown = rows.filter((p) => matches(p, filter));
+  const found = (p: Summary) => p.approaches.filter((a) => progress.seen[p.id]?.includes(a)).length;
+
+  const meta = (p: Summary) => `${title.get(p.pattern)} · ${TIER_LABEL[p.tier]} · ${p.minutes} minutes`;
+  let next: Next | null = null;
+  if (seen) {
+    const pick = picks[0];
+    // Nothing practised yet: say it is a place to start, not that a pattern is "weakest".
+    const first = !Object.keys(seen.snap.mastery).length && !rows.some((r) => r.status !== "new");
+    const row = rows.find((r) => r.id === pick?.problemId) ?? rows.find((r) => !r.solved) ?? rows[0];
+    if (row) next = { problemId: row.id, title: row.title, seed: pick?.seed ?? 0, why: first && row.tier === "warmup" ? "a warm-up to start with" : (pick?.why ?? "nothing is due, so here is one to try"), meta: meta(row) };
+  }
+  const totals = { solved: rows.filter((r) => r.solved).length, problems: rows.length, approaches: rows.reduce((n, p) => n + found(p), 0), due: due.size };
+
+  // Next keeps useSearchParams in step with replaceState; back leaves the page rather than unfiltering.
+  const set = (key: keyof Filter, value: string) => window.history.replaceState(null, "", `${window.location.pathname}${toQuery({ ...filter, [key]: value })}`);
+  const clear = () => window.history.replaceState(null, "", window.location.pathname);
+  const chosen = Object.values(filter).filter(Boolean).length;
+  const known = Object.fromEntries(Object.values(seen?.snap.mastery ?? {}).map((m) => [m.patternId, m.pKnown]));
 
   return (
-    <>
-      <section aria-labelledby="roadmap-title">
-        <h2 id="roadmap-title" className="t-h2">Patterns</h2>
-        <p className="t-ui mt-1 text-muted">Each pattern builds on the ones before it.</p>
-        <div className="paper-grid mt-4 rounded-[10px] border border-grid-major p-4 xl:overflow-x-auto">
-          {/* Wide screens: the graph. Narrower: the same cards in prerequisite order. */}
-          <div className="relative mx-auto hidden xl:block" style={{ width: `${map.cols * (W + GX) - GX}rem`, height: `${map.rows * (H + GY) - GY}rem` }}>
-            <svg aria-hidden="true" className="absolute inset-0 size-full text-muted" viewBox={`0 0 ${map.cols * (W + GX) - GX} ${map.rows * (H + GY) - GY}`} fill="none">
-              {map.nodes.flatMap((p) =>
-                p.needs.map((n) => {
-                  const a = at.get(n)!;
-                  const x1 = a.col * (W + GX) + W;
-                  const y1 = a.row * (H + GY) + H / 2;
-                  const x2 = p.col * (W + GX);
-                  const y2 = p.row * (H + GY) + H / 2;
-                  const mid = x2 - GX / 2;
-                  return <path key={`${n}-${p.id}`} d={`M${x1} ${y1} C ${x1 + GX / 2} ${y1}, ${mid - GX / 2} ${y2}, ${x2} ${y2}`} stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />;
-                }),
+    <div className="grid gap-8">
+      <div className="grid gap-3">
+        <CatalogueUpNext next={next} totals={totals}>
+          {seen && (seen.snap.offline || seen.snap.waiting > 0 || !seen.snap.signedIn) && (
+            <div className="grid gap-2 border-t border-grid-major px-5 py-3 lg:px-6">
+              {seen.snap.offline && <p role="alert" className="t-ui text-bad">Your saved progress could not be loaded, so this may be out of date.</p>}
+              {seen.snap.waiting > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="t-ui">This browser has <span className="num">{seen.snap.waiting}</span> {seen.snap.waiting === 1 ? "attempt" : "attempts"} from before you signed in.</p>
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={async () => {
+                      setUploading(true);
+                      await upload();
+                      setUploading(false);
+                      setVersion((v) => v + 1);
+                    }}
+                    className="t-label min-h-11 rounded-lg border border-ink px-4 disabled:opacity-50 lg:min-h-9"
+                  >
+                    {uploading ? "Uploading…" : "Add them to my account"}
+                  </button>
+                </div>
               )}
-            </svg>
-            {map.nodes.map((p) => (
-              <div key={p.id} className="absolute" style={{ left: `${p.col * (W + GX)}rem`, top: `${p.row * (H + GY)}rem`, width: `${W}rem`, height: `${H}rem` }}>{card(p)}</div>
-            ))}
-          </div>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:hidden">
-            {[...map.nodes].sort((a, b) => a.col - b.col || a.row - b.row).map((p) => <li key={p.id} className="min-h-24">{card(p)}</li>)}
-          </ol>
-        </div>
-      </section>
+              {!seen.snap.signedIn && <p className="t-caption">Your progress is kept in this browser. Sign in with GitHub to keep it across devices.</p>}
+            </div>
+          )}
+        </CatalogueUpNext>
+      </div>
 
-      <section id="problems" aria-labelledby="problems-title" className="scroll-mt-16">
-        <h2 id="problems-title" className="t-h2">Problems</h2>
-        <div className="mt-3 flex flex-wrap gap-3">
-          {[
-            { label: "Pattern", value: filter.pattern, set: (v: string) => setFilter({ ...filter, pattern: v }), options: patterns.filter((p) => problems.some((x) => x.pattern === p.id)).map((p) => [p.id, p.title]) },
-            { label: "Tier", value: filter.tier, set: (v: string) => setFilter({ ...filter, tier: v }), options: Object.entries(TIER_LABEL) },
-            { label: "Time", value: filter.minutes ? String(filter.minutes) : "", set: (v: string) => setFilter({ ...filter, minutes: Number(v) }), options: [["5", "5 minutes or less"], ["10", "10 minutes or less"]] },
-          ].map((s) => (
-            <label key={s.label} className="t-label grid gap-1">
-              {s.label}
-              <select value={s.value} onChange={(e) => s.set(e.target.value)} className="min-h-11 max-w-[min(20rem,85vw)] rounded-lg border border-grid-major bg-paper px-2 text-base font-normal sm:text-sm">
-                <option value="">Any</option>
-                {s.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+        <div role="group" aria-label="Show" className="grid grid-cols-2 gap-1 rounded-lg bg-[#e4e8f0] p-1 lg:hidden">
+          {(["problems", "map"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className="t-label min-h-10 rounded-md aria-pressed:bg-paper">
+              {v === "problems" ? "Problems" : "Map"}
+            </button>
           ))}
         </div>
-        <ul className="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <Link href={`/practice/${p.id}`} className="flex h-full flex-col rounded-[10px] border border-grid-major bg-paper p-4 transition-colors hover:border-ink">
-                <span className="t-title">{p.title}</span>
-                <span className="t-caption mt-2">
-                  {title.get(p.pattern as Pattern["id"])} · {TIER_LABEL[p.tier]} · <span className="num">{p.minutes}</span> minutes
-                  {solved.has(p.id) && <strong className="ms-2 text-good">Solved</strong>}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {shown.length === 0 && <p className="t-ui mt-4 text-muted">No problems match. Try fewer filters.</p>}
-      </section>
-    </>
+
+        <div className={`${view === "map" ? "" : "hidden"} lg:block`}>
+          <CataloguePath patterns={patterns} rows={rows} known={known} selected={filter.pattern} learn={learn} select={(p) => (set("pattern", p), setView("problems"))} />
+        </div>
+
+        <section aria-labelledby="problems-title" className={`${view === "problems" ? "" : "hidden"} min-w-0 lg:block`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="problems-title" className="t-h3">{filter.pattern ? title.get(filter.pattern) : "Problems"}</h2>
+            <div className="flex items-center gap-2">
+              {chosen > 0 && <button type="button" onClick={clear} className="t-label min-h-11 px-2 text-accent underline lg:min-h-8">Clear filters</button>}
+              <button type="button" aria-haspopup="dialog" onClick={() => setSheet(true)} className="t-label min-h-11 rounded-lg border border-grid-major bg-paper px-4 lg:hidden">
+                Filters{chosen > 0 && <span className="num"> ({chosen})</span>}
+              </button>
+            </div>
+          </div>
+          <div className="mt-3 hidden lg:block"><CatalogueFilters rows={rows} filter={filter} set={set} /></div>
+          {sheet && (
+            <dialog
+              aria-label="Filters"
+              ref={(d) => {
+                if (d && !d.open) {
+                  if (d.showModal) d.showModal();
+                  else d.setAttribute("open", "");
+                }
+              }}
+              onClose={() => setSheet(false)}
+              className="mx-0 mb-0 mt-auto max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-paper p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40"
+            >
+              <CatalogueFilters rows={rows} filter={filter} set={set} />
+              <button type="button" onClick={() => setSheet(false)} className="t-ui mt-4 min-h-11 w-full rounded-lg bg-ink font-semibold text-paper">
+                Show <span className="num">{shown.length}</span> {shown.length === 1 ? "problem" : "problems"}
+              </button>
+            </dialog>
+          )}
+
+          <div className="mt-3 overflow-hidden rounded-[10px] border border-grid-major bg-paper">
+            <table className="w-full border-collapse text-left">
+              <thead className="t-caption">
+                <tr className="border-b border-grid-major [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal">
+                  <th scope="col" className="w-20 md:w-24">Status</th>
+                  <th scope="col">Problem</th>
+                  <th scope="col" className="hidden xl:table-cell">Pattern</th>
+                  <th scope="col" className="hidden md:table-cell">Format</th>
+                  <th scope="col" className="hidden md:table-cell">Tier</th>
+                  <th scope="col" className="hidden text-right md:table-cell">Minutes</th>
+                  <th scope="col" className="hidden text-right md:table-cell">Approaches seen</th>
+                </tr>
+              </thead>
+              <tbody className="t-ui">
+                {shown.map((p) => (
+                  <tr key={p.id} className="border-b border-grid-fine last:border-0 hover:bg-[#f6f8fc] [&>td]:px-3 [&>td]:py-1.5">
+                    <td className={`whitespace-nowrap ${STATUS_STYLE[p.status].text}`}>
+                      <span aria-hidden="true" className={`me-2 inline-block size-2 rounded-full ${STATUS_STYLE[p.status].dot}`} />
+                      {STATUS_LABEL[p.status]}
+                    </td>
+                    <td>
+                      <Link href={problemHref(p.id, due.get(p.id) ?? 0)} className="flex min-h-11 flex-col justify-center font-semibold hover:text-accent">
+                        {p.title}
+                        <span className="t-caption font-normal xl:hidden">
+                          {title.get(p.pattern)}
+                          <span className="md:hidden"> · {FORMAT_LABEL[p.format]} · {TIER_LABEL[p.tier]} · {p.minutes} min</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="t-caption hidden xl:table-cell">{title.get(p.pattern)}</td>
+                    <td className="hidden md:table-cell">{FORMAT_LABEL[p.format]}</td>
+                    <td className="hidden whitespace-nowrap md:table-cell">{TIER_LABEL[p.tier]}</td>
+                    <td className="num hidden text-right md:table-cell">{p.minutes}</td>
+                    <td className="hidden whitespace-nowrap text-right md:table-cell">
+                      {p.approaches.length ? <><span className="num">{found(p)}</span> of <span className="num">{p.approaches.length}</span></> : <span className="text-muted">–</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {shown.length === 0 && <p className="t-ui p-4 text-muted">No problems match. Try fewer filters.</p>}
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }

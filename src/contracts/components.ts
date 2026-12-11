@@ -80,6 +80,10 @@ export const ComponentParams = {
       instances: positiveInt.optional(),
       hitRate: share.optional(), // downstream edges are taken only on a miss
       serviceMs: z.number().positive().optional(),
+      // Labs (GH-86): what a real cache run needs. Absent, hitRate works as before; a measured
+      // rate from the lab is written to hitRate only when the learner chooses "Use measured".
+      capacityKeys: z.number().int().min(1).max(1_000_000).optional(),
+      policy: z.enum(["lru", "lfu", "fifo"]).optional(),
     })
     .strict(),
   database: z

@@ -12,11 +12,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A box labelled "API" in the middle. Four small boxes sit around it: database, cache, search index, message queue. Arrows run from the API to each. A user icon on the left sends one request and a single arrow goes in. Then the four inner boxes light up one by one, to show that one request touches them all.
 
-**Text.** Databases, caches, search servers and queues used to be separate kinds of tool. Today the lines blur, and one application usually needs several of them stitched together. Whoever does the stitching has built a new data system.
+**Text.** You're building the backend for a new app, and one request arrives at your API. No single tool can keep, cache, search and queue the work, so you stitch a database, a cache, a search index and a message queue together behind it. Your own code keeps them in step, and the API makes promises none of them makes alone.
 
-**Key idea.** Combine tools behind an API and you become a data system designer.
+**Key idea.** Combine tools behind an API and you have designed a new data system.
 
-**Book example.** For many applications today the limit is not processor speed but the data: how much of it there is, how complex it is and how quickly it changes. The book's standard building blocks are five: databases, caches, search indexes, stream processing and batch processing. Products blur the categories: a key-value store can double as a queue (Redis does), and a queue can promise database-like durability (Kafka does). A typical app keeps a cache such as Memcached and a search index such as Elasticsearch beside its main database, and its own code keeps both in step. Behind one API, the combination makes promises of its own, for example that the cache is updated or cleared on every write, which makes you a data system designer.
+**Book example.** For many applications today the hard part is the data itself, its amount, complexity and rate of change, rather than processor power. The categories blur: Redis is a key-value store that can serve as a queue, and Kafka is a queue with database-like durability. The book's example pairs the main database with Memcached as the cache and Elasticsearch as the search index.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -24,11 +24,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Three tiles appear side by side under the diagram, each with a dial: "Reliability" (a shield), "Scalability" (a rising bar), "Maintainability" (a spanner). The dials start at zero. Each fills as the learner taps it, and the diagram above reacts: a server greys out, traffic doubles, a new box is added.
 
-**Text.** Three worries run through the whole book. Does it keep working when things go wrong? Does it cope when it grows? Can many people change it over the years?
+**Text.** Three questions follow your app from here on. Does it keep working when a part breaks? Does it cope as it grows? Can your team keep changing it for years?
 
 **Key idea.** Reliability, scalability and maintainability are the three lenses for judging a data system.
 
-**Book example.** A designer faces hard questions: does the data stay correct when parts fail inside, does performance hold up when parts are degraded, how does it take more load, and what should its API look like? People and circumstances shape the answer too: the team's skills, older systems it must live with, the deadline, how much risk the organisation accepts, and regulation. The chapter warns that these words get used loosely. It spends its time pinning each one down so that later chapters can say which technique buys which.
+**Book example.** The design also depends on people and circumstances: the team's skills and experience, older systems it must work with, the time to deliver, how much risk the organisation accepts, and regulation. The book notes that the three words are often used loosely, so the chapter pins each one down before later chapters rely on them.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -40,11 +40,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A checklist panel with four rows: "does the right thing", "survives user slips", "fast enough", "keeps strangers out". All four ticks are green. Then a red spark hits the system box and the ticks start to flicker, one at a time, while the system box stays standing.
 
-**Text.** A reliable system keeps doing its job when something goes wrong. Doing its job means four things at once: correct behaviour, tolerance of odd use, enough speed, and security. **Reliability** is keeping all four through trouble.
+**Text.** Your app has real users now, and one of its parts has started to misbehave. Users still get the right result, survive their own slips, get enough speed and are kept safe from strangers. Keeping all four while a part fails is **reliability**.
 
-**Key idea.** **Reliability** means staying correct while parts of the system misbehave.
+**Key idea.** Reliable means still correct while things go wrong.
 
-**Book example.** The book lists exactly those four expectations: the app does what the user meant, copes with mistakes and unusual use, performs well enough at the expected load, and blocks unauthorised access.
+**Book example.** The book's list adds conditions the tiles leave out: speed is judged for the use case at the expected load and data volume, and security means stopping abuse as well as access by people who should not have it.
 
 **Ref.** DDIA 1e, ch. 1, Reliability.
 
@@ -52,11 +52,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Three server boxes behind a load balancer. One box turns red (a **fault**). Requests re-route to the other two and the user-facing "service" tile stays green. Rewind, then repeat with all three boxes red: now the service tile turns red (a **failure**).
 
-**Text.** A **fault** is one part straying from its spec. A **failure** is the whole service letting users down. You cannot drive faults to zero, so the aim is to stop faults turning into failures.
+**Text.** Your app runs on three servers behind a load balancer. One dying server is a **fault**, and users never notice it. When all three die, users see errors: a **failure** of the whole service. A system that survives some kinds of fault is **fault-tolerant**, and none survives every kind.
 
-**Key idea.** Expect faults; design so they do not become failures.
+**Key idea.** Expect faults, and design so they do not turn into failures.
 
-**Book example.** A system that copes with some kinds of fault is **fault-tolerant**. No system copes with every fault. The book jokes that surviving the Earth being swallowed by a black hole would need hosting in space, so we only talk about tolerating certain faults.
+**Book example.** The book's limit case: tolerating the Earth and every server on it being swallowed by a black hole would take web hosting in space.
 
 **Ref.** DDIA 1e, ch. 1, Reliability.
 
@@ -64,11 +64,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A fleet of eight small process icons. A cartoon monkey drops in, taps one at random, and it crashes. The orchestrator restarts it in a second. A counter on a metric tile, "unplanned crashes survived", ticks upwards.
 
-**Text.** Error-handling code that never runs is code nobody trusts. Triggering faults deliberately exercises it all the time. Then a real fault is just another Tuesday.
+**Text.** You can't wait for a real fault to find out whether failover works. So a tool kills processes at random, with no warning, and the rest of the system has to carry on. Error handling that runs every day is error handling you can trust.
 
 **Key idea.** Deliberate faults keep fault-tolerance machinery honest.
 
-**Book example.** Killing processes at random, without warning, keeps the fault-handling code in use; Netflix's Chaos Monkey is one example of this approach. The book notes that many serious bugs come from poor error handling, which this practice flushes out. Security is the exception: a leaked secret cannot be undone, so prevention beats cure there.
+**Book example.** Many critical bugs come from poor error handling, which is why the book favours triggering faults on purpose; Netflix's Chaos Monkey is its example. Prevention still beats tolerance when there is no cure, as with a security breach: once an attacker has seen sensitive data, that cannot be undone.
 
 **Ref.** DDIA 1e, ch. 1, Reliability.
 
@@ -76,11 +76,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A grid of 10,000 small disk icons. A tile reads "mean time to failure: 10 to 50 years". Time speeds up and one disk flashes red each day. A second tile counts "disks lost per day: about 1". Then a "dual power supply / RAID" overlay appears on one machine to show component redundancy, and a whole-machine swap shows the software approach.
 
-**Text.** A disk that lasts decades still dies daily once you own enough of them. Redundancy inside a machine makes outages rarer. As fleets grow, you also want software that survives losing a whole machine.
+**Text.** Your fleet grows, and a disk that lasts decades still dies every day once you own enough of them. Spare parts inside each machine make faults rarer. Software that carries on without a whole machine makes them survivable, and lets you patch servers one at a time with no downtime.
 
-**Key idea.** At scale, hardware faults are routine, so plan to lose machines.
+**Key idea.** At scale, hardware faults stop being rare and become routine.
 
-**Book example.** Disks crash, memory goes bad, the power fails, someone pulls out the wrong cable. Disks have a reported mean time to failure of 10 to 50 years, an average over a fleet rather than how long one disk lasts; across 10,000 disks that comes to about one failure a day. For years, spare parts inside one machine plus a quick restore from backup were enough. With many more machines, and cloud virtual machines that can vanish without warning, systems now aim to survive losing a whole machine. A system that survives losing a node can also be patched one node at a time, with no downtime (a rolling upgrade).
+**Book example.** Disks crash, memory goes bad, the power fails and someone unplugs the wrong cable. The book's count: across a storage cluster of 10,000 disks, expect about one to die a day, since the mean time to failure is a fleet average and not one disk's lifespan. Cloud virtual machines can also vanish without warning, because those platforms put flexibility ahead of single-machine reliability.
 
 **Ref.** DDIA 1e, ch. 1, Hardware Faults.
 
@@ -88,11 +88,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Two rows of five servers. Top row, hardware: one server goes red, the others unaffected. Bottom row, software: a single bad input arrives and all five go red at once. A thin chain of arrows then shows one slow service dragging down the next, then the next (a cascade).
 
-**Text.** Disks fail independently. Software bugs do not: every copy has the same bug. So one bad input can take everything down together.
+**Text.** You ship the same code to every server, so they share every bug, and one bad input can fail them all together. A slow service does the same more quietly, handing its delay back to every caller in turn. Testing, isolating processes, letting them crash and restart, and monitoring are what help.
 
 **Key idea.** Software faults are correlated, so they cause more failures than random hardware faults.
 
-**Book example.** Software bugs can sleep for a long time until some assumption about the environment stops being true. On 30 June 2012 a leap second tripped a Linux kernel bug and many applications hung at the same moment. Other examples: a runaway process eating CPU, memory, disk or bandwidth; a dependency that slows or returns corrupt data; and cascading failures. Helpful habits are testing, process isolation, letting processes crash and restart, monitoring, and self-checks that raise an alert when, say, messages in and out do not match.
+**Book example.** A leap second on 30 June 2012 tripped a Linux kernel bug, and many applications hung at the same moment. Such bugs can sleep for a long time until an assumption about the environment stops holding. A system can also check itself, for example raising an alert when the messages a queue lets out don't match those going in.
 
 **Ref.** DDIA 1e, ch. 1, Software Errors.
 
@@ -100,11 +100,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A bar chart of outage causes. A tall bar is labelled "operator configuration errors". A short bar beside it is "hardware: 10 to 25%". A person icon pushes a config change; a "rollback" button underneath is highlighted and the system recovers in one click.
 
-**Text.** People build and run systems, and people slip. So make the right action the easy one, and make mistakes cheap to undo. Give people a safe place to experiment, and watch the numbers.
+**Text.** An operator pushes one configuration change to every server, and it has a mistake in it. In a study of large internet services, mistakes like this were the leading cause of outages. Rollback, gradual rollout, sandboxes with real data, thorough tests, monitoring and well-shaped interfaces make a slip cheap.
 
-**Key idea.** Design for human error with sandboxes, tests, quick rollback and monitoring.
+**Key idea.** You can't stop people slipping, but you can make a slip cheap.
 
-**Book example.** Good management and training matter too, though the book leaves them aside. A study of big online services put operator configuration mistakes at the top of the outage causes. Hardware was involved in just 10 to 25% of outages. The book's remedies: well-shaped interfaces (not so strict that people work around them), non-production sandboxes with real data, thorough testing, fast rollback and gradual rollout, recomputing data when a calculation was wrong, and telemetry such as error rates.
+**Book example.** Among the book's remedies is one the stage doesn't show: tools that recompute data when an old calculation turns out to be wrong. Good management and training matter as well, though the book leaves them out of scope.
 
 **Ref.** DDIA 1e, ch. 1, Human Errors.
 
@@ -112,11 +112,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** A photo-app screen with a family album. A corruption wave sweeps across and thumbnails turn into grey boxes. A "last backup" tile is blank. A cost slider labelled "prototype" sits at one end and "photo archive" at the other.
 
-**Text.** Even boring apps owe users reliability. Losing someone's family photos is a real harm, not a bug report. You may trade reliability for cost on a prototype, but do it on purpose.
+**Text.** Suppose your app stores photos, and a parent keeps every picture of their children in it. The database is corrupted and there is no backup. That is a real harm to a real person, not a bug report.
 
-**Key idea.** Cut reliability corners only knowingly.
+**Key idea.** Even a dull app owes its users reliability.
 
-**Book example.** The book pictures a parent who keeps every photo and video of their children in your app, then asks how they would feel if the database were corrupted and whether they could restore it. It also names lost revenue and reputation for shops, and legal risk when business figures are wrong. Cutting reliability on purpose can be fine, for a prototype or a service with thin margins, as long as you know you are doing it.
+**Book example.** Outages in business apps cost lost productivity, and legal risk when figures are reported wrong; outages in online shops cost revenue and reputation. The book allows cutting corners on a prototype, or on a service with a very thin profit margin, as long as you know you are doing it.
 
 **Ref.** DDIA 1e, ch. 1, How Important Is Reliability?
 
