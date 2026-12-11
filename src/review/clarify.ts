@@ -41,7 +41,8 @@ export async function clarify(deps: ReviewDeps, userId: string, owner: boolean, 
     await deps.db
       .update(aiSession)
       .set({ factsAsked: sql`(select coalesce(jsonb_agg(distinct x), '[]'::jsonb) from jsonb_array_elements_text(${aiSession.factsAsked} || ${JSON.stringify(factIds)}::jsonb) as x)` })
-      .where(sql`${aiSession.id} = ${session.id}`);
+      // Once Clarify is over (the missed list was shown) a question still gets its answer but earns nothing.
+      .where(sql`${aiSession.id} = ${session.id} and ${aiSession.clarifyDoneAt} is null`);
   }
   return { answer: out.answer, factIds };
 }

@@ -31,4 +31,13 @@ describe("reveal", () => {
     await expect(reveal(deps({ userId: "u1", submittedSession: async () => ({ scenarioId: "x.1.y" }) }), id, "s1")).rejects.toMatchObject({ code: "not_found" });
     await expect(reveal(deps(), id, "s1")).rejects.toMatchObject({ code: "auth_required" });
   });
+  it("is a 404, not a 500, for a variant or slug that does not exist (GH-89 review #4)", async () => {
+    for (const bad of [`${id}@99`, `${id}%4099`, `${id}%E0%A4`, "ddia-1e.1.no-such-scenario", "ddia-1e.1.llm-latency-budget@0"]) {
+      await expect(reveal(deps(), bad), bad).rejects.toMatchObject({ code: "not_found" });
+    }
+  });
+  it("opens a real variant, percent-encoded or not", async () => {
+    await expect(reveal(deps(), `${id}%403`)).resolves.toHaveProperty("references");
+    await expect(reveal(deps(), `${id}@3`)).resolves.toHaveProperty("references");
+  });
 });

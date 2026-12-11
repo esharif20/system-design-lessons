@@ -10,6 +10,7 @@ export const ERROR_STATUS = {
   auth_required: 401,
   owner_only: 403,
   not_found: 404,
+  too_early: 409, // asked before its step: follow-ups before Clarify is over
   daily_limit: 429, // this person's AI sessions for today are used up
   global_cap: 429, // the global daily AI spend cap is reached
   budget_exhausted: 503, // 100% of the monthly budget: AI is off for everyone but the owner

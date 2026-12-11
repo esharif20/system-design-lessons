@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ScenarioApi } from "./api";
+import { ScenarioApiError, type ScenarioApi } from "./api";
 import { FollowUps, withQuestions } from "./InterviewerAsks";
 import { MissedFacts, MissedList } from "./MissedFacts";
 
@@ -46,5 +46,13 @@ describe("interviewer follow-ups", () => {
     expect(api.followUps).toHaveBeenCalledWith("s1", design);
     fireEvent.click(screen.getByRole("button", { name: "Answer in my notes" }));
     expect(onNotes.mock.calls[0][0]).toContain("**Interviewer:** Why a queue?");
+  });
+  it("ends Clarify and asks again when the server says it is too early", async () => {
+    const followUps = vi.fn().mockRejectedValueOnce(new ScenarioApiError("too_early", "", 409)).mockResolvedValue({ questions: qs });
+    const api = { followUps, missed: vi.fn(async () => ({ missed: [] })) } as unknown as ScenarioApi;
+    render(<FollowUps api={api} ensureSession={async () => "s1"} design={{}} notes="" onNotes={vi.fn()} />);
+    await screen.findByText("Why a queue?");
+    expect(api.missed).toHaveBeenCalledWith("s1");
+    expect(followUps).toHaveBeenCalledTimes(2);
   });
 });

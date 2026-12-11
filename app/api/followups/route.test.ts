@@ -15,12 +15,36 @@ beforeAll(warmTestDb, WARM_MS);
 const ID = "test-book.1.counter";
 const post = (body: unknown) => new Request("http://test/api", { method: "POST", body: JSON.stringify(body) });
 
-async function setup(user = alice as typeof alice | null) {
+async function setup(user = alice as typeof alice | null, { clarified = true } = {}) {
   const { deps } = await makeDeps();
   const ctx: RouteCtx = { deps, getUser: async () => user, ownerGithubId: "9999", aiAccess: "signed_in" };
   const { sessionId } = await startSession(deps, alice, false, ID);
+  // Follow-ups belong to Reason, after Clarify; showing the missed list is what ends Clarify.
+  if (clarified) await missedRoute(post({ sessionId }), ctx);
   return { deps, ctx, sessionId };
 }
+
+// GH-87 review #1/#2: nothing that names a fact that matters leaves the server while Clarify is open.
+describe("Clarify must be over", () => {
+  it("refuses follow-ups with 409 until the missed list has ended Clarify", async () => {
+    const { ctx, sessionId } = await setup(alice, { clarified: false });
+    const early = await followUpsRoute(post({ sessionId }), ctx);
+    expect(early.status).toBe(409);
+    expect(await early.text()).not.toMatch(/why/i);
+    expect((await missedRoute(post({ sessionId }), ctx)).status).toBe(200);
+    expect((await followUpsRoute(post({ sessionId }), ctx)).status).toBe(200);
+  });
+  it("records when Clarify ended, once", async () => {
+    const { deps, ctx, sessionId } = await setup(alice, { clarified: false });
+    const at = async () => (await deps.db.select({ t: aiSession.clarifyDoneAt }).from(aiSession).where(sql`${aiSession.id} = ${sessionId}`))[0].t;
+    expect(await at()).toBeNull();
+    await missedRoute(post({ sessionId }), ctx);
+    const first = await at();
+    expect(first).toBeInstanceOf(Date);
+    await missedRoute(post({ sessionId }), ctx);
+    expect(await at()).toEqual(first);
+  });
+});
 
 describe("POST /api/clarify/missed", () => {
   it("lists the facts that matter not yet asked, by tag with an assumption, and no answers", async () => {
@@ -71,5 +95,28 @@ describe("POST /api/followups, unfinished design", () => {
     const res = await followUpsRoute(post({ sessionId, graph: lone }), ctx);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { questions: { id: string }[] }).questions.map((q) => q.id)).toContain("queue");
+  });
+});
+
+// GH-87/89 review #5: a follow-up call runs the simulator on the server, so the graph is capped and
+// each run counts against the session's review turns.
+describe("POST /api/followups, limits", () => {
+  const node = (i: number) => ({ id: `n${i}`, type: "app_server", profile: "generic", params: {} });
+  it("refuses a graph larger than any board can draw", async () => {
+    const { ctx, sessionId } = await setup();
+    const big = { version: 1, nodes: Array.from({ length: 61 }, (_, i) => node(i)), edges: [] };
+    expect((await followUpsRoute(post({ sessionId, graph: big }), ctx)).status).toBe(400);
+    const wide = { ...graph, edges: graph.edges.map((e: object) => ({ ...e, fanout: 101 })) };
+    expect((await followUpsRoute(post({ sessionId, graph: wide }), ctx)).status).toBe(400);
+  });
+  it("counts each run against the session's review turns and stops at the limit", async () => {
+    const { deps, ctx, sessionId } = await setup();
+    expect((await followUpsRoute(post({ sessionId, graph }), ctx)).status).toBe(200);
+    const [row] = await deps.db.select({ t: aiSession.reviewTurns }).from(aiSession).where(sql`${aiSession.id} = ${sessionId}`);
+    expect(row.t).toBe(1);
+    await deps.db.update(aiSession).set({ reviewTurns: 25 }).where(sql`${aiSession.id} = ${sessionId}`);
+    expect((await followUpsRoute(post({ sessionId, graph }), ctx)).status).toBe(429);
+    // Without a design to run, nothing is simulated and nothing is counted.
+    expect((await followUpsRoute(post({ sessionId }), ctx)).status).toBe(200);
   });
 });

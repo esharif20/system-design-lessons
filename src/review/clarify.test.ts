@@ -5,6 +5,7 @@ import { ledger } from "@/src/db/schema";
 import { alice, makeDeps, textModel } from "./__fixtures__/deps";
 import { scenarioHidden } from "./__fixtures__/scenario";
 import { clarify } from "./clarify";
+import { missedFacts } from "./followUps";
 import { getOwnSession, startSession } from "./sessions";
 
 // One warm PGlite boot under its own timeout (see WARM_MS in src/db/testing.ts).
@@ -21,6 +22,16 @@ async function setup(...answers: string[]) {
 }
 
 describe("clarify", () => {
+  // GH-87 review #1: once the missed list has been shown, Clarify is over and asking earns nothing.
+  it("stops crediting facts once Clarify is over", async () => {
+    const { deps, sessionId } = await setup(JSON.stringify({ answer: "a", factIds: ["traffic"] }), JSON.stringify({ answer: "b", factIds: ["retention"] }));
+    await clarify(deps, "alice", false, { sessionId, question: "How much traffic?" });
+    await missedFacts(deps, "alice", { sessionId });
+    const res = await clarify(deps, "alice", false, { sessionId, question: "How long do we keep it?" });
+    expect(res.answer).toBe("b");
+    expect((await getOwnSession(deps.db, "alice", sessionId)).factsAsked).toEqual(["traffic"]);
+  });
+
   it("answers from the fact sheet, records the facts used and keeps only real ids", async () => {
     const { deps, sessionId } = await setup(JSON.stringify({ answer: "About 1,000 views a second at peak.", factIds: ["traffic", "invented"] }));
     const res = await clarify(deps, "alice", false, { sessionId, question: "How much traffic?" });

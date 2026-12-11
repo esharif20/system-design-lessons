@@ -12,8 +12,16 @@ export type RevealDeps = {
 };
 
 export async function reveal(deps: RevealDeps, rawId: string, sessionId?: string) {
-  const scenarioId = decodeURIComponent(rawId); // a variant id ("…@3") may arrive percent-encoded from the path
-  const scenario = deps.scenario(scenarioId);
+  // A variant id ("…@3") may arrive percent-encoded from the path. A bad escape, an unknown slug or a
+  // seed the scenario does not have is the same thing to the caller: no such scenario.
+  let scenarioId: string;
+  let scenario: ScenarioPublic;
+  try {
+    scenarioId = decodeURIComponent(rawId);
+    scenario = deps.scenario(scenarioId);
+  } catch {
+    throw new ApiFailure("not_found", "No such scenario.");
+  }
   if (sessionId) {
     if (!deps.userId) throw new ApiFailure("auth_required", "Sign in to use a saved session.");
     const s = await deps.submittedSession(deps.userId, sessionId);
