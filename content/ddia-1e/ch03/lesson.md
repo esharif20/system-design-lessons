@@ -12,13 +12,13 @@ sit in the Book example, marked "From the book".
 
 ### Step 1.1: The simplest database is two shell functions
 
-**Scene.** `append-log` (S1), opening. A shell prompt beside one long file strip of byte cells. Two `db_set` calls add two lines to the end of the strip; a `db_get 42` sends a read head from byte 0 to the end, keeping the last match. A second `db_set 42` adds a third line and the old one greys out but stays.
+**Scene.** `append-log` (S1), opening. A shell prompt beside one long file strip of byte cells. Two `db_set` calls add two lines to the end of the strip; a `db_get 42` sends a read head from byte 0 to the end, keeping the last match. A second `db_set 42` adds a third line and the old one greys out but stays. Also from the book: the chapter's epigraph, a German proverb to the effect that keeping things in order is for those too lazy to search.
 
-**Text.** The book's smallest database example does both with two bash functions over one text file. Writing appends a key,value line to the end; reading greps for the key and takes the last line that matches. Writes are fast, but every read scans the whole file.
+**Text.** To see what a storage engine does, build the smallest one: two bash functions, `db_set` and `db_get`, over one text file. Setting 123456 (London) and 42 (San Francisco), then 42 again with the Exploratorium, leaves three lines, the old 42 line still there. Reads grep for the key and keep the last match, so every read scans the whole file and doubling the records doubles lookup time.
 
 **Key idea.** Appending to a file is about as cheap as a write can be, but finding a key in an unindexed file costs time in proportion to its size, O(n).
 
-**Book example.** `db_set` appends a line; `db_get` greps for lines that start with the key, strips the key off and uses `tail -n 1` so the newest value wins. The sample session stores key 123456 with a London value (the values are JSON documents) (Big Ben, London Eye) and key 42 with a San Francisco value (Golden Gate Bridge). Setting 42 again (now the Exploratorium) leaves three lines in the file; the old line for 42 is still there. Many real databases also keep such a **log** inside, but they must deal with concurrency, reclaiming space so the log does not grow forever, errors and half-written records. Double the records and `db_get` takes twice as long. From the chapter opening: a database has two jobs, keeping the data it is handed and giving it back when asked. Chapter 2 looked at the data from the developer's side; this chapter takes the database's side, because to pick and tune an engine from the many on offer you need a rough picture of what it does inside. Two splits run through it: engines for transactions versus engines for analytics, and, among the familiar engines, log-structured versus page-oriented ones such as B-trees. From the chapter opening: a German proverb serves as epigraph, to the effect that keeping things in order is for those too lazy to search. From the book: here "log" means any append-only sequence of records, perhaps binary and meant only for programs, not a human-readable application log.
+**Book example.** From the chapter opening: a database keeps the data it is handed and gives it back when asked; chapter 2 took the developer's side, and this chapter takes the database's, because to pick and tune an engine you need a rough picture of its insides. Its two splits are engines for transactions versus analytics, and log-structured versus page-oriented engines such as B-trees. Many real databases also keep such a **log** inside, meaning any append-only sequence of records, perhaps binary and only for programs, and they must also handle concurrency, reclaim space, and cope with errors and half-written records. The sample values for `db_set` are JSON documents: Big Ben and the London Eye, then the Golden Gate Bridge.
 
 **Ref.** DDIA 1e, ch. 3, Data Structures That Power Your Database.
 
@@ -26,11 +26,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `append-log` (S1), second pass. A signpost card floats above the file strip and points into it. A write now has two jobs to do (append, then update the card), while a read jumps instead of scanning.
 
-**Text.** An **index** is extra data kept beside the primary data, acting as a signpost to where things are. It is derived from the data, so adding or dropping one changes how fast queries run but never what they return. The catch is that every write must also update every index. Nothing beats a plain append for writing, so each index makes writes slower.
+**Text.** To find keys quickly you need an **index**: extra data beside the file, pointing at where things are. It changes how fast queries run, never what they return. But every write must update every index, so writes get slower.
 
 **Key idea.** Well-chosen indexes speed up reads, every index slows writes, so you choose them from the queries you expect.
 
-**Book example.** Looking up the same data in several ways can need several indexes. Because each one costs something on every write, databases do not index everything by default. The application developer or database administrator picks the indexes that suit the application's usual queries, getting the most benefit for the least overhead.
+**Book example.** Looking up the same data in several ways can need several indexes. Because each costs something on every write, databases do not index everything by default; the application developer or database administrator picks the indexes that suit the app's usual queries.
 
 **Ref.** DDIA 1e, ch. 3, Data Structures That Power Your Database.
 
