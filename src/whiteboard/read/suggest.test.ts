@@ -67,3 +67,24 @@ describe("arrow labels", () => {
     expect(suggest([...base, arrow("a", "app", "db"), label("a", "HTTPS")] as CanvasElement[], { ops })).toEqual([]);
   });
 });
+
+describe("counts on labels", () => {
+  it("reads x3, 3x and '3 shards' by type", async () => {
+    const { readCount } = await import("./suggest");
+    expect(readCount("App servers x3", "app_server")).toEqual({ param: "instances", n: 3 });
+    expect(readCount("Postgres ×2", "database")).toEqual({ param: "replicas", n: 2 });
+    expect(readCount("4x workers", "worker")).toEqual({ param: "instances", n: 4 });
+    expect(readCount("Orders DB, 8 shards", "database")).toEqual({ param: "shards", n: 8 });
+    expect(readCount("Kafka x6", "queue")).toEqual({ param: "partitions", n: 6 });
+    expect(readCount("S3 x3", "object_store")).toBeNull();
+    expect(readCount("Users in 2 regions", "client")).toBeNull();
+    expect(readCount("Web 2.0 app", "app_server")).toBeNull();
+  });
+
+  it("sets the param on a component, and on a box it is about to type", () => {
+    const els = [comp("app", "app_server"), { id: "app_t", type: "text", containerId: "app", text: "API x3" }, ...box("r", "Redis x2")] as CanvasElement[];
+    const g = canvasToGraph(accept(els, suggest(els))).graph;
+    expect(g.nodes.find((n) => n.id === "app")!.params).toEqual({ instances: 3 });
+    expect(g.nodes.find((n) => n.id === "r")!.params).toEqual({ instances: 2 });
+  });
+});

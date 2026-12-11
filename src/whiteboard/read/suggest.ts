@@ -182,12 +182,49 @@ export function arrowLabelRule(s: Scene, ops: readonly Op[] = []): Suggestion[] 
   return out;
 }
 
+// ---- rule: counts on box labels ("x3") -------------------------------------------------------------
+
+// The param a bare count means for each type. A word beside the number ("3 shards") picks another.
+const COUNT_PARAM: Partial<Record<ComponentType, string>> = { app_server: "instances", worker: "instances", load_balancer: "instances", cache: "instances", database: "replicas", queue: "partitions", search_index: "shards" };
+const COUNT_WORDS: Record<string, string> = { instance: "instances", instances: "instances", server: "instances", servers: "instances", node: "instances", nodes: "instances", replica: "replicas", replicas: "replicas", shard: "shards", shards: "shards", partition: "partitions", partitions: "partitions", consumer: "consumers", consumers: "consumers" };
+const PARAMS_OF: Partial<Record<ComponentType, string[]>> = { app_server: ["instances"], worker: ["instances"], load_balancer: ["instances"], cache: ["instances"], database: ["replicas", "shards"], queue: ["partitions", "consumers"], search_index: ["shards"] };
+
+export function readCount(label: string, type: ComponentType): { param: string; n: number } | null {
+  const l = label.toLowerCase();
+  const m = l.match(/(?:^|[^a-z0-9])[x×]\s?(\d{1,3})\b/) ?? l.match(/\b(\d{1,3})\s?[x×](?![a-z0-9])/) ?? l.match(/\b(\d{1,3})\s+([a-z]+)/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!(n >= 1 && n <= 999)) return null;
+  const word = m[2] ? COUNT_WORDS[m[2]] : undefined;
+  if (m[2] && !word) return null; // "2 regions": a number, not a count we model
+  const param = word ?? COUNT_PARAM[type];
+  if (!param || !(PARAMS_OF[type] ?? []).includes(param)) return null;
+  return { param, n };
+}
+
+export function countRule(s: Scene, pending: readonly Suggestion[] = []): Suggestion[] {
+  const out: Suggestion[] = [];
+  const newType = new Map(pending.flatMap((x) => (x.kind === "node" ? [[x.elementId, x.type] as const] : [])));
+  for (const e of s.live) {
+    if (e.type === "arrow") continue;
+    const type = (sdmOf(e)?.type as ComponentType | undefined) ?? newType.get(e.id);
+    if (!type || (!isComponent(e) && !newType.has(e.id))) continue;
+    const label = s.textOf.get(e.id) ?? (sdmOf(e)?.label as string | undefined);
+    const c = label ? readCount(label, type) : null;
+    if (!c) continue;
+    const params = (sdmOf(e)?.params as Record<string, number> | undefined) ?? {};
+    if (params[c.param] === c.n) continue;
+    out.push({ kind: "params", elementId: e.id, params: { [c.param]: c.n }, why: `"${label}": ${c.n} ${c.param}` });
+  }
+  return out;
+}
+
 export type ReadOptions = { ops?: readonly Op[] };
 
 export function suggest(elements: readonly CanvasElement[], opts: ReadOptions = {}): Suggestion[] {
   const s = scene(elements);
   const boxes = boxRule(s);
-  return [...boxes, ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops)];
+  return [...boxes, ...countRule(s, boxes), ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops)];
 }
 
 // Writes accepted suggestions into the scene. Only these change what the converter reads.
