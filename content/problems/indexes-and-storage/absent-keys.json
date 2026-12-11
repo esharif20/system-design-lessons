@@ -1,0 +1,240 @@
+{
+  "id": "absent-keys",
+  "title": "Is this username free?",
+  "pattern": "P6",
+  "secondary": [],
+  "tier": "core",
+  "minutes": 8,
+  "format": "pick",
+  "grading": "lab",
+  "briefMd": "A signup form checks whether a username is free. Most checks are for names nobody has taken. The store is an LSM engine with a dozen SSTables.\n\nA name that is not there has to be looked for everywhere it could be. Make a check for a free name cost at most 0.15 disk reads on average, with the filters in at most 32 KB of memory.",
+  "refs": [
+    {
+      "book": "ddia-1e",
+      "chapter": 3,
+      "page": 115,
+      "section": "SSTables and LSM-Trees"
+    }
+  ],
+  "palette": [
+    "database"
+  ],
+  "labChecks": [
+    {
+      "id": "absent-reads",
+      "label": "At most 0.15 disk reads to check a free name",
+      "metric": "absentReadAmp",
+      "max": 0.15
+    },
+    {
+      "id": "filter-memory",
+      "label": "Filters fit in 32 KB of memory",
+      "metric": "bloomBytes",
+      "max": 32768
+    }
+  ],
+  "approaches": [
+    {
+      "id": "bloom",
+      "rank": 1,
+      "title": "A bloom filter on every SSTable",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 10
+        }
+      },
+      "matches": [
+        "bloom:enough"
+      ],
+      "unless": [
+        "memtable:more"
+      ],
+      "tradeoffsMd": "A bloom filter is a small summary of a set of keys that can say for certain a key is not there. Checking each SSTable's filter first means most SSTables are skipped without a disk read. In this model, 10 bits a key lets about 1 check in 100 through by mistake, and the filters take about 23 KB.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "absent-reads",
+            "filter-memory"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 115,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "bloom-bigger-memtable",
+      "rank": 2,
+      "title": "Filters, and a bigger memtable",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 10,
+          "memtableKeys": 2000
+        }
+      },
+      "matches": [
+        "bloom:enough",
+        "memtable:more"
+      ],
+      "tradeoffsMd": "The memtable is flushed to disk as a new SSTable once it passes a size limit, so a bigger memtable leaves fewer, larger SSTables. In this model, the filters do the work and the bigger memtable trims a little more, at the cost of more memory and more to replay after a crash.",
+      "expect": [
+        {
+          "testCase": "lab",
+          "pass": [
+            "absent-reads",
+            "filter-memory"
+          ],
+          "fail": []
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 114,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    }
+  ],
+  "wrong": [
+    {
+      "id": "none",
+      "title": "No filters",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 0
+        }
+      },
+      "matches": [
+        "bloom:none"
+      ],
+      "unless": [
+        "memtable:more"
+      ],
+      "whyMd": "Looking up a key that does not exist means checking the memtable, then every segment back to the oldest, before you can be sure it is not there. In this model, a free name costs about six disk reads.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "absent-reads"
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "book": "ddia-1e",
+          "chapter": 3,
+          "page": 115,
+          "section": "SSTables and LSM-Trees"
+        }
+      ]
+    },
+    {
+      "id": "bigger-memtable",
+      "title": "A bigger memtable, no filters",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 0,
+          "memtableKeys": 2000
+        }
+      },
+      "matches": [
+        "bloom:none",
+        "memtable:more"
+      ],
+      "whyMd": "In this model, a bigger memtable means fewer SSTables, but a free name must still be looked for in every one of them: about four disk reads a check.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "absent-reads"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "small-filter",
+      "title": "Filters too small",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 4
+        }
+      },
+      "matches": [
+        "bloom:small"
+      ],
+      "whyMd": "In this model, at 4 bits a key the filters wrongly say \"maybe\" about one time in seven, and each wrong maybe is a disk read: about half a read per check.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "absent-reads"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "huge-filter",
+      "title": "Filters bigger than needed",
+      "lab": {
+        "lsm": {
+          "bitsPerKey": 20
+        }
+      },
+      "matches": [
+        "bloom:large"
+      ],
+      "whyMd": "In this model, 20 bits a key leaves almost no wrong maybes, but the filters take over 32 KB of memory for reads they barely improve.",
+      "claims": [
+        {
+          "kind": "fails",
+          "invariants": [
+            "filter-memory"
+          ]
+        }
+      ]
+    }
+  ],
+  "limitsMd": [
+    "This is a small LSM engine of ours running in your browser: the real algorithms (memtable, SSTables, bloom filters, compaction), counted rather than timed. It is not RocksDB or Cassandra.",
+    "Key counts, record sizes, filter sizes and compaction speeds are our example values. The book gives no figures for any of them."
+  ],
+  "explainChecks": [
+    "A key that is absent has to be looked for in the memtable and every SSTable before you can say it is not there.",
+    "A bloom filter can say for certain that a key is not in an SSTable, so that SSTable is skipped without a disk read.",
+    "More bits per key mean fewer false maybes but more memory."
+  ],
+  "lab": {
+    "lsm": {
+      "workload": {
+        "ops": 100000,
+        "writeShare": 0.2,
+        "deleteShare": 0,
+        "absentShare": 0.9,
+        "keyspace": 50000,
+        "skew": 0,
+        "seed": 1
+      },
+      "start": {
+        "engine": "lsm",
+        "compaction": "tiered",
+        "fanout": 10,
+        "memtableKeys": 500,
+        "bitsPerKey": 0,
+        "compactionRate": null
+      },
+      "controls": [
+        "bitsPerKey",
+        "memtableKeys"
+      ]
+    }
+  }
+}
