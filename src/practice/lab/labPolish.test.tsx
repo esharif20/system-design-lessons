@@ -32,7 +32,9 @@ it("draws the challenge's target as a dashed line with its value", () => {
 
 it("glosses Zipf popularity for a beginner", () => {
   render(<CacheLab traffic={{ keyspace: 100_000, skew: 1 }} />);
-  expect(screen.getByText("Zipf, skew 1: a few hot keys, a long tail")).toBeTruthy();
+  expect(screen.getByText("Popularity").nextElementSibling!.textContent).toContain(", skew 1: a few hot keys, a long tail");
+  // Zipf itself carries a hover definition.
+  expect(screen.getByRole("button", { name: "Zipf" })).toBeTruthy();
 });
 
 it("shows the four LSM result cards with placeholders while the run replays", () => {
@@ -47,5 +49,5 @@ it("shows 'Use measured' from the start, disabled until the run settles", () => 
   render(<CacheLab traffic={{ keyspace: 20_000, skew: 1 }} modelRate={0.9} onUseMeasured={() => {}} stickyFooter />);
   const b = screen.getByRole("button", { name: "Use measured" }) as HTMLButtonElement;
   expect(b.disabled).toBe(true);
-  expect(screen.getByText("Measuring the hit rate…")).toBeTruthy();
+  expect(screen.getByText("Make your guess, then run it.")).toBeTruthy();
 });

@@ -8,7 +8,11 @@ import type { LsmSettings } from "@/src/contracts";
 import type { LsmConfig, LsmCounters, LsmEvent, LsmResult, LsmWorkload, Lookup, ProbeStep, RunShape } from "@/src/labs/lsm";
 import { toConfig } from "@/src/labs/lsmGrade";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { ampGuessLine, ampWords } from "@/src/labs/words";
+import ElasticSlider from "@/src/ui/bits/ElasticSlider";
 import { ZIPF_GLOSS } from "./CacheLab";
+import { Jargon } from "./Jargon";
+import { Question } from "./Question";
 import { Choice, Tile, Toggle, usePrevious, ValueStepper } from "./controls";
 import { useLsmRun, type LsmRun } from "./useLsmRun";
 
@@ -28,20 +32,24 @@ const BITS = [0, 2, 4, 6, 8, 10, 12, 16, 20] as const;
 const RATES = [1, 2, 3, 4, 6, 8, 12, 16, null] as const;
 const PAGES = [4096, 8192, 16384] as const;
 
-export function LsmLab({ workload, start, controls, onRun, title = "Run it for real", onClose }: { workload: LsmWorkload; start: LsmSettings; controls: LsmControl[]; onRun?: (settings: LsmSettings, counters: LsmCounters) => void; title?: string; onClose?: () => void }) {
+// `guided`: ask for a guess at the write amplification before the first run (free play).
+export function LsmLab({ workload, start, controls, onRun, title = "Run it for real", onClose, guided = false }: { workload: LsmWorkload; start: LsmSettings; controls: LsmControl[]; onRun?: (settings: LsmSettings, counters: LsmCounters) => void; title?: string; onClose?: () => void; guided?: boolean }) {
   const reduced = useReducedMotion();
   const [settings, setSettings] = useState<LsmSettings>(start);
   const config = useMemo(() => toConfig(settings), [settings]);
   const { state, run, start: go } = useLsmRun(POINTS);
   const set = <K extends keyof LsmSettings>(k: K, v: LsmSettings[K]) => setSettings((s) => ({ ...s, [k]: v }));
   const [played, setPlayed] = useState(false);
+  const [guess, setGuess] = useState(2);
+  const [started, setStarted] = useState(!guided);
 
   // Keyed on the workload's content, so a parent passing an equal new object does not rerun it.
   const workKey = JSON.stringify(workload);
   useEffect(() => {
+    if (!started) return;
     const t = setTimeout(() => go(config, JSON.parse(workKey) as LsmWorkload), 120);
     return () => clearTimeout(t);
-  }, [config, workKey, go]);
+  }, [config, workKey, go, started]);
 
   const last = useRef<LsmRun | null>(null);
   useEffect(() => {
@@ -73,23 +81,47 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
       </header>
       <div className="grid gap-5 p-4 @3xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
         <div data-lab-controls className="grid min-w-0 content-start gap-4">
+          {!started ? (
+            <Question
+              question={<>The app makes {nf.format(workload.ops)} writes and reads. For each byte it writes, how many bytes will this engine write to disk? That count is the <Jargon term="write amplification" gloss />.</>}
+              guess={<ElasticSlider value={guess} onChange={(v) => setGuess(Math.round(v * 2) / 2)} startingValue={1} maxValue={20} isStepped stepSize={0.5} formatValue={(v) => `${v}×`} ariaLabel="Your guess at the write amplification" bounce={reduced ? 0 : 0.5} maxStretch={reduced ? 0 : 50} className="w-full" />}
+              onRun={() => setStarted(true)}
+            />
+          ) : <>
           {has("engine") && <Choice label="Storage engine" value={config.engine} onChange={(v) => set("engine", v)} options={[{ value: "lsm", label: "LSM-tree" }, { value: "btree", label: "B-tree" }]} hint={btree ? "Overwrites pages in place." : "Appends, then merges in the background."} />}
           {lsmOnly("compaction") && <Choice label="Compaction" value={config.compaction} onChange={(v) => set("compaction", v)} options={[{ value: "tiered", label: "Size-tiered" }, { value: "levelled", label: "Levelled" }]} hint={config.compaction === "tiered" ? `Waits for ${config.fanout} similar-sized SSTables, then merges them into one.` : `Keeps one sorted run per level, each level about ${config.fanout} times the last.`} />}
-          {lsmOnly("memtableKeys") && <ValueStepper label="Memtable size" values={MEMTABLE} value={config.memtableKeys} show={(v) => `${nf.format(v)} keys`} onChange={(v) => set("memtableKeys", v)} hint="Writes held in memory before they are flushed to an SSTable." />}
-          {lsmOnly("bitsPerKey") && <ValueStepper label="Bloom filter" values={BITS} value={config.bitsPerKey} show={(v) => (v ? `${v} bits a key` : "None")} onChange={(v) => set("bitsPerKey", v)} hint="Memory per key in each SSTable's filter. More bits, fewer false maybes." />}
-          {lsmOnly("compactionRate") && <ValueStepper label="Compaction bandwidth" values={RATES} value={settings.compactionRate ?? null} show={(v) => (v === null ? "Unlimited" : `${v}× the write rate`)} onChange={(v) => set("compactionRate", v)} hint="Bytes compaction may write for each byte the application writes." />}
+          {lsmOnly("memtableKeys") && <ValueStepper label="Memtable size" values={MEMTABLE} value={config.memtableKeys} show={(v) => `${nf.format(v)} keys`} onChange={(v) => set("memtableKeys", v)} hint={<><Jargon term="memtable" />: writes held in memory before they are flushed to an <Jargon term="SSTable" />.</>} />}
+          {lsmOnly("bitsPerKey") && <ValueStepper label="Bloom filter" values={BITS} value={config.bitsPerKey} show={(v) => (v ? `${v} bits a key` : "None")} onChange={(v) => set("bitsPerKey", v)} hint={<>Memory per key in each SSTable&rsquo;s <Jargon term="bloom filter" />. More bits, fewer false maybes.</>} />}
           {has("pageBytes") && btree && <ValueStepper label="Page size" values={PAGES} value={config.pageBytes} show={(v) => `${v / 1024} KB`} onChange={(v) => set("pageBytes", v)} hint="A B-tree rewrites one whole page for each update." />}
-          <Workload w={workload} />
+          </>}
+          <details className="group border-t border-grid-fine pt-3">
+            <summary className="t-label flex min-h-11 cursor-pointer list-none items-center justify-between text-ink">
+              More settings
+              <span aria-hidden className="text-muted transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none">⌄</span>
+            </summary>
+            <div className="mt-2 grid gap-4">
+              <Workload w={workload} />
+              {started && lsmOnly("compactionRate") && <ValueStepper label="Compaction bandwidth" values={RATES} value={settings.compactionRate ?? null} show={(v) => (v === null ? "Unlimited" : `${v}× the write rate`)} onChange={(v) => set("compactionRate", v)} hint="Bytes compaction may write for each byte the application writes." />}
+            </div>
+          </details>
         </div>
         <div data-lab-stage className="grid min-w-0 content-start gap-4" aria-busy={state.status === "running"}>
           {state.status === "dead" || state.status === "error" ? (
             <p role="alert" className="t-ui rounded-lg border border-bad/30 p-3 text-bad">{state.message}</p>
+          ) : !started ? (
+            <p className="t-ui text-muted">Guess, then press Run: the answer comes here in words first, then the files as they flush and merge.</p>
           ) : run?.config.engine === "btree" ? (
             <Btree run={run} />
           ) : run ? (
             <Replay key={runKey(run)} run={run} ops={workload.ops} reduced={reduced} onEnd={setPlayed} />
           ) : (
             <p className="t-ui text-muted">Running the workload…</p>
+          )}
+          {started && guided && run && (played || run.config.engine === "btree") && (
+            <div className="grid gap-1 border-t border-grid-fine pt-3" aria-live="polite">
+              <p className="t-body text-ink">{ampWords(run.result.counters.writeAmp)}</p>
+              <p className="t-ui text-muted">{ampGuessLine(guess, run.result.counters.writeAmp)}</p>
+            </div>
           )}
           {/* The cards keep their place while a run replays, so the panel does not jump when it ends. */}
           {state.status !== "dead" && state.status !== "error" && (run && (played || run.config.engine === "btree") ? <Counters k={run.result.counters} nums={nums} before={before} engine={run.config.engine} /> : <Counters k={null} nums={null} before={null} engine={config.engine} />)}
@@ -396,15 +428,24 @@ function Counters({ k, nums, before, engine }: { k: LsmCounters | null; nums: Re
   const t = (id: string, label: string, hint: string, format: (v: number) => string) => <Tile key={id} label={label} hint={hint} value={nums ? format(nums[id]) : "…"} now={nums?.[id]} before={nums ? before?.[id] : undefined} format={format} />;
   const times = (v: number) => `${x2(v)}×`;
   return (
+    <div className="grid gap-2">
     <dl data-lab-tiles className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
       {t("wa", "Write amplification", "Bytes written to disk for each byte the app wrote.", times)}
       {t("ra", "Disk reads per get", "Blocks read from disk, on average.", x2)}
       {t("aa", "Reads for a missing key", "What checking a key that is not there costs.", x2)}
       {t("sa", "Space used", "Disk taken for each byte of live data.", times)}
+    </dl>
+    {engine === "lsm" && (
+      <details className="group">
+        <summary className="t-caption flex min-h-11 cursor-pointer list-none items-center gap-1 text-ink">More numbers <span aria-hidden className="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none">⌄</span></summary>
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
       {engine === "lsm" && t("runs", "SSTables now", "Places a get may have to look.", (v) => nf.format(v))}
       {engine === "lsm" && t("debt", "Compaction waiting", "Merges due but not yet done.", bytes)}
       {engine === "lsm" && t("fp", "False maybes", !k || k.bloomChecks ? "Filters that said maybe for a key not there." : "No filters, so every SSTable in range is read.", (v) => (k?.bloomChecks ? `${(v * 100).toFixed(1)}%` : "none"))}
       {engine === "lsm" && t("mem", "Filter memory", "RAM the bloom filters take.", bytes)}
-    </dl>
+        </dl>
+      </details>
+    )}
+    </div>
   );
 }

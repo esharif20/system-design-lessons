@@ -8,6 +8,7 @@ import { ErrorNotice } from "./Notice";
 import { GuessRow, PredictPanel, type Guess } from "./PredictPanel";
 import { actualOf, askedFor, loadPredictions, predictionOp, savePrediction, type LocalPrediction } from "./runs";
 import { checkRunnable, friendlyWarnings } from "./runCheck";
+import { RealCache } from "./RealCache";
 import { RunResults, Verdict } from "./RunResults";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView, ViewProbe } from "./view";
@@ -135,7 +136,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
         {!asking?.probe && panel()}
         {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
         {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} unpriced={state.graph.nodes.filter((n) => n.type !== "client" && n.profile === "generic").map((n) => labelOf(n.id))} /></div>}
+        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} unpriced={state.graph.nodes.filter((n) => n.type !== "client" && n.profile === "generic").map((n) => labelOf(n.id))} /><RealCache lab={scenario.lab} graph={state.graph} mine={state.mine} testCase={tcNow} rerun={runProbe} /></div>}
         {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
         {warnings.length > 1 && (
           <details className="mt-2 text-xs text-neutral-600">

@@ -7,6 +7,7 @@
   "timeLimitMin": 30,
   "briefMd": "We run a short-message social product with 50 million registered accounts. People post messages and read a home timeline: the latest messages from the accounts they follow. Design the home timeline so it stays fast at the busiest time of day, estimate the load and storage first, then defend your choice against the test cases.",
   "contextMd": "- The operations: **post a message** and **read the home timeline**.\n- A message is text and ids.\n- A cached timeline keeps the latest 800 entries per user, 8 bytes each.",
+  "lab": { "cache": { "keyspace": 1000000, "skew": 1 } },
   "palette": [
     "client",
     "load_balancer",
