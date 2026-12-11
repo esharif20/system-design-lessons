@@ -37,6 +37,8 @@ export function checkLine(i: Invariant): string {
       return `At least ${i.rps.toLocaleString("en-GB")} requests a second served`;
     case "monthly_cost_below":
       return `Costs under ${formatGbp(i.usd)} a month`;
+    case "queue_lag_below":
+      return `Queue lag p99 under ${i.ms} ms`;
   }
 }
 export const opLabel = (op: string) => {

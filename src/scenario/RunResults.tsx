@@ -30,6 +30,8 @@ function describe(r: InvariantResult, inv: Invariant | undefined): { expected: s
       return { expected: `Expected at least ${grouped(inv.rps)} requests/s`, got: `Got ${grouped(r.actual)}/s` };
     case "monthly_cost_below":
       return { expected: `Expected monthly cost under ${formatGbp(inv.usd)}`, got: `Got ${formatGbp(r.actual)}` };
+    case "queue_lag_below":
+      return { expected: `Expected queue lag p99 under ${ms(inv.ms)}`, got: `Got ${ms(r.actual)}` };
     default:
       return { expected: r.label, got: `Got ${Number(r.actual.toPrecision(3))}` };
   }

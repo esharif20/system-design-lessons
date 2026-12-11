@@ -63,6 +63,7 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
   for (const r of results) for (const w of r.warnings) if (!w.startsWith("saturated: ") && !warnings.includes(w)) warnings.push(w);
   for (const n of nodes) if (n.utilisation >= 1) warnings.push(`saturated: ${n.id}`);
 
+  const queueLagMs = first.queueLagMs ? { p50Ms: bands["queueLagMs.p50Ms"].p50, p99Ms: bands["queueLagMs.p99Ms"].p50 } : undefined;
   return {
     ...first,
     method: "monte_carlo",
@@ -70,8 +71,8 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
     ops,
     nodes,
     monthlyCostUsd,
-    ...(first.queueLagMs ? { queueLagMs: { p50Ms: bands["queueLagMs.p50Ms"].p50, p99Ms: bands["queueLagMs.p99Ms"].p50 } } : {}),
-    invariants: evaluateInvariants(tc, ops, monthlyCostUsd),
+    ...(queueLagMs ? { queueLagMs } : {}),
+    invariants: evaluateInvariants(tc, ops, monthlyCostUsd, queueLagMs),
     bands,
     samples,
     warnings,
