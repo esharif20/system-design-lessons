@@ -33,7 +33,7 @@ lane story: GH-81 (pilot; then ch1 rest, ch2, ch3 after owner/Neon review)
 lane lab: GH-82 (spike)
 lane pw: GH-83 (done), reader layout (done), Neon practice fixes, GH-87
 lane pi: GH-84 GH-85 (done)
-lane labs: GH-86
+lane labs: GH-86 (done) GH-88
 lane r: GH-31 GH-34 GH-32 GH-33
 lane s: (moved to lane r)
 lane t: GH-37 (carried by builder h, t1hn)
@@ -333,3 +333,4 @@ GH-86 (lane labs, lane-builder; skills frontend motion): src/labs/**, app/labs/*
 GH-86 later (deferred 11 Dec 2026, Lead): PR1 play-counter, PR3 write-heavy-ingest, PR7 fruit-or-candy, PR9 session-store, PR10 compaction-tail (LSM, column store, in-memory: Postgres cannot show them), PR4 absent-keys (Postgres bloom is a signature index, not a per-SSTable filter), PR2 part (b) map rectangle (no second honest Postgres approach; the restaurants lab table exists). Shipped: range-scan, size-the-btree, which-index-holds-the-row, daily-store-dashboard (grading "lab").
 Release gate (M12): ch2 cite 0 failing (story lane, 11 Dec). ch3 cite after the ch3 story pass.
 GH-87 (lane pw): src/contracts/scenario.ts (ScenarioHidden facts tag/assume, followUps), content/ddia-1e/ch0{1,2}/scenarios/**, src/scenario/** clarify/reason/review steps, src/practice/workspace/** drawer follow-up. Story lane must not touch scenarios/.
+Release gate (M12): GH-87 scenario text needs cite --chapter 1 and 2 (0 failing) before release.
