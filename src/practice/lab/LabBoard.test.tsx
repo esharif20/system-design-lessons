@@ -37,11 +37,11 @@ it("offers every design's index and runs a view's own query once it is built", a
   const spec = { ...problem.lab!.pg!, indexes: candidatesOf(problem) };
   render(<PgLab lab={spec} queryOf={(chosen) => queryFor(problem, chosen)} />);
   fireEvent.click(screen.getByRole("button", { name: /Load Postgres/ }));
-  const boxes = await screen.findAllByRole("checkbox");
+  const boxes = await screen.findAllByRole("button", { name: /^CREATE/, pressed: false });
   expect(boxes).toHaveLength(4); // date, covering, view, store
   await screen.findByText("1,274");
   expect(sent.at(-1)).toMatchObject({ type: "run", query: problem.lab!.pg!.query, indexes: [] });
-  fireEvent.click(screen.getByRole("checkbox", { name: /MATERIALIZED VIEW/ }));
+  fireEvent.click(screen.getByRole("button", { name: /MATERIALIZED VIEW/ }));
   await screen.findByText("6");
   expect((sent.at(-1) as { query: string }).query).toMatch(/FROM daily_store_totals/);
 });

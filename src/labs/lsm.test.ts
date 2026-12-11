@@ -81,3 +81,32 @@ describe("LSM engine", () => {
     expect(() => runLsm(cfg(), { ...work, ops: 0 })).toThrow(RangeError);
   });
 });
+
+describe("LSM replay", () => {
+  it("logs every flush and merge, and replaying them ends on the final SSTables", () => {
+    const r = runLsm(cfg({ compaction: "levelled" }), work, 10);
+    const shape = new Map<number, number>();
+    for (const e of r.events!) {
+      if (e.kind === "merge") for (const id of e.inputs) expect(shape.delete(id)).toBe(true);
+      if (e.out) shape.set(e.out.id, e.out.level);
+    }
+    expect([...shape].sort((a, b) => a[0] - b[0])).toEqual(r.frames.at(-1)!.runs.map((x) => [x.id, x.level] as [number, number]).sort((a, b) => a[0] - b[0]));
+  });
+
+  it("walks a get the way the counters do: filters skip, misses read, the key is found", () => {
+    const r = runLsm(cfg({ bitsPerKey: 10 }), work);
+    const [present, absent] = r.lookups;
+    expect(present.present).toBe(true);
+    expect(present.steps.at(-1)!.result).toBe("found");
+    expect(absent.present).toBe(false);
+    expect(absent.steps.every((s) => s.result !== "found")).toBe(true);
+    expect(absent.reads).toBe(absent.steps.filter((s) => s.result === "false" || s.result === "read").length);
+    const off = runLsm(cfg({ bitsPerKey: 0 }), work).lookups[1];
+    expect(off.reads).toBeGreaterThan(absent.reads);
+  });
+
+  it("gives up the event log past the cap rather than truncating it", () => {
+    const r = runLsm(cfg({ memtableKeys: 10 }), { ...work, ops: 200_000, writeShare: 1, deleteShare: 0 });
+    expect(r.events).toBeNull();
+  });
+});
