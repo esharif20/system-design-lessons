@@ -77,12 +77,64 @@ export function boxRule(s: Scene): Suggestion[] {
   return out;
 }
 
+// ---- rule: near-miss arrows ------------------------------------------------------------------------
+
+// About the width of a fingertip at the board's usual zoom: close enough that the learner meant it.
+export const SNAP_PX = 24;
+
+type Pt = [number, number];
+function endsOf(a: El): { start: Pt; end: Pt } | null {
+  if (a.x === undefined || a.y === undefined) return null;
+  if (a.points?.length) {
+    const p0 = a.points[0];
+    const pn = a.points[a.points.length - 1];
+    return { start: [a.x + p0[0], a.y + p0[1]], end: [a.x + pn[0], a.y + pn[1]] };
+  }
+  return { start: [a.x, a.y], end: [a.x + (a.width ?? 0), a.y + (a.height ?? 0)] };
+}
+const distToBox = ([px, py]: Pt, b: El) => {
+  const dx = Math.max((b.x ?? 0) - px, 0, px - ((b.x ?? 0) + (b.width ?? 0)));
+  const dy = Math.max((b.y ?? 0) - py, 0, py - ((b.y ?? 0) + (b.height ?? 0)));
+  return Math.hypot(dx, dy);
+};
+
+export function nearMissRule(s: Scene, extra: ReadonlySet<string> = new Set()): Suggestion[] {
+  // One target per component: its outline when it has one (arrows bind there), else the shape.
+  const targets = new Map<string, El>();
+  for (const [elId, main] of s.owner) {
+    const el = s.byId.get(elId)!;
+    if (el.x === undefined || el.width === undefined) continue;
+    if (!targets.has(main) || isOutline(el as OutlineEl)) targets.set(main, el);
+  }
+  // Boxes a suggestion is about to make components count too.
+  for (const id of extra) if (!targets.has(id) && s.byId.get(id)?.width !== undefined) targets.set(id, s.byId.get(id)!);
+  const out: Suggestion[] = [];
+  for (const a of s.live) {
+    if (a.type !== "arrow") continue;
+    const ends = endsOf(a);
+    if (!ends) continue;
+    const bound = (b: { elementId: string } | null | undefined) => (b ? (s.owner.get(b.elementId) ?? (extra.has(b.elementId) ? b.elementId : undefined)) : undefined);
+    const from = bound(a.startBinding);
+    const to = bound(a.endBinding);
+    for (const end of ["start", "end"] as const) {
+      if ((end === "start" ? from : to) !== undefined) continue;
+      const other = end === "start" ? to : from;
+      const near = [...targets].filter(([main, el]) => main !== other && distToBox(ends[end], el) <= SNAP_PX);
+      if (near.length !== 1) continue;
+      const [, el] = near[0];
+      out.push({ kind: "bind", arrowId: a.id, end, elementId: el.id, why: `the arrow's ${end} is ${Math.round(distToBox(ends[end], el))} px from a component` });
+    }
+  }
+  return out;
+}
+
 export type ReadOptions = { ops?: readonly Op[] };
 
 export function suggest(elements: readonly CanvasElement[], opts: ReadOptions = {}): Suggestion[] {
   void opts;
   const s = scene(elements);
-  return [...boxRule(s)];
+  const boxes = boxRule(s);
+  return [...boxes, ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId)))];
 }
 
 // Writes accepted suggestions into the scene. Only these change what the converter reads.

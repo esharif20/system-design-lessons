@@ -23,3 +23,21 @@ describe("plain labelled boxes", () => {
     expect(suggest(els)).toEqual([]);
   });
 });
+
+describe("near-miss arrows", () => {
+  const at = (x: number, y: number) => ({ x, y, width: 100, height: 60 });
+  it("binds an end that stops within 24 px of exactly one component", () => {
+    const els = [comp("app", "app_server", at(0, 0)), comp("db", "database", at(300, 0)), arrow("a", "app", null, { x: 106, y: 30, width: 180, height: 0 })] as CanvasElement[];
+    expect(canvasToGraph(els).graph.edges).toEqual([]);
+    const s = suggest(els);
+    expect(s).toEqual([expect.objectContaining({ kind: "bind", arrowId: "a", end: "end", elementId: "db" })]);
+    expect(canvasToGraph(accept(els, s)).graph.edges.map((e) => [e.from, e.to])).toEqual([["app", "db"]]);
+  });
+
+  it("asks nothing when the end is far off, or when two components are in reach", () => {
+    const far = [comp("app", "app_server", at(0, 0)), comp("db", "database", at(400, 0)), arrow("a", "app", null, { x: 106, y: 30, width: 180, height: 0 })] as CanvasElement[];
+    expect(suggest(far)).toEqual([]);
+    const two = [comp("app", "app_server", at(0, 0)), comp("db", "database", at(300, 0)), comp("c", "cache", at(300, 70)), arrow("a", "app", null, { x: 106, y: 30, width: 200, height: 35 })] as CanvasElement[];
+    expect(suggest(two)).toEqual([]);
+  });
+});

@@ -81,5 +81,7 @@ describe("board fixtures", () => {
     for (const k of ["nodes", "edges", "nodeAttrs", "edgeAttrs"] as const) expect(readRow("none")[k]).toEqual({ precision: 1, recall: 1 });
     expect(readRow("stripSdm").nodes.recall).toBeGreaterThan(row("stripSdm").nodes.recall);
     expect(readRow("stripSdm").nodes.precision).toBeGreaterThanOrEqual(0.95);
+    expect(readRow("arrowOff").edges.recall).toBeGreaterThan(row("arrowOff").edges.recall);
+    expect(readRow("arrowOff").edges.precision).toBe(1);
   });
 });
