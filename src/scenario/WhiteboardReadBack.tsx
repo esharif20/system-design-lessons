@@ -128,13 +128,14 @@ export function useBoardReadBack<T extends CanvasElement>({ elements, graph, ops
   const [answers, setAnswers] = useState<ReadonlyMap<string, LabelAnswer>>(new Map());
   useEffect(() => {
     const reader = sharedLabelReader();
-    setAnswers(new Map(reader.answers));
-    if (interview && !ran) return;
     let live = true;
-    const t = setTimeout(() => void reader.read(elements).then((a) => live && setAnswers(new Map(a))), LABEL_WAIT_MS);
+    // Cached answers show at once (after this render); new labels wait for the learner to pause.
+    const now = setTimeout(() => live && setAnswers(new Map(reader.answers)), 0);
+    const later = interview && !ran ? undefined : setTimeout(() => void reader.read(elements).then((a) => live && setAnswers(new Map(a))), LABEL_WAIT_MS);
     return () => {
       live = false;
-      clearTimeout(t);
+      clearTimeout(now);
+      clearTimeout(later);
     };
   }, [elements, interview, ran]);
   const suggestions = useMemo(() => withAi(rules, aiSuggestions(elements, answers, rules)), [elements, answers, rules]);
