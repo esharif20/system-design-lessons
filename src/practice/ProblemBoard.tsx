@@ -26,6 +26,7 @@ import type { FeedbackRequest, FeedbackResponse } from "./feedback.worker";
 import { saveResult } from "./progress";
 import { Prose } from "./Prose";
 import { plain, Reveal } from "./Reveal";
+import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
@@ -233,8 +234,8 @@ export function ProblemBoard({ problem, terms }: { problem: Problem; terms: Term
       ) : null}
       {!feedback?.value.passed && <StuckButton problemId={problem.id} design={() => (graph.nodes.length ? { graph } : null)} values={values} terms={terms} />}
 
-      {/* A problem with no approaches has nothing to reveal. */}
-      {problem.approaches.length === 0 ? null : feedback || revealed ? (
+      {/* A problem with no approaches has nothing to reveal; the rest stay hidden until solved or asked for. */}
+      {problem.approaches.length === 0 ? null : showApproaches(feedback?.value.passed, revealed) ? (
         <Reveal problem={problem} yours={feedback?.value.match.kind === "other" ? undefined : feedback?.value.match.id} why={why} terms={terms} onCompare={onCompare} />
       ) : (
         <button type="button" onClick={() => { setRevealed(true); check(); }} className="min-h-11 justify-self-start rounded-lg border border-grid-major bg-paper px-4 text-sm font-medium text-ink hover:border-ink">Show the approaches</button>
