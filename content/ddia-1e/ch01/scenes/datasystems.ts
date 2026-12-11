@@ -253,7 +253,7 @@ export const datasystems: SceneSpec = {
             ],
           },
           {
-            id: "load", label: "10× the load", ref: SUMMARY,
+            id: "load", label: "10× the load", ours: true,
             note: "Scalability: ten times the traffic. Our example API, 14% busy today, would need 140% of itself, and work piles up in the queue.",
             links: { "c-api": "warn", "api-db": "active", "api-cache": "active", "api-index": "active", "api-queue": "warn" },
             flows: [
@@ -272,7 +272,7 @@ export const datasystems: SceneSpec = {
             ],
           },
           {
-            id: "change", label: "Change a requirement", ref: SUMMARY,
+            id: "change", label: "Change a requirement", ours: true,
             note: "Maintainability: profiles gain a new field. In our example the database, search index, cache and worker all have to learn it; the simpler each part, the cheaper that is.",
             show: ["client", "api", "db", "cache", "index", "queue", "worker"],
             highlight: ["db", "index", "cache", "worker"],

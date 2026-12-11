@@ -74,7 +74,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 ### Step 2.4: Hardware faults happen constantly
 
-**Scene.** A rack of drive bays, each with a status light. A clock ticks and a drive's light turns red when it dies, then the drive is pulled and a fresh one slotted in. A slider grows the fleet from 10 disks to 100,000, and a switch picks an MTTF of 10, 30 or 50 years: one death every few years becomes several a day. Then a "dual power supply / RAID" overlay appears on one machine to show component redundancy, and a whole-machine swap shows the software approach.
+**Scene.** A rack of drive bays, each with a status light. A clock ticks and a drive's light turns red when it dies, then the drive is pulled and a fresh one slotted in. A slider grows the fleet from 10 disks to 100,000, and a switch picks an MTTF of 10, 30 or 50 years: one death every few years becomes several a day. Then one server opened up: two power supplies and a mirrored pair of disks, one of each dead and the box still running. Switches lose the whole box, carry on across three machines, or patch them one at a time (a rolling upgrade).
 
 **Text.** Your fleet grows, and a disk that lasts decades still dies every day once you own enough of them. Spare parts inside each machine make faults rarer. Software that carries on without a whole machine makes them survivable, and lets you patch servers one at a time with no downtime.
 
