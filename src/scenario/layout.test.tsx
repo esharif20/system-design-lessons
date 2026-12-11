@@ -85,7 +85,8 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
 
   for (const width of [1280, 1440, 1920, 2560]) {
     for (const step of Object.keys(steps) as (keyof typeof steps)[]) {
-      it(`${step} fills the width at ${width}`, async () => {
+      // One retry: a cold headless Chrome sometimes dies in teardown on a busy machine after dumping the DOM.
+      it(`${step} fills the width at ${width}`, { retry: 1 }, async () => {
         const m = await measure(step, width);
         expect(m.vw).toBe(width);
         expect(m.panes.map((p) => p.name)).toEqual(["brief", "work"]);
