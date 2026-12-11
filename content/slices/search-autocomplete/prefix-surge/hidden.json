@@ -1,0 +1,207 @@
+{
+  "id": "slice.search-autocomplete.prefix-surge",
+  "_arithmetic": [
+    "300,000 suggestion requests a second at the peak, whole service.",
+    "Cell: a tenth of the peak = 30,000 requests a second.",
+    "A finished search takes about 10 keystrokes, and we log one finished search in 10: 1 log per 100 requests, so 99 in 100 requests are suggestions and 1 in 100 is a log.",
+    "300,000 / 100 = 3,000 searches logged a second at the peak.",
+    "All figures are ours, for practice; none is a company figure."
+  ],
+  "facts": [
+    {
+      "id": "f_peak",
+      "topic": "how many suggestion requests arrive at the peak",
+      "answer": "About 300,000 suggestion requests a second at the peak, across the whole service.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 300,000 suggestion requests a second at the peak."
+    },
+    {
+      "id": "f_ratio",
+      "topic": "how many searches are logged compared with suggestion requests",
+      "answer": "About 100 suggestion requests for every search we log.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 100 suggestion requests for each logged search."
+    },
+    {
+      "id": "f_speed",
+      "topic": "how fast a suggestion must be",
+      "answer": "A suggestion should arrive within 100 ms at p99.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume 100 ms at p99 for a suggestion."
+    },
+    {
+      "id": "f_same",
+      "topic": "whether the suggestions for a prefix differ between people",
+      "answer": "No. Everyone typing the same letters gets the same list, and the list changes only when the ranking is rebuilt, about once an hour.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a prefix has one list for everyone, rebuilt hourly."
+    },
+    {
+      "id": "f_hot",
+      "topic": "whether some prefixes are more popular than others",
+      "answer": "Yes. The short prefixes, one to three letters, take most of the requests.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume a small set of short prefixes takes most requests."
+    },
+    {
+      "id": "f_live",
+      "topic": "whether the list must update with each letter",
+      "answer": "Yes. The list should change as each letter is typed, so the browser asks after every keystroke.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume the browser asks after every keystroke."
+    },
+    {
+      "id": "f_fresh",
+      "topic": "how fresh a suggestion has to be",
+      "answer": "An hour old is fine. A new trending query may take an hour to appear.",
+      "matters": false,
+      "tag": "nfr"
+    },
+    {
+      "id": "f_cost",
+      "topic": "the budget",
+      "answer": "The cell you run must cost under $1,000 a month.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume a budget of $1,000 a month for the cell."
+    }
+  ],
+  "estimateBands": [
+    {
+      "id": "suggests_per_s",
+      "low": 240000,
+      "high": 360000
+    },
+    {
+      "id": "logs_per_s",
+      "low": 2400,
+      "high": 3600
+    }
+  ],
+  "rubric": [
+    {
+      "id": "r_edge",
+      "check": "Popular prefixes are answered at the edge, before they reach our servers.",
+      "guide": "An edge cache keyed by prefix, with a time to live of about the ranking's rebuild time.",
+      "component": "cdn",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_origin",
+      "check": "Says what answers the misses and how a prefix's list is built.",
+      "guide": "A cache and the search index behind it; the list is precomputed by the ranking job, not worked out per request.",
+      "component": "search_index",
+      "signal": "working_design"
+    },
+    {
+      "id": "r_b",
+      "check": "Names Redis in front of the index as the other way to take the reads and says why it was not enough.",
+      "guide": "Every request still reaches the load balancer and the suggest service, and the index shards needed for the misses cost more than the edge.",
+      "signal": "compares_options"
+    },
+    {
+      "id": "r_stale",
+      "check": "Says how stale a list may be and what sets the time to live.",
+      "guide": "About an hour, from the ranking rebuild; a purge for a banned phrase.",
+      "signal": "failure_thinking"
+    },
+    {
+      "id": "r_numbers",
+      "check": "Ties the sizing to the request rate worked out from the facts.",
+      "guide": "About 300,000 requests a second at the peak, or the cell's 30,000, against what one index node can query.",
+      "signal": "ties_to_requirements"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "fu_request",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Follow one keystroke. What does the browser send, and what comes back?",
+      "good": "The letters typed so far; a short ranked list of completions.",
+      "level": "mid",
+      "rung": "L0"
+    },
+    {
+      "id": "fu_rank",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Who decides which completions come first for a prefix, and when?",
+      "good": "A ranking job counts past searches and stores the top few for each prefix; not worked out per request.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_edge",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "cdn"
+      },
+      "question": "Every keystroke reaches your servers. What do people typing the same letters have in common?",
+      "good": "The same list, for a whole hour: keep it at the edge.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_slow",
+      "trigger": {
+        "kind": "p99",
+        "above": 100,
+        "op": "suggest"
+      },
+      "question": "A suggestion took {p99} ms at p99 in {case}, against a 100 ms target. What is it waiting for?",
+      "good": "Names the saturated box and its queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8
+      },
+      "question": "Your {node} reached {util}% in {case}. What gives first if typing doubles?",
+      "good": "That box saturates; says how to add capacity or take load off it.",
+      "level": "senior",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_b",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "What if you put Redis in front of the index and no edge cache? When would you choose that?",
+      "good": "When the lists differ per person so the edge cannot share them; here Redis alone needs more shards than the budget allows.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_cold",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The ranking job rebuilds every list and the caches are emptied. What happens next?",
+      "good": "A stampede onto the index; stagger the expiry, warm the short prefixes first, coalesce identical misses.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_ban",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A phrase must stop being suggested now. How soon does every copy stop showing it, and what did that cost you?",
+      "good": "A purge at the edge and in Redis, or a short time to live; names the trade against hit rate.",
+      "level": "staff",
+      "rung": "L5"
+    }
+  ]
+}
