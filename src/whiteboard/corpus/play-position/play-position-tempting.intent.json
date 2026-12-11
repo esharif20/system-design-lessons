@@ -1,0 +1,67 @@
+{
+  "scenario": "slice.video-streaming.play-position",
+  "style": "tempting",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "eUktu-6XdDCx84sGb_L_4",
+      "type": "client",
+      "label": "Phones, TVs",
+      "params": {}
+    },
+    {
+      "elementId": "o_GCH2VmLWXCL1soy23L9",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {}
+    },
+    {
+      "elementId": "xUEsHa0HfJ_cs9ZYspqoS",
+      "type": "app_server",
+      "label": "Position service",
+      "params": {
+        "instances": 10
+      }
+    },
+    {
+      "elementId": "Xv60_Z8fkEQxJnFQjOYDa",
+      "type": "database",
+      "label": "Postgres positions",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "eUktu-6XdDCx84sGb_L_4",
+      "to": "o_GCH2VmLWXCL1soy23L9",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "7ycrBEETfJ8JGfxDIgjpM"
+      ]
+    },
+    {
+      "from": "o_GCH2VmLWXCL1soy23L9",
+      "to": "xUEsHa0HfJ_cs9ZYspqoS",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Lfa9ayOYllqEiyi1iTrD0"
+      ]
+    },
+    {
+      "from": "xUEsHa0HfJ_cs9ZYspqoS",
+      "to": "Xv60_Z8fkEQxJnFQjOYDa",
+      "ops": [
+        "save_position",
+        "resume"
+      ],
+      "async": false,
+      "elementIds": [
+        "zOtXT-ebtlhhi7xbzOL0R"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Every save written straight to one Postgres: the design that should fail the save rate."
+}

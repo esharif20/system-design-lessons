@@ -1,0 +1,70 @@
+{
+  "scenario": "slice.ticketing.event-page",
+  "style": "tempting",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "w2QBJ5j1qAk3cnOzzpWB4",
+      "type": "client",
+      "label": "Buyers",
+      "params": {}
+    },
+    {
+      "elementId": "TE1q2LCTSh5rcNftW4F8y",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {}
+    },
+    {
+      "elementId": "MOJ4VIgbGuYvFfZBrKsEa",
+      "type": "app_server",
+      "label": "Event service",
+      "params": {
+        "instances": 20
+      }
+    },
+    {
+      "elementId": "TD0zsbgqUYpU9sLWB1FQQ",
+      "type": "database",
+      "label": "Postgres",
+      "params": {
+        "replicas": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "w2QBJ5j1qAk3cnOzzpWB4",
+      "to": "TE1q2LCTSh5rcNftW4F8y",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "2ohfvsX7tmbxopn96UEXh"
+      ]
+    },
+    {
+      "from": "TE1q2LCTSh5rcNftW4F8y",
+      "to": "MOJ4VIgbGuYvFfZBrKsEa",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Q4QD0drk3HeF62aSiiYxU"
+      ]
+    },
+    {
+      "from": "MOJ4VIgbGuYvFfZBrKsEa",
+      "to": "TD0zsbgqUYpU9sLWB1FQQ",
+      "ops": [
+        "view_page",
+        "seat_map",
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "eNjmzixaMg3rQhatCcd60"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "More app servers and read replicas: every hold still lands on the one primary, so it should fail."
+}

@@ -1,0 +1,128 @@
+{
+  "scenario": "slice.video-streaming.play-position",
+  "style": "freehand",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "06i-mQtMuXG3426Nnw759",
+      "type": "client",
+      "label": "Phones / TVs",
+      "params": {}
+    },
+    {
+      "elementId": "J7S0I5c3Zkoqi3jSt87S0",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "aJAHMPZ0mNioFeak4emIH",
+      "type": "app_server",
+      "label": "Position svc",
+      "params": {
+        "instances": 10
+      }
+    },
+    {
+      "elementId": "N4umgTvUz_3ZHOfqskumL",
+      "type": "cache",
+      "label": "Redis latest position",
+      "params": {}
+    },
+    {
+      "elementId": "zJiPKq-a20tKT2ST6F7Qm",
+      "type": "queue",
+      "label": "Kafka save log",
+      "params": {}
+    },
+    {
+      "elementId": "pt7atvKbrZxcqaOXoeUY4",
+      "type": "worker",
+      "label": "Writers",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "p1BsK15o4Zo8fWyaoHgnv",
+      "type": "database",
+      "label": "Cassandra history",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "06i-mQtMuXG3426Nnw759",
+      "to": "J7S0I5c3Zkoqi3jSt87S0",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "nhaG0JSRVpS3396PuaNbe"
+      ]
+    },
+    {
+      "from": "J7S0I5c3Zkoqi3jSt87S0",
+      "to": "aJAHMPZ0mNioFeak4emIH",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "HVEPEuMQ8zlr9DTTKetz_"
+      ]
+    },
+    {
+      "from": "aJAHMPZ0mNioFeak4emIH",
+      "to": "N4umgTvUz_3ZHOfqskumL",
+      "ops": [
+        "save_position",
+        "resume"
+      ],
+      "async": false,
+      "elementIds": [
+        "OwY5D--jBxE2dt-uTWmUz"
+      ]
+    },
+    {
+      "from": "aJAHMPZ0mNioFeak4emIH",
+      "to": "zJiPKq-a20tKT2ST6F7Qm",
+      "ops": [
+        "save_position"
+      ],
+      "async": false,
+      "elementIds": [
+        "k4Yrz8r0LnzTLPATAznHP"
+      ]
+    },
+    {
+      "from": "aJAHMPZ0mNioFeak4emIH",
+      "to": "p1BsK15o4Zo8fWyaoHgnv",
+      "ops": [
+        "resume"
+      ],
+      "async": false,
+      "missOf": "N4umgTvUz_3ZHOfqskumL",
+      "elementIds": [
+        "wtgkcwUn2xdUWnVzyXEgJ"
+      ]
+    },
+    {
+      "from": "zJiPKq-a20tKT2ST6F7Qm",
+      "to": "pt7atvKbrZxcqaOXoeUY4",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "aH681gLkEUUa0AJ6HIFjc"
+      ]
+    },
+    {
+      "from": "pt7atvKbrZxcqaOXoeUY4",
+      "to": "p1BsK15o4Zo8fWyaoHgnv",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "sUgQjxFUc-dqxn-cjSS0t"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Same cache-and-log design as the kit drawing, drawn as plain boxes with the product names in the labels."
+}

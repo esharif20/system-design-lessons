@@ -1,0 +1,160 @@
+{
+  "scenario": "slice.ticketing.event-page",
+  "style": "kit",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "XM92JpkZBdRm1rkvx5YjS",
+      "type": "client",
+      "label": "Buyers",
+      "params": {}
+    },
+    {
+      "elementId": "WBTfnvRd6L93iPFc-PjXR",
+      "type": "cdn",
+      "label": "Event page CDN",
+      "params": {
+        "hitRate": 0.95
+      }
+    },
+    {
+      "elementId": "Ka7Xhl2KLM0i_l-Z-g5vx",
+      "type": "rate_limiter",
+      "label": "Waiting room",
+      "params": {
+        "rps": 1000
+      }
+    },
+    {
+      "elementId": "Q5TVEIJ04C6cV80ko6xjU",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "Tj0_cSz2GKSIui7xj7uI2",
+      "type": "app_server",
+      "label": "Event service",
+      "params": {
+        "instances": 20
+      }
+    },
+    {
+      "elementId": "kmlWjhPFd2aZ1x7aTbDwR",
+      "type": "cache",
+      "label": "Page and seat map",
+      "params": {
+        "instances": 2,
+        "hitRate": 0.98
+      }
+    },
+    {
+      "elementId": "hB8vxnGMxJBs0zfHkM66_",
+      "type": "database",
+      "label": "Seats and holds",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "XM92JpkZBdRm1rkvx5YjS",
+      "to": "WBTfnvRd6L93iPFc-PjXR",
+      "ops": [
+        "view_page"
+      ],
+      "async": false,
+      "elementIds": [
+        "42TtNDuKBNNs0IfQLwsOv"
+      ]
+    },
+    {
+      "from": "WBTfnvRd6L93iPFc-PjXR",
+      "to": "Q5TVEIJ04C6cV80ko6xjU",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "zFxACNcPkTdvLwoEeZwe3"
+      ]
+    },
+    {
+      "from": "XM92JpkZBdRm1rkvx5YjS",
+      "to": "Q5TVEIJ04C6cV80ko6xjU",
+      "ops": [
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "Tt3vT4oV4o-gZny3uLqez"
+      ]
+    },
+    {
+      "from": "XM92JpkZBdRm1rkvx5YjS",
+      "to": "Ka7Xhl2KLM0i_l-Z-g5vx",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "eSujevG71hT1oH2iiPQrL"
+      ]
+    },
+    {
+      "from": "Ka7Xhl2KLM0i_l-Z-g5vx",
+      "to": "Q5TVEIJ04C6cV80ko6xjU",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "C4hY0-vk__xxyUACQCE06"
+      ]
+    },
+    {
+      "from": "Q5TVEIJ04C6cV80ko6xjU",
+      "to": "Tj0_cSz2GKSIui7xj7uI2",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "ukmjCnJF3frjNjo1znS_S"
+      ]
+    },
+    {
+      "from": "Tj0_cSz2GKSIui7xj7uI2",
+      "to": "kmlWjhPFd2aZ1x7aTbDwR",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "EN76irlqfx9txD1ef7ucE"
+      ]
+    },
+    {
+      "from": "Tj0_cSz2GKSIui7xj7uI2",
+      "to": "hB8vxnGMxJBs0zfHkM66_",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "missOf": "kmlWjhPFd2aZ1x7aTbDwR",
+      "elementIds": [
+        "mpWmlZhKuEzExKNPXi9LE"
+      ]
+    },
+    {
+      "from": "Tj0_cSz2GKSIui7xj7uI2",
+      "to": "hB8vxnGMxJBs0zfHkM66_",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "evwZ5cMsqGoopEMolkY0s"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Page through a CDN, page and seat map from a cache, holds admitted by a waiting room at 1,000 a second."
+}
