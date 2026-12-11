@@ -5,7 +5,8 @@ import { engine } from "@/src/sim";
 import { CAPSTONE_PATTERNS } from "./capstones";
 import { recordAttempt } from "./client";
 
-export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, graph: DesignGraph): void {
+// `seed` is the capstone variant played (GH-89); 1 is the authored scenario.
+export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, graph: DesignGraph, seed = 1): void {
   if (!scenario.testCases.length) return;
   let passed: boolean;
   try {
@@ -13,5 +14,5 @@ export function recordCapstone(scenario: { id: string; testCases: TestCase[] }, 
   } catch {
     return; // a design the simulator cannot run says nothing about what is known
   }
-  void recordAttempt({ itemKind: "capstone", itemId: scenario.id, patternIds: CAPSTONE_PATTERNS[scenario.id] ?? [], seed: 0, passed, ms: Math.round(performance.now()) });
+  void recordAttempt({ itemKind: "capstone", itemId: scenario.id, patternIds: CAPSTONE_PATTERNS[scenario.id] ?? [], seed, passed, ms: Math.round(performance.now()) });
 }

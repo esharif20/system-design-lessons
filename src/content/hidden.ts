@@ -3,10 +3,11 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ScenarioHidden } from "@/src/contracts";
+import { splitVariant, variantHidden } from "@/src/scenario/variants";
 import { chapterDir, parseScenarioId } from "./index";
 
 export function loadHidden(id: string) {
-  const { book, chapter, slug } = parseScenarioId(id);
+  const { book, chapter, slug } = parseScenarioId(splitVariant(id).base);
   const file = path.join(process.cwd(), "content", book, chapterDir(chapter), "scenarios", slug, "hidden.json");
-  return ScenarioHidden.parse(JSON.parse(readFileSync(file, "utf8")));
+  return ScenarioHidden.parse(variantHidden(id, ScenarioHidden.parse(JSON.parse(readFileSync(file, "utf8")))));
 }
