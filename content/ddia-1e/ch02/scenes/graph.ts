@@ -93,6 +93,13 @@ const mixedEdges: Link[] = [
 // WITHIN* Europe. Lucy's two paths light up.
 const BORN_PATH = ["lucy-born", "idaho-usa"];
 const LIVES_PATH = ["lucy-lives", "london-england", "england-uk", "uk-europe"];
+// The cypher step's patterns: which edges each traversal walks, and how many people match.
+const ALAIN_BORN = ["alain-born", "beaune-cotedor", "cotedor-bourgogne", "bourgogne-france"];
+const ALAIN_LIVES = ["alain-lives", "london-england", "england-uk", "uk-europe"];
+const walk = (paths: string[], extra: Record<string, "warn" | "cut"> = {}) => ({
+  links: { ...IDLE, ...Object.fromEntries(paths.map((id) => [id, "active" as const])), ...extra },
+  flows: paths.map((link) => ({ link, op: "read" as const, rate: "rps" })),
+});
 
 export const graph: SceneSpec = {
   id: "graph",
@@ -168,20 +175,52 @@ export const graph: SceneSpec = {
       opLabels: { read: "Traversal" },
       tag: "solution",
       show: ALL,
-      links: { ...IDLE, ...Object.fromEntries([...BORN_PATH, ...LIVES_PATH].map((id) => [id, "active" as const])) },
-      flows: [...BORN_PATH, ...LIVES_PATH].map((link) => ({ link, op: "read" as const, rate: "rps" })),
+      ...walk([...BORN_PATH, ...LIVES_PATH]),
       linkTags: { "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
       tags: { lucy: "matches", usa: "WITHIN*", europe: "WITHIN*" },
       highlight: ["lucy"],
+      chips: [{ id: "matches", label: "People matching", metric: "cy.one", format: "int" }],
+      whatIf: {
+        label: "Pattern",
+        base: "Born in USA, lives in Europe",
+        options: [
+          {
+            id: "france", label: "Born in France", ref: CYPHER,
+            note: "Swap the birth country and the same query shape finds Alain instead: Beaune, Côte-d'Or, Burgundy, France, several WITHIN hops.",
+            ...walk([...ALAIN_BORN, ...ALAIN_LIVES]),
+            linkTags: { "alain-born": "BORN_IN", "alain-lives": "LIVES_IN" },
+            tags: { alain: "matches", france: "WITHIN*", europe: "WITHIN*" },
+            highlight: ["alain"],
+          },
+          {
+            id: "uk", label: "Lives in the UK", ref: CYPHER,
+            note: "Lucy still matches; the living path now stops one hop sooner, at the United Kingdom.",
+            ...walk([...BORN_PATH, ...LIVES_PATH.slice(0, 3)]),
+            linkTags: { "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
+            tags: { lucy: "matches", usa: "WITHIN*", uk: "WITHIN*" },
+            highlight: ["lucy"],
+          },
+          {
+            id: "onehop", label: "Exactly one WITHIN hop", ref: CYPHER,
+            note: "Allow one WITHIN hop and Idaho reaches the USA, but London reaches only England, not Europe. Nobody matches: places nest to different depths, so the hop count must vary.",
+            ...walk(["lucy-born", "idaho-usa", "lucy-lives", "london-england"], { "england-uk": "cut" }),
+            linkTags: { "lucy-born": "BORN_IN", "lucy-lives": "LIVES_IN" },
+            tags: {},
+            highlight: [],
+            flags: [{ at: "england", text: "One hop ends here", level: "bad" }],
+            chips: [{ id: "matches", label: "People matching", metric: "cy.none", format: "int", level: "bad" }],
+          },
+        ],
+      },
       camera: { focus: ALL, phoneFocus: ["lucy", "idaho", "usa", "london"], phoneShow: ["england", "uk"] },
       body: [
         "Your question: who was born in the US and now lives in Europe?",
         "**Cypher**, Neo4j's declarative language, draws the pattern with arrows: (Idaho) -[:WITHIN]-> (USA).",
         "WITHIN*0.. means follow WITHIN zero or more times, like * in a regular expression.",
-        "How hard is the same question in SQL?",
+        "Change the pattern, then allow exactly one hop: how hard is the same question in SQL?",
       ],
       callout: { kind: "key", text: "In Cypher you state the path pattern, and the engine chooses how to search for it." },
-      changed: [{ sign: "+", text: "The emigrants query lights Lucy's two paths" }],
+      changed: [{ sign: "+", text: "The emigrants query lights Lucy's two paths; switches change the pattern and the hop count" }],
     }),
   ],
 };
@@ -191,7 +230,7 @@ export const graphBlock: SceneBlock = {
   title: "Graph-like data models",
   covers: ["6.1", "6.2", "6.4", "6.5"],
   featured: true,
-  metrics: () => CH2_METRICS,
+  metrics: () => ({ ...CH2_METRICS, "cy.one": 1, "cy.none": 0 }),
   source: "book",
   sourceNote: CH2_NOTE,
 };
