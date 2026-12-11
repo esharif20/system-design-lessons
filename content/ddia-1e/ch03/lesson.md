@@ -170,11 +170,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree` (S5), opening. A tree of 4 KB page tiles: a root, interior pages and leaves, with child references drawn as pipes. Next to it, a strip of disk blocks the same size as the tiles.
 
-**Text.** Log-structured indexes were gaining ground in 2017, but the **B-tree** was still the most widely used index. Like SSTables, B-trees keep keys sorted, which makes lookups and range queries efficient. Unlike them, they break the database into fixed-size **pages**, traditionally 4 KB, and each read or write moves a whole page. Each page has an address, so pages can point to other pages, like pointers on disk, and form a tree.
+**Text.** Most databases you will use index with a **B-tree**, which keeps keys sorted like an SSTable. Instead of large segment files, it breaks the database into fixed-size **pages**, traditionally 4 KB, read or written one at a time. Each page has an address, so pages can point to other pages and form a tree.
 
 **Key idea.** B-trees mirror the hardware: disks are laid out in fixed-size blocks, and so are B-tree pages.
 
-**Book example.** B-trees appeared in 1970 and were already called "ubiquitous" in a survey less than ten years later. As of the 2017 text they were the standard index in almost all relational databases and in many non-relational ones. Log-structured engines use variable-size segments, usually several megabytes or more, always written sequentially; B-tree pages are fixed-size blocks, sometimes bigger than 4 KB.
+**Book example.** B-trees appeared in 1970 and were called "ubiquitous" in a survey less than ten years later; as of the 2017 text they were the standard index in almost all relational databases and many non-relational ones, while log-structured indexes were gaining acceptance. Log-structured engines use variable-size segments of several megabytes or more, written sequentially, while B-tree pages are sometimes bigger than 4 KB.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
@@ -182,11 +182,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree` (S5). A lookup for user_id 251 starts at the root, follows the pipe between 200 and 300, then the one between 250 and 270, and lands on a leaf holding 250 to 254. A page counter ticks once per page.
 
-**Text.** Every lookup starts at the root page. A page holds keys and references to child pages, and each child covers a continuous range of keys, with the keys between references marking the boundaries. Follow the right reference down, level by level, until you reach a leaf page, which holds the values or references to where they are. The number of child references in one page is the **branching factor**.
+**Text.** Every lookup starts at the root page, whose keys mark the boundaries between child ranges. Follow the right reference down, level by level, until you reach a leaf, which holds the values or references to where they are.
 
 **Key idea.** A lookup reads one page per level, following key boundaries from the root to a leaf.
 
-**Book example.** In Fig 3-6 the root has boundaries 100, 200, 300, 400 and 500, so six child ranges, from keys below 100 to keys of 500 and above. Looking up 251 follows the reference between 200 and 300 to a page with 210, 230, 250, 270 and 290, then the reference between 250 and 270 to a leaf holding 250, 251, 252, 253 and 254. The figure also shows a sibling page with 111, 135, 152, 169 and 190. The figure's branching factor is six; in practice it is typically several hundred, depending on how much space the references and range boundaries need.
+**Book example.** In Fig 3-6 the root's boundaries 100, 200, 300, 400 and 500 make six child ranges; the middle page holds 210, 230, 250, 270 and 290, the leaf 250 to 254, and a sibling page holds 111, 135, 152, 169 and 190. The number of child references in one page is the **branching factor**: six in the figure, typically several hundred in practice, depending on the space references and boundaries need.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
@@ -194,11 +194,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree` (S5). Updating 251 rewrites its leaf in place; the pipes do not move. Inserting 334 finds the leaf 333 to 342 full: it becomes two pages, each half full, and the parent gains a new boundary, 337. Then a slider raises the branching factor from 6 to 500 and the level counter barely moves while capacity climbs. In this model, "four levels" means four steps of fan-out: 500 × 500 × 500 × 500 pages of 4 KB is 256 × 10^12 bytes, and a lookup touches one page per level below a root kept in memory. Our reconstruction, not the book's: the book gives the 256 TB figure without working.
 
-**Text.** To update a value, find its leaf, change it and write the page back; references to the page stay valid. To insert, find the page whose range covers the new key and add it there. If the page is full, the page is split in two, each half full, and its parent gets the new boundary. This keeps the tree balanced, so its depth grows only as O(log n).
+**Text.** To update a value, find its leaf, change it and write the page back. To insert into a full page, split it into two half-full pages and give the parent the new boundary. The tree stays balanced and about log n deep: with 4 KB pages, branching factor 500 and four levels, it holds up to 256 TB.
 
 **Key idea.** Splits keep a B-tree balanced and shallow: most databases fit in three or four levels.
 
-**Book example.** Fig 3-7 adds a key to a leaf that is already full: the leaf splits into two pages and the parent gains a boundary between them (the scene shows the figure's keys). The book's number: with 4 KB pages, branching factor 500 and four levels, a tree holds up to 256 TB. From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting while keeping the tree balanced is more involved.
+**Book example.** From the book (footnote ii): inserting into a B-tree is fairly intuitive, but deleting a key while keeping the tree balanced is more involved.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
@@ -206,11 +206,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree-crash` (S6). The split from the last step replays as three page writes: two halves and the parent. A crash lever is pulled after the first write and an orphan page floats loose. Rewind with a **write-ahead log** ribbon: each change is appended there first, and after restart it replays to a consistent tree. Two thread avatars: one reads mid-split and sees a half-built tree, then latches appear and it waits.
 
-**Text.** A B-tree's basic write overwrites a page in place, at the same location, so references to it stay valid. That is the opposite of an LSM-tree, which only appends to files and deletes whole files. Some operations overwrite several pages, and a crash part-way can corrupt the index. So B-tree implementations commonly add a **write-ahead log** and guard their structures with **latches**.
+**Text.** A B-tree's basic write overwrites a page in place, the opposite of an LSM-tree. A split overwrites several pages, and a crash part-way can corrupt the index. So implementations add a **write-ahead log** and guard their structures with **latches**.
 
 **Key idea.** Overwriting pages in place is not atomic across pages, so B-trees need a log for crashes and latches for threads.
 
-**Book example.** On a spinning disk an overwrite means moving the head, waiting for the right spot on the platter to come round, and writing the sector; on an SSD it is more complicated, because a fairly large block of the chip must be erased and rewritten at once. A split writes both halves and the parent, and a crash mid-way can leave, for example, an orphan page that no parent points to. The write-ahead log (also called a redo log) is an append-only file that receives every B-tree change before it is applied to the pages themselves, and after a crash it brings the tree back to a consistent state. With several threads, a reader could see the tree in an inconsistent state, so its structures are protected by latches, which are lightweight locks. Log-structured engines are simpler here: they merge in the background without disturbing queries and swap old segments for new ones atomically from time to time.
+**Book example.** On a spinning disk an overwrite means moving the head, waiting for the right spot on the platter to come round and writing the sector; on an SSD a fairly large block of the chip must be erased and rewritten at once.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
@@ -218,11 +218,11 @@ sit in the Book example, marked "From the book".
 
 **Scene.** `btree-crash` (S6), toggles. Copy-on-write: the changed page goes to a new location and new versions of its parents point to it. Then on `btree` (S5): interior keys shorten so more fit per page and one level disappears, and leaf sibling pointers light up for a range scan that never climbs back to a parent.
 
-**Text.** B-trees have collected many refinements over the years. Some databases avoid overwriting pages and keeping a WAL by using copy-on-write instead. Interior pages can store shortened keys, since they only need to separate ranges, which packs more keys per page. Leaves can also be laid out in key order on disk and linked to their neighbours.
+**Text.** B-trees have gathered many refinements. Copy-on-write can replace overwriting plus a log, shorter interior keys pack more keys per page, and leaves can sit in key order on disk and point at their neighbours.
 
 **Key idea.** Each optimisation targets one cost: copy-on-write replaces the WAL, short keys raise fan-out, and leaf order and sibling links speed up scans.
 
-**Book example.** In LMDB (as of the 2017 text) a modified page is written somewhere new and new versions of the parent pages are made to point to it; this also helps concurrency control, as chapter 7 on snapshot isolation shows. Shorter interior keys raise the branching factor and so reduce the number of levels. Pages can sit anywhere on disk, so a long range scan in key order may need a disk seek for every page; many B-tree implementations therefore try to keep leaves in sequential order on disk, which is hard to keep up as the tree grows, while LSM-trees find it easier because merging rewrites large segments in one go. Sibling pointers let a scan move from leaf to leaf without going back up to the parents. Fractal trees are B-tree variants that borrow some log-structured ideas to cut disk seeks, and have nothing to do with fractals. From the book (footnote iii): the shortened-key variant is sometimes called a B+ tree, but the optimisation is so common that it is often not distinguished from other B-tree variants.
+**Book example.** In LMDB, as of the 2017 text, a modified page is written somewhere new and new versions of its parents point to it, which also helps concurrency control (snapshot isolation, chapter 7). LSM-trees keep data in key order on disk more easily, because merging rewrites large segments in one go. Fractal trees are B-tree variants that borrow log-structured ideas to cut disk seeks, and have nothing to do with fractals. From the book (footnote iii): the shortened-key variant is sometimes called a B+ tree, though it is so common it is often not told apart.
 
 **Ref.** DDIA 1e, ch. 3, B-Trees.
 
