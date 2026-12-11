@@ -16,7 +16,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Combine tools behind an API and you have designed a new data system.
 
-**Book example.** For many applications today the hard part is the data itself, its amount, complexity and rate of change, rather than processor power. The categories blur: Redis is a key-value store that can serve as a queue, and Kafka is a queue with database-like durability. The book's example pairs the main database with Memcached as the cache and Elasticsearch as the search index.
+**Book example.** For many applications today the hard part is the data itself, its amount, complexity and rate of change, rather than processor power. The book calls such applications data-intensive, as opposed to compute-intensive.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -26,9 +26,9 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Text.** Three questions follow your app from here on. Does it keep working when a part breaks? Does it cope as it grows? Can your team keep changing it for years?
 
-**Key idea.** Reliability, scalability and maintainability are the three lenses for judging a data system.
+**Key idea.** These three questions apply to every data system you will build.
 
-**Book example.** The design also depends on people and circumstances: the team's skills and experience, older systems it must work with, the time to deliver, how much risk the organisation accepts, and regulation. The book notes that the three words are often used loosely, so the chapter pins each one down before later chapters rely on them.
+**Book example.** The design also depends on people and circumstances: the team's skills and experience, older systems it must work with, the time to deliver, how much risk the organisation accepts, and regulation. The book notes that reliability, scalability and maintainability are often used loosely, so the chapter pins each one down. Its building blocks blur too: Redis is a key-value store that can serve as a queue, and Kafka is a queue with database-like durability.
 
 **Ref.** DDIA 1e, ch. 1, Thinking About Data Systems.
 
@@ -42,7 +42,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Text.** Your app has real users now, and one of its parts has started to misbehave. Users still get the right result, survive their own slips, get enough speed and are kept safe from strangers. Keeping all four while a part fails is **reliability**.
 
-**Key idea.** Reliable means still correct while things go wrong.
+**Key idea.** **Reliability** means staying correct while things go wrong.
 
 **Book example.** The book's list adds conditions the tiles leave out: speed is judged for the use case at the expected load and data volume, and security means stopping abuse as well as access by people who should not have it.
 
@@ -56,7 +56,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** Expect faults, and design so they do not turn into failures.
 
-**Book example.** The book's limit case: tolerating the Earth and every server on it being swallowed by a black hole would take web hosting in space.
+**Book example.** The book defines a fault as a single part of the system straying from its specification, and a failure as the system as a whole no longer giving the user the service they need.
 
 **Ref.** DDIA 1e, ch. 1, Reliability.
 
@@ -80,7 +80,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** At scale, hardware faults stop being rare and become routine.
 
-**Book example.** Disks crash, memory goes bad, the power fails and someone unplugs the wrong cable. The book's count: across a storage cluster of 10,000 disks, expect about one to die a day, since the mean time to failure is a fleet average and not one disk's lifespan. Cloud virtual machines can also vanish without warning, because those platforms put flexibility ahead of single-machine reliability.
+**Book example.** Mean time to failure is an average over a whole fleet, not how long one disk lasts, so a large fleet sees failures constantly. Disks crash, memory goes bad, the power fails and someone unplugs the wrong cable. Cloud virtual machines can also vanish without warning, because those platforms put flexibility ahead of single-machine reliability.
 
 **Ref.** DDIA 1e, ch. 1, Hardware Faults.
 
@@ -90,9 +90,9 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Text.** You ship the same code to every server, so they share every bug, and one bad input can fail them all together. A slow service does the same more quietly, handing its delay back to every caller in turn. Testing, isolating processes, letting them crash and restart, and monitoring are what help.
 
-**Key idea.** Software faults are correlated, so they cause more failures than random hardware faults.
+**Key idea.** Software faults are correlated: they strike many machines at once, so they cause more failures than random hardware faults.
 
-**Book example.** A leap second on 30 June 2012 tripped a Linux kernel bug, and many applications hung at the same moment. Such bugs can sleep for a long time until an assumption about the environment stops holding. A system can also check itself, for example raising an alert when the messages a queue lets out don't match those going in.
+**Book example.** A leap second on 30 June 2012 tripped a Linux kernel bug, and many applications hung at the same moment. Such bugs can sleep for a long time until an assumption about the environment stops holding.
 
 **Ref.** DDIA 1e, ch. 1, Software Errors.
 
@@ -104,7 +104,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Key idea.** You can't stop people slipping, but you can make a slip cheap.
 
-**Book example.** Among the book's remedies is one the stage doesn't show: tools that recompute data when an old calculation turns out to be wrong. Good management and training matter as well, though the book leaves them out of scope.
+**Book example.** The figures come from a study of large internet services. The book's point is that people stay unreliable even with the best intentions, so a system has to be reliable in spite of them.
 
 **Ref.** DDIA 1e, ch. 1, Human Errors.
 
@@ -308,11 +308,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** Left, one machine grows taller (**scaling up**). Right, load spreads across several small machines (**scaling out**), with a label "shared-nothing". A third panel shows machine count rising and falling by itself as a traffic wave passes (**elastic**), versus a person adding boxes by hand (manual).
 
-**Text.** When your database outgrows its machine, you can move to a more powerful one or spread the work across several. Scaling up is simpler; scaling out goes further. Most real systems mix the two.
+**Text.** When your database outgrows its machine, you can move to a more powerful one or spread the work across several. Scaling up is simpler; scaling out goes further. **Elastic** systems add machines by themselves as load rises, while manually scaled ones are simpler.
 
 **Key idea.** Scaling up is simpler, scaling out goes further, and most designs blend them.
 
-**Book example.** Spreading load across machines is also called a **shared-nothing architecture**, and the usual advice was to keep a stateful database on one node until cost or availability forced otherwise. **Elastic** systems add machines by themselves as load rises, which helps when load is unpredictable; manually scaled ones are simpler and spring fewer surprises. An architecture built for one level of load rarely copes with ten times that.
+**Book example.** An architecture built for today's load will rarely survive ten times as much, so a fast-growing service should expect to rethink its design at every tenfold rise, if not sooner.
 
 **Ref.** DDIA 1e, ch. 1, Approaches for Coping with Load.
 
@@ -374,7 +374,7 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Text.** Requirements never stay still. **Evolvability** is how easily you can change your app to fit them, and it grows out of simplicity and good abstractions.
 
-**Key idea.** Simple systems with clean abstractions are easier to change.
+**Key idea.** Agility has to work across a whole data system, not just a few files.
 
 **Book example.** The book asks how you would move Twitter's home timelines from merging at read time to filling timelines in advance. Requirements shift as you learn new facts, as unexpected uses appear, as priorities, regulations and platforms change, and as growth forces new architecture. Agile methods such as test-driven development and refactoring usually work on a few files; the book looks for the same agility across a whole data system.
 
