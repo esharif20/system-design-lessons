@@ -558,23 +558,25 @@ export const reliability: SceneSpec = {
       show: ["input", "lb", "s1", "s2", "s3"],
       down: ["s1", "s2", "s3"],
       links: { "b-lb": "cut", "lb-s1": "cut", "lb-s2": "cut", "lb-s3": "cut" },
+      // The balancer retries the request that crashed Server 1 on Server 2, then Server 3: slower
+      // packets on each later link draw the order.
       flows: [
-        { link: "b-lb", op: "fail", rate: "rps" },
-        { link: "lb-s1", op: "fail", rate: "rps" },
-        { link: "lb-s2", op: "fail", rate: "rps" },
-        { link: "lb-s3", op: "fail", rate: "rps" },
+        { link: "b-lb", op: "fail", rate: "rps", quiet: true },
+        { link: "lb-s1", op: "fail", rate: "rps", quiet: true },
+        { link: "lb-s2", op: "fail", rate: "rps", speed: 0.7, quiet: true },
+        { link: "lb-s3", op: "fail", rate: "rps", speed: 0.5, quiet: true },
       ],
       util: {},
       flags: [
-        { at: "s1", text: "Same bug", level: "bad" },
-        { at: "s2", text: "Same bug", level: "bad" },
-        { at: "s3", text: "Same bug", level: "bad" },
+        { at: "s1", text: "1st crash", level: "bad" },
+        { at: "s2", text: "2nd crash", level: "bad" },
+        { at: "s3", text: "3rd crash", level: "bad" },
       ],
       chips: [{ id: "down", label: "Servers down at once (of 3, example)", metric: "bug.down", format: "int", level: "bad" }],
       camera: { focus: ["input", "lb", "s1", "s2", "s3"], phoneFocus: ["input", "lb", "s2"] },
       body: [
-        "Testing, and isolating processes so one cannot harm another, both help here.",
-        "So do letting processes crash and restart, and monitoring the system as it runs.",
+        "One bad input crashes Server 1, and the balancer's retries crash Server 2 and Server 3 the same way.",
+        "Testing, isolating processes, letting them crash and restart, and monitoring the system all help.",
         "A bug need not crash anything to spread, though. What happens when a service just gets slow?",
       ],
       callout: { kind: "watch", text: "Software faults are correlated: they strike many machines at once, so they cause more failures than random hardware faults." },
@@ -586,9 +588,26 @@ export const reliability: SceneSpec = {
         ref: SOFT,
       },
       whatIf: {
-        label: "Cause",
-        base: "A software bug",
+        label: "Send",
+        base: "The poison input",
         options: [
+          {
+            id: "normal", label: "A normal request", ref: SOFT,
+            note: "An ordinary request never touches the bug, so every server answers. The fault lies dormant until the one input that triggers it arrives.",
+            show: ["users", "lb", "s1", "s2", "s3"],
+            down: [],
+            links: { "u-lb": "active", "lb-u": "active", "lb-s1": "active", "lb-s2": "active", "lb-s3": "active" },
+            flows: [
+              { link: "u-lb", op: "read", rate: "rps" },
+              { link: "lb-u", op: "reply", rate: "rps" },
+              { link: "lb-s1", op: "read", rate: "rps" },
+              { link: "lb-s2", op: "read", rate: "rps" },
+              { link: "lb-s3", op: "read", rate: "rps" },
+            ],
+            util: { s1: "util.all", s2: "util.all", s3: "util.all" },
+            flags: [],
+            chips: [{ id: "down", label: "Servers down at once (of 3, example)", metric: "up.0", format: "int" }],
+          },
           {
             id: "hardware", label: "A hardware fault", ref: SOFT,
             note: "A failed disk or power supply hits one machine, so the other two carry on. Hardware faults are mostly independent; a bug sits in every copy at once.",
@@ -607,7 +626,7 @@ export const reliability: SceneSpec = {
           },
         ],
       },
-      changed: [{ sign: "+", text: "A bad input; every server marked with the same bug" }],
+      changed: [{ sign: "+", text: "A poison input crashes Server 1, and each retry crashes the next; a switch sends a normal request instead" }],
     },
     {
       id: "cascade",
