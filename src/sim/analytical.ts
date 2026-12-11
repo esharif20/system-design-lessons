@@ -50,115 +50,129 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   if ([...model.nodes.values()].some((n) => n.maxQueue !== undefined && stations.get(n.id)!.some((s) => !s.saturated)))
     warnings.push("analytical layer treats maxQueue as unbounded below saturation");
 
-  // Grid wide enough for every node on a path plus the network.
-  let tmax = 1;
+  // Grid wide enough for every node on a path plus the network (and the station waits, if counted).
+  let rtts = 1;
   let maxFan = 1;
   for (const list of model.out.values()) {
     for (const e of list) {
-      tmax += e.rttMs * 2;
+      rtts += e.rttMs * 2;
       maxFan = Math.max(maxFan, e.fanout);
     }
   }
   const inDegree = new Map<string, number>();
   for (const list of model.out.values()) for (const e of list) inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
-  for (const n of model.nodes.values()) {
-    const st = stations.get(n.id)!;
-    let worst = 0;
-    for (const s of st) {
-      const svc = Math.max(n.readMs, n.writeMs);
-      const extra = s.wait.kind === "uniform" ? s.wait.toMs : s.wait.kind === "fixed" ? s.wait.ms : 0;
-      worst = Math.max(worst, extra + (TAIL_FACTOR + Math.log(maxFan)) * (s.meanWaitMs + svc));
+  const gridFor = (waits: boolean): D.Grid => {
+    let tmax = rtts;
+    for (const n of model.nodes.values()) {
+      const st = stations.get(n.id)!;
+      let worst = 0;
+      for (const s of st) {
+        const svc = Math.max(n.readMs, n.writeMs);
+        const extra = !waits ? 0 : s.wait.kind === "uniform" ? s.wait.toMs : s.wait.kind === "fixed" ? s.wait.ms : 0;
+        worst = Math.max(worst, extra + (TAIL_FACTOR + Math.log(maxFan)) * ((waits ? s.meanWaitMs : 0) + svc));
+      }
+      tmax += (worst + n.missPenaltyMs) * Math.max(1, inDegree.get(n.id) ?? 0);
     }
-    tmax += (worst + n.missPenaltyMs) * Math.max(1, inDegree.get(n.id) ?? 0);
-  }
-  const grid: D.Grid = { dt: tmax / GRID_POINTS, n: GRID_POINTS };
+    return { dt: tmax / GRID_POINTS, n: GRID_POINTS };
+  };
+  const grid = gridFor(true);
   const zero = D.delta(grid, 0);
 
   const waitOf = (g: D.Grid, s: Station): D.Dist =>
     s.wait.kind === "tail" ? D.waitDist(g, s.wait.pWait, s.wait.tailMeanMs) : s.wait.kind === "fixed" ? D.delta(g, s.wait.ms) : D.uniformDist(g, s.wait.fromMs, s.wait.toMs);
 
-  const respMemo = new Map<string, D.Dist>();
-  const response = (n: ResolvedNode, kind: Kind): D.Dist => {
-    const k = `${n.id}|${kind}`;
-    let d = respMemo.get(k);
-    if (!d) {
-      if (n.classes.length === 0) d = zero;
-      else {
-        const svc = D.serviceDist(grid, kind === "read" ? n.readMs : n.writeMs, n.cv);
-        const st = stations.get(n.id)!;
-        d = D.mix(n.classes.map((cl, i) => [kind === "read" ? cl.readShare : cl.writeShare, D.convolve(grid, waitOf(grid, st[i]), svc)] as [number, D.Dist]));
+  // The call-tree traversal. With waits it gives response times; without, the same tree with every
+  // station wait set to zero: service, network and fan-out only (a queue consumer's service demand).
+  // Each runs on its own grid, so short service times keep their resolution beside huge waits.
+  const traversal = (grid: D.Grid, waits: boolean) => {
+    const zero = D.delta(grid, 0);
+    const respMemo = new Map<string, D.Dist>();
+    const response = (n: ResolvedNode, kind: Kind): D.Dist => {
+      const k = `${n.id}|${kind}`;
+      let d = respMemo.get(k);
+      if (!d) {
+        if (n.classes.length === 0) d = zero;
+        else {
+          const svc = D.serviceDist(grid, kind === "read" ? n.readMs : n.writeMs, n.cv);
+          const st = stations.get(n.id)!;
+          d = D.mix(n.classes.map((cl, i) => [kind === "read" ? cl.readShare : cl.writeShare, D.convolve(grid, waits ? waitOf(grid, st[i]) : zero, svc)] as [number, D.Dist]));
+        }
+        respMemo.set(k, d);
       }
-      respMemo.set(k, d);
-    }
-    return d;
-  };
-
-  const visitMemo = new Map<string, Visit>();
-  const visit = (nodeId: string, op: OpLoad, depth: number): Visit => {
-    const k = `${nodeId}|${op.name}`;
-    const hit = visitMemo.get(k);
-    if (hit) return hit;
-    const n = model.nodes.get(nodeId)!;
-    const resp = response(n, op.kind);
-    let v: Visit;
-    if (depth > MAX_DEPTH) v = { d: zero, pMiss: 0, hitD: zero, missD: zero };
-    else if (n.type === "queue") v = { d: resp, pMiss: 0, hitD: resp, missD: resp };
-    else if (isCacheLike(n.type)) {
-      // A CDN miss first travels back to the origin region (missPenaltyMs; 0 for an in-region cache).
-      const missD = D.shift(grid, D.convolve(grid, resp, seq(nodeId, op, depth)), n.missPenaltyMs);
-      const pMiss = op.kind === "write" ? 1 : 1 - n.hitRate;
-      v = { d: D.mix([[1 - pMiss, resp], [pMiss, missD]]), pMiss, hitD: resp, missD };
-    } else {
-      const d = D.convolve(grid, resp, seq(nodeId, op, depth));
-      v = { d, pMiss: 0, hitD: d, missD: d };
-    }
-    visitMemo.set(k, v);
-    return v;
-  };
-
-  // One call along an edge with fanout k: the caller waits for the slowest of k copies.
-  const edgeCall = (e: ResolvedEdge, op: OpLoad, depth: number): Visit => {
-    const v = visit(e.to, op, depth + 1);
-    const k = e.fanout;
-    const d = D.shift(grid, D.maxOfCopies(v.d, k), e.rttMs);
-    if (v.pMiss <= 0 || v.pMiss >= 1) return { d, pMiss: v.pMiss >= 1 ? 1 : 0, hitD: d, missD: d };
-    const pAllHit = Math.pow(1 - v.pMiss, k);
-    const hitD = D.shift(grid, D.maxOfCopies(v.hitD, k), e.rttMs);
-    // Given at least one miss: (all - P(all hit) * allHit) / P(any miss).
-    const missD = D.normalise(D.mix([[1, d], [-pAllHit, hitD]]).map((x) => Math.max(0, x)));
-    return { d, pMiss: 1 - pAllHit, hitD, missD };
-  };
-
-  // A node's outgoing groups, run in order. Branches on the outcome of any cache call a later
-  // missOf edge depends on.
-  const seq = (nodeId: string, op: OpLoad, depth: number): D.Dist => {
-    const groups = groupsFor(model, nodeId, op.name).map((g) => g.filter((e) => !e.async));
-    const referenced = new Set(groups.flat().map((e) => e.missOf).filter((x): x is string => !!x));
-    const from = (i: number, hits: Map<string, boolean>): D.Dist => {
-      if (i >= groups.length) return zero;
-      const group = groups[i].filter((e) => !(e.missOf && hits.get(e.missOf) === true));
-      const calls = group.map((e) => ({ e, v: edgeCall(e, op, depth) }));
-      const refs = calls.filter((c) => referenced.has(c.e.id) && c.v.pMiss > 0 && c.v.pMiss < 1).slice(0, 6);
-      const parts: [number, D.Dist][] = [];
-      for (let mask = 0; mask < 1 << refs.length; mask++) {
-        let w = 1;
-        const next = new Map(hits);
-        const chosen = new Map<string, D.Dist>();
-        refs.forEach((c, j) => {
-          const miss = (mask >> j) & 1;
-          w *= miss ? c.v.pMiss : 1 - c.v.pMiss;
-          next.set(c.e.id, !miss);
-          chosen.set(c.e.id, miss ? c.v.missD : c.v.hitD);
-        });
-        for (const c of calls) if (referenced.has(c.e.id) && !next.has(c.e.id)) next.set(c.e.id, c.v.pMiss === 0);
-        if (w <= 0) continue;
-        const g = calls.length ? D.maxOf(calls.map((c) => chosen.get(c.e.id) ?? c.v.d)) : zero;
-        parts.push([w, D.convolve(grid, g, from(i + 1, next))]);
-      }
-      return D.mix(parts);
+      return d;
     };
-    return from(0, new Map());
+
+    const visitMemo = new Map<string, Visit>();
+    const visit = (nodeId: string, op: OpLoad, depth: number): Visit => {
+      const k = `${nodeId}|${op.name}`;
+      const hit = visitMemo.get(k);
+      if (hit) return hit;
+      const n = model.nodes.get(nodeId)!;
+      const resp = response(n, op.kind);
+      let v: Visit;
+      if (depth > MAX_DEPTH) v = { d: zero, pMiss: 0, hitD: zero, missD: zero };
+      else if (n.type === "queue") v = { d: resp, pMiss: 0, hitD: resp, missD: resp };
+      else if (isCacheLike(n.type)) {
+        // A CDN miss first travels back to the origin region (missPenaltyMs; 0 for an in-region cache).
+        const missD = D.shift(grid, D.convolve(grid, resp, seq(nodeId, op, depth)), n.missPenaltyMs);
+        const pMiss = op.kind === "write" ? 1 : 1 - n.hitRate;
+        v = { d: D.mix([[1 - pMiss, resp], [pMiss, missD]]), pMiss, hitD: resp, missD };
+      } else {
+        const d = D.convolve(grid, resp, seq(nodeId, op, depth));
+        v = { d, pMiss: 0, hitD: d, missD: d };
+      }
+      visitMemo.set(k, v);
+      return v;
+    };
+
+    // One call along an edge with fanout k: the caller waits for the slowest of k copies.
+    const edgeCall = (e: ResolvedEdge, op: OpLoad, depth: number): Visit => {
+      const v = visit(e.to, op, depth + 1);
+      const k = e.fanout;
+      const d = D.shift(grid, D.maxOfCopies(v.d, k), e.rttMs);
+      if (v.pMiss <= 0 || v.pMiss >= 1) return { d, pMiss: v.pMiss >= 1 ? 1 : 0, hitD: d, missD: d };
+      const pAllHit = Math.pow(1 - v.pMiss, k);
+      const hitD = D.shift(grid, D.maxOfCopies(v.hitD, k), e.rttMs);
+      // Given at least one miss: (all - P(all hit) * allHit) / P(any miss).
+      const missD = D.normalise(D.mix([[1, d], [-pAllHit, hitD]]).map((x) => Math.max(0, x)));
+      return { d, pMiss: 1 - pAllHit, hitD, missD };
+    };
+
+    // A node's outgoing groups, run in order. Branches on the outcome of any cache call a later
+    // missOf edge depends on.
+    const seq = (nodeId: string, op: OpLoad, depth: number): D.Dist => {
+      const groups = groupsFor(model, nodeId, op.name).map((g) => g.filter((e) => !e.async));
+      const referenced = new Set(groups.flat().map((e) => e.missOf).filter((x): x is string => !!x));
+      const from = (i: number, hits: Map<string, boolean>): D.Dist => {
+        if (i >= groups.length) return zero;
+        const group = groups[i].filter((e) => !(e.missOf && hits.get(e.missOf) === true));
+        const calls = group.map((e) => ({ e, v: edgeCall(e, op, depth) }));
+        const refs = calls.filter((c) => referenced.has(c.e.id) && c.v.pMiss > 0 && c.v.pMiss < 1).slice(0, 6);
+        const parts: [number, D.Dist][] = [];
+        for (let mask = 0; mask < 1 << refs.length; mask++) {
+          let w = 1;
+          const next = new Map(hits);
+          const chosen = new Map<string, D.Dist>();
+          refs.forEach((c, j) => {
+            const miss = (mask >> j) & 1;
+            w *= miss ? c.v.pMiss : 1 - c.v.pMiss;
+            next.set(c.e.id, !miss);
+            chosen.set(c.e.id, miss ? c.v.missD : c.v.hitD);
+          });
+          for (const c of calls) if (referenced.has(c.e.id) && !next.has(c.e.id)) next.set(c.e.id, c.v.pMiss === 0);
+          if (w <= 0) continue;
+          const g = calls.length ? D.maxOf(calls.map((c) => chosen.get(c.e.id) ?? c.v.d)) : zero;
+          parts.push([w, D.convolve(grid, g, from(i + 1, next))]);
+        }
+        return D.mix(parts);
+      };
+      return from(0, new Map());
+    };
+    return seq;
   };
+  const seq = traversal(grid, true);
+  const svcGrid = gridFor(false);
+  const seqService = traversal(svcGrid, false);
 
   // Operations.
   const measuredS = Math.max(0, tc.load.durationS - tc.load.warmupS);
@@ -198,15 +212,19 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   for (const n of model.nodes.values()) {
     if (n.type !== "queue") continue;
     const rate = flows.consumed.get(n.id) ?? 0;
-    const perOp = ops.map((op) => ({ w: op.rate, d: seq(n.id, op, 0) }));
-    const wsum = perOp.reduce((s, p) => s + p.w, 0);
-    const down = wsum > 0 ? D.mix(perOp.map((p) => [p.w / wsum, p.d])) : zero;
-    const m = D.mean(grid, down);
-    const cs2 = m > 0 ? D.secondMoment(grid, down) / (m * m) - 1 : 1;
+    // A consumer's service is the downstream service demand (no downstream station waits), so a
+    // saturated node downstream shows as its own utilisation, not the queue's. The lag still uses the
+    // full downstream response, waits included.
+    const wsum = ops.reduce((s, op) => s + op.rate, 0);
+    const mixDown = (g: D.Grid, f: typeof seq) => (wsum > 0 ? D.mix(ops.map((op) => [op.rate / wsum, f(n.id, op, 0)] as [number, D.Dist])) : D.delta(g, 0));
+    const down = mixDown(grid, seq);
+    const svc = mixDown(svcGrid, seqService);
+    const m = D.mean(svcGrid, svc);
+    const cs2 = m > 0 ? D.secondMoment(svcGrid, svc) / (m * m) - 1 : 1;
     const st = station({ lambdaPerS: rate, meanMs: m, cs2, servers: n.consumers, windowS });
     nodeRho.set(n.id, Math.max(nodeRho.get(n.id)!, st.rho));
     const extra = st.wait.kind === "uniform" ? st.wait.toMs : 0;
-    const lagGrid: D.Grid = { dt: Math.max(grid.dt, (extra + TAIL_FACTOR * (st.meanWaitMs + m) + 1) / GRID_POINTS), n: GRID_POINTS };
+    const lagGrid: D.Grid = { dt: Math.max(grid.dt, (extra + TAIL_FACTOR * (st.meanWaitMs + D.mean(grid, down)) + 1) / GRID_POINTS), n: GRID_POINTS };
     const lag = D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, down, lagGrid));
     if (rate > 0) lagParts.push({ w: rate, g: lagGrid, d: lag });
   }
