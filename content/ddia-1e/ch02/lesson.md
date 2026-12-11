@@ -257,11 +257,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). Left: an imperative loop walks the animals list one item at a time, pushing sharks into a result. Right: one line of SQL, and an optimiser box chooses how to run it.
 
-**Text.** **Imperative** code tells the computer which steps to take, in order. A **declarative query language** such as SQL states the pattern of results you want, and how to sort, group or aggregate them. The database decides how to find them: which indexes, which join methods, which order.
+**Text.** Your app has to ask the database for data. **Imperative** code tells the computer which steps to take, in order. A **declarative query language** such as SQL states only the result you want, and the database picks indexes, join methods and order.
 
 **Key idea.** Declarative queries describe the result and leave the method to the optimiser.
 
-**Book example.** The book shows "find the sharks" three ways: a JavaScript function that loops over animals and pushes each one whose family is Sharks; relational algebra, where the selection operator sigma picks animals with family = Sharks; and SQL, SELECT * FROM animals WHERE family = 'Sharks', which closely follows the algebra. IMS and CODASYL used imperative APIs; a footnote adds that apps typically iterated over records in COBOL, one at a time.
+**Book example.** The book also writes the shark query in relational algebra, where the selection operator sigma picks animals with family = Sharks, and SQL follows it closely. IMS and CODASYL used imperative APIs; a footnote adds that apps typically walked records one at a time in COBOL.
 
 **Ref.** DDIA 1e, ch. 2, Query Languages for Data.
 
@@ -269,11 +269,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). The database quietly moves rows around to reclaim space. The SQL query still returns the right sharks. The loop, which may have relied on the old order, gets a cross. Then the work splits across several cores. The declarative query splits easily; the loop, with its fixed order of steps, resists splitting.
 
-**Text.** Declarative queries are shorter and easier to work with. The bigger gain is that the engine stays hidden, so its makers can speed it up while old queries keep working. Because SQL promises no order, the database can reorganise data freely.
+**Text.** Declarative queries are shorter, and the engine stays hidden, so its makers can speed it up under old queries. SQL promises no order, so the database may reorganise rows freely. A result pattern is also easier to run in parallel than a fixed sequence of steps.
 
 **Key idea.** Declarative languages leave room to optimise and to run in parallel.
 
-**Book example.** A database reclaiming disk space may move records and change their order. SQL never promised an order, so nothing breaks. With imperative code the database cannot know whether the code depends on the order, so it cannot move the data safely. SQL's narrower power is exactly what gives the engine its freedom. When the book was written, CPUs gained speed by adding cores rather than by raising clock speed. Imperative code fixes an order of steps and is hard to spread over cores or machines, while a declarative query states only the result, so the database may run it in parallel.
+**Book example.** SQL's narrower power is exactly what gives the engine its freedom. When the book was written, CPUs got faster by adding cores rather than by raising clock speed.
 
 **Ref.** DDIA 1e, ch. 2, Query Languages for Data.
 
@@ -281,11 +281,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6), web panel. An ocean-animals page whose navigation has Sharks marked selected. The CSS rule matches its title in one sweep. The DOM loop walks the tree node by node. Then the user clicks Whales: CSS moves the blue highlight, but the loop leaves Sharks blue.
 
-**Text.** The same contrast shows up in a browser. One CSS rule says "a p directly inside an li with class selected gets a blue background". The imperative version in JavaScript is long, hard to read and buggy.
+**Text.** Your app's web page shows the same split. One CSS rule says a p directly inside the selected li gets a blue background. The JavaScript version walks the page node by node, and it is long, hard to read and buggy.
 
-**Key idea.** Declarative patterns stay correct as things change and get faster for free; imperative code does neither.
+**Key idea.** Declarative patterns stay correct as things change and get faster for free.
 
-**Book example.** The page about ocean animals lists Sharks (great white, tiger, hammerhead) and Whales (blue, humpback, fin), with Sharks marked selected. CSS uses the selector li.selected > p; XSL uses the XPath li[@class='selected']/p; both are declarative. The DOM version loops over every li, checks its class, loops over its children, checks each is a p element and sets a style attribute. It has two serious problems. If the selected class moves, the blue stays until the page reloads, whereas the browser drops a CSS rule's effect by itself. And faster APIs such as getElementsByClassName or document.evaluate mean rewriting the code, while browser makers can speed up CSS and XPath without breaking pages. The book draws the same lesson for databases.
+**Book example.** In the JavaScript version, if the selected class moves, the blue stays until the page reloads, whereas the browser drops a CSS rule's effect by itself. Faster APIs such as getElementsByClassName or document.evaluate mean rewriting that code, while browser makers can speed up CSS and XPath without breaking pages. CSS writes the rule as li.selected > p, and XSL's XPath equivalent, li[@class='selected']/p, is declarative too.
 
 **Ref.** DDIA 1e, ch. 2, Declarative Queries on the Web.
 
@@ -293,11 +293,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6), MapReduce panel. Two December 1995 shark sightings (3 animals and 4) each emit a "1995-12" key. The framework groups them by key, and reduce adds [3, 4] to give 7.
 
-**Text.** **MapReduce** crunches very large datasets in bulk, spread over many machines. You supply two pure functions, map and reduce, and the framework calls them repeatedly. It is neither fully declarative nor fully imperative.
+**Text.** Suppose your app logs every shark sighting and needs a count per month, across many machines. **MapReduce** splits that into two pure functions, map and reduce, which the framework calls over and over. It is neither fully declarative nor fully imperative.
 
-**Key idea.** Purity lets the framework place, reorder and retry map and reduce calls freely, including after a crash.
+**Key idea.** Because map and reduce are pure, the database can schedule them freely and rerun them after a crash.
 
-**Book example.** Google popularised MapReduce; MongoDB and CouchDB offered a limited form for read-only queries across many documents, and chapter 10 covers it fully. Map and reduce are borrowed from functional programming, where they are also called collect and fold or inject. A marine biologist logs every sighting and wants sharks counted per month. In PostgreSQL that is a GROUP BY over date_trunc('month', ...), which rounds a timestamp down to the start of its month, summing num_animals for the Sharks family. In MongoDB, a declarative filter (a MongoDB extension to MapReduce) picks shark documents, map emits a year-month key with each sighting's count, the framework groups by key, reduce sums each group, and the output goes to a collection called monthlySharkReport. Pure means using only the inputs: no extra database queries and no side effects. Even so, they can do real work, such as string parsing and calculations.
+**Book example.** Google popularised MapReduce, and MongoDB and CouchDB offered a limited form for read-only queries; chapter 10 covers it fully. In PostgreSQL the same report is a GROUP BY over date_trunc('month', ...), summing num_animals for the Sharks family. Map and reduce come from functional programming, where they are also called collect and fold or inject.
 
 **Ref.** DDIA 1e, ch. 2, MapReduce Querying.
 
@@ -305,11 +305,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `declarative` (S6). The same shark count is redrawn as a two-stage **aggregation pipeline**, $match and then $group, beside the SQL GROUP BY. The two stages line up with SQL's WHERE and GROUP BY.
 
-**Text.** Writing two carefully matched functions is harder than writing one query, and it gives the optimiser less to work with. So MongoDB added a declarative language, the aggregation pipeline, for the same job.
+**Text.** Two carefully matched functions are harder to write than one query, and give the optimiser less to work with. So MongoDB added a declarative **aggregation pipeline** for the same job.
 
-**Key idea.** A NoSQL system can end up reinventing SQL in disguise.
+**Key idea.** A NoSQL query language can drift back towards SQL's features under a different syntax.
 
-**Book example.** MapReduce is a low-level model for running work across a cluster. SQL can be compiled into a pipeline of MapReduce jobs (chapter 10), but many distributed SQL engines do not use MapReduce at all, and nothing ties SQL to one machine. Running JavaScript inside a query is not unique to MapReduce either: some SQL databases accept JavaScript functions. MongoDB 2.2 added the aggregation pipeline. The shark query becomes a $match on family followed by a $group by $year and $month with a $sum of animals. Its power is roughly a subset of SQL's, written as JSON instead of English-like sentences, which the book calls a matter of taste.
+**Book example.** MongoDB 2.2 added the aggregation pipeline, whose power is roughly a subset of SQL's, written as JSON instead of English-like sentences; the book calls that a matter of taste. SQL can be compiled into MapReduce jobs, but many distributed SQL engines skip MapReduce entirely, and nothing ties SQL to one machine.
 
 **Ref.** DDIA 1e, ch. 2, MapReduce Querying.
 
