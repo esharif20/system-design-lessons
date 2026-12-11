@@ -63,9 +63,10 @@ export const summary: SceneSpec = {
         ],
       },
       body: [
-        "Storage engines split into two camps: one tuned for transactions, one for analytics.",
-        "Transactions use either log-structured engines that only append, or B-trees that overwrite pages.",
-        "Analytics care less about indexes than about compact columns that cut bytes read.",
+        "Your store began as two shell functions, and every engine since has served one of two workloads.",
+        "For transactions, log-structured engines only append, while B-trees overwrite fixed-size pages.",
+        "For analytics, compact columns that cut the bytes read matter more than indexes.",
+        "Try the Transactions and Analytics options to compare their limits.",
       ],
       callout: { kind: "key", text: "Know your workload: seeks and indexes for transactions, bandwidth and compact columns for analytics." },
       changed: [{ sign: "+", text: "Both workloads side by side" }],
