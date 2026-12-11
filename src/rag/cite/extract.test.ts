@@ -157,10 +157,12 @@ describe("loadChapters on the real content", () => {
       "scene:maintainability:simplicity:model",
       "scene:reliability:chaos:model",
       "scene:reliability:disks:model",
+      "scene:reliability:failure:model",
       "scene:reliability:fault:model",
       "scene:scaling:overload:model",
       "scene:scaling:upout:model",
       "whatif:scaling:overload:out",
+      "whatif:scaling:upout:cross",
     ]);
   });
 });
