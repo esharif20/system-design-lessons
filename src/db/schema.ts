@@ -89,6 +89,9 @@ export const aiSession = pgTable(
     componentNotes: jsonb("component_notes").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`), // by graph node id
     estimates: jsonb("estimates").$type<Record<string, number>>(),
     factsAsked: jsonb("facts_asked").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    // GH-87 review: when Clarify ended, set by the first missed-facts call. Before it, nothing that names
+    // a fact that matters leaves the server; after it, Clarify answers earn no facts.
+    clarifyDoneAt: timestamp("clarify_done_at", { withTimezone: true }),
     reviewTurns: integer("review_turns").notNull().default(0),
     // GH-58: guesses made before runs (Prediction[]), set on submit; context for the reviewer, never graded.
     predictions: jsonb("predictions").$type<Prediction[]>().notNull().default(sql`'[]'::jsonb`),

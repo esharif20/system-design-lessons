@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DataModel, DesignGraph } from "@/src/contracts";
 import type { AskedFollowUp } from "./followUps";
-import type { ScenarioApi } from "./api";
+import { ScenarioApiError, type ScenarioApi } from "./api";
 import { NOTES_MAX } from "./ReasonPanel";
 
 export const askedLine = (q: AskedFollowUp) => `**Interviewer:** ${q.text}`;
@@ -27,7 +27,9 @@ export function FollowUps({ api, ensureSession, design, notes, onNotes }: { api:
   useEffect(() => {
     let live = true;
     session.current()
-      .then((id) => api.followUps(id, asked))
+      // Reason comes after Clarify, so a session that never showed the missed list (it started here)
+      // ends Clarify now and asks again.
+      .then((id) => api.followUps(id, asked).catch((e) => (e instanceof ScenarioApiError && e.code === "too_early" ? api.missed(id).then(() => api.followUps(id, asked)) : Promise.reject(e))))
       .then((r) => { if (!live) return; setQs(r.questions); })
       .catch(() => live && setFailed(true));
     return () => {

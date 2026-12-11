@@ -5,7 +5,7 @@
 //                                                     attempt's numbers (never the answer guide)
 // Same session ownership as clarify: the caller must own the session, which a daily-limited
 // /api/session started.
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DataModel, DesignGraph, SIM_LIMITS, type FactTag } from "@/src/contracts";
 import { ApiFailure } from "@/src/auth/errors";
@@ -48,6 +48,9 @@ export type FollowUpsResponse = { questions: AskedFollowUp[] };
 
 export async function missedFacts(deps: ReviewDeps, userId: string, body: z.infer<typeof MissedRequest>): Promise<MissedResponse> {
   const session = await getOwnSession(deps.db, userId, body.sessionId);
+  // Showing this list ends Clarify: from now on asking earns nothing (src/review/clarify.ts), so the
+  // list cannot be read first and then asked about for marks. Set once; later calls keep the first time.
+  await deps.db.update(aiSession).set({ clarifyDoneAt: sql`now()` }).where(and(eq(aiSession.id, session.id), isNull(aiSession.clarifyDoneAt)));
   const asked = new Set(session.factsAsked);
   const missed = deps.content
     .hidden(session.scenarioId)
@@ -59,6 +62,8 @@ export async function missedFacts(deps: ReviewDeps, userId: string, body: z.infe
 
 export async function followUpQuestions(deps: ReviewDeps, userId: string, body: z.infer<typeof FollowUpsRequest>): Promise<FollowUpsResponse> {
   const session = await getOwnSession(deps.db, userId, body.sessionId);
+  // The fallback questions name facts that matter, so they wait until Clarify is over.
+  if (!session.clarifyDoneAt) throw new ApiFailure("too_early", "The interviewer's questions come after Clarify.");
   const scenario = deps.content.scenario(session.scenarioId);
   const hidden = deps.content.hidden(session.scenarioId);
   const attempt: Attempt = {};

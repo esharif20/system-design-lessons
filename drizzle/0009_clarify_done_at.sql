@@ -1,0 +1,1 @@
+ALTER TABLE "ai_session" ADD COLUMN "clarify_done_at" timestamp with time zone;
