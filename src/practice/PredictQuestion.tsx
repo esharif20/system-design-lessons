@@ -66,10 +66,10 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
   const main = rows?.find((r) => r.testCase === problem.testCases[0]?.id);
 
   const bar = (
-    <section aria-labelledby="predict-title" className="grid gap-3 px-4 py-3">
+    <section aria-labelledby="predict-title" className={`grid px-4 py-3 ${rows ? "gap-1.5" : "gap-3"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="predict-title" className="t-title">Your guesses</h2>
-        <p className="t-caption max-sm:hidden">The p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. Log scale.</p>
+        <p className={`t-caption max-sm:hidden ${rows ? "lg:hidden" : ""}`}>The p99{op ? ` for ${op}` : ""} at each load: the time the slowest 1 in 100 requests take. Log scale.</p>
       </div>
       {line && <p className="t-caption text-ink">{line}</p>}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -89,7 +89,7 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
                     aria-valuetext={ms(v)}
                     className="min-h-9 w-full accent-[#004add] pointer-coarse:min-h-11"
                   />
-                  <span className="t-caption flex justify-between max-sm:hidden" aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
+                  <span className={`t-caption flex justify-between max-sm:hidden ${rows ? "hidden" : ""}`} aria-hidden><span>1 ms</span><span>100 ms</span><span>10 s</span></span>
                 </label>
               </li>
             );
@@ -104,7 +104,7 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
     <p role="alert" className="t-ui border-t border-grid-major px-5 py-3 text-bad">{error}</p>
   ) : rows && !busy ? (
     <section aria-labelledby="predict-result" className="flex min-h-0 flex-1 flex-col border-t-2 border-ink bg-paper">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 py-2.5">
         <div>
           <h2 id="predict-result" className="t-title">How close you were</h2>
           <p className={`t-ui font-semibold ${hits === rows.length ? "text-good" : "text-bad"}`}>
@@ -114,33 +114,34 @@ export function PredictQuestion({ problem, terms, ask: injected, fix, frame }: {
         {fix && (
           <div className="flex items-center gap-3">
             <h3 className="t-ui text-muted max-sm:sr-only">Now fix it</h3>
-            <button type="button" onClick={() => setFixing(true)} className="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white shadow-[2px_2px_0_var(--ink)] hover:bg-accent-hover">Fix the design</button>
+            <button type="button" onClick={() => setFixing(true)} className="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-hover">Fix the design</button>
           </div>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-grid-major px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-grid-major px-5 py-3">
         <div className="grid max-w-[60rem] gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8">
           <div className="min-w-0">
-            <PredictChart rows={rows} />
-            <div className="mt-4 overflow-x-auto">
+            {/* The table leads: its three rows must fit a short drawer; the chart repeats them below. */}
+            <div className="overflow-x-auto">
               <table className="t-ui w-full min-w-[30rem] text-left">
                 <caption className="sr-only">Your guess, the simulated p99 and the mean at each load</caption>
                 <thead className="t-label">
-                  <tr><th className="py-2 pe-3">Load</th><th className="pe-3">Your guess</th><th className="pe-3">p99</th><th className="pe-3">Mean</th><th>In range?</th></tr>
+                  <tr className="align-bottom"><th className="py-1.5 pe-3">Load</th><th className="pe-3">Your guess</th><th className="pe-3">p99</th><th className="pe-3">Mean</th><th>In range?</th></tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.testCase} className="border-t border-grid-major">
-                      <td className="py-2 pe-3">{r.label}</td>
-                      <td className="num pe-3">{r.guess === undefined ? "none" : ms(r.guess)}</td>
-                      <td className="num pe-3 font-semibold">{ms(r.actual)}</td>
-                      <td className="num pe-3">{ms(r.meanMs)}</td>
+                    <tr key={r.testCase} className="border-t border-grid-major align-baseline">
+                      <td className="py-1.5 pe-3">{r.label}</td>
+                      <td className="num whitespace-nowrap pe-3">{r.guess === undefined ? "none" : ms(r.guess)}</td>
+                      <td className="num whitespace-nowrap pe-3 font-semibold">{ms(r.actual)}</td>
+                      <td className="num whitespace-nowrap pe-3">{ms(r.meanMs)}</td>
                       <td className={r.inBand ? "text-good" : "text-bad"}>{r.inBand ? "Yes" : `No: ${ms(r.band.low)} to ${ms(r.band.high)} counts`}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <div className="mt-4"><PredictChart rows={rows} /></div>
           </div>
           <div className="grid content-start gap-4">
             <div className="t-body"><Prose md={lesson(rows)} terms={terms} /></div>

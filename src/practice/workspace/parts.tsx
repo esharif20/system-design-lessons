@@ -2,6 +2,7 @@
 // Small pieces the workspace's boards share: the phone's Add sheet, the default frame and the link
 // to the next problem.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { ComponentType, Problem } from "@/src/contracts";
 import { Palette } from "@/src/scenario/Palette";
 import type { Frame } from "./Workspace";
@@ -43,3 +44,21 @@ export function NextProblem({ next }: { next: { id: string; title: string } }) {
     </Link>
   );
 }
+
+// Practice boards keep only the drawing tools a design needs: no diamonds, ellipses, images, library,
+// laser or tool lock. Scoped to practice; lesson and capstone boards keep Excalidraw's full set.
+const LEAN = [
+  'label:has([data-testid="toolbar-diamond"])', 'label:has([data-testid="toolbar-ellipse"])', 'label:has([data-testid="toolbar-image"])',
+  ".ToolIcon__lock", ".default-sidebar-trigger", ".App-toolbar__extra-tools-trigger", ".App-toolbar__divider", ".HintViewer",
+].map((x) => `.ws-lean ${x}`).join(",");
+export function LeanBoard({ children }: { children: ReactNode }) {
+  return (
+    <div className="ws-lean absolute inset-0 max-lg:[&_.App-toolbar]:hidden! max-lg:[&_.App-bottom-bar]:hidden! max-lg:[&_.App-toolbar-container]:hidden!">
+      <style>{`${LEAN}{display:none!important}`}</style>
+      {children}
+    </div>
+  );
+}
+
+// The floating inspector's width and its margin on desktop, in px (Workspace: lg:w-80 lg:end-3).
+export const INSPECTOR_PX = 20 * 16 + 12;

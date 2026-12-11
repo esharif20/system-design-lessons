@@ -30,7 +30,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
 
   return (
     <div className="grid gap-1.5">
-      <div role="radiogroup" aria-label={label} className="flex w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5">
+      <div role="radiogroup" aria-label={label} className={`${options.length > 3 ? "grid grid-cols-2 gap-0.5" : "flex"} w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
         {options.map((o, i) => {
           const on = o.value === value;
           return (

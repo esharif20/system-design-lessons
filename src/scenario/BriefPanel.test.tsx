@@ -10,7 +10,7 @@ it("renders numbered and bullet lists as lists", () => {
   expect(container.querySelectorAll("ol li")).toHaveLength(3);
   expect(container.querySelectorAll("ul li")).toHaveLength(2);
 });
-it("turns the llm brief's numbered steps into a list", () => {
-  const { container } = render(<Markdown md={loadScenario("ddia-1e.1.llm-latency-budget").briefMd} />);
+it("turns the llm context card's numbered steps into a list", () => {
+  const { container } = render(<Markdown md={loadScenario("ddia-1e.1.llm-latency-budget").contextMd} />);
   expect(container.querySelectorAll("ol li").length).toBeGreaterThanOrEqual(3);
 });

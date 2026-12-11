@@ -5,43 +5,55 @@
       "id": "f_connections",
       "topic": "how many connections a member has",
       "answer": "About 20 on average. A few members have thousands.",
-      "matters": true
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume about 20 connections per member, with a few members who have thousands."
     },
     {
       "id": "f_depth",
       "topic": "how many steps people you may know needs",
       "answer": "Two steps today. Product wants to try three or four.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume two steps today, with three or four to be tried later."
     },
     {
       "id": "f_places",
       "topic": "how places nest",
       "answer": "To any depth: a district in a city in a region in a country, and the layers differ between countries. Some members give only a country, others a district.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume places nest to any depth, with different layers in different countries."
     },
     {
       "id": "f_new_links",
       "topic": "what new kinds of link are planned",
       "answer": "Events attended, skills and groups, all within the year.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume new kinds of link (events attended, skills, groups) arrive within the year."
     },
     {
       "id": "f_team",
       "topic": "the team's experience",
       "answer": "The team knows SQL well and has not used a graph database before.",
-      "matters": true
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume the team knows SQL well and has not used a graph database."
     },
     {
       "id": "f_rates",
       "topic": "traffic",
       "answer": "People you may know about 300 a second, place climbs about 500 a second, profile cards about 2,000 a second.",
-      "matters": false
+      "matters": false,
+      "tag": "scale"
     },
     {
       "id": "f_freshness",
       "topic": "how fresh suggestions must be",
       "answer": "Suggestions can be a few minutes old.",
-      "matters": false
+      "matters": false,
+      "tag": "nfr"
     }
   ],
   "estimateBands": [
@@ -123,6 +135,71 @@
       "id": "any-depth",
       "check": "The design climbs the place hierarchy to any depth, not with a fixed number of joins.",
       "guide": "A pass uses a recursive query or a graph traversal for places, and does not hard-code four levels."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "pymk-trips",
+      "trigger": {
+        "kind": "count_over",
+        "op": "people-you-may-know",
+        "metric": "roundTrips",
+        "max": 1
+      },
+      "question": "People you may know takes {count} round trips in your model against a budget of {max}. Why, and what would make it one query?",
+      "good": "Explains that following references one hop at a time costs a query per hop, and that a recursive query or a graph traversal answers it in one.",
+      "level": "mid"
+    },
+    {
+      "id": "climb-trips",
+      "trigger": {
+        "kind": "count_over",
+        "op": "place-to-country",
+        "metric": "roundTrips",
+        "max": 1
+      },
+      "question": "Climbing from a place to its country takes {count} round trips in your model against a budget of {max}. What happens when a country adds another layer?",
+      "good": "Says a fixed number of joins breaks when the depth is unknown, and that a recursive query or graph traversal follows the chain to any depth.",
+      "level": "mid"
+    },
+    {
+      "id": "card-trips",
+      "trigger": {
+        "kind": "count_over",
+        "op": "profile-card",
+        "metric": "roundTrips",
+        "max": 1
+      },
+      "question": "A profile card takes {count} round trips in your model against a budget of {max}. Which relationship costs the extra trip?",
+      "good": "Names the relationship stored as a reference that is fetched separately, and says how to join or embed it so the card is one query.",
+      "level": "mid"
+    },
+    {
+      "id": "deeper",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Product tries people you may know at three or four steps. What happens to the cost, and would you serve that from everyday traffic?",
+      "good": "Says the members reached grow roughly by the connection count at each step, so deeper suggestions are an experiment to run in a batch, not on every page view.",
+      "level": "senior"
+    },
+    {
+      "id": "new-links",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "New kinds of link (events, skills, groups) arrive this year. How much of your model changes for each one?",
+      "good": "Compares adding an edge label in a graph with a new join table in a relational model and reshaping documents, and picks with that change rate in mind (DDIA 1e, ch. 2, graph-like data models).",
+      "level": "senior"
+    },
+    {
+      "id": "team",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Your team knows SQL and has never run a graph database. Does that change your choice, and what would make you switch?",
+      "good": "Weighs recursive SQL against a new database the team must learn and operate, and names the evidence that would justify switching, such as query depth or new link types outgrowing SQL.",
+      "level": "staff"
     }
   ]
 }

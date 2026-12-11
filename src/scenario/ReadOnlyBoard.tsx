@@ -2,7 +2,7 @@
 import "@excalidraw/excalidraw/index.css";
 import "./noUnload"; // before Excalidraw mounts
 import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignGraph } from "@/src/contracts";
 import type { DataModel } from "@/src/contracts/scenario";
 import { upgradeBoard, type El } from "@/src/whiteboard/outline";
@@ -33,11 +33,19 @@ export default function ReadOnlyBoard({ source, marks }: { source: ReadOnlySourc
     if (!api) return;
     const id = requestAnimationFrame(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false }));
     const stop = refitOnFonts(api);
-    return () => { cancelAnimationFrame(id); stop(); };
+    // A drawer opening under the board takes its height; fit again so no part hides behind it.
+    let t = 0;
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false }), 120);
+    });
+    if (box.current) ro?.observe(box.current);
+    return () => { cancelAnimationFrame(id); stop(); ro?.disconnect(); window.clearTimeout(t); };
   }, [api]);
+  const box = useRef<HTMLDivElement>(null);
   return (
     // A half-width board gets Excalidraw's phone chrome, an empty bar along the bottom when read-only.
-    <div className="h-full [&_.App-bottom-bar]:hidden!">
+    <div ref={box} className="h-full [&_.App-bottom-bar]:hidden!">
     <Excalidraw
       viewModeEnabled
       excalidrawAPI={setApi as never}

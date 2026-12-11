@@ -5,49 +5,62 @@
       "id": "f_target",
       "topic": "latency target and what it measures",
       "answer": "p99 under 8 seconds, measured from the user's question to the first words of the answer on screen. A design that streams the draft is measured to its first token; one that does not stream waits for the whole answer.",
-      "matters": true
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a p99 under 8 seconds from the question to the first words of the answer on screen."
     },
     {
       "id": "f_dependencies",
       "topic": "which calls depend on which",
       "answer": "The safety check and the plan only need the question. The draft needs the plan and must wait for the safety result before anything is shown.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume the safety check and the plan need only the question, and the draft needs the plan and must wait for the safety result before anything is shown."
     },
     {
       "id": "f_streaming",
       "topic": "whether the answer can stream",
       "answer": "Yes. The interface can show words as they arrive, and users judge speed by when the first words appear.",
-      "matters": true
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume the answer can stream, so the first words are what count."
     },
     {
       "id": "f_models",
       "topic": "can a smaller model do a step",
       "answer": "The safety check and the plan both work on a smaller, faster model. The draft needs the large model for quality.",
-      "matters": true
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume the safety check and the plan can run on a smaller, faster model; the draft needs the large one."
     },
     {
       "id": "f_limits",
       "topic": "provider rate limits",
       "answer": "150 calls in flight per model. Exceeding it queues or fails requests.",
-      "matters": true
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume 150 calls in flight per model; beyond that requests queue or fail."
     },
     {
       "id": "f_cost",
       "topic": "budget for cost",
       "answer": "No hard cost limit, but doubling the monthly model bill needs a reason.",
-      "matters": false
+      "matters": false,
+      "tag": "constraint"
     },
     {
       "id": "f_languages",
       "topic": "languages supported",
       "answer": "English only for now.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
     },
     {
       "id": "f_history",
       "topic": "conversation history",
       "answer": "Each question stands alone; no history is sent.",
-      "matters": false
+      "matters": false,
+      "tag": "functional"
     }
   ],
   "estimateBands": [
@@ -102,6 +115,67 @@
       "id": "r_numbers",
       "check": "The answer works from numbers: per-call times, rate and a total.",
       "guide": "A pass adds or maxes the per-call times to estimate the chain."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "over-target",
+      "trigger": {
+        "kind": "p99",
+        "above": 8000
+      },
+      "question": "Your p99 was {p99} ms in “{case}”. Which call dominates it, and what is the cheapest change that brings it under the target?",
+      "good": "Names the draft as the long pole and the cheapest fixes in order: stream it so only the first token counts, run the safety check and the plan together, move the plan to a smaller model; with what each costs.",
+      "level": "mid"
+    },
+    {
+      "id": "model-busy",
+      "trigger": {
+        "kind": "utilisation",
+        "above": 0.8,
+        "nodeType": "llm_call"
+      },
+      "question": "Your {node} reached {util}% of what it can hold in flight in “{case}”. What happens to questions beyond that, and what would you do?",
+      "good": "Says requests queue or fail at the provider's in-flight limit, works out calls in flight from rate times time, and proposes a fix: a smaller or faster model, a queue with a timeout, or a higher limit.",
+      "level": "senior"
+    },
+    {
+      "id": "failures",
+      "trigger": {
+        "kind": "error_rate",
+        "above": 0.01
+      },
+      "question": "{errors}% of questions failed in “{case}”. Where did they fail, and what does the user see?",
+      "good": "Traces the failures to a limit or a full queue, and says what the user is shown and whether to retry with backoff.",
+      "level": "mid"
+    },
+    {
+      "id": "cache",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "cache"
+      },
+      "question": "You added a cache. What exactly does it store, and how often will a support question hit it?",
+      "good": "Admits exact questions rarely repeat, so a cache of whole answers hits seldom; suggests caching something that does repeat, such as retrieval results, and says the hit rate is a guess until measured.",
+      "level": "senior"
+    },
+    {
+      "id": "safety",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "If the safety check runs alongside the draft, what must the interface hold back until the check passes?",
+      "good": "Says no drafted words reach the screen before the safety result, so the first token waits for whichever finishes later, and weighs that against the time saved.",
+      "level": "senior"
+    },
+    {
+      "id": "bill",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Moving every step to the large model doubles the bill. How would you decide whether its effect on latency and quality is worth that?",
+      "good": "Uses the run's p99 and cost per question rather than intuition, and names what quality evidence would justify the spend.",
+      "level": "staff"
     }
   ]
 }
