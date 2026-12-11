@@ -27,6 +27,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   const warnings = [...model.warnings];
   if (flows.cycle) warnings.push(`cycle: call chains deeper than ${MAX_DEPTH} were cut`);
   if (tc.failures.length > 0 || tc.load.burst) warnings.push("analytical layer ignores bursts and failures: run the simulation");
+  if (tc.schedule?.length) warnings.push("analytical layer uses the steady rate, not the schedule: run the simulation for the timeline");
   const windowS: [number, number] = [tc.load.warmupS, tc.load.durationS];
 
   // Stations: one per unit class.

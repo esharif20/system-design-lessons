@@ -51,10 +51,25 @@ export const Invariant = z.discriminatedUnion("kind", [
 ]);
 export type Invariant = z.infer<typeof Invariant>;
 
+// A timeline (GH-96): the rate changes at clock times, as when an email lands at 9:05. Each segment
+// sets the rate from `atS` for `durationS` seconds; with `toRps` it ramps linearly from `rps` to it.
+// With `op`, only that operation's rate is set; without, the total, split by the operations' shares.
+// Where segments overlap for an operation, the later one in the list wins. Outside every segment
+// the steady `load.rps` applies, and a burst multiplies whatever rate is in force.
+export const ScheduleSegment = z.object({
+  atS: z.number().nonnegative(),
+  durationS: z.number().positive(),
+  rps: z.number().nonnegative(),
+  toRps: z.number().nonnegative().optional(),
+  op: z.string().optional(),
+});
+export type ScheduleSegment = z.infer<typeof ScheduleSegment>;
+
 export const TestCase = z.object({
   id: z.string().min(1),
   label: z.string(),
   load: LoadProfile,
+  schedule: z.array(ScheduleSegment).optional(), // absent: steady load, and the result has no series
   failures: z.array(Failure).default([]),
   invariants: z.array(Invariant).default([]),
   seed: z.number().int().nonnegative(),
@@ -95,8 +110,22 @@ export type SimResult = {
   bands?: Record<string, Band>; // monte_carlo only; keys "<op>.p99Ms", "monthlyCostUsd", ...
   samples?: Record<string, number[]>; // monte_carlo only; one value per run, same keys, for histograms
   scaledDurationS?: number; // set when the run was shortened to fit the request budget
+  series?: Series; // des only: when the test case has a schedule or opts.series is set (GH-96)
   warnings: string[]; // unconnected nodes, saturated nodes, ignored edges, unstable analytical result
 };
+
+// One window of simulated time on the timeline. Requests count in the window they arrived in, node
+// work in the window it started in, queue messages in the window they were enqueued in.
+export type SeriesWindow = {
+  atS: number; // window start on the test case's clock (seconds, unscaled)
+  rps: number; // arrivals per second of simulated time
+  ops: Record<string, { count: number; p99Ms: number; errorRate: number }>;
+  nodes: Record<string, number>; // utilisation by node id, 0..1+
+  queueLagP99Ms?: number; // only when the graph has a queue
+};
+// windowS is on the test case's clock; when the run was scaled, each window covers windowS times
+// scaledDurationS / durationS of simulated time. Warm-up windows are included.
+export type Series = { windowS: number; windows: SeriesWindow[] };
 
 export type CompareResult = {
   results: Record<string, SimResult>; // by design id
@@ -115,7 +144,8 @@ export const SIM_LIMITS = {
 // Node (the reviewer's run_simulation tool). Deterministic for a given graph, test case and seed.
 export interface SimEngine {
   analyse(graph: DesignGraph, testCase: TestCase): SimResult;
-  simulate(graph: DesignGraph, testCase: TestCase, opts?: { seed?: number; maxRequests?: number }): SimResult;
+  // opts.series: true forces a series on a steady run, false drops it from a scheduled one.
+  simulate(graph: DesignGraph, testCase: TestCase, opts?: { seed?: number; maxRequests?: number; series?: boolean }): SimResult;
   monteCarlo(graph: DesignGraph, testCase: TestCase, opts: { seed?: number; runs: number; maxRequests?: number }): SimResult;
   compareDesigns(
     designs: { id: string; graph: DesignGraph }[],

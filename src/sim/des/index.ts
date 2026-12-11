@@ -5,11 +5,12 @@
 // consumers draining later (queue lag), maxQueue rejections, rate limiters (a token bucket: requests
 // without a token fail at once), CDN misses paying the origin trip, bursts and failures.
 import { failUnrouted } from "../noroute";
-import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
+import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
+import { buildTimeline, nextScheduled, pickScheduled, windowFor } from "./schedule";
 
 // `down`: the call failed because a node on it was down (a failure window), not because it was
 // turned away or broke downstream. A cache-aside read treats that as a miss (see runSeq).
@@ -43,7 +44,7 @@ type NodeState = {
 // Poisson arrivals pass, a sustained rate above the limit is turned away.
 const bucketOf = (n: ResolvedNode) => Math.max(5, n.limitRps * 0.1);
 
-export type SimulateOptions = { seed?: number; maxRequests?: number };
+export type SimulateOptions = { seed?: number; maxRequests?: number; series?: boolean };
 
 // The engine without the served-by rule: queueing tests on fixtures that end at an app server use it.
 export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
@@ -57,7 +58,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
 
   // Request budget: shorten the window (and everything timed within it) to fit.
   const burstExtra = load.burst ? load.rps * (load.burst.multiplier - 1) * Math.max(0, Math.min(load.burst.durationS, load.durationS - load.burst.atS)) : 0;
-  const expected = load.rps * load.durationS + burstExtra;
+  const scheduled = (tc.schedule?.length ?? 0) > 0;
+  const expected = scheduled ? buildTimeline(tc, 1).expected : load.rps * load.durationS + burstExtra;
   const f = expected > maxRequests ? maxRequests / expected : 1;
   const durationMs = load.durationS * f * 1000;
   const warmMs = load.warmupS * f * 1000;
@@ -66,7 +68,13 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     scaledDurationS = round(load.durationS * f, 3);
     warnings.push(`scaled: simulated ${scaledDurationS} s of ${load.durationS} s to stay within ${maxRequests} requests`);
   }
+  const timeline = scheduled ? buildTimeline(tc, f) : undefined;
+  if (timeline) warnings.push(...timeline.warnings);
   const burst = load.burst ? { from: load.burst.atS * f * 1000, to: (load.burst.atS + load.burst.durationS) * f * 1000, m: load.burst.multiplier } : undefined;
+
+  // The timeline (GH-96): per-window tallies, only when asked for, so steady runs are untouched.
+  const ser = (opts.series ?? scheduled) ? newTally(load.durationS, f, durationMs, load.operations.length, model.nodes.size, Math.max(1, ...[...model.nodes.values()].map((n) => n.classes.length))) : undefined;
+  const nodeIndex = new Map([...model.nodes.keys()].map((id, i) => [id, i]));
 
   const heap = new EventHeap();
   let now = 0;
@@ -205,6 +213,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       s.work[ci] += svc;
       s.calls++;
     }
+    if (ser) ser.work(nodeIndex.get(id)!, ci, now, svc / (cl.count * n.servers));
     if (u.busy < n.servers) start(u, svc, after);
     else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false);
     else u.q.push({ svc, done: after });
@@ -241,6 +250,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           lags.push(now - m.t0);
           s.consumerWork += now - began;
         }
+        if (ser) ser.lag(nodeIndex.get(s.n.id)!, m.t0, now - m.t0, (now - began) / s.n.consumers);
         s.free++;
         consume(s);
       });
@@ -319,7 +329,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const baseRate = load.rps / 1000; // per ms
   let arrivals = 0;
   let lastArrival = 0;
-  const nextArrival = (t: number): number => {
+  let nextArrival = (t: number): number => {
     for (;;) {
       const inBurst = burst && t >= burst.from && t < burst.to;
       const rate = baseRate * (inBurst ? burst!.m : 1);
@@ -329,22 +339,29 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       t = boundary; // memoryless: restart the draw at the rate change
     }
   };
+  const thinRng = stream(seed, "thin");
+  const piece = { i: 0 };
+  if (timeline) nextArrival = (t) => nextScheduled(timeline.pieces, t, arrivalRng, thinRng, piece);
   const arrive = () => {
     arrivals++;
     lastArrival = now;
     let r = mixRng();
     let op = ops[ops.length - 1];
-    for (const o of ops) {
-      if (r < o.share) {
-        op = o;
-        break;
+    if (timeline) op = ops[pickScheduled(timeline.pieces[Math.min(piece.i, timeline.pieces.length - 1)], now, r)];
+    else
+      for (const o of ops) {
+        if (r < o.share) {
+          op = o;
+          break;
+        }
+        r -= o.share;
       }
-      r -= o.share;
-    }
     const client = model.clients.length > 1 ? model.clients[Math.floor(mixRng() * model.clients.length)] : model.clients[0];
     const t0 = now;
     const measured = inWindow(t0);
+    ser?.arrive(t0);
     runSeq(client, op, 0, (ok) => {
+      ser?.done(t0, op.index, ok, now - t0);
       if (!measured) return;
       if (ok) latencies[op.index].push(now - t0);
       else errors[op.index]++;
@@ -425,6 +442,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     ...(queueLagMs ? { queueLagMs } : {}),
     invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd),
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
+    ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), graph.nodes.some((n) => n.type === "queue")) } : {}),
     warnings,
   };
 }
@@ -434,4 +452,49 @@ const arrivalsInWindow = (lat: number[][], err: number[]) => lat.reduce((s, l) =
 // Every engine result goes through the no-route rule (src/sim/noroute.ts).
 export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
   return failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), simulateRaw(graphIn, testCaseIn, opts, pick));
+}
+
+// Per-window tallies for SimResult.series. Utilisation is each node's busiest unit class, as in the
+// totals; a queue's consumers count as one more class.
+function newTally(durationS: number, f: number, durationMs: number, nOps: number, nNodes: number, nClasses: number) {
+  const windowS = windowFor(durationS);
+  const wMs = windowS * f * 1000;
+  const nW = Math.max(1, Math.ceil(durationMs / wMs - 1e-9));
+  const at = (t: number) => Math.min(nW - 1, Math.max(0, Math.floor(t / wMs)));
+  const arrivals = new Array<number>(nW).fill(0);
+  const lat = Array.from({ length: nW }, () => Array.from({ length: nOps }, () => [] as number[]));
+  const err = Array.from({ length: nW }, () => new Array<number>(nOps).fill(0));
+  // Busy time per (node, window, class); the last class slot is a queue's consumers.
+  const K = nClasses + 1;
+  const busy = new Float64Array(nNodes * nW * K);
+  const lags = Array.from({ length: nW }, () => [] as number[]);
+  return {
+    arrive: (t: number) => arrivals[at(t)]++,
+    done: (t0: number, op: number, ok: boolean, ms: number) => (ok ? lat[at(t0)][op].push(ms) : err[at(t0)][op]++),
+    work: (node: number, cls: number, t: number, ms: number) => (busy[(node * nW + at(t)) * K + cls] += ms),
+    lag: (node: number, t0: number, ms: number, work: number) => {
+      lags[at(t0)].push(ms);
+      busy[(node * nW + at(t0)) * K + K - 1] += work;
+    },
+    out: (opNames: string[], nodeIds: (readonly [string, number])[], hasQueue: boolean): Series => ({
+      windowS,
+      windows: arrivals.map((n, w) => {
+        const span = Math.max(1e-9, Math.min(wMs, durationMs - w * wMs)); // the last window may be short
+        const ops: Series["windows"][number]["ops"] = {};
+        opNames.forEach((name, o) => {
+          const xs = Float64Array.from(lat[w][o]).sort();
+          const count = xs.length + err[w][o];
+          ops[name] = { count, p99Ms: round(quantileSorted(xs, 0.99)), errorRate: count ? round(err[w][o] / count, 6) : 0 };
+        });
+        const nodes: Record<string, number> = {};
+        nodeIds.forEach(([id, i]) => {
+          let top = 0;
+          for (let k = 0; k < K; k++) top = Math.max(top, busy[(i * nW + w) * K + k]);
+          nodes[id] = round(top / span, 6);
+        });
+        const lagW = hasQueue ? { queueLagP99Ms: round(quantileSorted(Float64Array.from(lags[w]).sort(), 0.99)) } : {};
+        return { atS: round(w * windowS, 3), rps: round(n / (span / 1000)), ops, nodes, ...lagW };
+      }),
+    }),
+  };
 }
