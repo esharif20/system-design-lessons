@@ -12,6 +12,7 @@ import type { Domain } from "@/src/contracts/scenario";
 import { orderOutlines, snapArrows, upgradeBoard, type El } from "@/src/whiteboard/outline";
 import { createComponentGroup } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
+import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
@@ -212,7 +213,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
     if (!api || locked || state.cursorButton === "down" || state.newElement || state.multiElement) return;
     const all = api.getSceneElementsIncludingDeleted() as unknown as El[];
     const raised = state.activeTool?.type === "arrow" || all.some((e) => e.type === "arrow" && state.selectedElementIds[e.id]);
-    const next = orderOutlines(snapArrows(all), raised);
+    const next = orderOutlines(snapArrows(reidCopies(all) as El[]), raised);
     if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
   }, [onGraph, refresh, locked]);
 
