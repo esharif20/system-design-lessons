@@ -41,3 +41,11 @@ it("shows the four LSM result cards with placeholders while the run replays", ()
   expect(screen.getAllByText("…").length).toBeGreaterThanOrEqual(4);
   expect(screen.getByText("Zipf skew 0.8: a few hot keys, a long tail", { exact: false })).toBeTruthy();
 });
+
+// Neon labs review #3: the way back to the board is in view while the run is still going.
+it("shows 'Use measured' from the start, disabled until the run settles", () => {
+  render(<CacheLab traffic={{ keyspace: 20_000, skew: 1 }} modelRate={0.9} onUseMeasured={() => {}} stickyFooter />);
+  const b = screen.getByRole("button", { name: "Use measured" }) as HTMLButtonElement;
+  expect(b.disabled).toBe(true);
+  expect(screen.getByText("Measuring the hit rate…")).toBeTruthy();
+});

@@ -116,15 +116,23 @@ export function CacheLab({ traffic, initial, seed = 1, modelRate = null, target,
         </div>
       </div>
 
-      {run && settled && measured !== undefined && (
+      {/* The footer stands from the start, so "Use measured" is in view before the run settles and
+          nothing jumps when it does. */}
+      {(onUseMeasured || (run && settled)) && (
         <footer className={`${stickyFooter ? "sticky bottom-0 " : ""}grid gap-3 rounded-b-[10px] border-t border-grid-major bg-paper px-4 py-3 md:grid-cols-[1fr_auto] md:items-center`}>
           <div aria-live="polite">
-            <p className="t-ui text-ink">{modelRate !== null ? compareLine(modelRate, measured, run.input) : `Measured ${pct(measured)} with ${nf.format(run.input.capacity)} keys and ${POLICY_NAME[run.input.policy]}.`}</p>
-            <Others run={run} />
+            {run && settled && measured !== undefined ? (
+              <>
+                <p className="t-ui text-ink">{modelRate !== null ? compareLine(modelRate, measured, run.input) : `Measured ${pct(measured)} with ${nf.format(run.input.capacity)} keys and ${POLICY_NAME[run.input.policy]}.`}</p>
+                <Others run={run} />
+              </>
+            ) : (
+              <p className="t-ui text-muted">Measuring the hit rate…</p>
+            )}
           </div>
           {onUseMeasured && (
-            <button type="button" onClick={() => onUseMeasured(run.input, measured)} disabled={measuredInUse} className={primary()}>
-              {measuredInUse ? "Measured rate in use" : `Use measured (${pct(measured)})`}
+            <button type="button" onClick={() => run && measured !== undefined && onUseMeasured(run.input, measured)} disabled={measuredInUse || !(run && settled && measured !== undefined)} className={primary()}>
+              {measuredInUse ? "Measured rate in use" : run && settled && measured !== undefined ? `Use measured (${pct(measured)})` : "Use measured"}
             </button>
           )}
         </footer>

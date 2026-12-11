@@ -93,12 +93,14 @@ export function Palette({ palette, onAdd, sheet, rail, labelled }: { palette: re
 
   if (rail) {
     return (
-      <nav aria-label="Component bar" className={`flex ${labelled ? "w-[4.75rem]" : "w-[3.4375rem]"} shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-e border-neutral-200 bg-white py-3`}>
+      // Labelled, the rail is taller than a 900px screen: it fades at the foot to say there is more,
+      // with room below the last part so it can scroll clear of the fade.
+      <nav aria-label="Component bar" data-fade={labelled ? "" : undefined} className={`flex ${labelled ? "w-[4.75rem] gap-1 pb-8 [mask-image:linear-gradient(to_bottom,#000_calc(100%-2rem),transparent)]" : "w-[3.4375rem] gap-1.5 pb-3"} shrink-0 flex-col items-center overflow-y-auto border-e border-neutral-200 bg-white pt-3`}>
         {groupedPalette(palette).map((g, gi) => (
-          <div key={g.id} role="group" aria-label={g.label} className={`flex flex-col items-center gap-1.5 ${gi ? "border-t border-neutral-200 pt-1.5" : ""}`}>
+          <div key={g.id} role="group" aria-label={g.label} className={`flex flex-col items-center ${labelled ? "gap-0.5" : "gap-1.5"} ${gi ? `border-t border-neutral-200 ${labelled ? "pt-1" : "pt-1.5"}` : ""}`}>
             {g.types.map((t) => labelled ? (
-              <button key={t} type="button" draggable onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)} onClick={() => onAdd(t)} className="group flex w-[4.25rem] flex-col items-center gap-1 rounded-lg px-0.5 py-1 text-[#14181f] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[#004add] active:scale-[0.97] motion-reduce:transition-none">
-                <span className={`grid size-9 place-items-center rounded-lg border border-neutral-200 transition-colors duration-150 group-hover:border-[#004add] ${TONE_CLASS[TYPE_TONE[t]]}`}><ComponentIcon type={t} size={18} /></span>
+              <button key={t} type="button" draggable onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, t)} onClick={() => onAdd(t)} className="group flex w-[4.25rem] flex-col items-center gap-0.5 rounded-lg px-0.5 py-0.5 text-[#14181f] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[#004add] active:scale-[0.97] motion-reduce:transition-none">
+                <span className={`grid size-8 place-items-center rounded-lg border border-neutral-200 transition-colors duration-150 group-hover:border-[#004add] ${TONE_CLASS[TYPE_TONE[t]]}`}><ComponentIcon type={t} size={18} /></span>
                 <span className="line-clamp-2 text-center text-[0.6875rem] font-medium leading-[1.15]">{TYPE_LABEL[t]}</span>
               </button>
             ) : (
