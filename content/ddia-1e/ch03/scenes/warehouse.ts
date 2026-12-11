@@ -20,6 +20,9 @@ export function warehouseMetrics(_slider: number): Metrics {
     "write.virtual": 0,
     "write.mat": 1,
     "write.cube": 1,
+    "ask.cell": 1, // one stored cell answers product 32 on 140101
+    "ask.total": 1, // one stored total answers all of 140101
+    "ask.raw": 1_000_000, // with no price dimension, the question scans the raw rows (example, as view.raw)
   };
 }
 
@@ -309,14 +312,45 @@ export const warehouse: SceneSpec = {
       tag: "recap",
       show: ["fact", "cube", "analyst"],
       camera: { focus: ["fact", "cube", "analyst"], phoneFocus: ["cube", "analyst"] },
-      links: { "an-cube": "cut" },
+      links: { "an-cube": "cut", "fact-cube": "off" },
       cells: { cube: { n: 25, text: CUBE_TEXT } },
-      flags: [{ at: "cube", text: "No price dimension", level: "warn" }, { at: "fact", text: "Raw rows can answer it", level: "warn" }],
+      flags: [{ at: "cube", text: "No price dimension", level: "bad" }, { at: "fact", text: "Raw rows can answer it", level: "warn" }],
       tags: { analyst: "items over $100?" },
+      chips: [{ id: "read", label: "Rows read (example)", metric: "ask.raw", format: "int", level: "warn" }],
+      whatIf: {
+        label: "Ask the cube",
+        base: "Items over $100",
+        options: [{
+          id: "cell",
+          label: "Product 32 on 140101",
+          note: "One stored cell holds the answer, 149.60: {ask.cell} cell read, no rows scanned.",
+          show: ["fact", "cube", "analyst"],
+          highlight: ["cube"],
+          links: { "an-cube": "active" },
+          flows: [{ link: "an-cube", op: "read", rate: "rps" }],
+          cells: { cube: { n: 25, text: CUBE_TEXT, lit: [0] } },
+          tags: { analyst: "product 32, 140101" },
+          chips: [{ id: "read", label: "Cells read", metric: "ask.cell", format: "int" }],
+          ref: SEC.CUBES,
+        }, {
+          id: "total",
+          label: "All products on 140101",
+          note: "The row's total is stored too, 40710.53: {ask.total} cell read instead of summing the day's sales.",
+          show: ["fact", "cube", "analyst"],
+          highlight: ["cube"],
+          links: { "an-cube": "active" },
+          flows: [{ link: "an-cube", op: "read", rate: "rps" }],
+          cells: { cube: { n: 25, text: CUBE_TEXT, lit: [4] } },
+          tags: { analyst: "all of 140101" },
+          chips: [{ id: "read", label: "Cells read", metric: "ask.total", format: "int" }],
+          ref: SEC.CUBES,
+        }],
+      },
       body: [
         "Price is not one of the cube's dimensions, so it cannot give the share of sales from items over $100.",
         "A grid of sums is less flexible than the raw data.",
         "So warehouses keep as much raw data as they can, and use cubes only to speed up certain queries.",
+        "Ask the cube: a stored cell or total answers at once, but price sends you back to the raw rows.",
       ],
       callout: { kind: "watch", text: "A cube answers only the questions its dimensions were chosen for." },
       changed: [{ sign: "~", text: "The question falls back to the raw fact table" }],
