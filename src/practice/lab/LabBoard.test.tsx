@@ -51,3 +51,12 @@ it("turns verdicts into requirement chips", () => {
   expect(chips.map((c) => [c.invariantId, c.status])).toEqual([["one-day", "pass"], ["reads-totals", "fail"]]);
   expect(labChips(problem).every((c) => c.status === "idle")).toBe(true);
 });
+
+// Neon labs review #2: the starting settings' own run is not the learner's answer, so it is not red.
+it("keeps chips neutral, with the live value, until the learner acts", () => {
+  const verdicts = [{ id: "one-day", label: "", passed: false, actual: "47.7 / 10" }, { id: "reads-totals", label: "", passed: true }];
+  const before = labChips(problem, verdicts, false);
+  expect(before.map((c) => c.status)).toEqual(["idle", "idle"]);
+  expect(before[0].actual).toBe("47.7 / 10");
+  expect(labChips(problem, verdicts, true).map((c) => c.status)).toEqual(["fail", "pass"]);
+});

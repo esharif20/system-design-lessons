@@ -8,6 +8,7 @@ import type { LsmSettings } from "@/src/contracts";
 import type { LsmConfig, LsmCounters, LsmEvent, LsmResult, LsmWorkload, Lookup, ProbeStep, RunShape } from "@/src/labs/lsm";
 import { toConfig } from "@/src/labs/lsmGrade";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { ZIPF_GLOSS } from "./CacheLab";
 import { Choice, Tile, Toggle, usePrevious, ValueStepper } from "./controls";
 import { useLsmRun, type LsmRun } from "./useLsmRun";
 
@@ -90,7 +91,8 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
           ) : (
             <p className="t-ui text-muted">Running the workload…</p>
           )}
-          {run && (played || run.config.engine === "btree") && state.status !== "dead" && <Counters k={run.result.counters} nums={nums!} before={before} engine={run.config.engine} />}
+          {/* The cards keep their place while a run replays, so the panel does not jump when it ends. */}
+          {state.status !== "dead" && state.status !== "error" && (run && (played || run.config.engine === "btree") ? <Counters k={run.result.counters} nums={nums} before={before} engine={run.config.engine} /> : <Counters k={null} nums={null} before={null} engine={config.engine} />)}
         </div>
       </div>
     </section>
@@ -113,7 +115,7 @@ function Workload({ w }: { w: LsmWorkload }) {
       <dt>Reads</dt>
       <dd className="text-ink">{pct(1 - w.writeShare)}{w.absentShare ? `, ${pct(w.absentShare)} for keys never written` : ""}</dd>
       <dt>Keys</dt>
-      <dd className="text-ink">{nf.format(w.keyspace)}, {w.skew ? `Zipf skew ${w.skew}` : "all equally likely"}</dd>
+      <dd className="text-ink">{nf.format(w.keyspace)}, {w.skew ? `Zipf skew ${w.skew}: ${ZIPF_GLOSS}` : "all equally likely"}</dd>
     </dl>
   );
 }
@@ -389,8 +391,9 @@ const Bar = ({ width, className, label }: { width: number; className: string; la
 
 const numsOf = (k: LsmCounters): Record<string, number> => ({ wa: k.writeAmp, ra: k.readAmp, aa: k.absentReadAmp, sa: k.spaceAmp, runs: k.runs, debt: k.debtBytes, fp: k.fpRate, mem: k.bloomBytes });
 
-function Counters({ k, nums, before, engine }: { k: LsmCounters; nums: Record<string, number>; before: Record<string, number> | null; engine: LsmConfig["engine"] }) {
-  const t = (id: string, label: string, hint: string, format: (v: number) => string) => <Tile key={id} label={label} hint={hint} value={format(nums[id])} now={nums[id]} before={before?.[id]} format={format} />;
+// Without counts (a run still replaying) each card shows "…" in its place.
+function Counters({ k, nums, before, engine }: { k: LsmCounters | null; nums: Record<string, number> | null; before: Record<string, number> | null; engine: LsmConfig["engine"] }) {
+  const t = (id: string, label: string, hint: string, format: (v: number) => string) => <Tile key={id} label={label} hint={hint} value={nums ? format(nums[id]) : "…"} now={nums?.[id]} before={nums ? before?.[id] : undefined} format={format} />;
   const times = (v: number) => `${x2(v)}×`;
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -400,7 +403,7 @@ function Counters({ k, nums, before, engine }: { k: LsmCounters; nums: Record<st
       {t("sa", "Space used", "Disk taken for each byte of live data.", times)}
       {engine === "lsm" && t("runs", "SSTables now", "Places a get may have to look.", (v) => nf.format(v))}
       {engine === "lsm" && t("debt", "Compaction waiting", "Merges due but not yet done.", bytes)}
-      {engine === "lsm" && t("fp", "False maybes", k.bloomChecks ? "Filters that said maybe for a key not there." : "No filters, so every SSTable in range is read.", (v) => (k.bloomChecks ? `${(v * 100).toFixed(1)}%` : "none"))}
+      {engine === "lsm" && t("fp", "False maybes", !k || k.bloomChecks ? "Filters that said maybe for a key not there." : "No filters, so every SSTable in range is read.", (v) => (k?.bloomChecks ? `${(v * 100).toFixed(1)}%` : "none"))}
       {engine === "lsm" && t("mem", "Filter memory", "RAM the bloom filters take.", bytes)}
     </dl>
   );

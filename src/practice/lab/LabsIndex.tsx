@@ -113,7 +113,7 @@ function CacheSection({ solved, mark }: { solved: string[]; mark: (id: string) =
       </div>
       <Tabs label="Cache lab" tabs={[{ id: FREE, title: "Free play" }, ...CACHE_CHALLENGES]} current={tab} solved={solved} onPick={(id) => { setTab(id); setDone(null); }} />
       {challenge && <Brief brief={challenge.brief} done={done} />}
-      <CacheLab key={tab} traffic={challenge?.traffic ?? FREE_TRAFFIC} initial={challenge?.initial} onRun={onRun} title={challenge ? challenge.title : "Free play"} />
+      <CacheLab key={tab} traffic={challenge?.traffic ?? FREE_TRAFFIC} target={challenge?.target} initial={challenge?.initial} onRun={onRun} title={challenge ? challenge.title : "Free play"} />
     </section>
   );
 }

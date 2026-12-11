@@ -44,7 +44,13 @@ export function lsmTags(p: LabProblem, chosen: LsmSettings = {}): Tag[] {
 }
 
 export function checkLsm(checks: LabCheck[], k: LsmCounters): LabVerdict[] {
-  return checks.map((c) => ({ id: c.id, label: c.label, passed: !c.metric || c.max === undefined || k[c.metric] <= c.max }));
+  const n = (v: number) => String(+v.toPrecision(3));
+  return checks.map((c) => ({
+    id: c.id,
+    label: c.label,
+    passed: !c.metric || c.max === undefined || k[c.metric] <= c.max,
+    ...(c.metric && c.max !== undefined && { actual: `${n(k[c.metric])} / ${n(c.max)}` }),
+  }));
 }
 
 export function classifyLsm(p: Pick<Problem, "lab" | "approaches" | "wrong">, chosen: LsmSettings): { tags: Tag[]; match: Match } {

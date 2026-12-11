@@ -30,7 +30,8 @@ const workload: LsmWorkload = { ops: 20_000, writeShare: 0.5, deleteShare: 0, ab
 it("runs the engine, draws the levels and counters, and reruns when a setting changes", async () => {
   const onRun = vi.fn();
   render(<LsmLab workload={workload} start={{ memtableKeys: 500, bitsPerKey: 0 }} controls={["bitsPerKey", "compaction"]} onRun={onRun} />);
-  await screen.findByText("Write amplification", undefined, { timeout: 3000 });
+  // The cards stand from the start; this hint is the counted run's, so the replay has ended.
+  await screen.findByText("No filters, so every SSTable in range is read.", undefined, { timeout: 3000 });
   expect(screen.getByText(/^L0$/)).toBeTruthy();
   expect(screen.getByText(/^L1$/)).toBeTruthy();
   expect(screen.queryByRole("combobox")).toBeNull();
@@ -57,7 +58,7 @@ it("shows a B-tree as counted pages, with no levels to draw", async () => {
 
 it("does not rerun when the parent passes an equal workload again", async () => {
   const { rerender } = render(<LsmLab workload={{ ...workload }} start={{}} controls={["bitsPerKey"]} />);
-  await screen.findByText("Write amplification", undefined, { timeout: 3000 });
+  await screen.findByText(/^L0$/, undefined, { timeout: 3000 }); // the run has landed and replayed
   const before = sent.length;
   rerender(<LsmLab workload={{ ...workload }} start={{}} controls={["bitsPerKey"]} />);
   await new Promise((r) => setTimeout(r, 300));
