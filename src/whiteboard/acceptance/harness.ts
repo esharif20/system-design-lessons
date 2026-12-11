@@ -144,7 +144,7 @@ const bindingEnd = (s: Scene, canon: (id: string) => string, a: El, end: "start"
 };
 
 // Whether a learner who meant `intended` would tap this card.
-export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, canonFor: (s: Scene) => (id: string) => string): boolean {
+export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph, ignore: ReadonlySet<string>, canonFor: (s: Scene) => (id: string) => string, copies: ReadonlySet<string> = new Set()): boolean {
   const s = scene(els);
   const canon = canonFor(s);
   const node = new Map(intended.nodes.map((n) => [n.id, n]));
@@ -155,6 +155,11 @@ export function judge(sug: Suggestion, els: readonly El[], intended: DesignGraph
   if (touched.some((id) => ignore.has(id))) return false;
   switch (sug.kind) {
     case "node":
+      // Copies stand for one node: whichever the reader picks is right, a second one is not.
+      if (copies.has(sug.elementId) || [...copies].some((c) => canon(c) === sug.elementId)) {
+        const group = s.live.filter((e) => e.id !== sug.elementId && e.type !== "arrow" && (copies.has(e.id) || [...copies].some((c) => canon(c) === e.id)) && canon(e.id) === canon(sug.elementId));
+        if (group.some((e) => isComponent(e))) return false;
+      }
       return node.get(canon(sug.elementId))?.type === sug.type;
     case "params": {
       const n = node.get(canon(sug.elementId));
@@ -207,7 +212,7 @@ export function acceptByIntent(elements: readonly El[], intended: DesignGraph, i
     if (!fresh.length) break;
     for (const x of fresh) {
       seen.add(keyOf(x));
-      const right = judge(x, cur, intended, ignore, (sc) => canonOf(sc, same));
+      const right = judge(x, cur, intended, ignore, (sc) => canonOf(sc, same), new Set(same.keys()));
       judged.push({ suggestion: x, right, round });
       if (right) cur = accept(cur, [x]);
     }
@@ -292,6 +297,12 @@ export type Row = {
   unstated: string[]; // capacity the intent has and the drawing never states: reported, not expected
 };
 
+// Drawings whose intent the simulator cannot express (decided with the Lead, GH-98): reported at
+// graph→sim and left out of the tempting count, never "fixed" in the reader or the corpus.
+export const MODEL_LIMITS: Record<string, string> = {
+  "cache-goes-down-tempting": "the model can't express this: every cache instance restarting at once",
+};
+
 export type Scenarios = (id: string) => { testCases: TestCase[]; ops: Op[] };
 
 export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolean } = {}): Row {
@@ -363,7 +374,10 @@ export function evaluate(d: Drawing, scenarios: Scenarios, opts: { real?: boolea
   let actual: Verdict[] = [];
   let stage: Row["stage"] = "none";
   let note = "";
-  if (intended.warnings.length) {
+  if (MODEL_LIMITS[d.id]) {
+    stage = "graph→sim";
+    note = MODEL_LIMITS[d.id];
+  } else if (intended.warnings.length) {
     stage = "graph→sim";
     note = `the model can't express the intent: ${intended.warnings[0]}`;
   }
