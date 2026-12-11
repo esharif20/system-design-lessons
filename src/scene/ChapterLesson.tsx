@@ -464,14 +464,12 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 </ul>
               </div>
             )}
-            {/* A lesson step's book passage opens in full on its first stage step; the steps after it
-                that share the passage fold it away, so it is never read twice in a row. */}
+            {/* A lesson step's book passage shows in full on its first stage step only (owner, 11 Dec 2026). */}
             {i > 0 && items[i - 1].lesson.id === item.lesson.id ? (
-              <details className="scn-book" key={`book-${item.key}`}>
-                <summary className="scn-book-label">From the book <span className="scn-book-same">same passage</span></summary>
-                {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
-                <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
-              </details>
+              // Shown once: the steps after it only say where in the book they come from.
+              <p className="scn-book scn-book-again" key={`book-${item.key}`}>
+                <span className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</span>
+              </p>
             ) : (
               <div className="scn-book">
                 <span className="scn-book-label">From the book</span>
