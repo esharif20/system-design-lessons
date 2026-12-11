@@ -129,11 +129,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4). A timeline lane for 1968: an IMS record tree, each record with exactly one parent. It looks just like the JSON tree from step 2.4.
 
-**Text.** The **hierarchical model** of IBM's IMS stored every record inside one parent, as a tree. Like document databases, it handled one-to-many well, made many-to-many hard and had no joins. Developers either duplicated data or resolved references by hand.
+**Text.** IBM's IMS stored every record inside one parent, as a tree: the **hierarchical model**. Like your profile documents, it handled one-to-many well but made many-to-many hard, with no joins. Developers copied data or resolved references by hand.
 
-**Key idea.** Document databases face the same many-to-many problem as the 1960s and 1970s.
+**Key idea.** Document databases met the same many-to-many problem that IMS met in the 1960s and 1970s.
 
-**Book example.** IBM first sold IMS (Information Management System) in 1968. It began as an inventory system for the Apollo space programme. It was the most popular business database of the 1970s and, as of the book's 2017 text, still ran on IBM mainframes. Its trees of nested records strongly resemble JSON. The two leading fixes for its limits were the relational model and the network model. Their argument, the "great debate", ran through most of the 1970s, and the relational model won.
+**Book example.** IBM first sold IMS in 1968, and it began as an inventory system for the Apollo space programme. It was the most popular business database of the 1970s, and as of the book's 2017 text still ran on IBM mainframes. Two fixes competed, the relational and network models, in a "great debate" through most of the 1970s.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
@@ -141,11 +141,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4). The network-model lane: records with several parents, joined by pointer links. A cursor hops from a root along one chain to reach a record. Then a new feature needs data that no existing path reaches. Adding a path means rewriting the handwritten query code.
 
-**Text.** The **network model** let a record have several parents, so many-to-one and many-to-many could be stored. But links were stored pointers, and the only way to reach a record was to walk an **access path** from a root. Programmers had to hold every path in their heads.
+**Text.** The **network model** let a record have several parents, so many-to-many could be stored. But links were stored pointers, and reaching a record meant walking an **access path** from a root. Programmers had to hold every path in their heads.
 
 **Key idea.** Hand-chosen access paths are fast on old hardware, but they make queries and schema changes brittle.
 
-**Book example.** A committee, the Conference on Data Systems Languages (CODASYL), standardised the network model, and several vendors built it. In the book's example, one "Greater Seattle Area" record is linked from every user living there. The simplest access path is like walking a linked list. Queries moved a cursor through record lists, and committee members likened it to steering through an n-dimensional space. Choosing paths by hand made good use of 1970s tape drives, whose seeks were very slow. The cost was complex, rigid code: with no path to the data you wanted, you had to rewrite handwritten query code, so the data model was hard to change.
+**Book example.** A committee, the Conference on Data Systems Languages (CODASYL), standardised the network model. In the book's example, one "Greater Seattle Area" record is linked from every user who lives there, and queries moved a cursor through record lists. Hand-picked paths made good use of slow 1970s tape drives, but the code was complex and the data model hard to change.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
@@ -153,11 +153,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4). The relational lane: plain tables, and a **query optimiser** box that draws the route to the data. A new index is added and only the optimiser's route moves. The query text stays the same.
 
-**Text.** A relational table is just a set of rows. You can read any rows matching any condition, look one up by key, or insert anywhere, with no nested structure or paths to follow. The optimiser picks the access path automatically, so new indexes speed up old queries without changing them.
+**Text.** A relational table is just a set of rows, with no nesting and no paths to follow. The **query optimiser** picks the access path for you, so a new index speeds up old queries without changing them.
 
-**Key idea.** One optimiser, written once, serves every application on the database. Over time, that general approach outperforms access paths coded by hand.
+**Key idea.** One optimiser, written once, serves every application on the database, and in the long run it beats access paths coded by hand.
 
-**Book example.** The optimiser settles the order in which a query's parts run and the indexes it uses. That is the old access path, but chosen by the database, not the developer. Optimisers took years of research to build, yet once built they serve every app. A footnote adds that foreign-key constraints are optional in the relational model, and that relational joins happen when you query, whereas in CODASYL the join was effectively made when you inserted.
+**Book example.** The optimiser decides the order in which a query's parts run and which indexes to use. Optimisers took years of research to build. A footnote adds that relational joins happen when you query, whereas in CODASYL the join was in effect made when you inserted.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
@@ -165,11 +165,11 @@ Product versions and "today" mean the book's 2017 text, not now.
 
 **Scene.** `history` (S4), last frame. The document lane slides back next to IMS for nested data. For references it lines up with the relational lane: both store an ID and resolve it when reading.
 
-**Text.** Document databases went back to the hierarchy in one way: nested one-to-many data lives inside its parent. For many-to-one and many-to-many, though, they work like relational databases. The related item is named by a unique ID and looked up at read time.
+**Text.** Your profile documents went back to the tree for one thing: nested one-to-many data lives inside its parent. For many-to-one and many-to-many they work like relational databases, naming the related item by an ID and looking it up at read time.
 
-**Key idea.** For references, a foreign key and a document reference are the same idea, resolved by a join or a follow-up query.
+**Key idea.** A foreign key and a document reference are the same idea, resolved by a join or a follow-up query.
 
-**Book example.** The relational model calls the identifier a foreign key, and the document model calls it a document reference. Either way it is resolved when data is read. As of the book's 2017 text, document databases had not gone down CODASYL's road of stored pointer paths.
+**Book example.** As of the book's 2017 text, document databases had not followed CODASYL into stored pointer paths.
 
 **Ref.** DDIA 1e, ch. 2, Are Document Databases Repeating History?
 
