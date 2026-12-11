@@ -543,6 +543,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
                   rows={view.rows?.[e.id]}
                   scan={view.scan?.[e.id]}
                   cells={view.cells?.[e.id]}
+                  fleet={view.fleet?.[e.id]}
                   staticFill={reduced}
                 />
                 </g>

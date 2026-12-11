@@ -1,54 +1,105 @@
-// A fleet of 10,000 disks as 10,000 dots on one slab, so one dead disk a day reads as 1 in 10,000.
-// Each dot of red is one more day; the counter on the front says which day. Under reduced motion it
-// rests on day 1.
+// A disk fleet as a rack of drive bays. Up to 100 bays are drawn; a bigger fleet puts several disks
+// behind each bay. A clock ticks in days, weeks, months or years (whichever shows a death within a
+// few ticks); each death lights a bay's LED red, then the drive is pulled and a fresh one slotted in.
+// The numbers are the model's (disks / MTTF); the bays and the order they die in are ours. Under
+// reduced motion the rack rests on the first tick that has a death.
 import { pathOf, project, tile } from "../iso";
 import { BAD, INK, type Faces } from "../tones";
+import type { FleetView } from "../types";
 import { Block, Footprint } from "./block";
 
-const SIDE = 100; // 100 × 100 disks
-const DAYS = 30; // one month, then the loop starts again
-const DAY_S = 0.7;
-// Fixed pseudo-random cells, so the fleet looks the same on every render.
-export const deadDisks: [number, number][] = Array.from({ length: DAYS }, (_, d) => [(d * 37 + 61) % SIDE, (d * 59 + 23) % SIDE]);
+export const MAX_BAYS = 100;
+export const TICKS = 12; // ticks per loop
+const TICK_S = 0.8;
+const OK_LED = "#16a34a";
+const UNITS: { days: number; name: string }[] = [
+  { days: 1, name: "Day" },
+  { days: 7, name: "Week" },
+  { days: 30, name: "Month" },
+  { days: 365, name: "Year" },
+];
 
-export function FleetGrid({ x, y, w, d, h, faces, still }: { x: number; y: number; w: number; d: number; h: number; faces: Faces; still: boolean }) {
-  const pad = 0.2;
-  const dx = (w - pad * 2) / SIDE, dy = (d - pad * 2) / SIDE;
-  const at = (i: number, j: number) => project(x + pad + (i + 0.5) * dx, y + pad + (j + 0.5) * dy, h);
-  // One path per row, dashed into SIDE round dots: 10,000 dots in 100 elements.
-  const rows = Array.from({ length: SIDE }, (_, j) => {
-    const [ax, ay] = at(0, j), [bx, by] = at(SIDE - 1, j);
-    const gap = Math.hypot(bx - ax, by - ay) / (SIDE - 1);
-    return { d: `M${ax.toFixed(2)} ${ay.toFixed(2)}L${bx.toFixed(2)} ${by.toFixed(2)}`, dash: `0 ${gap.toFixed(4)}` };
-  });
-  const [lx, ly] = project(x + w / 2, y + d, h / 2);
-  const shown = still ? deadDisks.slice(0, 1) : deadDisks;
-  const times = (k: number) => ({ values: "0;1", keyTimes: `0;${(k / DAYS).toFixed(4)}`, dur: `${DAYS * DAY_S}s`, calcMode: "discrete" as const, repeatCount: "indefinite" });
+export type FleetClock = {
+  bays: number;
+  perBay: number; // disks behind each bay
+  unit: string;
+  perTick: number; // expected deaths per tick
+  deaths: number[]; // deaths in tick t (t = 0..TICKS-1), whole numbers whose running sum tracks perTick
+  dead: number[][]; // bays lit red in tick t
+};
+
+// The smallest unit in which a death shows up within a few ticks.
+export function fleetClock({ disks, perDay }: FleetView): FleetClock {
+  const n = Math.max(1, Math.round(disks));
+  const bays = Math.min(MAX_BAYS, n);
+  const unit = UNITS.find((u) => perDay * u.days >= 0.25) ?? UNITS[UNITS.length - 1];
+  const perTick = perDay * unit.days;
+  const deaths = Array.from({ length: TICKS }, (_, t) => Math.floor(perTick * (t + 1)) - Math.floor(perTick * t));
+  // Bays die in a fixed scattered order (a stride coprime with the bay count), so no bay dies twice
+  // within one loop while fewer deaths than bays are drawn.
+  const stride = [37, 41, 43, 47, 53].find((p) => bays % p !== 0) ?? 1;
+  let k = 0;
+  const dead = deaths.map((d) => Array.from({ length: Math.min(d, 12) }, () => ((k++) * stride + 7) % bays));
+  return { bays, perBay: n / bays, unit: unit.name, perTick, deaths, dead };
+}
+
+const fmt = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+
+export function FleetGrid({ x, y, w, d, h, faces, still, fleet }: { x: number; y: number; w: number; d: number; h: number; faces: Faces; still: boolean; fleet?: FleetView }) {
+  const clock = fleetClock(fleet ?? { disks: 10_000, perDay: 10_000 / (30 * 365) });
+  const cols = Math.min(10, clock.bays), rows = Math.ceil(clock.bays / cols);
+  const pad = 0.25, base = Math.min(0.3, h / 3);
+  const cw = (w - pad * 2) / cols, cd = (d - pad * 2) / Math.max(rows, 1);
+  const bw = cw * 0.72, bd = cd * 0.72, bh = Math.min(0.35, h / 3);
+  // The first tick with a death, for reduced motion.
+  const restAt = Math.max(0, clock.deaths.findIndex((n) => n > 0));
+  const dur = `${TICKS * TICK_S}s`;
+  const keyTimes = Array.from({ length: TICKS }, (_, t) => (t / TICKS).toFixed(4)).join(";");
+  // A bay's state each tick: 0 fine, 1 dead (LED red), 2 pulled (the slot empty, then refilled).
+  const state = Array.from({ length: clock.bays }, () => Array<number>(TICKS).fill(0));
+  clock.dead.forEach((list, t) => list.forEach((b) => {
+    state[b][t] = 1;
+    if (t + 1 < TICKS) state[b][t + 1] = 2;
+  }));
+  const at = still ? restAt : -1;
+  let total = 0;
+  const sofar = clock.deaths.map((n) => (total += n));
+  const [lx, ly] = project(x + w / 2, y + d, base / 2);
   return (
-    <g>
+    <g data-fleet={clock.bays} data-unit={clock.unit}>
       <Footprint x={x} y={y} w={w} d={d} faces={faces} />
-      <Block x={x} y={y} w={w} d={d} h={h} faces={faces} chamfer={0.1} />
-      <path d={pathOf(tile(x + pad, y + pad, w - pad * 2, d - pad * 2, 0, h))} fill="#fff" />
-      {rows.map((r, j) => <path key={j} d={r.d} stroke={INK} strokeOpacity={0.4} strokeWidth={1.1} strokeLinecap="round" strokeDasharray={r.dash} />)}
-      {shown.map(([i, j], k) => {
-        const [cx, cy] = at(i, j);
+      <Block x={x} y={y} w={w} d={d} h={base} faces={faces} chamfer={0.06} />
+      {Array.from({ length: clock.bays }, (_, b) => {
+        const i = b % cols, j = Math.floor(b / cols);
+        const bx = x + pad + i * cw + (cw - bw) / 2, by = y + pad + j * cd + (cd - bd) / 2;
+        const s = state[b];
+        const anim = !still && s.some((v) => v > 0);
+        const rest = at >= 0 ? s[at] : 0;
+        const [ex, ey] = project(bx + bw * 0.5, by + bd * 0.85, base + bh);
         return (
-          <g key={k} data-dead={k + 1}>
-            {!still && k > 0 && <animate attributeName="opacity" {...times(k)} />}
-            <circle cx={cx} cy={cy} r={2.6} fill={BAD} />
-            {/* The ring marks today's disk only. */}
-            <circle cx={cx} cy={cy} r={6} fill="none" stroke={BAD} strokeWidth={1.5} opacity={still ? 1 : 0}>
-              {!still && <animate attributeName="opacity" values={k === 0 ? "1;0" : "0;1;0"} keyTimes={k === 0 ? `0;${(1 / DAYS).toFixed(4)}` : `0;${(k / DAYS).toFixed(4)};${Math.min(1, (k + 1) / DAYS).toFixed(4)}`} dur={`${DAYS * DAY_S}s`} calcMode="discrete" repeatCount="indefinite" />}
+          <g key={b} data-bay={b} opacity={rest === 2 ? 0.15 : 1}>
+            {anim && <animate attributeName="opacity" values={s.map((v) => (v === 2 ? 0.15 : 1)).join(";")} keyTimes={keyTimes} dur={dur} calcMode="discrete" repeatCount="indefinite" />}
+            <Block x={bx} y={by} w={bw} d={bd} h={bh} z0={base} faces={faces} chamfer={0.03} />
+            {/* A dead drive's top glows red, so one death reads even among 100 bays. */}
+            <path d={pathOf(tile(bx, by, bw, bd, 0, base + bh))} fill={BAD} opacity={rest === 1 ? 0.75 : 0}>
+              {anim && <animate attributeName="opacity" values={s.map((v) => (v === 1 ? 0.75 : 0)).join(";")} keyTimes={keyTimes} dur={dur} calcMode="discrete" repeatCount="indefinite" />}
+            </path>
+            <circle cx={ex} cy={ey} r={2.4} fill={rest === 1 ? BAD : OK_LED} data-led={rest === 1 ? "dead" : "ok"}>
+              {anim && <animate attributeName="fill" values={s.map((v) => (v === 1 ? BAD : OK_LED)).join(";")} keyTimes={keyTimes} dur={dur} calcMode="discrete" repeatCount="indefinite" />}
             </circle>
           </g>
         );
       })}
-      {shown.map((_, k) => (
-        <text key={k} x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize={15} fontWeight={600} fill={INK} opacity={still || k === 0 ? 1 : 0}>
-          Day {k + 1}
-          {!still && <animate attributeName="opacity" values={k === 0 ? "1;0" : "0;1;0"} keyTimes={k === 0 ? `0;${(1 / DAYS).toFixed(4)}` : `0;${(k / DAYS).toFixed(4)};${Math.min(1, (k + 1) / DAYS).toFixed(4)}`} dur={`${DAYS * DAY_S}s`} calcMode="discrete" repeatCount="indefinite" />}
-        </text>
-      ))}
+      {clock.deaths.map((n, t) => {
+        if (still && t !== restAt) return null;
+        const vis = (k: number) => (k === t ? 1 : 0);
+        return (
+          <text key={t} x={lx} y={ly + 36} textAnchor="middle" fontSize={13} fontWeight={600} fill={n > 0 ? BAD : INK} opacity={still || t === 0 ? 1 : 0} data-tick={t}>
+            {clock.unit} {t + 1}: {n > 0 ? `${fmt.format(n)} ${n === 1 ? "disk dies" : "disks die"}` : "no deaths"} · {fmt.format(sofar[t])} so far
+            {!still && <animate attributeName="opacity" values={Array.from({ length: TICKS }, (_, k) => vis(k)).join(";")} keyTimes={keyTimes} dur={dur} calcMode="discrete" repeatCount="indefinite" />}
+          </text>
+        );
+      })}
     </g>
   );
 }

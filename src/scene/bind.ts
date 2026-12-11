@@ -18,7 +18,19 @@ export function format(n: number, f: Format): string {
     case "ms": return !Number.isFinite(n) ? "unbounded" : n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n >= 10 ? int.format(n) : n.toFixed(1)} ms`;
     case "ratio": return `${int.format(n)} to 1`;
     case "x": return `×${int.format(n)}`;
+    case "days": return duration(n);
   }
+}
+
+// A span given in days, in the unit a person would say it in: "2.6 hours", "3 days", "2.7 years".
+function duration(days: number): string {
+  if (!Number.isFinite(days)) return "never";
+  const one = (n: number, unit: string) => `${n >= 10 ? int.format(n) : (Math.round(n * 10) / 10).toString()} ${unit}${Math.round(n * 10) / 10 === 1 ? "" : "s"}`;
+  if (days < 1 / 24) return one(days * 24 * 60, "minute");
+  if (days < 1) return one(days * 24, "hour");
+  if (days < 60) return one(days, "day");
+  if (days < 730) return one(days / 30, "month");
+  return one(days / 365, "year");
 }
 
 export const levelOf = (util: number): Level => (util >= 1 ? "bad" : util >= 0.7 ? "warn" : "ok");
@@ -67,6 +79,7 @@ export function bindView(v: ViewSpec, m: Metrics): View {
     ...(v.rows ? { rows: v.rows } : {}),
     ...(v.scan ? { scan: v.scan } : {}),
     ...(v.cells ? { cells: v.cells } : {}),
+    ...(v.fleet ? { fleet: Object.fromEntries(Object.entries(v.fleet).map(([id, f]) => [id, { disks: need(m, f.disks), perDay: need(m, f.perDay) }])) } : {}),
     ...(v.linkTags ? { linkTags: Object.fromEntries(Object.entries(v.linkTags).map(([id, t]) => [id, fill(t, m)])) } : {}),
   };
 }

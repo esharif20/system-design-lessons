@@ -28,7 +28,7 @@ import { Scene } from "./Scene";
 import { TimeBars } from "./TimeBars";
 import { legendOps } from "./legend";
 import { OP_COLOUR, OP_LABEL } from "./tones";
-import type { Chip, Op, StepState } from "./types";
+import type { Chip, Op, SliderSpec, StepState } from "./types";
 import { useMoreBelow } from "./useMoreBelow";
 import "./scene.css";
 
@@ -165,7 +165,9 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   const isPhone = useMedia("(max-width: 639px)");
   const isWide = useMedia("(min-width: 1024px)");
   const [i, setI] = useState(() => Math.max(0, items.findIndex((x) => x.key === startAt)));
-  const [sliders, setSliders] = useState<number[]>(() => outline.blocks.map((b) => b.slider ?? 1));
+  // One value per slider, keyed "<block>:<control id>": a block may hold steps with different sliders.
+  const [sliders, setSliders] = useState<Record<string, number>>({});
+  const sliderOf = (bi: number, c?: SliderSpec): number => (c ? sliders[`${bi}:${c.id}`] ?? c.start ?? outline.blocks[bi].slider ?? 1 : outline.blocks[bi].base ?? 1);
   const [paused, setPaused] = useState(false);
   const [replay, setReplay] = useState(0);
   const speed = useSyncExternalStore<Speed>(subscribeSpeed, readSpeed, () => 1);
@@ -178,10 +180,11 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
 
   // Bound steps per block. Steps without the slider show the plain load (slider at 1).
   const bound = useMemo(() => outline.blocks.map((b, bi) => {
-    const plain = b.metrics(b.base ?? 1), slid = b.metrics(sliders[bi]), series = b.series?.() ?? {};
+    const series = b.series?.() ?? {};
     const out: StepState[] = [];
-    b.scene.steps.forEach((s, k) => out.push(bindStep(s, s.control ? slid : plain, out[k - 1], series)));
+    b.scene.steps.forEach((s, k) => out.push(bindStep(s, b.metrics(sliderOf(bi, s.control)), out[k - 1], series)));
     return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [outline, sliders]);
 
   const item = items[i];
@@ -373,7 +376,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
           <div className="scn-stagebox">{stage}</div>
           {/* Phones keep the stage sticky over the page, so there the control sits in the panel, by the slider. */}
           {!isPhone && whatIf}
-          {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(block.scene.steps[item.scene.step].control ? sliders[item.scene.block] : block.base ?? 1)} />}
+          {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(sliderOf(item.scene.block, block.scene.steps[item.scene.step].control))} />}
           {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
@@ -434,14 +437,14 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
             {isPhone && whatIf}
             {control && (
               <div className="scn-control">
-                <span className="scn-control-label">{control.label}: <span className="num">{format(sliders[bi], "int")}</span></span>
+                <span className="scn-control-label">{control.label}: <span className="num">{format(sliderOf(bi, control), "int")}</span></span>
                 <ElasticSlider
                   startingValue={0}
                   maxValue={1000}
                   isStepped
                   stepSize={1}
-                  value={Math.round(sliderPosition(control, sliders[bi]) * 1000)}
-                  onChange={(v) => setSliders((s) => s.map((x, k) => (k === bi ? sliderValue(control, v / 1000) : x)))}
+                  value={Math.round(sliderPosition(control, sliderOf(bi, control)) * 1000)}
+                  onChange={(v) => setSliders((s) => ({ ...s, [`${bi}:${control.id}`]: sliderValue(control, v / 1000) }))}
                   valuePosition="none"
                   ariaLabel={control.label}
                   formatValue={(v) => `${format(sliderValue(control, v / 1000), "int")} ${control.unit ?? ""}`.trim()}
