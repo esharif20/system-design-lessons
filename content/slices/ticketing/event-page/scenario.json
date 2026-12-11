@@ -751,6 +751,43 @@
   },
   "pairs": [
     {
+      "id": "waiting-room",
+      "a": {
+        "title": "Let every hold attempt through to the database",
+        "md": "Every buyer's hold goes straight to the service and the seats table. Nothing to build and nobody waits, as long as the one primary can commit every attempt."
+      },
+      "b": {
+        "title": "A waiting room admits 1,000 holds a second",
+        "md": "Buyers queue at the edge and are let through at a rate the primary commits comfortably. The rest wait their turn instead of piling onto the database; the room is one more thing to run."
+      },
+      "flipFact": "f_retry",
+      "flipMd": "B pays off once hold attempts outrun what one primary commits, about 4,000 a second in this cell (8 connections at 2 ms each). Below that, letting everyone through is cheaper and nobody waits. The attempt rate comes from the crowd and how often each buyer retries.",
+      "patch": [
+        {
+          "op": "add",
+          "nodeType": "rate_limiter",
+          "between": [
+            "client",
+            "load_balancer"
+          ],
+          "ops": [
+            "hold_seat"
+          ],
+          "profile": "redis_token_bucket",
+          "params": {
+            "rps": 1000
+          }
+        }
+      ],
+      "sweep": {
+        "op": "hold_seat",
+        "from": 500,
+        "to": 25000,
+        "steps": 8,
+        "unit": "hold attempts a second"
+      }
+    },
+    {
       "id": "seat-map",
       "a": {
         "title": "Seat map read live from a cache",
