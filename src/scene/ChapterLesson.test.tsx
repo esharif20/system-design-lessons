@@ -136,3 +136,18 @@ describe("holding an arrow key (owner report, 11 Dec 2026)", () => {
     }
   });
 });
+
+describe("the book passage (owner report, 11 Dec 2026)", () => {
+  it("shows in full on the first step of a lesson step and folds on the next steps that share it", () => {
+    const k = items.findIndex((x, j) => j > 0 && x.lesson.id === items[j - 1].lesson.id);
+    expect(k).toBeGreaterThan(0);
+    mount(items[k - 1].key);
+    expect(document.querySelector("details.scn-book")).toBeNull();
+    expect(document.querySelector("div.scn-book")).not.toBeNull();
+    cleanup();
+    mount(items[k].key);
+    const folded = document.querySelector("details.scn-book") as HTMLDetailsElement;
+    expect(folded).not.toBeNull();
+    expect(folded.open).toBe(false);
+  });
+});

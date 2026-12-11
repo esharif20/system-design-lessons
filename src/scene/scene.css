@@ -799,3 +799,6 @@
 .scn-showing-base { font-size: var(--t-caption); color: var(--muted); }
 .scn-step-text[data-dimmed], .scn-callout[data-dimmed], .scn-changed[data-dimmed] { opacity: 0.5; transition: opacity 200ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .scn-showing { animation: none; } }
+/* A book passage already shown on the step before: folded, one line, opens on demand. */
+details.scn-book > summary.scn-book-label { display: list-item; cursor: pointer; margin-bottom: 0; }
+details.scn-book[open] > summary.scn-book-label { margin-bottom: 4px; }
