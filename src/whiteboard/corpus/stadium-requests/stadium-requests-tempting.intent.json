@@ -1,0 +1,95 @@
+{
+  "scenario": "slice.ride-hailing.stadium-requests",
+  "style": "tempting",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "e4CkAPxYQH_nPiLd9lFar",
+      "type": "client",
+      "label": "Riders",
+      "params": {}
+    },
+    {
+      "elementId": "0zOry71Ucahk9xvFD-YRx",
+      "type": "api_gateway",
+      "label": "API gateway",
+      "params": {}
+    },
+    {
+      "elementId": "_RXTSbwTKJtacNsg8Tn8C",
+      "type": "app_server",
+      "label": "Ride service",
+      "params": {
+        "instances": 16
+      }
+    },
+    {
+      "elementId": "lmZdDqI1WrVvdoQ93ZNKh",
+      "type": "cache",
+      "label": "Status cache",
+      "params": {}
+    },
+    {
+      "elementId": "-IAUlSPfBzFrkLRslLmNv",
+      "type": "database",
+      "label": "Rides DB",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "e4CkAPxYQH_nPiLd9lFar",
+      "to": "0zOry71Ucahk9xvFD-YRx",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "_n4bgsoRwes-XCY2X0UmN"
+      ]
+    },
+    {
+      "from": "0zOry71Ucahk9xvFD-YRx",
+      "to": "_RXTSbwTKJtacNsg8Tn8C",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "k3H0bByDkQpsAHNqSoQbf"
+      ]
+    },
+    {
+      "from": "_RXTSbwTKJtacNsg8Tn8C",
+      "to": "lmZdDqI1WrVvdoQ93ZNKh",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "elementIds": [
+        "gYx8sbErqKjkHZ_aIK9A5"
+      ]
+    },
+    {
+      "from": "_RXTSbwTKJtacNsg8Tn8C",
+      "to": "-IAUlSPfBzFrkLRslLmNv",
+      "ops": [
+        "request_ride"
+      ],
+      "async": false,
+      "elementIds": [
+        "VHrpo_Q3cIsQ9HRSernx0"
+      ]
+    },
+    {
+      "from": "_RXTSbwTKJtacNsg8Tn8C",
+      "to": "-IAUlSPfBzFrkLRslLmNv",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "missOf": "lmZdDqI1WrVvdoQ93ZNKh",
+      "elementIds": [
+        "et12RrPS5nT5QYwoNbcSp"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Match while the rider waits: every request claims a driver in the database at once, which should fall behind the surge."
+}

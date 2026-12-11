@@ -1,0 +1,162 @@
+{
+  "scenario": "slice.ride-hailing.stadium-requests",
+  "style": "messy",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "Tuz7D-23ZGA32mTK4gQIg",
+      "type": "client",
+      "label": "app",
+      "params": {}
+    },
+    {
+      "elementId": "rPjAjJWPwZXO7gjMkfv5i",
+      "type": "rate_limiter",
+      "label": "limiter",
+      "params": {}
+    },
+    {
+      "elementId": "h9sIEz-O20omBA8-TEpfo",
+      "type": "api_gateway",
+      "label": "gateway",
+      "params": {}
+    },
+    {
+      "elementId": "lCvnXMVOcHCVc_vqrxpQb",
+      "type": "app_server",
+      "label": "rides",
+      "params": {}
+    },
+    {
+      "elementId": "LqnZQO1r1p3PWvHZtXdNn",
+      "type": "queue",
+      "label": "kafka",
+      "params": {}
+    },
+    {
+      "elementId": "b_KGlA_hIONZGCr5sBUP_",
+      "type": "worker",
+      "label": "matcher",
+      "params": {
+        "instances": 3
+      },
+      "copies": [
+        "xMGoGD8bI91UCN6qnUmt5",
+        "MYrNJoK30yZ2xhzFTq547"
+      ]
+    },
+    {
+      "elementId": "XIhbypglzSuHlp-Zc9gJX",
+      "type": "cache",
+      "label": "redis",
+      "params": {}
+    },
+    {
+      "elementId": "Bg4K0U9tfyINhcJCU-4p0",
+      "type": "database",
+      "label": "postgres",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "Tuz7D-23ZGA32mTK4gQIg",
+      "to": "rPjAjJWPwZXO7gjMkfv5i",
+      "ops": [
+        "request_ride"
+      ],
+      "async": false,
+      "elementIds": [
+        "3SFssDSiV10zYXfmSK44k"
+      ]
+    },
+    {
+      "from": "rPjAjJWPwZXO7gjMkfv5i",
+      "to": "h9sIEz-O20omBA8-TEpfo",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "LBBTqUQKER84q13TgWYmg"
+      ]
+    },
+    {
+      "from": "Tuz7D-23ZGA32mTK4gQIg",
+      "to": "h9sIEz-O20omBA8-TEpfo",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "elementIds": [
+        "Z8SDIY-1uaMlnoFrjrJU-"
+      ]
+    },
+    {
+      "from": "h9sIEz-O20omBA8-TEpfo",
+      "to": "lCvnXMVOcHCVc_vqrxpQb",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "mHiJ6NsMMSdn9EQUXu3ju"
+      ]
+    },
+    {
+      "from": "lCvnXMVOcHCVc_vqrxpQb",
+      "to": "LqnZQO1r1p3PWvHZtXdNn",
+      "ops": [
+        "request_ride"
+      ],
+      "async": false,
+      "elementIds": [
+        "A8f0-IdNuZyexFaMLt3qk"
+      ]
+    },
+    {
+      "from": "LqnZQO1r1p3PWvHZtXdNn",
+      "to": "b_KGlA_hIONZGCr5sBUP_",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Lp8ON6_lMx0bzC2EPsUa2"
+      ]
+    },
+    {
+      "from": "b_KGlA_hIONZGCr5sBUP_",
+      "to": "Bg4K0U9tfyINhcJCU-4p0",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "mzDY9n7t2SB8fQVa293-y"
+      ]
+    },
+    {
+      "from": "lCvnXMVOcHCVc_vqrxpQb",
+      "to": "XIhbypglzSuHlp-Zc9gJX",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "elementIds": [
+        "ESjlo95rIDt1BkBNlXYc8"
+      ]
+    },
+    {
+      "from": "lCvnXMVOcHCVc_vqrxpQb",
+      "to": "Bg4K0U9tfyINhcJCU-4p0",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "missOf": "XIhbypglzSuHlp-Zc9gJX",
+      "elementIds": [
+        "VfeCUn9YPKuROuj_dAOLl"
+      ]
+    }
+  ],
+  "ignore": [
+    "L76nXuU21w68kDRARw1Iz",
+    "4ll3jDK-5oYmnLQDJ3z5M",
+    "4m7GIctULcD33fdTK4igD",
+    "sNljIoR3yJMWmElNaOqTj"
+  ],
+  "why": "Queued design in shorthand: three stacked matcher boxes mean three instances, a line into the matchers, an arrow short of the gateway, a reply arrow."
+}

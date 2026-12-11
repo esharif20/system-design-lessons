@@ -1,0 +1,137 @@
+{
+  "scenario": "slice.video-streaming.play-position",
+  "style": "messy",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "08FUE5QmPbH_Pnf8OW572",
+      "type": "client",
+      "label": "player",
+      "params": {}
+    },
+    {
+      "elementId": "wIBIHktv_0s-agifpgdkg",
+      "type": "load_balancer",
+      "label": "nginx",
+      "params": {}
+    },
+    {
+      "elementId": "XH4FrLl6U_byA2g-IeCyr",
+      "type": "app_server",
+      "label": "api",
+      "params": {
+        "instances": 10
+      }
+    },
+    {
+      "elementId": "P_APYGUrzJsK44KNDEYM0",
+      "type": "cache",
+      "label": "redis",
+      "params": {}
+    },
+    {
+      "elementId": "Oxx2Q_8FrFH8DQCtj5UUw",
+      "type": "queue",
+      "label": "kafka",
+      "params": {}
+    },
+    {
+      "elementId": "iLjLB0dl0hU0lD7yDRHHv",
+      "type": "worker",
+      "label": "consumers",
+      "params": {}
+    },
+    {
+      "elementId": "eruCuzq21Wsjv_31X0IxD",
+      "type": "database",
+      "label": "cassandra",
+      "params": {
+        "replicas": 3
+      },
+      "copies": [
+        "uqD-SZY81J4eiWESx1XCY",
+        "UPOGDDlJHHLcpkl_zBnOo"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "08FUE5QmPbH_Pnf8OW572",
+      "to": "wIBIHktv_0s-agifpgdkg",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "FY3tNYsgP-HlI05qNJ8k0"
+      ]
+    },
+    {
+      "from": "wIBIHktv_0s-agifpgdkg",
+      "to": "XH4FrLl6U_byA2g-IeCyr",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "BLVJYbHiBd8546QPViFX4"
+      ]
+    },
+    {
+      "from": "XH4FrLl6U_byA2g-IeCyr",
+      "to": "P_APYGUrzJsK44KNDEYM0",
+      "ops": [
+        "save_position",
+        "resume"
+      ],
+      "async": false,
+      "elementIds": [
+        "EwWxDXqb4bDX9zMq8wVne"
+      ]
+    },
+    {
+      "from": "XH4FrLl6U_byA2g-IeCyr",
+      "to": "Oxx2Q_8FrFH8DQCtj5UUw",
+      "ops": [
+        "save_position"
+      ],
+      "async": false,
+      "elementIds": [
+        "mUfCL1USd66a6-huNVYwO"
+      ]
+    },
+    {
+      "from": "XH4FrLl6U_byA2g-IeCyr",
+      "to": "eruCuzq21Wsjv_31X0IxD",
+      "ops": [
+        "resume"
+      ],
+      "async": false,
+      "missOf": "P_APYGUrzJsK44KNDEYM0",
+      "elementIds": [
+        "fEXOMGhYepsKA-qCGrNCY"
+      ]
+    },
+    {
+      "from": "Oxx2Q_8FrFH8DQCtj5UUw",
+      "to": "iLjLB0dl0hU0lD7yDRHHv",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "PTRGPSMTGNJ4ldR8_YkjC"
+      ]
+    },
+    {
+      "from": "iLjLB0dl0hU0lD7yDRHHv",
+      "to": "eruCuzq21Wsjv_31X0IxD",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Fw8111k9QiHOqxKkYEAe-"
+      ]
+    }
+  ],
+  "ignore": [
+    "hCN5GbkkNMlWHPHovd0my",
+    "1MyHjIFSXaBos_fQLDow_",
+    "ccOPr-IFRKKd3-pvtYTyq",
+    "bcSZMhkLC7-8CwIoV4zzl"
+  ],
+  "why": "Cache-and-log again, sketched fast: a reply arrow, a line for the consumer link, an arrow that stops short of the store, three stacked copies of the store meaning replicas, a frame, a title and a note."
+}

@@ -1,0 +1,153 @@
+{
+  "scenario": "slice.ticketing.event-page",
+  "style": "freehand",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "ToG08BHJw2Nezkj56V3A1",
+      "type": "client",
+      "label": "Buyers",
+      "params": {}
+    },
+    {
+      "elementId": "JF2lrEDMnUMEv83XYVWf5",
+      "type": "cdn",
+      "label": "CloudFront",
+      "params": {}
+    },
+    {
+      "elementId": "wDKCvCvFSyq2oFOnGVR0_",
+      "type": "rate_limiter",
+      "label": "Waiting room",
+      "params": {
+        "rps": 1000
+      }
+    },
+    {
+      "elementId": "D1XkwmTox76Kus9zbcMv8",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "z4E9Gp6-sEEpb0FA2caA7",
+      "type": "app_server",
+      "label": "Event svc",
+      "params": {
+        "instances": 20
+      }
+    },
+    {
+      "elementId": "sixx8E_fF4uUbatYzmCRN",
+      "type": "cache",
+      "label": "Redis cache",
+      "params": {}
+    },
+    {
+      "elementId": "I9i2lWiBaCew8IK_bQGAQ",
+      "type": "database",
+      "label": "Postgres seats",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "ToG08BHJw2Nezkj56V3A1",
+      "to": "JF2lrEDMnUMEv83XYVWf5",
+      "ops": [
+        "view_page"
+      ],
+      "async": false,
+      "elementIds": [
+        "K7Wkpc_CfUpnPuBgDquS1"
+      ]
+    },
+    {
+      "from": "JF2lrEDMnUMEv83XYVWf5",
+      "to": "D1XkwmTox76Kus9zbcMv8",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "QUmYNOeaQaWlhmLkr6CXR"
+      ]
+    },
+    {
+      "from": "ToG08BHJw2Nezkj56V3A1",
+      "to": "D1XkwmTox76Kus9zbcMv8",
+      "ops": [
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "I6jmneAsn0I-WMHYWYRuE"
+      ]
+    },
+    {
+      "from": "ToG08BHJw2Nezkj56V3A1",
+      "to": "wDKCvCvFSyq2oFOnGVR0_",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "Vl9JTof1I8G40FbQikzIo"
+      ]
+    },
+    {
+      "from": "wDKCvCvFSyq2oFOnGVR0_",
+      "to": "D1XkwmTox76Kus9zbcMv8",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "dGr2HowJ9KHODD4KrjC-o"
+      ]
+    },
+    {
+      "from": "D1XkwmTox76Kus9zbcMv8",
+      "to": "z4E9Gp6-sEEpb0FA2caA7",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "5cswqNma_6i5Y_cV2imaj"
+      ]
+    },
+    {
+      "from": "z4E9Gp6-sEEpb0FA2caA7",
+      "to": "sixx8E_fF4uUbatYzmCRN",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "elementIds": [
+        "1FZW3bl9ypeM7tDnozRZB"
+      ]
+    },
+    {
+      "from": "z4E9Gp6-sEEpb0FA2caA7",
+      "to": "I9i2lWiBaCew8IK_bQGAQ",
+      "ops": [
+        "view_page",
+        "seat_map"
+      ],
+      "async": false,
+      "missOf": "sixx8E_fF4uUbatYzmCRN",
+      "elementIds": [
+        "psrYdXjdHTKnLzSpPwz6Z"
+      ]
+    },
+    {
+      "from": "z4E9Gp6-sEEpb0FA2caA7",
+      "to": "I9i2lWiBaCew8IK_bQGAQ",
+      "ops": [
+        "hold_seat"
+      ],
+      "async": false,
+      "elementIds": [
+        "tBbeKMm8DS78NyP7bxxQi"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "The waiting-room design as plain boxes, the hold limit written in the label."
+}

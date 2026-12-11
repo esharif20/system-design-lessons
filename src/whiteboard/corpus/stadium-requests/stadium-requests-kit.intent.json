@@ -1,0 +1,165 @@
+{
+  "scenario": "slice.ride-hailing.stadium-requests",
+  "style": "kit",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "gu3TOO1atGDD_a0t7McuS",
+      "type": "client",
+      "label": "Riders",
+      "params": {}
+    },
+    {
+      "elementId": "qFU5-mwE9EfzXhDPs8ahL",
+      "type": "rate_limiter",
+      "label": "Retry limit",
+      "params": {
+        "rps": 60000
+      }
+    },
+    {
+      "elementId": "sGUaK-Idb5B8X0i9ZJYX8",
+      "type": "api_gateway",
+      "label": "API gateway",
+      "params": {
+        "instances": 16
+      }
+    },
+    {
+      "elementId": "1dtTIYDAMc-KkcyWBf0a4",
+      "type": "app_server",
+      "label": "Ride service",
+      "params": {
+        "instances": 16
+      }
+    },
+    {
+      "elementId": "u2q00ouoJAyjzYSgTvD4W",
+      "type": "queue",
+      "label": "Ride requests",
+      "params": {
+        "partitions": 48,
+        "consumers": 32
+      }
+    },
+    {
+      "elementId": "_LA6z0F9JiwuJGFHCrFQL",
+      "type": "worker",
+      "label": "Matchers",
+      "params": {
+        "instances": 10
+      }
+    },
+    {
+      "elementId": "PDUxdGguGuukTJ0lYcf3X",
+      "type": "cache",
+      "label": "Ride status",
+      "params": {
+        "instances": 2,
+        "hitRate": 0.95
+      }
+    },
+    {
+      "elementId": "CnoM10pSE_3EOn7etFBWF",
+      "type": "database",
+      "label": "Rides and drivers",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "gu3TOO1atGDD_a0t7McuS",
+      "to": "qFU5-mwE9EfzXhDPs8ahL",
+      "ops": [
+        "request_ride"
+      ],
+      "async": false,
+      "elementIds": [
+        "gscUp5Aoky2YQ-6SCDY1G"
+      ]
+    },
+    {
+      "from": "qFU5-mwE9EfzXhDPs8ahL",
+      "to": "sGUaK-Idb5B8X0i9ZJYX8",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "6rvmH8Dgau_UX98--giVT"
+      ]
+    },
+    {
+      "from": "gu3TOO1atGDD_a0t7McuS",
+      "to": "sGUaK-Idb5B8X0i9ZJYX8",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "elementIds": [
+        "kTzF4rVrA-6ycTSFrDQob"
+      ]
+    },
+    {
+      "from": "sGUaK-Idb5B8X0i9ZJYX8",
+      "to": "1dtTIYDAMc-KkcyWBf0a4",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "vgBlhV2h_okOmQjsibTRf"
+      ]
+    },
+    {
+      "from": "1dtTIYDAMc-KkcyWBf0a4",
+      "to": "u2q00ouoJAyjzYSgTvD4W",
+      "ops": [
+        "request_ride"
+      ],
+      "async": false,
+      "elementIds": [
+        "Ii8QtMsbKtXcsgHi22kIS"
+      ]
+    },
+    {
+      "from": "u2q00ouoJAyjzYSgTvD4W",
+      "to": "_LA6z0F9JiwuJGFHCrFQL",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "x0D7Mnx1GzJrOu82Uj0u6"
+      ]
+    },
+    {
+      "from": "_LA6z0F9JiwuJGFHCrFQL",
+      "to": "CnoM10pSE_3EOn7etFBWF",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "cEoKAj3vO0F2ekx4I3nKK"
+      ]
+    },
+    {
+      "from": "1dtTIYDAMc-KkcyWBf0a4",
+      "to": "PDUxdGguGuukTJ0lYcf3X",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "elementIds": [
+        "RwMLxduaHluMGNTwONLDh"
+      ]
+    },
+    {
+      "from": "1dtTIYDAMc-KkcyWBf0a4",
+      "to": "CnoM10pSE_3EOn7etFBWF",
+      "ops": [
+        "ride_status"
+      ],
+      "async": false,
+      "missOf": "PDUxdGguGuukTJ0lYcf3X",
+      "elementIds": [
+        "Tehu46xFH-BkviqPZj7Cu"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Requests queued and matched behind the queue at the database pace; status read from a cache."
+}
