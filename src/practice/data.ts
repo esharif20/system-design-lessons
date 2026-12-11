@@ -6,6 +6,7 @@ import { loadTerms } from "@/src/content";
 import { publicTerms, type PublicTerm } from "@/src/content/public";
 import { bookIds } from "@/src/home/counts";
 import { loadPatterns, loadProblem, loadProblems } from "@/src/problems/load";
+import { sketchOf } from "./cards/sketch";
 import type { Summary } from "./filter";
 
 export type Capstone = { href: string; title: string; chapter: number };
@@ -32,7 +33,7 @@ export function capstones(root = path.join(process.cwd(), "content")): Capstone[
 export function catalogue(): { patterns: Pattern[]; problems: Summary[] } {
   return {
     patterns: loadPatterns(),
-    problems: loadProblems().map(({ id, title, pattern, tier, minutes, format, approaches }) => ({ id, title, pattern, tier, minutes, format, approaches: approaches.map((a) => a.id) })),
+    problems: loadProblems().map((p) => ({ id: p.id, title: p.title, pattern: p.pattern, tier: p.tier, minutes: p.minutes, format: p.format, approaches: p.approaches.map((a) => a.id), sketch: sketchOf(p) })),
   };
 }
 
