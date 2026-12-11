@@ -5,6 +5,7 @@ import { chapterCards } from "@/src/book/chapters";
 import { loadBook, loadScenario } from "@/src/content";
 import { homeCounts, shelf } from "@/src/home/counts";
 import { loadProblems } from "@/src/problems/load";
+import { realSystems } from "@/src/practice/data";
 import { HeroDots } from "@/src/home/HeroDots";
 import { HeroScene } from "@/src/home/HeroScene";
 import { HeroTitle } from "@/src/home/HeroTitle";
@@ -17,6 +18,7 @@ import { loopSteps, SLICE_HREF, TOUR_SLICE } from "@/src/home/loop";
 export default function Home() {
   const counts = homeCounts();
   const problems = loadProblems().length;
+  const systems = realSystems().length;
   const books = shelf();
   const chapters: Record<string, ChapterRow[]> = {};
   for (const b of books) if (b.href) chapters[b.id] = chapterCards(loadBook(b.id)).map(({ n, title, summary, live, href }) => ({ n, title, summary, live, href }));
@@ -32,13 +34,13 @@ export default function Home() {
         <div className="home-frame home-hero-grid">
           <div className="home-hero-copy">
             <HeroTitle />
-            <p className="home-lede">Call it, then run it. Draw a design, say where it breaks and which box goes first, then let a real simulator mark you.</p>
+            <p className="home-lede">Draw a design, say where it breaks and which box goes first, then let a real simulator mark you.</p>
             <div className="home-hero-actions">
               <Link href={SLICE_HREF} className={primary("lg")}>Call it on the URL shortener</Link>
               <TourLauncher graph={tour.graph} testCase={tour.testCase} className="home-ghost" />
             </div>
-            <p className="home-proof" data-testid="proof" aria-label={`${counts.books} ${counts.books === 1 ? "book" : "books"} · ${counts.scenarios} live ${counts.scenarios === 1 ? "scenario" : "scenarios"} · ${problems} practice problems · free`}>
-              <span aria-hidden="true" className="num"><CountUp to={counts.books} duration={1.2} /></span> {counts.books === 1 ? "book" : "books"} · <span aria-hidden="true" className="num"><CountUp to={counts.scenarios} duration={1.2} /></span> live {counts.scenarios === 1 ? "scenario" : "scenarios"} · <span aria-hidden="true" className="num"><CountUp to={problems} duration={1.2} /></span> <Link href="/practice" className="underline decoration-grid-major underline-offset-4 hover:text-ink">practice problems</Link> · <Link href="/labs" className="underline decoration-grid-major underline-offset-4 hover:text-ink">labs</Link> · free
+            <p className="home-proof" data-testid="proof" aria-label={`${systems} real systems · ${counts.books} ${counts.books === 1 ? "book" : "books"} · ${counts.scenarios} live ${counts.scenarios === 1 ? "scenario" : "scenarios"} · ${problems} practice problems · free`}>
+              <span aria-hidden="true" className="num"><CountUp to={systems} duration={1.2} /></span> <Link href="/practice/slices" className="underline decoration-grid-major underline-offset-4 hover:text-ink">real systems</Link> · <span aria-hidden="true" className="num"><CountUp to={counts.books} duration={1.2} /></span> {counts.books === 1 ? "book" : "books"} · <span aria-hidden="true" className="num"><CountUp to={counts.scenarios} duration={1.2} /></span> live {counts.scenarios === 1 ? "scenario" : "scenarios"} · <span aria-hidden="true" className="num"><CountUp to={problems} duration={1.2} /></span> <Link href="/practice" className="underline decoration-grid-major underline-offset-4 hover:text-ink">practice problems</Link> · <Link href="/labs" className="underline decoration-grid-major underline-offset-4 hover:text-ink">labs</Link> · free
             </p>
           </div>
           <div className="home-hero-scene">
