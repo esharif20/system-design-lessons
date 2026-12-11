@@ -335,3 +335,6 @@ GH-88 (lane labs, 11 Dec 2026): LSM engine lab (src/labs/lsm.ts) ships PR3 write
 GH-87 (lane pw): src/contracts/scenario.ts (ScenarioHidden facts tag/assume, followUps), content/ddia-1e/ch0{1,2}/scenarios/**, src/scenario/** clarify/reason/review steps, src/practice/workspace/** drawer follow-up. Story lane must not touch scenarios/.
 GH-87 cite ch1 329/0, ch2 298/0 (Lead, 11 Dec).
 M12 released 11 Dec 2026: main 15e7f05 to production; migrations 0008 (attempt.hints) and 0009 (ai_session.clarify_done_at, owner yes 11 Dec) applied to prod Neon; pglite assets served brotli (3.9 MB), Postgres lab ready in 4.4 s live. Later: PR1 play-counter, PR7 column store, PR9 session-store; real-phone test of /labs (owner).
+
+## M13 (owner 11 Dec 2026, after M12 release)
+lane lx: GH-90 (lane-builder; skills frontend). Owns src/labs/**, src/practice/lab/**, app/labs/**, src/scenario/** run step files, content/ddia-1e/ch0{1,2}/scenarios/** lab fields only.
