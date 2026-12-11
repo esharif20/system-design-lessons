@@ -133,7 +133,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const row = (p: LocalPrediction | undefined | null) => p && <GuessRow p={p} labelOf={labelOf} onWhy={(why) => remember({ ...p, why })} />;
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
-    <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t-2 border-ink bg-paper p-4">
+    <section aria-label="Run results" className="max-h-[50%] shrink-0 [contain:inline-size] sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t-2 border-ink bg-paper p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Listbox label="Test case" className="w-full sm:w-0 sm:min-w-40 sm:flex-1" value={caseId} onChange={(v) => { setCaseId(v); setState(null); setRefusal(null); onBottleneck(null); }} options={scenario.testCases.map((t) => ({ value: t.id, label: t.label }))} />
         <div className="flex gap-3 sm:contents">

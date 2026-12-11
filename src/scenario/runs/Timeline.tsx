@@ -60,7 +60,7 @@ function TrackChart({ t, x, at, marks, labels, windowS }: { t: Track; x: (i: num
         <span className="text-neutral-600">{t.label}</span>
         <span className={`font-mono tabular-nums ${over ? "text-[#b42318]" : "text-[#004add]"}`} data-testid={`readout-${t.key}`}>
           {fmt(v, t.unit)}
-          {over && t.targetLabel ? ` (over ${t.targetLabel.replace(/^target /, "")})` : ""}
+          {over && t.over ? ` (${t.over})` : ""}
         </span>
       </figcaption>
       <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-16 w-full border border-neutral-300 bg-white" role="img" aria-label={`${t.label} over time${t.targetLabel ? `, ${t.targetLabel}` : ""}`}>

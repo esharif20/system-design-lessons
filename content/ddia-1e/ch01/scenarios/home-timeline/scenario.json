@@ -132,7 +132,7 @@
     },
     {
       "id": "push-lands",
-      "label": "A push alert lands at 19:05: load reaches 2.5 times for 20 seconds, then eases back over 30",
+      "label": "Push alert at 19:05: 2.5 times the load, then easing back",
       "startsAt": "19:04",
       "load": {
         "rps": 6000,
