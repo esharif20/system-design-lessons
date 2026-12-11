@@ -219,12 +219,38 @@ export function countRule(s: Scene, pending: readonly Suggestion[] = []): Sugges
   return out;
 }
 
+// ---- rule: reversed store arrows and return arrows -------------------------------------------------
+
+// Stores answer and compute calls. Queue to worker is a correct arrow as drawn, so queues are neither.
+const STORE_TYPES = new Set(["database", "cache", "object_store", "search_index"]);
+const COMPUTE_TYPES = new Set(["app_server", "worker", "api_gateway", "load_balancer"]);
+
+export function patternRule(s: Scene): Suggestion[] {
+  const typeOf = (id: string | undefined) => (id ? (sdmOf(s.byId.get(id)!)?.type as string | undefined) : undefined);
+  const ends = s.live
+    .filter((a) => a.type === "arrow")
+    .map((a) => ({ a, from: a.startBinding ? s.owner.get(a.startBinding.elementId) : undefined, to: a.endBinding ? s.owner.get(a.endBinding.elementId) : undefined }))
+    .filter((x): x is { a: El; from: string; to: string } => !!x.from && !!x.to);
+  const out: Suggestion[] = [];
+  for (const x of ends) {
+    if (!STORE_TYPES.has(typeOf(x.from)!) || STORE_TYPES.has(typeOf(x.to)!)) continue;
+    // A reply drawn as its own arrow: the call the other way exists already.
+    if (ends.some((y) => y.from === x.to && y.to === x.from)) {
+      out.push({ kind: "drop", arrowId: x.a.id, why: "a reply drawn as an arrow: the call the other way already covers it" });
+      continue;
+    }
+    // Store to compute, and nothing else reaches the store: the arrow points the wrong way.
+    if (COMPUTE_TYPES.has(typeOf(x.to)!) && !ends.some((y) => y.to === x.from)) out.push({ kind: "flip", arrowId: x.a.id, why: "points from a store to the code that calls it; nothing else reaches the store" });
+  }
+  return out;
+}
+
 export type ReadOptions = { ops?: readonly Op[] };
 
 export function suggest(elements: readonly CanvasElement[], opts: ReadOptions = {}): Suggestion[] {
   const s = scene(elements);
   const boxes = boxRule(s);
-  return [...boxes, ...countRule(s, boxes), ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops)];
+  return [...boxes, ...countRule(s, boxes), ...nearMissRule(s, new Set(boxes.map((b) => (b as { elementId: string }).elementId))), ...arrowLabelRule(s, opts.ops), ...patternRule(s)];
 }
 
 // Writes accepted suggestions into the scene. Only these change what the converter reads.

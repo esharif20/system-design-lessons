@@ -88,3 +88,24 @@ describe("counts on labels", () => {
     expect(g.nodes.find((n) => n.id === "r")!.params).toEqual({ instances: 2 });
   });
 });
+
+describe("reversed and return arrows", () => {
+  it("flips a store-to-app arrow when nothing else reaches the store", () => {
+    const els = [comp("c", "client"), comp("app", "app_server"), comp("db", "database"), arrow("a1", "c", "app"), arrow("a2", "db", "app")] as CanvasElement[];
+    const s = suggest(els);
+    expect(s).toEqual([expect.objectContaining({ kind: "flip", arrowId: "a2" })]);
+    expect(canvasToGraph(accept(els, s)).graph.edges.map((e) => [e.from, e.to])).toEqual([["c", "app"], ["app", "db"]]);
+  });
+
+  it("drops the reply when a call is drawn there and back, and leaves queue to worker alone", () => {
+    const els = [comp("app", "app_server"), comp("db", "database"), comp("q", "queue"), comp("w", "worker"), arrow("go", "app", "db"), arrow("back", "db", "app"), arrow("qw", "q", "w"), arrow("aq", "app", "q")] as CanvasElement[];
+    const s = suggest(els);
+    expect(s).toEqual([expect.objectContaining({ kind: "drop", arrowId: "back" })]);
+    expect(canvasToGraph(accept(els, s)).graph.edges.map((e) => e.id).sort()).toEqual(["aq", "go", "qw"]);
+  });
+
+  it("keeps a cache that writes through to its database", () => {
+    const els = [comp("app", "app_server"), comp("cache", "cache"), comp("db", "database"), arrow("a", "app", "cache"), arrow("b", "cache", "db")] as CanvasElement[];
+    expect(suggest(els)).toEqual([]);
+  });
+});

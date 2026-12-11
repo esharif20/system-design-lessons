@@ -46,7 +46,7 @@ describe("board fixtures", () => {
     expect(fixtureSet(src).map((f) => f.target)).toEqual(set.map((f) => f.target));
     expect(src.map((s) => graphHash(s.graph))).toEqual(hashes);
     // Every failure mode is in the set.
-    expect(new Set(set.map((f) => f.mutation))).toEqual(new Set(["none", "stripSdm", "arrowOff", "arrowLabel", "count"]));
+    expect(new Set(set.map((f) => f.mutation))).toEqual(new Set(["none", "stripSdm", "arrowOff", "arrowLabel", "count", "reversed", "returnArrow"]));
     console.log(`\nBoard reading, canvasToGraph, ${src.length} reference designs:\n${reportTable(rows)}\n`);
     console.log(`\nWith the reader's suggestions accepted (GH-94):\n${reportTable(read)}\n`);
   });
@@ -85,5 +85,7 @@ describe("board fixtures", () => {
     expect(readRow("arrowOff").edges.precision).toBe(1);
     expect(readRow("arrowLabel").edgeAttrs.recall).toBeGreaterThan(row("arrowLabel").edgeAttrs.recall);
     expect(readRow("count").nodeAttrs.recall).toBeGreaterThan(row("count").nodeAttrs.recall);
+    expect(readRow("reversed").edges.recall).toBeGreaterThan(row("reversed").edges.recall);
+    expect(readRow("returnArrow").edges.precision).toBeGreaterThan(row("returnArrow").edges.precision);
   });
 });

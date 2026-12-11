@@ -7,7 +7,7 @@ import type { ComponentType, DesignGraph, GraphEdge, GraphNode } from "@/src/con
 import { graphToElements } from "@/src/whiteboard/palette";
 import { hash32 } from "@/src/sim/rng";
 
-export const MUTATIONS = ["none", "stripSdm", "arrowOff", "arrowLabel", "count"] as const;
+export const MUTATIONS = ["none", "stripSdm", "arrowOff", "arrowLabel", "count", "reversed", "returnArrow"] as const;
 export type Mutation = (typeof MUTATIONS)[number];
 export const MUTATION_SAYS: Record<Mutation, string> = {
   none: "drawn from the palette, untouched",
@@ -15,7 +15,13 @@ export const MUTATION_SAYS: Record<Mutation, string> = {
   arrowOff: "one arrow's end pulled 10 px off its box, so it is not bound",
   arrowLabel: 'one arrow labelled "reads": it carries the read operations only',
   count: 'one box labelled "x3": three instances, replicas or partitions',
+  reversed: "one arrow into a store drawn the wrong way round (database to app)",
+  returnArrow: "one call drawn twice, there and back (request and response)",
 };
+
+// Stores answer; compute calls. An arrow from a store to compute is either a reply or reversed.
+export const STORES: ReadonlySet<ComponentType> = new Set(["database", "cache", "object_store", "search_index"]);
+const COMPUTE: ReadonlySet<ComponentType> = new Set(["app_server", "worker", "api_gateway", "load_balancer"]);
 
 export type Source = { id: string; graph: DesignGraph; ops: { name: string; kind: "read" | "write" }[] };
 // ops: the source's operations, for readers that map "reads" to operation names. nodeOf: each
@@ -87,6 +93,23 @@ export function mutate(src: Source, mutation: Mutation): Fixture | null {
     els.push({ id: `${el.id}_label`, type: "text", containerId: el.id, text: "reads" });
     const intended: DesignGraph = { ...g, edges: g.edges.map((x): GraphEdge => (x.id === e.id ? { ...x, ops: reads } : x)) };
     return { ...base, target: e.id, elements: els, intended };
+  }
+
+  if (mutation === "reversed" || mutation === "returnArrow") {
+    const type = new Map(g.nodes.map((x) => [x.id, x.type]));
+    const into = (id: string) => g.edges.filter((x) => x.to === id).length;
+    const fits = g.edges.filter((x) => COMPUTE.has(type.get(x.from)!) && STORES.has(type.get(x.to)!) && (mutation === "returnArrow" || into(x.to) === 1) && !g.edges.some((y) => y.from === x.to && y.to === x.from));
+    const e = pick(fits, base.id);
+    const el = e && arrowOf(els, e.id);
+    if (!e || !el) return null;
+    if (mutation === "reversed") {
+      const { startBinding, endBinding } = el;
+      el.startBinding = endBinding ?? null;
+      el.endBinding = startBinding ?? null;
+    } else {
+      els.push({ id: `${el.id}_back`, type: "arrow", startBinding: el.endBinding ?? null, endBinding: el.startBinding ?? null, customData: {} });
+    }
+    return { ...base, target: e.id, elements: els, intended: g };
   }
 
   // count
