@@ -33,7 +33,7 @@ it("solves a cache challenge on the measured count and remembers it", async () =
   expect(screen.getByText(/find a size that really gets 80%/)).toBeTruthy();
   await screen.findByText(/Model|Measured 7\d%/, undefined, { timeout: 3000 });
   expect(screen.queryByText("Solved.")).toBeNull();
-  const size = screen.getByLabelText("Cache size");
+  const size = screen.getByLabelText("Exact cache size");
   fireEvent.change(size, { target: { value: "20000" } });
   fireEvent.blur(size);
   await screen.findByText("Solved.", undefined, { timeout: 3000 });
