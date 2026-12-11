@@ -69,7 +69,7 @@ describe("small problems", () => {
   const titleOf = (id: string) => sections.flatMap((s) => s.steps).find((s) => s.id === id)!.title;
 
   it("places a problem on one step of each section it cites", () => {
-    expect(placements(ch1, sections, find("slow-model-call")).map(titleOf)).toEqual(["Many calls make a slow one likely"]);
+    expect(placements(ch1, sections, find("slow-model-call")).map(titleOf)).toEqual(["Queues create the tail"]);
     expect(placements(ch1, sections, find("celebrity-timeline")).map(titleOf)).toEqual(["Two ways to build a timeline"]);
   });
 
@@ -93,7 +93,7 @@ describe("small problems", () => {
 
   it("says where a pattern is taught, with a ?step= the chapter page has", () => {
     const lessons = lessonsFor("P14");
-    expect(lessons.map((l) => l.title)).toContain("Many calls make a slow one likely");
+    expect(lessons.map((l) => l.title)).toContain("Queues create the tail");
     const keys = chapterItems(sections, blocks).map((x) => x.key);
     for (const l of lessons) expect(keys).toContain(decodeURIComponent(l.href.split("?step=")[1]));
     expect(lessonsFor("P6")).toEqual([]);
