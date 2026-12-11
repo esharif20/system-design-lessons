@@ -388,11 +388,11 @@ Terms in bold are the entries in `terms.json`. Facts and numbers come from the b
 
 **Scene.** The three lens tiles from Step 1.2 return, each now showing its sub-concepts as chips: reliability (hardware, software, human), scalability (load, performance, coping), maintainability (operability, simplicity, evolvability). Tapping a chip replays its key scene in miniature.
 
-**Text.** Reliability copes with faults. Scalability copes with growth, once you can describe load and performance in numbers. Maintainability keeps people productive over the years.
+**Text.** Your app has met faults, growth and years of change. Reliability keeps it correct through faults. Scalability starts by putting load and performance into numbers. Maintainability keeps it easy to run, understand and change.
 
 **Key idea.** First name the numbers, then ask how the system copes.
 
-**Book example.** The chapter closes by noting functional requirements versus non-functional ones (security, reliability, compliance, scalability, compatibility, maintainability). Hardware faults are typically random and uncorrelated, software bugs systematic, and humans inevitably err. Twitter's home timelines illustrate describing load; percentiles illustrate describing performance.
+**Book example.** The chapter separates functional requirements, what the app must do, from non-functional ones such as security, reliability, compliance, scalability, compatibility and maintainability. It sums up hardware faults as typically random and uncorrelated, software bugs as systematic and hard to deal with, and human mistakes as bound to happen from time to time.
 
 **Ref.** DDIA 1e, ch. 1, Summary.
 
