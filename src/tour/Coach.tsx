@@ -1,0 +1,94 @@
+"use client";
+// A coach mark: a ring round what to look at, the rest of the screen dimmed, and a card beside it. On
+// a phone the card docks under the tabs instead, where it can cover neither the board nor the results.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useMedia } from "@/src/home/useMedia";
+import SpotlightCard from "@/src/ui/bits/SpotlightCard";
+import { place, union, type Rect, type Side } from "./place";
+
+const PAD = 8;
+const same = (a: readonly Rect[], b: readonly Rect[]) => a.length === b.length && a.every((r, i) => Math.abs(r.x - b[i].x) + Math.abs(r.y - b[i].y) + Math.abs(r.w - b[i].w) + Math.abs(r.h - b[i].h) < 1);
+
+// The first visible match of each selector, followed as the board pans or a pane scrolls.
+function useRects(selectors: readonly string[]): Rect[] {
+  const [rects, setRects] = useState<Rect[]>([]);
+  const key = selectors.join("|");
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      const next = key.split("|").flatMap((sel) => {
+        const r = sel ? [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0 && b.height > 0) : undefined;
+        return r ? [{ x: r.x, y: r.y, w: r.width, h: r.height }] : [];
+      });
+      setRects((prev) => (same(prev, next) ? prev : next));
+      frame = requestAnimationFrame(look);
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [key]);
+  return rects;
+}
+
+// A pane can reach the edge of the screen; its ring stays inside it.
+function onScreen(r: Rect | null): Rect | null {
+  if (!r) return null;
+  const [x, y] = [Math.max(r.x, 3), Math.max(r.y, 3)];
+  return { x, y, w: Math.max(0, Math.min(r.x + r.w, window.innerWidth - 3) - x), h: Math.max(0, Math.min(r.y + r.h, window.innerHeight - 3) - y) };
+}
+
+export function Coach({ targets, beside, prefer, dim = true, path = false, reduced, children }: {
+  targets: readonly string[];
+  beside?: readonly string[]; // what the card keeps clear of, where that is not the target itself
+  prefer?: Side;
+  dim?: boolean;
+  path?: boolean; // draw the way from the first target to the second
+  reduced: boolean;
+  children: ReactNode;
+}) {
+  const wide = useMedia("(min-width: 1024px)");
+  const rects = useRects(targets);
+  const keep = union(useRects(beside ?? targets));
+  const at = union(rects);
+  const card = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 352, h: 220 });
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setSize({ w: el.offsetWidth, h: el.offsetHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
+  const ring = onScreen(padded(at));
+  const pos = wide ? place(padded(keep), size, { w: window.innerWidth, h: window.innerHeight }, prefer) : null;
+  const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
+  const [a, b] = rects;
+  return (
+    <>
+      {ring && <div aria-hidden data-spot className={`pointer-events-none fixed z-[61] rounded-xl ${ease}`} style={{ left: ring.x, top: ring.y, width: ring.w, height: ring.h, boxShadow: `0 0 0 2px var(--accent)${dim ? ", 0 0 0 9999px rgb(20 24 31 / 0.28)" : ""}` }} />}
+      {path && a && b && <Way a={a} b={b} reduced={reduced} />}
+      <div ref={card} data-coach className={wide ? `fixed z-[62] w-[22rem] ${ease}` : "relative z-[62] shrink-0 border-b border-grid-major bg-paper"} style={pos ? { left: pos.x, top: pos.y } : undefined}>
+        {wide ? <SpotlightCard theme="light" spotlightColor="rgba(0, 74, 221, 0.12)" className="rounded-xl p-5">{children}</SpotlightCard> : <div className="px-4 py-3">{children}</div>}
+      </div>
+    </>
+  );
+}
+
+// From the edge of one box to the edge of the other, as the learner is asked to drag.
+function Way({ a, b, reduced }: { a: Rect; b: Rect; reduced: boolean }) {
+  const [ax, ay, bx, by] = [a.x + a.w / 2, a.y + a.h / 2, b.x + b.w / 2, b.y + b.h / 2];
+  const [dx, dy] = [bx - ax, by - ay];
+  const out = (r: Rect) => Math.min(dx ? r.w / 2 / Math.abs(dx) : Infinity, dy ? r.h / 2 / Math.abs(dy) : Infinity);
+  const [t0, t1] = [out(a), 1 - out(b)];
+  if (t1 <= t0) return null;
+  const p = (t: number) => ({ x: ax + dx * t, y: ay + dy * t });
+  const [s, e] = [p(t0), p(t1)];
+  return (
+    <svg aria-hidden data-way className="pointer-events-none fixed inset-0 z-[61] size-full">
+      <defs><marker id="way-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--accent)" /></marker></defs>
+      <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} stroke="var(--accent)" strokeWidth="2.5" strokeDasharray="7 7" markerEnd="url(#way-head)">
+        {!reduced && <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.1s" repeatCount="indefinite" />}
+      </line>
+    </svg>
+  );
+}

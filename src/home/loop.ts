@@ -1,9 +1,11 @@
-// The product in five beats, shown under the hero and walked through by the tour (GH-107).
+// The product in five beats, shown under the hero, and where the guided first run lives (GH-108).
 import { sliceHref } from "@/src/slices/route";
 
 export const TOUR_SLICE = "slice.url-shortener.redirect-storm.mid";
 // The pilot runs at mid level (M16).
 export const SLICE_HREF = sliceHref("url-shortener", "redirect-storm", { level: "mid" });
+// The guided first run: the same slice in build mode, with the tour over it.
+export const GUIDED_HREF = `${sliceHref("url-shortener", "redirect-storm", { level: "mid", mode: "build" })}&guided=1`;
 
 export const loopSteps = [
   { title: "Draw", body: "Place typed parts on a whiteboard and join them with arrows." },

@@ -18,6 +18,7 @@ import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
+import type { Skeleton } from "@/src/whiteboard/palette";
 import { entityOf, storeKindOf } from "@/src/whiteboard/toModel";
 import { useBoardReadBack } from "./WhiteboardReadBack";
 import { boardToModel, inferredCacheAside, nodeLabels, patchEntity, patchParams, patchSdm, patchStoreKind, sdmOf, storesOnBoard, type BoardElement } from "./board";
@@ -75,6 +76,10 @@ export type SubmitPort = {
   onSubmitted: (sessionId: string | null) => void; // null: submitted signed out, no session
   onGraph?: (graph: DesignGraph, labelOf: (nodeId: string) => string) => void; // GH-93: build mode runs the board itself
   onShowNode?: (show: (nodeId: string) => void) => void; // GH-97: lets the host point at a box on the board
+  // GH-108, the guided first run: what an empty board starts with, the board itself, and its drawing.
+  starter?: Skeleton[];
+  onBoard?: (board: BoardHandle) => void;
+  onElements?: (elements: readonly BoardElement[]) => void;
 };
 
 // `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
@@ -126,7 +131,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const pending = useRef<(() => void) | null>(null); // the save the timer will run
 
   // Build mode starts with the client already drawn: nothing runs without one.
-  const needsClient = useRef(compact && initial.length === 0);
+  const needsClient = useRef(compact && initial.length === 0 && !port.starter);
   const boardRef = useRef<HTMLDivElement>(null);
   const onGraph = useCallback(
     (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
@@ -189,7 +194,8 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     const t = setTimeout(() => handle.current?.keepClear?.(picked, 0), 150);
     return () => clearTimeout(t);
   }, [compact, desktop, picked]);
-  const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
+  const giveBoard = port.onBoard;
+  const onHandle = useCallback((h: BoardHandle) => { handle.current = h; giveBoard?.(h); }, [giveBoard]);
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
   const util = useMemo(() => {
@@ -235,6 +241,8 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   // GH-93: a host that runs the design itself (slice build mode) hears of every change to it.
   const tellHost = port.onGraph;
   useEffect(() => { tellHost?.(graph, label); }, [tellHost, graph, label]);
+  const tellElements = port.onElements;
+  useEffect(() => { tellElements?.(elements); }, [tellElements, elements]);
   const showNode = useCallback((nodeId: string) => {
     const el = elements.find((e) => !e.isDeleted && sdmOf(e).id === nodeId);
     if (el) handle.current?.focus(el.id);
@@ -341,7 +349,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     <div ref={boardRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
       {/* The run panel sits under the board, not over it, so zoom and undo stay in reach. */}
       <div className="relative min-h-0 flex-1">
-      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} />
+      <WhiteboardLoader initial={initial} starter={port.starter} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} />
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
       {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => { setRan(true); readBack.logRun(); handle.current?.reveal(); }} />}

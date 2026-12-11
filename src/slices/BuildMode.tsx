@@ -13,6 +13,13 @@ import { BoardScreen } from "@/src/scenario/BoardScreen";
 import { ms } from "@/src/scenario/runs";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import type { ScenarioView } from "@/src/scenario/view";
+import type { BoardElement } from "@/src/scenario/board";
+import { load, save } from "@/src/scenario/persist";
+import type { BoardHandle } from "@/src/scenario/Whiteboard";
+import { starter } from "@/src/tour/board";
+import { canRun, paneAfterRun } from "@/src/tour/stages";
+import { Guide } from "@/src/tour/Guide";
+import { useTour } from "@/src/tour/useTour";
 import { primary } from "@/src/ui/Button";
 import { checkLine, type BuildDoc } from "./doc";
 import { DesignDoc } from "./DesignDoc";
@@ -48,7 +55,7 @@ function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: V
         const c = now.cases[i];
         const g = before?.cases.find((x) => x.caseId === tc.id);
         return (
-          <section key={tc.id} aria-label={tc.label}>
+          <section key={tc.id} data-checks aria-label={tc.label}>
             <h3 className="t-label flex items-baseline justify-between gap-3">
               <span>{tc.label}</span>
               <span className={`shrink-0 font-semibold ${c.pass ? "text-good" : "text-bad"}`}>{c.pass ? "Held" : `${c.met} of ${c.total}`}</span>
@@ -59,7 +66,7 @@ function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: V
                 {tc.invariants.map((inv) => {
                   const pass = !c.failed.includes(inv.id);
                   return (
-                    <tr key={inv.id} className="border-t border-grid-fine">
+                    <tr key={inv.id} data-check={inv.kind} className="border-t border-grid-fine">
                       <td className="py-1.5 pe-3"><span aria-hidden className={`me-2 inline-block size-2 rounded-full ${pass ? "bg-good" : "bg-bad"}`} /><span className="sr-only">{pass ? "Met: " : "Not met: "}</span>{checkLine(inv)}</td>
                       <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c, now.costUsd))}</td>
                       <td className="num w-20 py-1.5 text-end text-faint">{g && before ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
@@ -102,14 +109,25 @@ function Lean({ on, children }: { on: boolean; children: ReactNode }) {
   return <LeanBoard><div className="flex size-full">{children}</div></LeanBoard>;
 }
 
-export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; scenario: ScenarioView; interviewHref: string }) {
+// `guided` (GH-108): the first run, with the tour over this same screen. Rendered in the browser only
+// (GuidedBuild), because where the learner is comes from its storage.
+export function BuildMode({ doc, scenario: given, interviewHref, guided = false }: { doc: BuildDoc; scenario: ScenarioView; interviewHref: string; guided?: boolean }) {
+  // The tour draws on a board of its own, so it never touches one the learner already has. Once it
+  // ends, an empty build board takes over what they drew.
+  const [free] = useState(() => guided && load(window.localStorage, given.id).elements.length === 0);
+  const guidedId = `${given.id}:guided`;
+  const tour = useTour(guided, guidedId);
+  const scenario = useMemo(() => (guided && (tour.on || !free) ? { ...given, id: guidedId } : given), [given, guided, guidedId, tour.on, free]);
+  const [board, setBoard] = useState<BoardHandle | null>(null);
+  const [elements, setElements] = useState<readonly BoardElement[]>([]);
+  const [sims, setSims] = useState<SimResult[]>([]); // the latest run in full
   const api = useMemo(() => createScenarioApi(), []);
   const [graph, setGraph] = useState<DesignGraph>(EMPTY);
   const labelOf = useRef<(id: string) => string>((id) => id);
   const [versions, setVersions] = useState<Version[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<PhoneTab>("doc");
+  const [tab, setTab] = useState<PhoneTab>(guided ? "board" : "doc");
   const mounted = useSyncExternalStore(noop, () => true, () => false);
   // The trimmed toolbar of the practice problems, where there is room for a toolbar. Read once, so a
   // resize never remounts the board.
@@ -135,9 +153,15 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
     labelOf.current = label;
   }, []);
   const port = useMemo(
-    () => ({ api, sessionId: null, estimates: {}, submitted: false, ensureSession: () => Promise.reject(new Error("Build mode keeps no session")), onSubmitted: () => {}, onGraph, onShowNode }),
-    [api, onGraph, onShowNode],
+    () => ({ api, sessionId: null, estimates: {}, submitted: false, ensureSession: () => Promise.reject(new Error("Build mode keeps no session")), onSubmitted: () => {}, onGraph, onShowNode, ...(guided && { starter: starter(given.references.at(-1)!.graph, wide), onBoard: setBoard, onElements: setElements }) }),
+    [api, onGraph, onShowNode, guided, given, wide],
   );
+
+  const endTour = () => {
+    if (free) save(window.localStorage, given.id, { elements: elements.filter((e) => !e.isDeleted) });
+    tour.end();
+    setRefit((n) => n + 1); // the doc comes back beside the board
+  };
 
   const runnable = graph.nodes.some((n) => n.type === "client") && graph.edges.length > 0;
   async function run() {
@@ -148,7 +172,8 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
       const results: SimResult[] = [];
       for (const tc of doc.cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
       setVersions((list) => addVersion(list, makeVersion(0, graph, doc.cases, results)));
-      setTab("runs");
+      setSims(results);
+      setTab(tour.on ? paneAfterRun(tour.stage) : "runs");
       showTray(true);
       setRuns((n) => n + 1);
     } catch (e) {
@@ -175,7 +200,7 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
     setDrawer(null);
     if (tab === "call") setTab("runs");
   };
-  const callButton = scenario.shift && (green || called) && !callOpen && (
+  const callButton = !tour.on && scenario.shift && (green || called) && !callOpen && (
     <button type="button" onClick={openCall} aria-expanded={false} aria-controls="call-it" className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 text-sm font-semibold text-ink transition-colors hover:border-ink">Call it</button>
   );
 
@@ -187,11 +212,11 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           : latest ? <>v<span className="num">{latest.n}</span> {latest.passed ? "held every check" : `met ${latest.met} of ${latest.total} checks`}{stale ? ". The board has changed since." : "."}</>
           : <>Runs <span className="num">{doc.cases.length}</span> cases, <span className="num">{doc.checks.reduce((t, c) => t + c.checks.length, 0)}</span> checks.</>}
       </p>
-      {scenario.pairs.length > 0 && (
+      {!tour.on && scenario.pairs.length > 0 && (
         <button type="button" onClick={() => { closeCall(); setDrawer(bOpen ? null : "b"); }} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 max-sm:px-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
       )}
-      <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />
-      <button type="button" onClick={run} disabled={busy || !runnable} aria-label={busy || latest ? undefined : "Run the checks"} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : <span>Run <span className="max-sm:hidden">the </span>checks</span>}</button>
+      {!tour.on && <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />}
+      <button type="button" data-run onClick={run} disabled={busy || !runnable || (tour.on && !canRun(tour.stage))} aria-label={busy || latest ? undefined : "Run the checks"} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : <span>Run <span className="max-sm:hidden">the </span>checks</span>}</button>
     </div>
   );
 
@@ -217,22 +242,29 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
+    <div data-touring={tour.on || undefined} className="fixed inset-0 z-50 flex flex-col bg-[#f3f5f9]">
       <header className={`flex shrink-0 items-center gap-3 border-b border-grid-major bg-paper py-2 ${EDGE}`}>
         <Link href="/practice/slices" className="flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline">← Slices</Link>
         <p className="t-ui hidden min-w-0 truncate font-medium md:block">{doc.title}</p>
         <div className="ms-auto"><ModeSwitch mode="build" interviewHref={interviewHref} buildHref="#" /></div>
       </header>
+      {tour.on && (
+        <Guide
+          tour={tour} graph={graph} elements={elements} board={board} cases={doc.cases} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
+          onRun={run} onCall={openCall} onEnd={endTour}
+          onPane={setTab} onFit={() => setRefit((n) => n + 1)}
+        />
+      )}
       {/* Phones: one pane at a time. */}
       <div role="tablist" aria-label="Build mode" className="flex shrink-0 gap-1 border-b border-grid-major bg-paper px-3 lg:hidden">
-        {(["doc", "board", "runs", ...(callOpen ? ["call" as const] : [])] as const).map((t) => (
+        {([...(tour.on ? [] : ["doc" as const]), "board", "runs", ...(callOpen ? ["call" as const] : [])] as const).map((t) => (
           <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-11 flex-1 border-b-2 text-sm font-medium ${tab === t ? "border-accent text-ink" : "border-transparent text-muted"}`}>
             {TAB_LABEL[t]}{t === "runs" && versions.length > 0 && ` (${versions.length})`}
           </button>
         ))}
       </div>
       <div className="flex min-h-0 flex-1">
-        <aside id="design-doc" className={`${tab === "doc" ? "flex" : "hidden"} ${callOpen ? "lg:hidden" : "lg:flex"} ${SIDE}`}>
+        <aside id="design-doc" className={`${tab === "doc" ? "flex" : "hidden"} ${callOpen || tour.on ? "lg:hidden" : "lg:flex"} ${SIDE}`}>
           <DesignDoc doc={doc} />
         </aside>
         {/* GH-104: the call takes the doc's column (a tab of its own on phones), so the board it is about
@@ -247,7 +279,7 @@ export function BuildMode({ doc, scenario, interviewHref }: { doc: BuildDoc; sce
           {/* The board reads the browser's storage as it starts, so it is drawn only in the browser. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
             {mounted ? <Lean on={wide}><BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} refit={refit} /></Lean> : <div className="flex-1 bg-white/60" aria-busy="true" />}
-            {graph.edges.length === 0 && (
+            {!tour.on && graph.edges.length === 0 && (
               <p data-hint className="t-caption pointer-events-none absolute inset-x-0 bottom-48 z-30 lg:bottom-24 mx-auto w-fit max-w-[min(26rem,80%)] rounded-lg border border-grid-major bg-paper px-3 py-2 text-center">
                 Click a component to add it, then pick the arrow tool (press 5) and drag from one box to the next.
               </p>

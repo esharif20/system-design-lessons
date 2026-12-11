@@ -10,7 +10,7 @@ import type { ComponentType } from "@/src/contracts/components";
 import type { DesignGraph } from "@/src/contracts/graph";
 import type { Domain } from "@/src/contracts/scenario";
 import { orderOutlines, snapArrows, upgradeBoard, type El } from "@/src/whiteboard/outline";
-import { createComponentGroup } from "@/src/whiteboard/palette";
+import { createComponentGroup, type Skeleton } from "@/src/whiteboard/palette";
 import { SIZE } from "@/src/whiteboard/kit";
 import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
@@ -27,6 +27,10 @@ export type BoardHandle = {
   overview: (minZoom?: number) => void; // minZoom: on a narrow board, readable labels over seeing it all
   reveal: () => void; // overview, but only when none of the design is in view
   keepClear?: (elementId: string, rightPx: number) => void; // pan so the element sits left of a panel this wide
+  // GH-108, for the guided first run.
+  arrowTool?: (on: boolean) => void; // on: stays the arrow tool after each arrow
+  edit?: (fn: (els: readonly El[]) => readonly El[]) => void; // one undoable change to the drawing
+  showRead?: (on: boolean) => void; // opens or closes "What I understood"
 };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
@@ -46,6 +50,7 @@ const typeOf = (e: BoardElement & { elbowed?: boolean; roundness?: unknown }): A
 
 export type WhiteboardProps = {
   initial: unknown[];
+  starter?: Skeleton[]; // what a board with nothing saved starts with (GH-108)
   utilisation: Record<string, { u: number; bottleneck: boolean }>; // by node id
   bottleneckGlow: boolean;
   pins?: Record<string, string>; // critique text by node id, shown beside that component
@@ -60,16 +65,17 @@ export type WhiteboardProps = {
   readBack?: ReadBackProps; // "What I understood" (GH-94): shown when the learner turns it on
 };
 
-export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity, readBack }: WhiteboardProps) {
+export default function Whiteboard({ initial, starter, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity, readBack }: WhiteboardProps) {
   const [readOn, setReadOn] = useState(false);
   const [geo, setGeo] = useState<Geo[]>([]);
   const lastEls = useRef<readonly BoardElement[]>([]);
   const readOnRef = useRef(false);
-  const toggleRead = () => {
-    readOnRef.current = !readOn;
-    if (!readOn) setGeo(geoOf(lastEls.current as never));
-    setReadOn(!readOn);
-  };
+  const showRead = useCallback((on: boolean) => {
+    readOnRef.current = on;
+    if (on) setGeo(geoOf(lastEls.current as never));
+    setReadOn(on);
+  }, []);
+  const toggleRead = () => showRead(!readOn);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
@@ -173,6 +179,15 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
         // Only pan when it fits beside the panel; a wider shape is left where it is.
         if (right > room && el.width * z < room) api().updateScene({ appState: { scrollX: app.scrollX - (right - room) / z } });
       },
+      arrowTool(on) {
+        api().setActiveTool(on ? { type: "arrow", locked: true } : { type: "selection" });
+      },
+      edit(fn) {
+        const now = api().getSceneElementsIncludingDeleted() as unknown as El[];
+        const next = fn(now);
+        if (next !== now) api().updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      },
+      showRead,
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
         const app = api().getAppState();
@@ -182,7 +197,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion]);
+  }, [reducedMotion, showRead]);
 
   // New arrows take the picked type. Selected ones switch between straight and curved only: turning an
   // arrow into or out of an elbow needs Excalidraw's own router, which its public API does not offer.
@@ -210,9 +225,9 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
   useEffect(() => (started ? refitOnFonts(apiRef.current as never) : undefined), [started]);
 
   const initialData = useMemo(() => {
-    const elements = initial.length || !domain ? upgradeBoard(initial as El[]) : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
+    const elements = !initial.length && starter ? convertToExcalidrawElements(starter as never) : initial.length || !domain ? upgradeBoard(initial as El[]) : convertToExcalidrawElements(starterCards(domain, window.innerWidth) as never);
     return { elements: elements as never, appState: { currentItemRoughness: 1, currentItemFontFamily: 1, currentItemArrowType: "round" as const, viewBackgroundColor: "transparent" } };
-  }, [initial, domain]);
+  }, [initial, starter, domain]);
   const onApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
     onHandle(handle());
@@ -296,7 +311,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       {/* Beside Excalidraw's zoom and undo buttons, in rem as they are, so they never overlap at a larger
           root size. Where it shows its compact bottom bar instead, above that bar. */}
       {!locked && (
-        <div className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
+        <div data-board-tools className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
           {readBack && (
             <button type="button" aria-pressed={readOn} onClick={toggleRead} className={`min-h-9 rounded-lg border px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 ${readOn ? "border-accent bg-accent text-paper" : "border-neutral-200 bg-white"}`}>
               What I understood{readBack.cards.length > 0 && <span className={`ms-1.5 rounded-full px-1.5 text-[11px] ${readOn ? "bg-paper text-accent" : "bg-accent text-paper"}`}>{readBack.cards.length}</span>}
@@ -333,6 +348,10 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
             </span>
           )),
         )}
+        {/* Where each box is on screen, for a host that points at one. */}
+        {starter && boxes.map(({ key, sdmId, group: g }) => (
+          <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />
+        ))}
         {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
@@ -359,6 +378,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
               {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
               {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
               <span
+                data-badge={b.sdmId}
                 className="absolute right-0 top-0 flex -translate-y-[calc(100%+6px)] items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
                 style={{ borderColor: tone, color: tone }}
                 title="Utilisation at the busiest test case"

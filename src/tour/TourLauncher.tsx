@@ -1,38 +1,31 @@
 "use client";
-// "Take the tour" on the home page, and the once-only offer to first-time visitors. Excalidraw and the
-// simulator load only when the tour opens, so the home page stays light.
-import dynamic from "next/dynamic";
+// "Take the tour" on the home page, and the once-only offer to first-time visitors. Both open the
+// guided first run on the real board (GH-108).
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
-import type { DesignGraph, TestCase } from "@/src/contracts";
+import { GUIDED_HREF } from "@/src/home/loop";
 import { dismissTour, tourDismissed } from "./storage";
 
-const Tour = dynamic(() => import("./Tour").then((m) => m.Tour), { ssr: false });
-
-export function TourLauncher({ graph, testCase, className }: { graph: DesignGraph; testCase: TestCase; className?: string }) {
-  const [open, setOpen] = useState(false);
+export function TourLauncher({ className }: { className?: string }) {
   const [acted, setActed] = useState(false);
   // The server snapshot says "already seen", so the markup carries no offer and hydrates cleanly.
   const seen = useSyncExternalStore(() => () => {}, () => tourDismissed(), () => true);
-  const offer = !seen && !acted;
-  const start = () => {
+  const answer = () => {
+    dismissTour();
     setActed(true);
-    setOpen(true);
   };
   return (
     <>
-      <button type="button" className={className} onClick={start}>Take the tour</button>
-      {offer && !open && (
+      <Link href={GUIDED_HREF} prefetch={false} className={className} onClick={answer}>Take the tour</Link>
+      {!seen && !acted && (
         <aside className="tour-offer" aria-label="Tour offer">
-          <p>New here? A one-minute tour shows the loop on a real design.</p>
+          <p>New here? Connect a real design yourself, run it, then break it. It takes about three minutes.</p>
           <div>
-            <button type="button" className="tour-offer-yes" onClick={start}>Take the tour</button>
-            <button type="button" className="tour-skip" onClick={() => { dismissTour(); setActed(true); }}>No thanks</button>
+            <Link href={GUIDED_HREF} prefetch={false} className="tour-offer-yes" onClick={answer}>Take the tour</Link>
+            <button type="button" className="tour-skip" onClick={answer}>No thanks</button>
           </div>
         </aside>
       )}
-      {/* The hero is its own stacking context, so the tour goes to the body to sit above the nav. */}
-      {open && createPortal(<Tour graph={graph} testCase={testCase} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
