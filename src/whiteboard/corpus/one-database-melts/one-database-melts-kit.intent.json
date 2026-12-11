@@ -1,0 +1,105 @@
+{
+  "scenario": "one-database-melts",
+  "style": "kit",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "qyM-v4vt7CZcaA5h6tqlA",
+      "type": "client",
+      "label": "Shoppers",
+      "params": {}
+    },
+    {
+      "elementId": "KuYV00ffbT9hR-CaDvEsk",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "Dr6GhykkM4HH2tUAxEkut",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4,
+        "concurrency": 8,
+        "serviceMs": 4
+      }
+    },
+    {
+      "elementId": "qu44I7-xPvFsQPy1W4y1K",
+      "type": "cache",
+      "label": "Product cache",
+      "params": {
+        "instances": 2,
+        "hitRate": 0.9
+      }
+    },
+    {
+      "elementId": "p3B0kSY2RmKa7ieQRbwSS",
+      "type": "database",
+      "label": "Shop database",
+      "params": {
+        "concurrency": 1,
+        "serviceMs": 1.25
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "qyM-v4vt7CZcaA5h6tqlA",
+      "to": "KuYV00ffbT9hR-CaDvEsk",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "pkuIu2parRxGGpbRXlrOI"
+      ]
+    },
+    {
+      "from": "KuYV00ffbT9hR-CaDvEsk",
+      "to": "Dr6GhykkM4HH2tUAxEkut",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "q-tKSJRMSiYVx5L0YPTgT"
+      ]
+    },
+    {
+      "from": "Dr6GhykkM4HH2tUAxEkut",
+      "to": "qu44I7-xPvFsQPy1W4y1K",
+      "ops": [
+        "view_product"
+      ],
+      "async": false,
+      "elementIds": [
+        "b8ZJs8uSKZb7vvuWGOfOy"
+      ]
+    },
+    {
+      "from": "Dr6GhykkM4HH2tUAxEkut",
+      "to": "p3B0kSY2RmKa7ieQRbwSS",
+      "ops": [
+        "view_product"
+      ],
+      "async": false,
+      "missOf": "qu44I7-xPvFsQPy1W4y1K",
+      "elementIds": [
+        "CmaK1eyGnVYl7iLKjjTvs"
+      ]
+    },
+    {
+      "from": "Dr6GhykkM4HH2tUAxEkut",
+      "to": "p3B0kSY2RmKa7ieQRbwSS",
+      "ops": [
+        "place_order"
+      ],
+      "async": false,
+      "elementIds": [
+        "bkYJG5uzslIoLuIMCuu1v"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Cache-aside added to the start design: page views read the cache and fall back to the database; orders go straight to it."
+}

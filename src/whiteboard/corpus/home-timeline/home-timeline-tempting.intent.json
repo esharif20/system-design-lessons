@@ -1,0 +1,81 @@
+{
+  "scenario": "ddia-1e.1.home-timeline",
+  "style": "tempting",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "UK0pX7igaRepWvuusfVJI",
+      "type": "client",
+      "label": "Browsers and apps",
+      "params": {}
+    },
+    {
+      "elementId": "ALh7CDf-ReO_hM6qwXhu2",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {}
+    },
+    {
+      "elementId": "xdsjGo-eFnABaVdB6jej4",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 20
+      }
+    },
+    {
+      "elementId": "gPq3HSU4JOM3NRr1WToVj",
+      "type": "database",
+      "label": "Tweet + follow store",
+      "params": {
+        "shards": 8
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "UK0pX7igaRepWvuusfVJI",
+      "to": "ALh7CDf-ReO_hM6qwXhu2",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "tUtWcEEVWVUhCcL5N8VGn"
+      ]
+    },
+    {
+      "from": "ALh7CDf-ReO_hM6qwXhu2",
+      "to": "xdsjGo-eFnABaVdB6jej4",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "jwO4ek0XJt4Em9dlAnVCY"
+      ]
+    },
+    {
+      "from": "xdsjGo-eFnABaVdB6jej4",
+      "to": "gPq3HSU4JOM3NRr1WToVj",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "fanout": 10,
+      "elementIds": [
+        "YGObEHDDvUHhKL5OkD2ig"
+      ]
+    },
+    {
+      "from": "xdsjGo-eFnABaVdB6jej4",
+      "to": "gPq3HSU4JOM3NRr1WToVj",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "vKrkv47V7KQuMGWGkx1QA"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Fan-out on read: every timeline read queries the followed accounts in the store, which should fail the timeline p99."
+}

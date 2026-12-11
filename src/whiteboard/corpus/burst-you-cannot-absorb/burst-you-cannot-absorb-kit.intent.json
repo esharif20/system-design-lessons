@@ -1,0 +1,120 @@
+{
+  "scenario": "burst-you-cannot-absorb",
+  "style": "kit",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "YglhawxlFjfA4RFre_3gQ",
+      "type": "client",
+      "label": "Fans' browsers",
+      "params": {}
+    },
+    {
+      "elementId": "N5QElhr1LHGB_Z-lNjiYd",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "_k1NWuCitI1JkB8vrTCd3",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4,
+        "concurrency": 8,
+        "serviceMs": 4
+      }
+    },
+    {
+      "elementId": "9N9ncpe7SSofYRwo9aS9h",
+      "type": "queue",
+      "label": "Order queue",
+      "params": {
+        "partitions": 4,
+        "consumers": 4
+      }
+    },
+    {
+      "elementId": "VDGSltP2sHgDlkLYJbNCT",
+      "type": "worker",
+      "label": "Order workers",
+      "params": {
+        "instances": 2,
+        "concurrency": 2
+      }
+    },
+    {
+      "elementId": "yVVE9ZQkTTF5Uw7wsBkCX",
+      "type": "database",
+      "label": "Orders database",
+      "params": {
+        "concurrency": 2,
+        "serviceMs": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "YglhawxlFjfA4RFre_3gQ",
+      "to": "N5QElhr1LHGB_Z-lNjiYd",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "U8ao5lGDfGD_S-LLW7_vc"
+      ]
+    },
+    {
+      "from": "N5QElhr1LHGB_Z-lNjiYd",
+      "to": "_k1NWuCitI1JkB8vrTCd3",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "sZgts7QkWLDd2lbnI59OZ"
+      ]
+    },
+    {
+      "from": "_k1NWuCitI1JkB8vrTCd3",
+      "to": "yVVE9ZQkTTF5Uw7wsBkCX",
+      "ops": [
+        "view_event"
+      ],
+      "async": false,
+      "elementIds": [
+        "IZSpfMS4JdBqStsjR7f-Z"
+      ]
+    },
+    {
+      "from": "_k1NWuCitI1JkB8vrTCd3",
+      "to": "9N9ncpe7SSofYRwo9aS9h",
+      "ops": [
+        "buy_ticket"
+      ],
+      "async": false,
+      "elementIds": [
+        "Uw2V51yX6Syf_E2XVxxy8"
+      ]
+    },
+    {
+      "from": "9N9ncpe7SSofYRwo9aS9h",
+      "to": "VDGSltP2sHgDlkLYJbNCT",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "d43AlPvwWaByapBKs4NAh"
+      ]
+    },
+    {
+      "from": "VDGSltP2sHgDlkLYJbNCT",
+      "to": "yVVE9ZQkTTF5Uw7wsBkCX",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "UXbBa6l-Uw9QJhvM5Vjs1"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Orders go on a queue and two workers write them at the pace the database can take."
+}

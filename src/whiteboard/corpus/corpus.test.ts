@@ -5,8 +5,11 @@ import { STYLES, loadCorpus } from "./corpus";
 const corpus = loadCorpus();
 
 describe("drawing corpus", () => {
-  it("has drawings", () => {
-    expect(corpus.length).toBeGreaterThan(0);
+  it("has 7 scenarios x 4 styles", () => {
+    const by = new Map<string, Set<string>>();
+    for (const d of corpus) by.set(d.intent.scenario, (by.get(d.intent.scenario) ?? new Set()).add(d.intent.style));
+    expect(by.size).toBe(7);
+    for (const styles of by.values()) expect([...styles].sort()).toEqual([...STYLES].sort());
   });
 
   it.each(corpus.map((d) => [d.id, d] as const))("%s: files agree with each other", (_id, d) => {

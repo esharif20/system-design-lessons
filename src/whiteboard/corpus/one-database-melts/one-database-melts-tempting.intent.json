@@ -1,0 +1,71 @@
+{
+  "scenario": "one-database-melts",
+  "style": "tempting",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "mgMSszgvGEb-GD1HCqBt2",
+      "type": "client",
+      "label": "Shoppers",
+      "params": {}
+    },
+    {
+      "elementId": "Ktk6Dy_4_J0d1lx8QY1Uq",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "HD-POHoxyBkFx758Xbq0a",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 12,
+        "concurrency": 8,
+        "serviceMs": 4
+      }
+    },
+    {
+      "elementId": "SQdPgU9TbvZRCbvQsZzKN",
+      "type": "database",
+      "label": "Shop database",
+      "params": {
+        "concurrency": 1,
+        "serviceMs": 1.25
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "mgMSszgvGEb-GD1HCqBt2",
+      "to": "Ktk6Dy_4_J0d1lx8QY1Uq",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "83bTh_8-rpj4MLIYS2i3i"
+      ]
+    },
+    {
+      "from": "Ktk6Dy_4_J0d1lx8QY1Uq",
+      "to": "HD-POHoxyBkFx758Xbq0a",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "l8zvce9vtOUpRgkpeYdxo"
+      ]
+    },
+    {
+      "from": "HD-POHoxyBkFx758Xbq0a",
+      "to": "SQdPgU9TbvZRCbvQsZzKN",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "sRlYk5HMufvdAM4cYJqJU"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Three times the app servers, same one database: should still fail the page p99."
+}

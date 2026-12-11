@@ -1,0 +1,97 @@
+{
+  "scenario": "cache-goes-down",
+  "style": "freehand",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "rpW2rs_EwwHHIQ_a2KHm1",
+      "type": "client",
+      "label": "Readers",
+      "params": {}
+    },
+    {
+      "elementId": "dkcXEX_gGpFml3Kq_FaC7",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {}
+    },
+    {
+      "elementId": "tb1JeLXgbkwQwwPZ2Ctsy",
+      "type": "app_server",
+      "label": "App",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "RrlqdpJ5LAXVO8dKXTuPf",
+      "type": "cache",
+      "label": "Redis articles",
+      "params": {}
+    },
+    {
+      "elementId": "be5xr6JywZ0p84uE8cscH",
+      "type": "database",
+      "label": "Articles DB",
+      "params": {
+        "shards": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "rpW2rs_EwwHHIQ_a2KHm1",
+      "to": "dkcXEX_gGpFml3Kq_FaC7",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "aIs9RYVE015scV5X0-aOO"
+      ]
+    },
+    {
+      "from": "dkcXEX_gGpFml3Kq_FaC7",
+      "to": "tb1JeLXgbkwQwwPZ2Ctsy",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "1kw9gJqAUBN2EF4qspxXt"
+      ]
+    },
+    {
+      "from": "tb1JeLXgbkwQwwPZ2Ctsy",
+      "to": "RrlqdpJ5LAXVO8dKXTuPf",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "elementIds": [
+        "qADaZ8dMV_dOjVXHVItzK"
+      ]
+    },
+    {
+      "from": "tb1JeLXgbkwQwwPZ2Ctsy",
+      "to": "be5xr6JywZ0p84uE8cscH",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "missOf": "RrlqdpJ5LAXVO8dKXTuPf",
+      "elementIds": [
+        "jxX6YwXp3pw-rTj2ZLmSm"
+      ]
+    },
+    {
+      "from": "tb1JeLXgbkwQwwPZ2Ctsy",
+      "to": "be5xr6JywZ0p84uE8cscH",
+      "ops": [
+        "save_comment"
+      ],
+      "async": false,
+      "elementIds": [
+        "iKa7XBnAUVrXvQ-pauV_-"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Cache-aside kept, the database split three ways so it can take every read while the cache is down. Drawn on the one-database-melts board: cache-goes-down's own page has no board to draw on."
+}

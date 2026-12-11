@@ -1,0 +1,84 @@
+{
+  "scenario": "burst-you-cannot-absorb",
+  "style": "freehand",
+  "heldOut": true,
+  "nodes": [
+    {
+      "elementId": "WQn6YLvUHdqTvpRrU7Lj_",
+      "type": "client",
+      "label": "Fans",
+      "params": {}
+    },
+    {
+      "elementId": "_gGLpHnl_P8yK0h0Nht7h",
+      "type": "load_balancer",
+      "label": "LB",
+      "params": {}
+    },
+    {
+      "elementId": "8_vlDfj6QPRtBwkDMlD8J",
+      "type": "rate_limiter",
+      "label": "Rate limiter",
+      "params": {
+        "rps": 800
+      }
+    },
+    {
+      "elementId": "J-mDRqlGlxybxM3neuD0G",
+      "type": "app_server",
+      "label": "App",
+      "params": {
+        "instances": 4
+      }
+    },
+    {
+      "elementId": "dc6jtcz973cifQ7209E8B",
+      "type": "database",
+      "label": "Orders DB",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "WQn6YLvUHdqTvpRrU7Lj_",
+      "to": "_gGLpHnl_P8yK0h0Nht7h",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "i2prsAJaiH3E5oBQJUb5R"
+      ]
+    },
+    {
+      "from": "_gGLpHnl_P8yK0h0Nht7h",
+      "to": "8_vlDfj6QPRtBwkDMlD8J",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "k4w6xlMe8xjrbrjKia2nX"
+      ]
+    },
+    {
+      "from": "8_vlDfj6QPRtBwkDMlD8J",
+      "to": "J-mDRqlGlxybxM3neuD0G",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "KVT8JH7TR50Cd7pyDTWzU"
+      ]
+    },
+    {
+      "from": "J-mDRqlGlxybxM3neuD0G",
+      "to": "dc6jtcz973cifQ7209E8B",
+      "ops": [
+        "buy_ticket",
+        "view_event"
+      ],
+      "async": false,
+      "elementIds": [
+        "w78MGlJVTPLPF-Nh7mKHA"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "Turn away whatever is over 800 a second at the edge so the database never queues."
+}

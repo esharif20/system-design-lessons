@@ -1,0 +1,103 @@
+{
+  "scenario": "cache-goes-down",
+  "style": "tempting",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "LLgt-7MOZhCqjQbejkSCK",
+      "type": "client",
+      "label": "Readers",
+      "params": {}
+    },
+    {
+      "elementId": "u9kh0SQAPTNJ1dZqOMluV",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "G1n9t9ZMuseYEVCF83tma",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4,
+        "concurrency": 8
+      }
+    },
+    {
+      "elementId": "MnaEsJf6fDcAHSFjI-75y",
+      "type": "cache",
+      "label": "Article cache",
+      "params": {
+        "instances": 4,
+        "hitRate": 0.9
+      }
+    },
+    {
+      "elementId": "IJBFtawqvsxIrHp7WJ0Lt",
+      "type": "database",
+      "label": "Articles database",
+      "params": {
+        "concurrency": 1
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "LLgt-7MOZhCqjQbejkSCK",
+      "to": "u9kh0SQAPTNJ1dZqOMluV",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "Xhs49PIc4QRSOr-6dxFjC"
+      ]
+    },
+    {
+      "from": "u9kh0SQAPTNJ1dZqOMluV",
+      "to": "G1n9t9ZMuseYEVCF83tma",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "d4Yhf4TWhuTRZrfDx0bG4"
+      ]
+    },
+    {
+      "from": "G1n9t9ZMuseYEVCF83tma",
+      "to": "MnaEsJf6fDcAHSFjI-75y",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "elementIds": [
+        "1SCVnSQmyupxPjIAhInAf"
+      ]
+    },
+    {
+      "from": "G1n9t9ZMuseYEVCF83tma",
+      "to": "IJBFtawqvsxIrHp7WJ0Lt",
+      "ops": [
+        "read_article"
+      ],
+      "async": false,
+      "missOf": "MnaEsJf6fDcAHSFjI-75y",
+      "elementIds": [
+        "1lN5mj-Ch6-DYoEO51qCw"
+      ]
+    },
+    {
+      "from": "G1n9t9ZMuseYEVCF83tma",
+      "to": "IJBFtawqvsxIrHp7WJ0Lt",
+      "ops": [
+        "save_comment"
+      ],
+      "async": false,
+      "elementIds": [
+        "988jk2np8yhpUrtaOF-79"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "More cache servers: the restart takes them all down at once, so reads should still slow past 100 ms. Drawn on the one-database-melts board: cache-goes-down's own page has no board to draw on."
+}

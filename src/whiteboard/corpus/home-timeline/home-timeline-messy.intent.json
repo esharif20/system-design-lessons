@@ -1,0 +1,148 @@
+{
+  "scenario": "ddia-1e.1.home-timeline",
+  "style": "messy",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "j9uxcuLJT6jLvK3DmjDM8",
+      "type": "client",
+      "label": "web/app",
+      "params": {}
+    },
+    {
+      "elementId": "EZQM76U_JxhPRo2kvM7n1",
+      "type": "load_balancer",
+      "label": "lb",
+      "params": {}
+    },
+    {
+      "elementId": "_sX9B9YQXlbpiugTtfrq1",
+      "type": "app_server",
+      "label": "api",
+      "params": {
+        "instances": 2
+      },
+      "copies": [
+        "Vbbl8z679xtZTaNbcMqdR"
+      ]
+    },
+    {
+      "elementId": "E__myNoFatoTffwEOguUr",
+      "type": "cache",
+      "label": "timelines",
+      "params": {}
+    },
+    {
+      "elementId": "jCGyCrc5xkJeSYS0sBgr4",
+      "type": "database",
+      "label": "tweets",
+      "params": {}
+    },
+    {
+      "elementId": "b1qTtrAHA_e5uJcahRV1R",
+      "type": "queue",
+      "label": "fanout",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "j9uxcuLJT6jLvK3DmjDM8",
+      "to": "EZQM76U_JxhPRo2kvM7n1",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "F0WBMnXw2C2AlmGCQYfEq"
+      ]
+    },
+    {
+      "from": "EZQM76U_JxhPRo2kvM7n1",
+      "to": "_sX9B9YQXlbpiugTtfrq1",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "-C10WjvcfQZGmsuvQGOv3"
+      ]
+    },
+    {
+      "from": "_sX9B9YQXlbpiugTtfrq1",
+      "to": "E__myNoFatoTffwEOguUr",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "fanout": 2,
+      "elementIds": [
+        "ZPlkZW882aL2Cmq1Xv46p"
+      ]
+    },
+    {
+      "from": "_sX9B9YQXlbpiugTtfrq1",
+      "to": "jCGyCrc5xkJeSYS0sBgr4",
+      "ops": [
+        "home_timeline"
+      ],
+      "async": false,
+      "missOf": "E__myNoFatoTffwEOguUr",
+      "elementIds": [
+        "uAiDiwa9ANtPFYv5o22RU"
+      ]
+    },
+    {
+      "from": "_sX9B9YQXlbpiugTtfrq1",
+      "to": "jCGyCrc5xkJeSYS0sBgr4",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "Hq5_NHpn4Ggqk1PrCg8-z"
+      ]
+    },
+    {
+      "from": "_sX9B9YQXlbpiugTtfrq1",
+      "to": "b1qTtrAHA_e5uJcahRV1R",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "AfRgL680GaGiPQc8lTbGF"
+      ]
+    },
+    {
+      "from": "b1qTtrAHA_e5uJcahRV1R",
+      "to": "E__myNoFatoTffwEOguUr",
+      "ops": [
+        "post_tweet"
+      ],
+      "async": false,
+      "fanout": 75,
+      "elementIds": [
+        "plWaXwONTNar9fvfbBwDL"
+      ]
+    },
+    {
+      "from": "b1qTtrAHA_e5uJcahRV1R",
+      "to": "E__myNoFatoTffwEOguUr",
+      "ops": [
+        "celebrity_post"
+      ],
+      "async": false,
+      "fanout": 1,
+      "elementIds": [
+        "rnZNX-FQ2BbIfb9dtRyp4"
+      ]
+    }
+  ],
+  "ignore": [
+    "0iM3YzES71aHtucW3fT7E",
+    "FTAacE-GodtQ80DRh5snS",
+    "ixKuzSJEdkKRfB1Jf83mq",
+    "8yieLkQrxxMpmj18tMj3H",
+    "xGVQNgYOp3go5JXts33ir"
+  ],
+  "why": "Hybrid in shorthand: the push labelled with the average follower count (75), the miss read drawn as a line explained by a legend, a copied api box, a reply arrow."
+}

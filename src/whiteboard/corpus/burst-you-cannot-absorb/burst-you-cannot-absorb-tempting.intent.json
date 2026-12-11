@@ -1,0 +1,105 @@
+{
+  "scenario": "burst-you-cannot-absorb",
+  "style": "tempting",
+  "heldOut": false,
+  "nodes": [
+    {
+      "elementId": "mUBUvOZAbNVayD4ZSXHjP",
+      "type": "client",
+      "label": "Fans' browsers",
+      "params": {}
+    },
+    {
+      "elementId": "cGTgTagbRVXDeQRd8XICA",
+      "type": "load_balancer",
+      "label": "Load balancer",
+      "params": {
+        "instances": 2
+      }
+    },
+    {
+      "elementId": "nNrI3GnE9XaMCTO1WfkN2",
+      "type": "app_server",
+      "label": "App servers",
+      "params": {
+        "instances": 4,
+        "concurrency": 8,
+        "serviceMs": 4
+      }
+    },
+    {
+      "elementId": "aqjLsQa1ECmRBrceVslpP",
+      "type": "cache",
+      "label": "Big cache",
+      "params": {
+        "instances": 2,
+        "hitRate": 0.95
+      }
+    },
+    {
+      "elementId": "r0jAkRELHhGb9m6-Qy7Vh",
+      "type": "database",
+      "label": "Orders database",
+      "params": {
+        "concurrency": 2,
+        "serviceMs": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "mUBUvOZAbNVayD4ZSXHjP",
+      "to": "cGTgTagbRVXDeQRd8XICA",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "sh7NeUuYMgEs2yd3FpAkF"
+      ]
+    },
+    {
+      "from": "cGTgTagbRVXDeQRd8XICA",
+      "to": "nNrI3GnE9XaMCTO1WfkN2",
+      "ops": [],
+      "async": false,
+      "elementIds": [
+        "qcTpkvxnBvwpNEDuaqRos"
+      ]
+    },
+    {
+      "from": "nNrI3GnE9XaMCTO1WfkN2",
+      "to": "aqjLsQa1ECmRBrceVslpP",
+      "ops": [
+        "view_event"
+      ],
+      "async": false,
+      "elementIds": [
+        "jwplWws_x5qbQcOXdWwu8"
+      ]
+    },
+    {
+      "from": "nNrI3GnE9XaMCTO1WfkN2",
+      "to": "r0jAkRELHhGb9m6-Qy7Vh",
+      "ops": [
+        "view_event"
+      ],
+      "async": false,
+      "missOf": "aqjLsQa1ECmRBrceVslpP",
+      "elementIds": [
+        "sNkNUGkzuRr-sMhXi_EUA"
+      ]
+    },
+    {
+      "from": "nNrI3GnE9XaMCTO1WfkN2",
+      "to": "r0jAkRELHhGb9m6-Qy7Vh",
+      "ops": [
+        "buy_ticket"
+      ],
+      "async": false,
+      "elementIds": [
+        "z_-kx0REDMo9SM--1ukNi"
+      ]
+    }
+  ],
+  "ignore": [],
+  "why": "A big cache for event reads: the orders still hit the database at four times the rate, so it should fail the burst."
+}
