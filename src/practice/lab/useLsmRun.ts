@@ -13,7 +13,15 @@ export function useLsmRun(points = 40) {
   const latest = useRef(0);
   const [state, setState] = useState<LsmState>({ status: "idle" });
   const [run, setRun] = useState<LsmRun | null>(null);
-  useEffect(() => () => worker.current?.terminate(), []);
+  // Cleared too: React's dev double mount runs this before the real mount, and a terminated Worker
+  // silently drops what it is sent, so the next run must make a new one.
+  useEffect(
+    () => () => {
+      worker.current?.terminate();
+      worker.current = null;
+    },
+    [],
+  );
 
   const start = useCallback(
     (config: LsmConfig, workload: LsmWorkload) => {
