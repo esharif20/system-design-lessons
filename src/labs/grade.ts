@@ -24,7 +24,8 @@ export function candidatesOf(problem: Pick<Problem, "lab" | "approaches" | "wron
   return [...new Set(all)].sort();
 }
 
-export type LabVerdict = { id: string; label: string; passed: boolean };
+// `actual` is the counted value against its limit, e.g. "47.7 / 10", where a check has one.
+export type LabVerdict = { id: string; label: string; passed: boolean; actual?: string };
 
 export function checkLab(checks: LabCheck[], e: Explained): LabVerdict[] {
   return checks.map((c) => ({

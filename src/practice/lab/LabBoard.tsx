@@ -27,10 +27,12 @@ import type { PgRun } from "./usePgRun";
 
 const CASES = [{ id: LAB_CASE, label: "Postgres" }] as unknown as TestCase[];
 
-export function labChips(problem: Pick<Problem, "labChecks">, verdicts?: LabVerdict[] | null): ChipState[] {
+// Until the learner acts (`acted`), a verdict shows its value but no pass or fail: the starting
+// settings' own run is the problem's, not their answer, and should not open in red.
+export function labChips(problem: Pick<Problem, "labChecks">, verdicts?: LabVerdict[] | null, acted = true): ChipState[] {
   return problem.labChecks.map((c) => {
     const v = verdicts?.find((x) => x.id === c.id);
-    return { key: `${LAB_CASE}:${c.id}`, testCaseId: LAB_CASE, invariantId: c.id, kind: "throughput_at_least", label: c.label, status: v ? (v.passed ? "pass" : "fail") : "idle" };
+    return { key: `${LAB_CASE}:${c.id}`, testCaseId: LAB_CASE, invariantId: c.id, kind: "throughput_at_least", label: c.label, status: v && acted ? (v.passed ? "pass" : "fail") : "idle", ...(v?.actual && { actual: v.actual }) };
   });
 }
 
@@ -47,8 +49,16 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
   const spec = useMemo(() => (pg ? { ...pg, indexes: candidatesOf(problem) } : null), [pg, problem]);
   const lsmSpec = useMemo(() => (lsm ? { workload: workloadOf(problem), start: settingsOf(problem) } : null), [lsm, problem]);
   const queryOf = useCallback((chosen: string[]) => queryFor(problem, chosen), [problem]);
-  const onPg = useCallback((run: PgRun) => setLatest({ verdicts: checkLab(problem.labChecks, run.explained), match: classifyLab(problem, run.indexes).match, own: `Your own choice: ${run.indexes.map(nameOf).join(", ") || "no index"}` }), [problem]);
-  const onLsm = useCallback((settings: LsmSettings, counters: LsmCounters) => setLatest({ verdicts: checkLsm(problem.labChecks, counters), match: classifyLsm(problem, settings).match, own: "Settings of your own" }), [problem]);
+  // The first run is of the starting settings; any later one follows a change the learner made.
+  const [runs, setRuns] = useState(0);
+  const onPg = useCallback((run: PgRun) => {
+    setRuns((n) => n + 1);
+    setLatest({ verdicts: checkLab(problem.labChecks, run.explained), match: classifyLab(problem, run.indexes).match, own: `Your own choice: ${run.indexes.map(nameOf).join(", ") || "no index"}` });
+  }, [problem]);
+  const onLsm = useCallback((settings: LsmSettings, counters: LsmCounters) => {
+    setRuns((n) => n + 1);
+    setLatest({ verdicts: checkLsm(problem.labChecks, counters), match: classifyLsm(problem, settings).match, own: "Settings of your own" });
+  }, [problem]);
   const live = latest?.verdicts ?? null;
 
   function check() {
@@ -70,7 +80,7 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
   const passed = !!checked && checked.verdicts.every((v) => v.passed);
   const stale = !!checked && checked !== latest;
   const locked = !showApproaches(passed && !stale, revealed);
-  const chips = labChips(problem, live);
+  const chips = labChips(problem, live, !!checked || runs > 1);
   const busy = false;
   const disabled = !latest;
   const label = checked ? "Check again" : "Check";
