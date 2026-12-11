@@ -451,6 +451,15 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
               <span className="scn-callout-label">{CALLOUT_LABEL[step ? step.callout.kind : "key"]}</span>
               <p><Rich text={step ? step.callout.text : item.lesson.key} terms={terms} /></p>
             </div>}
+            {/* What changed sits above the book passage, so it stays in view above Next. */}
+            {step && !asking && step.changed.length > 0 && (
+              <div className="scn-changed" data-dimmed={dimmed || undefined}>
+                <span className="scn-changed-label">What changed</span>
+                <ul>
+                  {step.changed.map((c, k) => <li key={k} data-sign={c.sign}><span className="num" aria-hidden>{c.sign}</span><span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "−" ? "Removed: " : "Changed: "}</span>{c.text}</li>)}
+                </ul>
+              </div>
+            )}
             {/* A lesson step's book passage opens in full on its first stage step; the steps after it
                 that share the passage fold it away, so it is never read twice in a row. */}
             {i > 0 && items[i - 1].lesson.id === item.lesson.id ? (
@@ -465,14 +474,6 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 {/* The book's example often states the answer, so it waits for the prediction. */}
                 {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
                 <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
-              </div>
-            )}
-            {step && !asking && step.changed.length > 0 && (
-              <div className="scn-changed" data-dimmed={dimmed || undefined}>
-                <span className="scn-changed-label">What changed</span>
-                <ul>
-                  {step.changed.map((c, k) => <li key={k} data-sign={c.sign}><span className="num" aria-hidden>{c.sign}</span><span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "−" ? "Removed: " : "Changed: "}</span>{c.text}</li>)}
-                </ul>
               </div>
             )}
             {!next && scenarios.length > 0 && (
