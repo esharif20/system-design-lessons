@@ -147,6 +147,12 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFracti
 
 export const URL_SETTLE_MS = 300;
 
+// "Packets illustrate. The rest…" -> "The rest…", for a step with no packets on stage.
+export const stripPackets = (t: string): string => {
+  const r = t.replace(/^Packets illustrate[.;:,]\s*/i, "");
+  return r.charAt(0).toUpperCase() + r.slice(1);
+};
+
 export function ChapterLesson({ chapter, sections, terms, title, scenarios = [], tries = {}, startAt }: {
   chapter: string; // "ddia-1e/1"
   sections: LessonSection[];
@@ -309,6 +315,18 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
   }
 
   const control = step?.control;
+  // The stage caption: the step's own, else its block's. "Packets illustrate" is dropped on a step
+  // with no packets, and the line shows only where it differs from the scene's previous step's.
+  const noteAt = (k: number): string | undefined => {
+    const it = items[k];
+    if (!it?.scene) return undefined;
+    const b = outline.blocks[it.scene.block], sp = b.scene.steps[it.scene.step], st = bound[it.scene.block][it.scene.step];
+    const text = sp.note ?? b.sourceNote ?? (b.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.");
+    const moving = st.flows.length > 0 || !!st.panes?.some((p) => p.flows.length > 0) || !!st.whatIf?.options.some((o) => o.flows.length > 0);
+    return moving ? text : stripPackets(text);
+  };
+  const prevSame = (() => { for (let k = i - 1; k >= 0; k--) if (items[k].scene?.block === item.scene?.block) return k; return -1; })();
+  const note = item.scene && (prevSame < 0 || noteAt(prevSame) !== noteAt(i)) ? noteAt(i) : undefined;
   const dimmed = !!(written?.whatIf && !asking && written.whatIf.options.some((o) => o.id === choice)); // the text describes the base
   const whatIf = written?.whatIf && !asking ? <WhatIfControl whatIf={written.whatIf} choice={choice} onChoose={setChoice} /> : null;
   const bi = item.scene?.block ?? 0;
@@ -377,12 +395,13 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
           {/* Phones keep the stage sticky over the page, so there the control sits in the panel, by the slider. */}
           {!isPhone && whatIf}
           {block && item.scene && <TimeBars spec={block.scene.steps[item.scene.step].timeline} metrics={block.metrics(sliderOf(item.scene.block, block.scene.steps[item.scene.step].control))} />}
+          {block && step?.chart && note && <p className="scn-legend-note">{note}</p>}
           {block && !step?.chart && (
             <div className="scn-controls">
               <ul className="scn-legend" aria-label="Legend">
                 {(step ? legendOps(step, block.scene.legend) : []).map((op) => <li key={op}><LegendMark op={op} />{(item.scene && block.scene.steps[item.scene.step].opLabels?.[op]) || OP_LABEL[op]}</li>)}
-                {/* Where the numbers come from: said once, on the scene's first step (owner: no repeats). */}
-                {!(i > 0 && items[i - 1].scene?.block === item.scene?.block) && <li className="scn-legend-note">{block.sourceNote ?? (block.source === "book" ? "Packets illustrate; numbers are the book's facts." : "Packets illustrate; numbers come from the simulator.")}</li>}
+                {/* Where the numbers come from: said when it changes within a scene (owner: no repeats). */}
+                {note && <li className="scn-legend-note">{note}</li>}
               </ul>
               <div className="scn-buttons">
                 <button
