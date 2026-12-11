@@ -62,6 +62,7 @@ export const ScheduleSegment = z.object({
   rps: z.number().nonnegative(),
   toRps: z.number().nonnegative().optional(),
   op: z.string().optional(),
+  label: z.string().optional(), // what happens then ("the email lands"), marked on the timeline
 });
 export type ScheduleSegment = z.infer<typeof ScheduleSegment>;
 
@@ -70,6 +71,7 @@ export const TestCase = z.object({
   label: z.string(),
   load: LoadProfile,
   schedule: z.array(ScheduleSegment).optional(), // absent: steady load, and the result has no series
+  startsAt: z.string().regex(/^\d\d:\d\d$/).optional(), // wall clock at 0 s ("09:00"), for the timeline's labels
   failures: z.array(Failure).default([]),
   invariants: z.array(Invariant).default([]),
   seed: z.number().int().nonnegative(),
