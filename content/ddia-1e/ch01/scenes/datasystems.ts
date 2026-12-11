@@ -142,7 +142,7 @@ export const datasystems: SceneSpec = {
         "Your API now makes promises none of these tools makes alone, so how will you judge them?",
       ],
       callout: { kind: "key", text: "Combine tools behind an API and you have designed a new data system." },
-      changed: [{ sign: "+", text: "Four boxes around the API, with a tab for each path" }],
+      changed: [{ sign: "+", text: "Four boxes around the API, with a view for each path" }],
     },
     {
       id: "lenses",
@@ -157,13 +157,13 @@ export const datasystems: SceneSpec = {
       chips: [{ id: "lenses", label: "Questions the book keeps asking", metric: "lenses", format: "int" }],
       camera: { focus: ["client", "api", "db", "cache", "index", "queue"], phoneFocus: ["api", "db", "cache"] },
       body: [
-        "Reliability tab: does your app keep working when the cache breaks?",
-        "Scalability tab: does it cope when traffic doubles?",
-        "Maintainability tab: can your team still add parts years from now?",
+        "Reliability view: does your app keep working when the cache breaks?",
+        "Scalability view: does it cope when traffic doubles?",
+        "Maintainability view: can your team still add parts years from now?",
         "Reliability comes first, because something is about to break.",
       ],
       callout: { kind: "key", text: "These three questions apply to every data system you will build." },
-      changed: [{ sign: "+", text: "Three tabs, one per question" }],
+      changed: [{ sign: "+", text: "Three views, one per question" }],
       panes: [
         {
           label: "Reliability",

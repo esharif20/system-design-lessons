@@ -154,7 +154,7 @@ export const graphsql: SceneSpec = {
         "A graph can also be written a third way, as plain statements.",
       ],
       callout: { kind: "key", text: "Use a model that suits the queries: 4 lines in one language can be 29 in another." },
-      changed: [{ sign: "+", text: "Two tabs: Cypher walks the graph, SQL loops joins over two tables" }],
+      changed: [{ sign: "+", text: "Two views: Cypher walks the graph, SQL loops joins over two tables" }],
     }),
   ],
 };

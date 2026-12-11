@@ -113,12 +113,12 @@ export const declarative: SceneSpec = {
       ],
       body: [
         "Your app now has to ask the database for data, here the sharks in the book's animals table.",
-        "The Imperative loop tab is **imperative**: it tells the computer which steps to take, in order.",
-        "The Declarative SQL tab states only the result it wants; the database picks indexes, join methods and order.",
+        "The Imperative loop view is **imperative**: it tells the computer which steps to take, in order.",
+        "The Declarative SQL view states only the result it wants; the database picks indexes, join methods and order.",
         "Why would handing over the method be better?",
       ],
       callout: { kind: "key", text: "Declarative queries describe the result and leave the method to the optimiser." },
-      changed: [{ sign: "+", text: "The animals table, with a tab for each way to query it" }],
+      changed: [{ sign: "+", text: "The animals table, with a view for each way to query it" }],
     }),
     step({
       id: "wins",
@@ -201,8 +201,8 @@ export const declarative: SceneSpec = {
       ],
       body: [
         "Your app's web page shows the same split.",
-        "In the CSS tab, one rule says a p directly inside the selected li gets a blue background.",
-        "In the JavaScript DOM tab, code walks the page node by node, and it is long, hard to read and buggy.",
+        "In the CSS view, one rule says a p directly inside the selected li gets a blue background.",
+        "In the JavaScript DOM view, code walks the page node by node, and it is long, hard to read and buggy.",
         "Back on the server, big jobs need something in between.",
       ],
       callout: { kind: "key", text: "Declarative patterns stay correct as things change and get faster for free." },
@@ -262,7 +262,7 @@ export const declarative: SceneSpec = {
       ],
       body: [
         "Two carefully matched functions are harder to write than one query, and give the optimiser less to work with.",
-        "So MongoDB added a declarative **aggregation pipeline** for the same job; compare its two stages with the SQL tab.",
+        "So MongoDB added a declarative **aggregation pipeline** for the same job; compare its two stages with the SQL view.",
         "Your profiles keep linking to more things, though. What model suits data where everything connects?",
       ],
       callout: { kind: "watch", text: "A NoSQL query language can drift back towards SQL's features under a different syntax." },

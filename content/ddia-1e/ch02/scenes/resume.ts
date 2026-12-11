@@ -101,7 +101,7 @@ export const resume: SceneSpec = {
       ],
       body: [
         "Your profile is mostly self-contained, so store it as one JSON document instead.",
-        "The Document tab fetches it in one query; the Tables tab needs a query per table, or a join across them all.",
+        "The Document view fetches it in one query; the Tables view needs a query per table, or a join across them all.",
         "The nesting shows the one-to-many tree at a glance.",
         "But the region points outside the profile, so how should you store it?",
       ],
@@ -194,11 +194,11 @@ export const resume: SceneSpec = {
       body: [
         "Your profile is saved as one continuous string, so rendering it takes one fetch: **data locality**.",
         "That only pays when you need most of the document.",
-        "In the Change one field tab, the database usually reads and rewrites the whole thing for one small edit.",
+        "In the Change one field view, the database usually reads and rewrites the whole thing for one small edit.",
         "Are the two models picking up each other's strengths?",
       ],
       callout: { kind: "watch", text: "Keep documents small and avoid writes that grow them." },
-      changed: [{ sign: "+", text: "Two tabs: a whole-profile render and a one-field edit" }],
+      changed: [{ sign: "+", text: "Two views: a whole-profile render and a one-field edit" }],
     }),
   ],
 };

@@ -238,7 +238,7 @@ export const history: SceneSpec = {
       ],
       body: [
         "A relational table is just a set of rows: read any rows by any condition, or add one to any table.",
-        "The **query optimiser** picks the access path for you, so in the After a new index tab only its route changes.",
+        "The **query optimiser** picks the access path for you, so in the After a new index view only its route changes.",
         "Old queries get faster without being rewritten.",
         "So where do your documents sit between these two?",
       ],

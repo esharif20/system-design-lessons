@@ -132,7 +132,7 @@ export const normalise: SceneSpec = {
       ],
       body: [
         "Many profiles point at one region: a **many-to-one relationship**.",
-        "In the Join in the database tab, a relational database joins these as a matter of course.",
+        "In the Join in the database view, a relational database joins these as a matter of course.",
         "When the book was written, many document stores joined badly or not at all, so your app had to, as in Join in the app.",
         "And your app's data is about to get more connected.",
       ],

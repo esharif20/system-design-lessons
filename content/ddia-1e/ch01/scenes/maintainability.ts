@@ -187,12 +187,12 @@ export const maintainability: SceneSpec = {
       camera: { focus: opsCast, phoneFocus: ["monitor", "ops", "o-cache"] },
       body: [
         "Someone has to run your app day to day: watch its health, patch it, plan capacity and deploy changes.",
-        "The tabs show that routine made easy: an alert fires, a node is drained, then patched.",
+        "The views show that routine made easy: an alert fires, a node is drained, then patched.",
         "That ease is **operability**, built from monitoring, safe defaults and predictable behaviour.",
         "But what makes the system hard to understand?",
       ],
       callout: { kind: "good", text: "Make routine tasks easy so people can do the hard ones." },
-      changed: [{ sign: "+", text: "Three tabs: alert, drain, patch" }],
+      changed: [{ sign: "+", text: "Three views: alert, drain, patch" }],
     },
     {
       id: "simplicity",

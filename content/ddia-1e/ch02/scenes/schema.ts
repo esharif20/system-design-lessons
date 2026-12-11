@@ -76,8 +76,8 @@ export const schema: SceneSpec = {
       ],
       body: [
         "Calling document databases \"schemaless\" misleads: your code reading a profile still expects certain fields.",
-        "In the Schema-on-write tab, the database checks that structure on every write.",
-        "In the Schema-on-read tab, it applies only when data is read: **schema-on-read**.",
+        "In the Schema-on-write view, the database checks that structure on every write.",
+        "In the Schema-on-read view, it applies only when data is read: **schema-on-read**.",
         "Which helps when the structure changes?",
       ],
       callout: { kind: "key", text: "Reading code usually assumes a schema anyway. The choice is whether the database enforces it on write." },

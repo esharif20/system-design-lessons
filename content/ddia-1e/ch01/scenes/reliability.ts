@@ -313,12 +313,12 @@ export const reliability: SceneSpec = {
       camera: { focus: ["users", "lb", "s1", "s2", "s3", "monkey", "orch"], phoneFocus: ["monkey", "s2", "orch"] },
       body: [
         "You can't wait for a real fault to learn whether the other servers really take over.",
-        "So a chaos tool kills one server process at random, with no warning; the tabs step through the kill, restart and recovery.",
+        "So a chaos tool kills one server process at random, with no warning; the views step through the kill, restart and recovery.",
         "In this model the restart takes {restart.ms|ms}, and the other servers carry the load meanwhile.",
         "Which faults will reach you most often, though?",
       ],
       callout: { kind: "key", text: "Deliberate faults keep fault-tolerance machinery honest." },
-      changed: [{ sign: "+", text: "Three tabs: kill, restart, healthy again" }],
+      changed: [{ sign: "+", text: "Three views: kill, restart, healthy again" }],
     },
     {
       id: "disks",
@@ -406,7 +406,7 @@ export const reliability: SceneSpec = {
       body: [
         "Even with spare parts inside each box, whole machines still fail.",
         "So your software is built to carry on without any one machine.",
-        "The tabs patch the servers one at a time with no downtime: a rolling upgrade.",
+        "The views patch the servers one at a time with no downtime: a rolling upgrade.",
         "But what if the fault is in the software itself, on every machine at once?",
       ],
       callout: { kind: "good", text: "Redundancy makes faults rarer. Tolerance makes them survivable." },
@@ -580,13 +580,13 @@ export const reliability: SceneSpec = {
       chips: [{ id: "up", label: "Servers up once rolled back (of 3, example)", metric: "up.all", format: "int" }],
       camera: { focus: ["users", "lb", "s1", "s2", "s3", "operator"], phoneFocus: ["operator", "s2"] },
       body: [
-        "The tabs show it: one click rolls the change back, and all three servers recover.",
+        "The views show it: one click rolls the change back, and all three servers recover.",
         "Rolling out gradually, to a few users first, keeps a slip small.",
         "Sandboxes, safe copies of the system with real data, let people experiment without harm.",
         "Is all this effort worth it for your app?",
       ],
       callout: { kind: "good", text: "You can't stop people slipping, but you can make a slip cheap." },
-      changed: [{ sign: "+", text: "Three tabs: broken, roll back, recovered" }],
+      changed: [{ sign: "+", text: "Three views: broken, roll back, recovered" }],
     },
     {
       id: "photos",
