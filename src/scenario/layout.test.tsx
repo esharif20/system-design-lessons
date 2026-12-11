@@ -79,7 +79,12 @@ describe.skipIf(!CHROME)("scenario flow layout", () => {
     const html = renderToStaticMarkup(steps[step]);
     const file = join(dir, `${step}-${width}.html`);
     writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>${await stylesheet(html)}</style><body>${html}<script>${MEASURE}</script>`);
-    const { stdout } = await promisify(execFile)(CHROME!, ["--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${join(dir, `p-${step}-${width}`)}`, `--window-size=${width},1200`, "--dump-dom", `file://${file}`], { timeout: 60_000, maxBuffer: 20_000_000 });
+    // Chrome sometimes dies in teardown ("Teardown watchdog expired") after dumping the DOM; the
+    // measurement is in stdout either way, so only a run without one fails.
+    const { stdout } = await promisify(execFile)(CHROME!, ["--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${join(dir, `p-${step}-${width}`)}`, `--window-size=${width},1200`, "--dump-dom", `file://${file}`], { timeout: 60_000, maxBuffer: 20_000_000 }).catch((e: { stdout?: string }) => {
+      if (e.stdout?.includes('<pre id="measure">')) return { stdout: e.stdout };
+      throw e;
+    });
     return JSON.parse(/<pre id="measure">([^<]*)<\/pre>/.exec(stdout)![1]);
   }
 
