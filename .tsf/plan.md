@@ -350,3 +350,5 @@ lane cd: GH-95 (lane-builder-standard; skills frontend). Owns app/practice/page.
 GH-97 after GH-93 + GH-94.
 
 M14 landed on main cf6477c (11 Dec 2026 14:15): slices video-streaming/play-position, ticketing/event-page, ride-hailing (stadium), What about B? with honest sweeps, problem and slice cards, sim timeline + queue_lag_below, drawing reader (GH-94). Neon slices review fixed (top 8). Production push blocked by the Vercel daily deployment limit; push main:production once it clears.
+
+GH-98 (11 Dec 2026): corpus 28 real drawings (10 held out). After general reader fixes: visible 16/18 same verdict+bottleneck, held-out 7/10; tier 1 28/28; cards right 96%. Reports .tsf/review/drawing-acceptance.md and .tsf/review/heldout/*.md. Queue utilisation fixed in both engines (7a6c3f9, c103316). Not released yet: cards + queue fix + reader rules need the owner's yes.
