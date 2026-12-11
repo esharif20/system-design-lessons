@@ -48,6 +48,9 @@ export const Invariant = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("error_rate_below"), max: z.number().min(0).max(1) }),
   z.object({ id: z.string(), kind: z.literal("throughput_at_least"), rps: z.number().positive() }),
   z.object({ id: z.string(), kind: z.literal("monthly_cost_below"), usd: z.number().positive() }),
+  // Judged on SimResult.queueLagMs.p99Ms. A design with no queue has no lag to judge and passes;
+  // the latency checks still hold it to account.
+  z.object({ id: z.string(), kind: z.literal("queue_lag_below"), ms: z.number().positive() }),
 ]);
 export type Invariant = z.infer<typeof Invariant>;
 
@@ -62,6 +65,7 @@ export const ScheduleSegment = z.object({
   rps: z.number().nonnegative(),
   toRps: z.number().nonnegative().optional(),
   op: z.string().optional(),
+  label: z.string().optional(), // what happens then ("the email lands"), marked on the timeline
 });
 export type ScheduleSegment = z.infer<typeof ScheduleSegment>;
 
@@ -70,6 +74,7 @@ export const TestCase = z.object({
   label: z.string(),
   load: LoadProfile,
   schedule: z.array(ScheduleSegment).optional(), // absent: steady load, and the result has no series
+  startsAt: z.string().regex(/^\d\d:\d\d$/).optional(), // wall clock at 0 s ("09:00"), for the timeline's labels
   failures: z.array(Failure).default([]),
   invariants: z.array(Invariant).default([]),
   seed: z.number().int().nonnegative(),

@@ -30,8 +30,8 @@ vi.mock("./WhiteboardLoader", () => ({
   },
 }));
 vi.mock("./simClient", async () => {
-  const { analyse } = await import("@/src/sim");
-  return { createSimClient: () => ({ run: async (r: { graph: Parameters<typeof analyse>[0]; testCase: Parameters<typeof analyse>[1] }) => analyse(r.graph, r.testCase), dispose() {} }) };
+  const { analyse, simulate } = await import("@/src/sim");
+  return { createSimClient: () => ({ run: async (r: { kind: string; graph: Parameters<typeof analyse>[0]; testCase: Parameters<typeof analyse>[1] }) => (r.kind === "simulate" ? simulate(r.graph, r.testCase, { maxRequests: 5000 }) : analyse(r.graph, r.testCase)), dispose() {} }) };
 });
 
 afterEach(cleanup);
@@ -138,4 +138,28 @@ it("puts Run for real beside Run my design (GH-92)", () => {
   render(<RunDrawer scenario={toView(scenario)} graph={graph} onBottleneck={() => {}} />);
   const real = screen.getByRole("button", { name: "Run for real" });
   expect(real.previousElementSibling?.textContent).toBe("Run my design");
+});
+
+it("shows the timeline for a scheduled case, with the last run of that case as a ghost", async () => {
+  window.localStorage.clear();
+  const graph = boardToGraph(drawn).graph;
+  const view = toView(scenario);
+  const pushFirst = { ...view, testCases: [...view.testCases].sort((a, b) => Number(b.id === "push-lands") - Number(a.id === "push-lands")) };
+  render(<RunDrawer scenario={pushFirst} graph={graph} onBottleneck={() => {}} />);
+  await runSkipping();
+  const timeline = await screen.findByRole("region", { name: "Timeline" });
+  expect(within(timeline).getByTestId("timeline-clock").textContent).toMatch(/^19:/);
+  expect(within(timeline).getByText("push lands")).toBeTruthy();
+  expect(within(timeline).getAllByTestId("target-line").length).toBeGreaterThanOrEqual(2);
+  expect(within(timeline).queryByTestId("ghost")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Run my design" }));
+  expect((await screen.findAllByTestId("ghost")).length).toBeGreaterThan(0);
+});
+
+it("shows no timeline for a steady case", async () => {
+  window.localStorage.clear();
+  render(<RunDrawer scenario={toView(scenario)} graph={boardToGraph(drawn).graph} onBottleneck={() => {}} />);
+  await runSkipping();
+  await screen.findByText(/Rankings between designs/);
+  expect(screen.queryByRole("region", { name: "Timeline" })).toBeNull();
 });

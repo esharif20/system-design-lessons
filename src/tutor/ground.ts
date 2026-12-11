@@ -49,7 +49,7 @@ const bestOf = (p: Problem) => [...p.approaches].sort((a, b) => b.rank - a.rank)
 function common(problem: Problem) {
   const fromText = [problem.briefMd, ...problem.testCases.map((t) => t.label), ...problem.checks.map((c) => c.label)].flatMap(numbersIn);
   const thresholds = problem.testCases.flatMap((t) =>
-    t.invariants.flatMap((i) => (i.kind === "p99_below" ? [i.ms] : i.kind === "error_rate_below" ? [i.max, i.max * 100] : i.kind === "throughput_at_least" ? [i.rps] : [i.usd])),
+    t.invariants.flatMap((i) => (i.kind === "p99_below" ? [i.ms] : i.kind === "error_rate_below" ? [i.max, i.max * 100] : i.kind === "throughput_at_least" ? [i.rps] : i.kind === "queue_lag_below" ? [i.ms] : [i.usd])),
   );
   return [...fromText, ...thresholds, ...problem.checks.map((c) => c.max), ...Object.values(problem.params).map((s) => s.default)];
 }

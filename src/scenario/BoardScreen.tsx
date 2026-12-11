@@ -12,6 +12,7 @@ import { ReviewChat } from "./ReviewChat";
 import { recordSubmitted } from "./recordSubmit";
 import { VariantBar } from "./VariantBar";
 import { EndScreen } from "./EndScreen";
+import { WhatAboutB } from "@/src/slices/WhatAboutB";
 import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
 import { analyse } from "@/src/sim";
@@ -73,6 +74,7 @@ export type SubmitPort = {
   submitted: boolean;
   onSubmitted: (sessionId: string | null) => void; // null: submitted signed out, no session
   onGraph?: (graph: DesignGraph, labelOf: (nodeId: string) => string) => void; // GH-93: build mode runs the board itself
+  onShowNode?: (show: (nodeId: string) => void) => void; // GH-97: lets the host point at a box on the board
 };
 
 // `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
@@ -195,6 +197,12 @@ export function BoardScreen({ scenario, step, port, compact = false }: { scenari
   // GH-93: a host that runs the design itself (slice build mode) hears of every change to it.
   const tellHost = port.onGraph;
   useEffect(() => { tellHost?.(graph, label); }, [tellHost, graph, label]);
+  const showNode = useCallback((nodeId: string) => {
+    const el = elements.find((e) => !e.isDeleted && sdmOf(e).id === nodeId);
+    if (el) handle.current?.focus(el.id);
+  }, [elements]);
+  const giveShow = port.onShowNode;
+  useEffect(() => { giveShow?.(showNode); }, [giveShow, showNode]);
   const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
   const model = useMemo(() => (domain ? boardToModel(elements, domain) : null), [elements, domain]);
   const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
@@ -258,6 +266,9 @@ export function BoardScreen({ scenario, step, port, compact = false }: { scenari
         {model && !port.submitted && <div className="mt-6 border-t border-grid-major pt-4"><LiveCounts model={model.model} scenario={scenario as unknown as ScenarioPublic} warnings={model.warnings} /></div>}
         {step === "reason" && (
           <>
+            {scenario.pairs.length > 0 && scenario.product && scenario.slice && scenario.level && (
+              <div className="mb-4"><WhatAboutB pairs={scenario.pairs} graph={graph} cases={scenario.testCases} sliceBase={`slice.${scenario.product.id}.${scenario.slice.id}`} seed={scenario.variant?.seed ?? 1} level={scenario.level} labelOf={label} onShow={showNode} /></div>
+            )}
             <FollowUps api={port.api} ensureSession={port.ensureSession} design={model?.model ? { graph, model: model.model } : { graph }} notes={overall} onNotes={setOverallNotes} />
             <ReasonPanel notes={overall} onNotes={setOverallNotes} />
           </>

@@ -44,6 +44,8 @@ const typeName = (t: ComponentType) => t.replaceAll("_", " ").replace(/^llm/, "L
 // load spike, or a failure on the probe's component type) would compare one break with two, and the
 // probe's lesson is not about that; the drawer shows this reason instead.
 export function caseConflict(graph: DesignGraph, testCase: TestCase, probe: ProbeChange): string | null {
+  // A scheduled case is its own story (GH-96); a probe's event on top would blur what each one shows.
+  if (testCase.schedule?.length) return "This test case already plays its own timeline";
   if (probe.burst && testCase.load.burst) return "This test case already has a load spike";
   const typeOf = (f: TestCase["failures"][number]) => graph.nodes.find((n) => n.id === f.nodeId)?.type ?? f.nodeType;
   const failing = new Set(testCase.failures.map(typeOf));

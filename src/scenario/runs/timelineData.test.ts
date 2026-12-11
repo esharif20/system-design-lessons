@@ -32,6 +32,9 @@ describe("timeline helpers", () => {
     expect(t[2]).toMatchObject({ target: 100, values: [30, 120, 40] });
     expect(t[0].ghost).toEqual([20, 400, 30]);
     expect(tracks(series, { previous: { ...series, windowS: 10 } })[0].ghost).toBeUndefined();
+    // A check on one operation: the line follows that operation and keeps the target.
+    const named = tracks(series, { checks: [{ id: "p", kind: "p99_below", op: "write", ms: 100 }] })[0];
+    expect(named).toMatchObject({ label: "p99 of write", values: [10, 200, 15], target: 100 });
   });
 
   it("adds queue lag when the run has a queue", () => {

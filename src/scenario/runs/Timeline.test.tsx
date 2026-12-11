@@ -24,7 +24,7 @@ describe("Timeline", () => {
   it("opens on the spike, over the target, with the target line drawn", () => {
     render(<Timeline series={run.series!} checks={tc.invariants} start="09:00" marks={[{ atS: 300, label: "email lands" }]} />);
     expect(screen.getByTestId("timeline-clock").textContent).toMatch(/^09:0[5-6]/);
-    expect(screen.getByTestId("readout-p99").textContent).toMatch(/over 200 ms/);
+    expect(screen.getByTestId("readout-p99").textContent).toMatch(/over the 200 ms target/);
     expect(screen.getAllByTestId("target-line").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByTestId("over-target").length).toBeGreaterThan(0);
     expect(screen.getByText("email lands")).toBeTruthy();

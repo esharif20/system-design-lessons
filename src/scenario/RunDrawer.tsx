@@ -2,7 +2,7 @@
 import { Listbox } from "@/src/ui/Listbox";
 import { primary } from "@/src/ui/Button";
 import { useEffect, useRef, useState } from "react";
-import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
+import { graphHash, type DesignGraph, type Series, type SimResult, type TestCase } from "@/src/contracts";
 import { BreakIt } from "./BreakIt";
 import { ErrorNotice } from "./Notice";
 import { GuessRow, PredictPanel, type Guess } from "./PredictPanel";
@@ -11,12 +11,16 @@ import { checkRunnable, friendlyWarnings } from "./runCheck";
 import { DesignRunButton } from "@/src/practice/lab/DesignRun";
 import { RealCache } from "./RealCache";
 import { RunResults, Verdict } from "./RunResults";
+import { Timeline } from "./runs/Timeline";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView, ViewProbe } from "./view";
 
 // 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
 const RUNS = 20;
 const OPTS = { runs: RUNS, maxRequests: 4000 };
+// A scheduled case also gets one longer run for the timeline (GH-96): enough requests that each
+// window's p99 means something, still a fraction of the browser budget.
+const TIMELINE_OPTS = { maxRequests: 50_000 };
 
 // Whether the results are folded away, kept in the browser like the board's side panels (panels.ts).
 export const DRAWER_KEY = "sdm:run-results-collapsed";
@@ -54,7 +58,9 @@ function saveOpen(open: boolean) {
 
 export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id, boardWarnings, showCost = true, onRan }: { scenario: ScenarioView; graph: DesignGraph; onBottleneck: (nodeId: string | null) => void; labelOf?: (nodeId: string) => string; boardWarnings?: string[]; showCost?: boolean; onRan?: () => void }) {
   const [caseId, setCaseId] = useState(scenario.testCases[0].id);
-  const [state, setState] = useState<{ mine: SimResult; refs: SimResult[]; graph: DesignGraph } | null>(null);
+  const [state, setState] = useState<{ mine: SimResult; refs: SimResult[]; graph: DesignGraph; series?: Series; previous?: Series } | null>(null);
+  // The last timeline of each case, so the next run of that case draws it as a ghost.
+  const lastSeries = useRef<Record<string, Series>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -102,8 +108,11 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
       const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts });
       const refs: SimResult[] = [];
       for (const r of scenario.references) refs.push(await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts }));
+      const series = tc.schedule?.length ? (await sim.current!.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: TIMELINE_OPTS })).series : undefined;
+      const previous = series ? lastSeries.current[tc.id] : undefined;
+      if (series) lastSeries.current[tc.id] = series;
       if (g !== undefined) setGuess(record(hash, tc, g, mine));
-      setState({ mine, refs, graph }); // the graph that ran: probes compare against it, not later edits
+      setState({ mine, refs, graph, series, previous }); // the graph that ran: probes compare against it, not later edits
       onBottleneck(mine.nodes.find((n) => n.bottleneck)?.id ?? null);
       onRan?.(); // the board brings the design back into view if it was scrolled away
     } catch (e) {
@@ -124,7 +133,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   const row = (p: LocalPrediction | undefined | null) => p && <GuessRow p={p} labelOf={labelOf} onWhy={(why) => remember({ ...p, why })} />;
   const warnings = state ? friendlyWarnings(state.mine.warnings, graph, labelOf) : [];
   return (
-    <section aria-label="Run results" className="max-h-[50%] shrink-0 sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t-2 border-ink bg-paper p-4">
+    <section aria-label="Run results" className="max-h-[50%] shrink-0 [contain:inline-size] sm:max-h-[max(14rem,calc(100%-32rem))] overflow-y-auto border-t-2 border-ink bg-paper p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Listbox label="Test case" className="w-full sm:w-0 sm:min-w-40 sm:flex-1" value={caseId} onChange={(v) => { setCaseId(v); setState(null); setRefusal(null); onBottleneck(null); }} options={scenario.testCases.map((t) => ({ value: t.id, label: t.label }))} />
         <div className="flex gap-3 sm:contents">
@@ -138,7 +147,8 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
         {!asking?.probe && panel()}
         {refusal && <p role="status" className="mt-2 border-l-4 border-orange-700 bg-orange-50 px-3 py-2 text-sm text-orange-900">{refusal}</p>}
         {error !== null && <p role="alert" className="mt-2 text-sm text-orange-800">{error instanceof Error ? error.message : "The run failed."}</p>}
-        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} unpriced={state.graph.nodes.filter((n) => n.type !== "client" && n.profile === "generic").map((n) => labelOf(n.id))} /><RealCache lab={scenario.lab} graph={state.graph} mine={state.mine} testCase={tcNow} rerun={runProbe} /></div>}
+        {state && <div className="mt-3">{row(guess)}<RunResults mine={state.mine} refs={state.refs} testCaseLabel={tcNow.label} checks={tcNow.invariants} boardWarnings={boardWarnings} labelOf={labelOf} showCost={showCost} unpriced={state.graph.nodes.filter((n) => n.type !== "client" && n.profile === "generic").map((n) => labelOf(n.id))} /><RealCache lab={scenario.lab} graph={state.graph} mine={state.mine} testCase={tcNow} rerun={runProbe} />
+          {state.series && <div className="mt-4"><Timeline series={state.series} previous={state.previous} checks={tcNow.invariants} start={tcNow.startsAt} marks={(tcNow.schedule ?? []).flatMap((s) => (s.label ? [{ atS: s.atS, label: s.label }] : []))} /></div>}</div>}
         {warnings.length === 1 && <p className="mt-2 text-xs text-neutral-600">{warnings[0]}</p>}
         {warnings.length > 1 && (
           <details className="mt-2 text-xs text-neutral-600">

@@ -131,6 +131,65 @@
       "seed": 2
     },
     {
+      "id": "push-lands",
+      "label": "Push alert at 19:05: 2.5 times the load, then easing back",
+      "startsAt": "19:04",
+      "load": {
+        "rps": 6000,
+        "durationS": 120,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "home_timeline",
+            "share": 0.97,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "post_tweet",
+            "share": 0.03,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "schedule": [
+        {
+          "atS": 60,
+          "durationS": 20,
+          "rps": 15000,
+          "label": "push lands"
+        },
+        {
+          "atS": 80,
+          "durationS": 30,
+          "rps": 15000,
+          "toRps": 6000,
+          "label": "eases back"
+        }
+      ],
+      "failures": [],
+      "invariants": [
+        {
+          "id": "timeline_p99",
+          "kind": "p99_below",
+          "op": "home_timeline",
+          "ms": 250
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 3
+    },
+    {
       "id": "celebrity-post",
       "label": "A 20,000-follower account posts about three times a second",
       "load": {

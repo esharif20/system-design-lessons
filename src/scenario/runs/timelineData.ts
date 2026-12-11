@@ -2,7 +2,8 @@
 // lines from the test case's checks, and clock labels.
 import type { Invariant, Series } from "@/src/contracts";
 
-export type Track = { key: string; label: string; unit: "ms" | "%" ; values: number[]; ghost?: number[]; target?: number; targetLabel?: string };
+// `over`: what the readout adds when the value is past the target ("over the 250 ms target").
+export type Track = { key: string; label: string; unit: "ms" | "%"; values: number[]; ghost?: number[]; target?: number; targetLabel?: string; over?: string };
 
 // p99 of one operation, or the worst operation in each window (as checks without `op` read it).
 export const p99Line = (s: Series, op?: string) => s.windows.map((w) => (op ? (w.ops[op]?.p99Ms ?? 0) : Math.max(0, ...Object.values(w.ops).map((o) => o.p99Ms))));
@@ -34,8 +35,10 @@ export const utilLine = (s: Series, node: string) => s.windows.map((w) => w.node
 const ghostOf = (prev: Series | undefined, cur: Series, f: (s: Series) => number[]) => (prev && prev.windowS === cur.windowS ? f(prev) : undefined);
 
 export function tracks(s: Series, opts: { previous?: Series; checks?: Invariant[]; op?: string } = {}): Track[] {
-  const { previous, checks = [], op } = opts;
-  const p99Check = checks.find((c) => c.kind === "p99_below" && (c.op === undefined || c.op === op));
+  const { previous, checks = [] } = opts;
+  // With no operation chosen, follow the one the p99 check names, so its target line applies.
+  const p99Check = checks.find((c) => c.kind === "p99_below" && (opts.op === undefined || c.op === undefined || c.op === opts.op));
+  const op = opts.op ?? (p99Check?.kind === "p99_below" ? p99Check.op : undefined);
   const errCheck = checks.find((c) => c.kind === "error_rate_below");
   const out: Track[] = [
     {
@@ -44,7 +47,7 @@ export function tracks(s: Series, opts: { previous?: Series; checks?: Invariant[
       unit: "ms",
       values: p99Line(s, op),
       ghost: ghostOf(previous, s, (x) => p99Line(x, op)),
-      ...(p99Check?.kind === "p99_below" ? { target: p99Check.ms, targetLabel: `target ${p99Check.ms} ms` } : {}),
+      ...(p99Check?.kind === "p99_below" ? { target: p99Check.ms, targetLabel: `target ${p99Check.ms} ms`, over: `over the ${p99Check.ms} ms target` } : {}),
     },
     {
       key: "errors",
@@ -52,7 +55,7 @@ export function tracks(s: Series, opts: { previous?: Series; checks?: Invariant[
       unit: "%",
       values: errorLine(s, op).map((x) => x * 100),
       ghost: ghostOf(previous, s, (x) => errorLine(x, op).map((v) => v * 100)),
-      ...(errCheck?.kind === "error_rate_below" ? { target: errCheck.max * 100, targetLabel: `target ${pct(errCheck.max * 100)}` } : {}),
+      ...(errCheck?.kind === "error_rate_below" ? { target: errCheck.max * 100, targetLabel: `target ${pct(errCheck.max * 100)}`, over: `over the ${pct(errCheck.max * 100)} target` } : {}),
     },
   ];
   const node = busiestNode(s);
@@ -64,7 +67,8 @@ export function tracks(s: Series, opts: { previous?: Series; checks?: Invariant[
       values: utilLine(s, node).map((x) => x * 100),
       ghost: ghostOf(previous, s, (x) => utilLine(x, node).map((v) => v * 100)),
       target: 100,
-      targetLabel: "saturated",
+      targetLabel: "saturated at 100%",
+      over: "saturated",
     });
   if (s.windows.some((w) => w.queueLagP99Ms !== undefined))
     out.push({ key: "lag", label: "queue lag p99", unit: "ms", values: s.windows.map((w) => w.queueLagP99Ms ?? 0), ghost: ghostOf(previous, s, (x) => x.windows.map((w) => w.queueLagP99Ms ?? 0)) });
