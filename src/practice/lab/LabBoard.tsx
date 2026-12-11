@@ -45,6 +45,7 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
   const pg = problem.lab?.pg;
   const lsm = problem.lab?.lsm;
   const spec = useMemo(() => (pg ? { ...pg, indexes: candidatesOf(problem) } : null), [pg, problem]);
+  const lsmSpec = useMemo(() => (lsm ? { workload: workloadOf(problem), start: settingsOf(problem) } : null), [lsm, problem]);
   const queryOf = useCallback((chosen: string[]) => queryFor(problem, chosen), [problem]);
   const onPg = useCallback((run: PgRun) => setLatest({ verdicts: checkLab(problem.labChecks, run.explained), match: classifyLab(problem, run.indexes).match, own: `Your own choice: ${run.indexes.map(nameOf).join(", ") || "no index"}` }), [problem]);
   const onLsm = useCallback((settings: LsmSettings, counters: LsmCounters) => setLatest({ verdicts: checkLsm(problem.labChecks, counters), match: classifyLsm(problem, settings).match, own: "Settings of your own" }), [problem]);
@@ -91,7 +92,7 @@ export function LabBoard({ problem, terms, frame }: { problem: Problem; terms: T
           {spec ? (
             <PgLab lab={spec} queryOf={queryOf} onRun={onPg} title="Postgres, on your machine" />
           ) : lsm ? (
-            <LsmLab workload={workloadOf(problem)} start={settingsOf(problem)} controls={lsm.controls} onRun={onLsm} title="A storage engine, on your machine" />
+            <LsmLab workload={lsmSpec!.workload} start={lsmSpec!.start} controls={lsm.controls} onRun={onLsm} title="A storage engine, on your machine" />
           ) : null}
         </div>
       }

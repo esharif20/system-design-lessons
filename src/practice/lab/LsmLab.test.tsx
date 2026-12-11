@@ -46,3 +46,12 @@ it("shows a B-tree as counted pages, with no levels to draw", async () => {
   expect(screen.queryByText(/^L0$/)).toBeNull();
   expect(screen.getByRole("radio", { name: "B-tree" }).getAttribute("aria-checked")).toBe("true");
 });
+
+it("does not rerun when the parent passes an equal workload again", async () => {
+  const { rerender } = render(<LsmLab workload={{ ...workload }} start={{}} controls={["bitsPerKey"]} />);
+  await screen.findByText("Write amplification", undefined, { timeout: 3000 });
+  const before = sent.length;
+  rerender(<LsmLab workload={{ ...workload }} start={{}} controls={["bitsPerKey"]} />);
+  await new Promise((r) => setTimeout(r, 300));
+  expect(sent.length).toBe(before);
+});

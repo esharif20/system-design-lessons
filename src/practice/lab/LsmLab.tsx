@@ -33,10 +33,12 @@ export function LsmLab({ workload, start, controls, onRun, title = "Run it for r
   const config = useMemo(() => toConfig(settings), [settings]);
   const { state, run, start: go } = useLsmRun(POINTS);
 
+  // Keyed on the workload's content, so a parent passing an equal new object does not rerun it.
+  const workKey = JSON.stringify(workload);
   useEffect(() => {
-    const t = setTimeout(() => go(config, workload), 120);
+    const t = setTimeout(() => go(config, JSON.parse(workKey) as LsmWorkload), 120);
     return () => clearTimeout(t);
-  }, [config, workload, go]);
+  }, [config, workKey, go]);
 
   const last = useRef<LsmRun | null>(null);
   useEffect(() => {
@@ -171,13 +173,13 @@ function Levels({ frame }: { frame: LsmFrame | null }) {
         {levels.map(([level, runs]) => (
           <div key={level} className="grid grid-cols-[2.25rem_1fr] items-center gap-2">
             <span className="t-caption font-mono">L{level}</span>
-            <div className="flex min-w-0 gap-1 overflow-hidden">
+            <div className="flex min-w-0 flex-wrap gap-1">
               {runs.map((r) => (
                 <span
                   key={r.id}
                   title={`SSTable ${r.id}: ${bytes(r.bytes)}`}
                   className={`h-6 shrink-0 rounded-[3px] transition-[width,opacity] duration-300 ease-[var(--ease-out)] starting:opacity-0 motion-reduce:transition-none ${level === 0 ? "bg-accent/70" : "bg-accent"}`}
-                  style={{ width: `${Math.max(4, (Math.sqrt(r.bytes) / unit) * 100) * (level === 0 ? 0.6 : 1)}%`, minWidth: 6 }}
+                  style={{ width: `calc(${Math.max(3, (Math.sqrt(r.bytes) / unit) * 100) * (level === 0 ? 0.45 : 1)}% - 4px)`, minWidth: 6 }}
                 />
               ))}
             </div>
@@ -192,7 +194,8 @@ function Levels({ frame }: { frame: LsmFrame | null }) {
 function Debt({ frames, upto }: { frames: LsmFrame[]; upto: number }) {
   const W = 600;
   const H = 90;
-  const max = Math.max(1, ...frames.map((f) => f.debtBytes));
+  const peak = Math.max(0, ...frames.map((f) => f.debtBytes));
+  const max = Math.max(1, peak);
   const shown = frames.slice(0, upto);
   const d = shown.map((f, i) => `${i ? "L" : "M"}${((i / Math.max(1, POINTS - 1)) * W).toFixed(1)},${(H - 4 - (f.debtBytes / max) * (H - 8)).toFixed(1)}`).join("");
   const now = shown.at(-1)?.debtBytes ?? 0;
@@ -200,7 +203,7 @@ function Debt({ frames, upto }: { frames: LsmFrame[]; upto: number }) {
     <figure className="m-0">
       <figcaption className="t-label mb-2 flex justify-between text-ink">
         <span>Compaction still waiting</span>
-        <span className="t-caption tabular-nums">{bytes(now)} now, peak {bytes(frames.length ? max : 0)}</span>
+        <span className="t-caption tabular-nums">{peak ? `${bytes(now)} now, peak ${bytes(peak)}` : "none: it kept up"}</span>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-20 w-full" role="img" aria-label={`Compaction debt, ${bytes(now)} at the end`}>
         <line x1={0} x2={W} y1={H - 4} y2={H - 4} className="stroke-grid-major" strokeWidth={1} vectorEffect="non-scaling-stroke" />
