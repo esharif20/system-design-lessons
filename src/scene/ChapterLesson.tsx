@@ -31,7 +31,7 @@ import { OP_COLOUR, OP_LABEL } from "./tones";
 import type { Chip, Op, StepState } from "./types";
 import "./scene.css";
 
-const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Solution and recap" } as const;
+const TAG_LABEL = { setup: "Setup", problem: "Problem", solution: "Solution", insight: "Insight", recap: "Recap" } as const;
 const CALLOUT_LABEL = { key: "Key idea", good: "Good to know", watch: "Watch out" } as const;
 
 const SPEED_KEY = "sdm.scene.speed";
@@ -455,7 +455,7 @@ export function ChapterLesson({ chapter, sections, terms, title, scenarios = [],
                 that share the passage fold it away, so it is never read twice in a row. */}
             {i > 0 && items[i - 1].lesson.id === item.lesson.id ? (
               <details className="scn-book" key={item.key}>
-                <summary className="scn-book-label">From the book (as on the last step)</summary>
+                <summary className="scn-book-label">From the book <span className="scn-book-same">same passage</span></summary>
                 {asking ? <p className="scn-book-wait">Shown after you answer.</p> : <p><Rich text={item.lesson.book} terms={terms} /></p>}
                 <p className="scn-book-ref">{item.lesson.ref.replace(/\.$/, "")}</p>
               </details>
