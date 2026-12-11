@@ -341,3 +341,10 @@ lane lx: GH-90 (lane-builder; skills frontend). Owns src/labs/**, src/practice/l
 lane q: GH-91 (lane-builder-standard; skills frontend). Owns new files src/labs/queue*, src/practice/lab/QueueLab*, useQueueRun.ts only.
 lane c1: Neon diagram critique ch1 then ch2 then ch3 (lane-builder; skills frontend motion). Owns content/ddia-1e/ch0{1,2,3}/** except scenarios/, src/scene/** kit and models (not ChapterLesson.tsx's PracticeChip: Lead).
 lane dr: GH-92 (lane-builder; skills frontend motion). Owns src/labs/design/**, src/practice/lab/DesignRun*, and one-button wiring in src/practice/workspace run bar + src/scenario/RunDrawer.tsx (lx is on ch3 content now).
+
+## M14 (owner yes 11 Dec 2026: "go ahead with whatever you think"), issues/M14/
+Released to main c62488a; production push rate-limited by Vercel (24 h). Chapters paused after ch1-3 (owner).
+lane sl: GH-93 (lane-builder; skills frontend). Owns src/contracts/scenario.ts (slice fields), content/slices/**, src/content loaders for slices, app/practice/slices/** (new), src/progress/types.ts itemKind 'slice'.
+lane tl: GH-96 (lane-builder). Owns src/sim/** (schedule + series; hidden sim gate by the Lead), src/contracts/sim.ts, src/scenario/runs/timeline view (new files).
+lane cd: GH-95 (lane-builder-standard; skills frontend). Owns app/practice/page.tsx, src/practice/{Catalogue,roadmap,filter,progress,data}* and new src/practice/cards/**.
+GH-97 after GH-93 + GH-94.
