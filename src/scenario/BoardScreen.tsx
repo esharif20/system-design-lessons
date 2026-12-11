@@ -18,6 +18,7 @@ import { analyse } from "@/src/sim";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
 import { entityOf, storeKindOf } from "@/src/whiteboard/toModel";
+import { useBoardReadBack } from "./WhiteboardReadBack";
 import { boardToModel, inferredCacheAside, nodeLabels, patchEntity, patchParams, patchSdm, patchStoreKind, sdmOf, storesOnBoard, type BoardElement } from "./board";
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
@@ -182,6 +183,9 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
   const selEdge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
   // The names the person sees on the board, so warnings say "Load balancer", never an id.
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
+  // Interview: the board reader's suggestions wait until the learner has run (GH-94).
+  const [ran, setRan] = useState(false);
+  const readBack = useBoardReadBack({ elements, graph, ops: scenario.testCases[0]?.load.operations ?? [], board: `scenario:${scenario.id}`, labelOf: label, patch: (id, fn) => handle.current?.patch(id, fn), interview: true, ran });
   const onNodeParam = useCallback((id: string) => (k: string, v: number | undefined) => editNode(id, (e) => patchParams(e, k, v)), [editNode]);
   const model = useMemo(() => (domain ? boardToModel(elements, domain) : null), [elements, domain]);
   const entityEl = entity ? elements.find((e) => e.id === entity.elementId && !e.isDeleted) : undefined;
@@ -278,10 +282,10 @@ export function BoardScreen({ scenario, step, port }: { scenario: ScenarioView; 
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
       {/* The run panel sits under the board, not over it, so zoom and undo stay in reach. */}
       <div className="relative min-h-0 flex-1">
-      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} />
+      <WhiteboardLoader initial={initial} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} />
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
-      {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => handle.current?.reveal()} />}
+      {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => { setRan(true); readBack.logRun(); handle.current?.reveal(); }} />}
       {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineGraph={graph} testCaseLabel={scenario.testCases[0]?.label} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
     </div>
   );

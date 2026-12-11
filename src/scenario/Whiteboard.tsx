@@ -17,6 +17,7 @@ import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
+import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
 
 export type BoardHandle = {
   add: (t: ComponentType, at?: { clientX: number; clientY: number }) => void;
@@ -55,9 +56,19 @@ export type WhiteboardProps = {
   onHandle: (h: BoardHandle) => void;
   reducedMotion: boolean;
   locked?: boolean; // after submit the design is fixed
+  readBack?: ReadBackProps; // "What I understood" (GH-94): shown when the learner turns it on
 };
 
-export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity }: WhiteboardProps) {
+export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity, readBack }: WhiteboardProps) {
+  const [readOn, setReadOn] = useState(false);
+  const [geo, setGeo] = useState<Geo[]>([]);
+  const lastEls = useRef<readonly BoardElement[]>([]);
+  const readOnRef = useRef(false);
+  const toggleRead = () => {
+    readOnRef.current = !readOn;
+    if (!readOn) setGeo(geoOf(lastEls.current as never));
+    setReadOn(!readOn);
+  };
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 });
@@ -79,6 +90,11 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
       const next = shapes.map((e) => ({ sdmId: String(sdmOf(e).id), x: e.x ?? 0, y: e.y ?? 0, w: e.width ?? 0, h: e.height ?? 0, group: groupBox(els, e) }));
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      lastEls.current = els;
+      if (readOnRef.current) {
+        const g = geoOf(els as never);
+        setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
+      }
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
       const types = new Set(els.filter((e) => !e.isDeleted && e.type === "arrow" && app.selectedElementIds[e.id]).map(typeOf));
       const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "round") : null;
@@ -281,6 +297,11 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
           root size. Where it shows its compact bottom bar instead, above that bar. */}
       {!locked && (
         <div className="absolute bottom-4 start-[16rem] z-10 flex items-end gap-2 [:has(.App-bottom-bar)>&]:bottom-20 [:has(.App-bottom-bar)>&]:start-3">
+          {readBack && (
+            <button type="button" aria-pressed={readOn} onClick={toggleRead} className={`min-h-9 rounded-lg border px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 ${readOn ? "border-accent bg-accent text-paper" : "border-neutral-200 bg-white"}`}>
+              What I understood{readBack.cards.length > 0 && <span className={`ms-1.5 rounded-full px-1.5 text-[11px] ${readOn ? "bg-paper text-accent" : "bg-accent text-paper"}`}>{readBack.cards.length}</span>}
+            </button>
+          )}
           <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 sm:block">
             {styleOpen ? "Hide style" : "Style"}
           </button>
@@ -312,6 +333,7 @@ export default function Whiteboard({ initial, utilisation, bottleneckGlow, pins 
             </span>
           )),
         )}
+        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.sdmId}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
