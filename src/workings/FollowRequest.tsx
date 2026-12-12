@@ -56,7 +56,7 @@ export function FollowRequest({ graph, testCase, maxRequests, labelOf }: { graph
   return (
     <section aria-label="Follow a request">
       <h3 className="t-label">Follow a request</h3>
-      <p className="t-caption mt-0.5 max-w-[68ch]">See where three real requests from the simulation spent their time: one fast, one median, one among the slowest.</p>
+      <p className="t-caption mt-0.5 max-w-[68ch]">See where three requests from the simulation spent their time: one fast, one median, one among the slowest.</p>
       {!traces && <button type="button" onClick={() => void follow()} disabled={busy} className="mt-2 min-h-11 rounded-lg border border-grid-major bg-paper px-4 text-sm font-semibold text-ink transition-colors duration-150 hover:border-ink disabled:opacity-50 motion-reduce:transition-none">{busy ? "Finding three requests" : "Follow a request"}</button>}
       {error && <p role="alert" className="t-ui mt-2 text-bad">{error}</p>}
       {traces && !shown && <p role="status" className="t-ui mt-2">No request was answered in this run, so there is none to follow.</p>}

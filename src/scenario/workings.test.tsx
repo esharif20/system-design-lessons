@@ -35,8 +35,11 @@ describe("the profile card", () => {
     expect(screen.queryByRole("region", { name: /What the run assumes/ })).toBeNull();
   });
 
-  it("claims no source for a service time the learner set", () => {
-    expect(factsFor(box("app_server", "node", { serviceMs: 7 }))!.read).toMatchObject({ typical: 7, low: 7, high: 7, source: { text: "You set this service time yourself." } });
+  it("claims no source for a service time set on the box, and shows the sourced one beside it", () => {
+    const f = factsFor(box("app_server", "node", { serviceMs: 7 }))!;
+    expect(f.read).toMatchObject({ typical: 7, low: 7, high: 7 });
+    expect(f.read.source.href).toBeUndefined();
+    expect(f.usual).toMatchObject({ typical: 5, low: 1, high: 20, source: { site: "TechEmpower benchmarks" } });
   });
 
   it("parses every catalogue source", () => {

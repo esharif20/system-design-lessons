@@ -32,14 +32,14 @@ const SITES: Record<string, string> = {
   "nginx.org": "NGINX documentation",
   "nodejs.org": "Node.js documentation",
   "pkg.go.dev": "Go documentation",
-  "github.com": "GitHub wiki",
+  "github.com": "Memcached wiki",
 };
 
 // Catalogue sources read "https://... (what it says)", or are a plain sentence with no link.
 export function parseSource(raw: string): Source {
   const m = /^(https?:\/\/\S+)\s*(.*)$/.exec(raw);
   if (!m) return { text: raw };
-  const note = /^\((.*)\)$/.exec(m[2])?.[1] ?? m[2];
+  const note = (/^\((.*)\)$/.exec(m[2])?.[1] ?? m[2]).replace(") (", "; ");
   const host = new URL(m[1]).hostname;
   return { text: note, href: m[1], site: SITES[host] ?? host.replace(/^www\./, "") };
 }
@@ -50,7 +50,7 @@ export type Facts = {
   read: Service;
   write: Service;
   sameService: boolean; // reads and writes take the same time
-  setByYou: boolean; // the service time is the learner's own, so no range or source stands behind it
+  usual?: Service; // the catalogue's read time, when the box sets its own service time instead
   units: number;
   unitName: [one: string, many: string];
   perUnit: number;
@@ -76,26 +76,27 @@ export function factsFor(node: GraphNode): Facts | null {
   const p = getProfile(node.type, node.profile);
   const r = buildModel({ version: 1, nodes: [node], edges: [] }).nodes.get(node.id)!;
   const prm = node.params as Record<string, number | undefined>;
-  const setByYou = prm.serviceMs !== undefined;
-  const service = (kind: "readMs" | "writeMs"): Service => {
-    if (setByYou) return { typical: r[kind], low: r[kind], high: r[kind], source: { text: "You set this service time yourself." } };
+  // Set by the learner, or by the problem's own design: either way no source stands behind it.
+  const set = prm.serviceMs;
+  const catalogue = (kind: "readMs" | "writeMs"): Service => {
     if (p.llm) return llmService(p, prm.outputTokens ?? p.llm.outputTokens);
     return { typical: p[kind].typical, low: p[kind].low, high: p[kind].high, source: parseSource(p[kind].source) };
   };
-  const read = service("readMs");
-  const write = service("writeMs");
+  const own = set !== undefined && { typical: set, low: set, high: set, source: { text: "Set on this box." } };
+  const read = own || catalogue("readMs");
+  const write = own || catalogue("writeMs");
   const perCall = p.llm ? p.llm.usdPerMInputTokens.source : p.usdPerCall.typical > 0 ? p.usdPerCall.source : p.usdPerInstanceMonth.source;
   return {
     generic: node.profile === "generic",
     read,
     write,
     sameService: read.typical === write.typical && read.low === write.low && read.high === write.high,
-    setByYou,
+    ...(own && node.profile !== "generic" ? { usual: catalogue("readMs") } : {}),
     units: r.units,
     unitName: UNIT[node.type] ?? ["instance", "instances"],
     perUnit: r.servers,
     slots: r.units * r.servers,
-    perUnitSource: prm.concurrency !== undefined ? { text: "You set this yourself." } : parseSource(p.defaults.source),
+    perUnitSource: prm.concurrency !== undefined ? { text: "Set on this box." } : parseSource(p.defaults.source),
     consumers: r.consumers,
     usdPerMonth: r.usdPerMonth,
     usdPerMillionCalls: r.usdPerCall * 1e6,

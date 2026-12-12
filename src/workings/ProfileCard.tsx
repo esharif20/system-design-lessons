@@ -25,7 +25,7 @@ const Time = ({ s, kind }: { s: Service; kind?: string }) => (
 export function ProfileCard({ node }: { node: GraphNode }) {
   const f = factsFor(node);
   if (!f) return null;
-  const name = f.generic ? `Generic ${TYPE_LABEL[node.type]}` : profileName(node.profile);
+  const name = f.generic ? `Generic ${TYPE_LABEL[node.type].replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : profileName(node.profile);
   const free = f.usdPerMonth === 0;
   return (
     <section aria-label={`What the run assumes for ${name}`} className="mt-5 border-t border-grid-major pt-4">
@@ -34,7 +34,9 @@ export function ProfileCard({ node }: { node: GraphNode }) {
       <dl>
         <Row
           term="Service time for one request"
-          source={f.setByYou || f.generic ? (f.setByYou ? f.read.source.text : "A plain teaching model, not a real product. Pick a named profile for sourced numbers.") : (
+          source={f.generic ? "A plain teaching model, not a real product. Pick a named profile for sourced numbers." : f.usual ? (
+            <>Set on this box. The catalogue has <N>{num(f.usual.typical)} ms</N> for a read, <N>{range(f.usual)} ms</N>. <SourceLink source={f.usual.source} /></>
+          ) : (
             <>
               <SourceLink source={f.read.source} />
               {!f.sameService && f.write.source.href && f.write.source.href !== f.read.source.href && <span className="mt-1 block">Writes, <SourceLink source={f.write.source} /></span>}
