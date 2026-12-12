@@ -85,7 +85,7 @@ describe("settleChecks (GH-105)", () => {
 describe("settlers for the other slices (GH-112)", () => {
   // [slice, check, reference that passes, the box it names, references that fail]
   const CASES: [string, string, string, string, string[]][] = [
-    ["ride-hailing.stadium-requests", "r_queue", "queued", "queue", ["synchronous", "shed"]],
+    ["ride-hailing.stadium-requests", "r_queue", "full-design", "queue", ["synchronous", "shed"]],
     ["notifications.sale-email", "r_queue", "queued", "queue", ["inline", "sharded"]],
     ["video-streaming.play-position", "r_async", "cache-and-log", "queue", ["one-database", "sharded-database"]],
     ["video-streaming.play-position", "r_resume", "cache-and-log", "cache", ["one-database", "sharded-database"]],

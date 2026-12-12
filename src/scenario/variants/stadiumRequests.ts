@@ -2,19 +2,22 @@
 // ask (figures ours, for practice):
 //   requests a second     = riders / window        160,000 / 10 s = 16,000
 //   status reads a second = riders / 20 s          8,000
-//   the zone that runs    = half the crowd         8,000 + 4,000 = 12,000
+//   driver positions      = 16,000 drivers / 4 s   4,000 in the zone, whatever the crowd
+//   the zone that runs    = half the crowd         8,000 + 4,000 + 4,000 = 16,000
 import type { VariantSpec } from "./core";
 import { round2, scaleBand, swap, words } from "./core";
 
 export const ZONES = 2; // the run is one pickup zone of two (simScale.fraction)
 const STATUS_S = 20;
+const PINGS = 4000; // driver positions a second in the zone
 
 export function zoneLoad(riders: number, window: number) {
   const requests = Math.round(riders / ZONES / window / 100) * 100;
   const reads = Math.round(riders / ZONES / STATUS_S / 100) * 100;
-  const rps = requests + reads;
+  const rps = requests + reads + PINGS;
   const request = Number((requests / rps).toFixed(4));
-  return { requests, rps, shares: { request_ride: request, ride_status: Number((1 - request).toFixed(4)) } as Record<string, number> };
+  const status = Number((reads / rps).toFixed(4));
+  return { requests, rps, shares: { request_ride: request, ride_status: status, driver_ping: Number((1 - request - status).toFixed(4)) } as Record<string, number> };
 }
 
 export const stadiumRequests: VariantSpec = {

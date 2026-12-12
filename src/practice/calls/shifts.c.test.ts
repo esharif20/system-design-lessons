@@ -33,7 +33,7 @@ const PROBLEMS: Problem[] = [
   },
   {
     id: "slice.ride-hailing.stadium-requests",
-    reference: "queued",
+    reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
     // More requests taken off the queue at once, and a larger primary to claim the drivers.
     fix: (g) => set(set(g, "queue", { consumers: 64 }), "db", { concurrency: 16 }),

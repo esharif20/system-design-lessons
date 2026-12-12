@@ -80,7 +80,7 @@ describe("breaking point", () => {
 
   it("marks a break on the backlog as that, not as the p99 line (GH-113)", async () => {
     const r = loadScenario("slice.ride-hailing.stadium-requests.mid");
-    render(<CallIt graph={r.referenceSolutions.find((x) => x.id === "queued")!.graph} green cases={r.testCases} shift={r.shift!} problemId="slice.ride-hailing.stadium-requests" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
+    render(<CallIt graph={r.referenceSolutions.find((x) => x.id === "full-design")!.graph} green cases={r.testCases} shift={r.shift!} problemId="slice.ride-hailing.stadium-requests" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
     call("3", "db");
     await waitFor(() => expect(screen.getByText("Right part.")).toBeTruthy(), { timeout: 30_000 });
     expect(screen.getByText(/^You said/).textContent).toMatch(/The first check to fail was “Queue lag p99 under 60000 ms”, in “.+”, judged over the full load\.$/);

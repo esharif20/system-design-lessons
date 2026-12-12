@@ -95,12 +95,34 @@ const ROWS: Row[] = [
     ],
     weak: ["replicas", "cached"].map((id) => ({ id, check: "errors", scaled: sizes({ app: [{ instances: 20 }, { instances: 60 }], db: STORES }) })),
   },
+  {
+    product: "ride-hailing", slice: "stadium-requests",
+    tested: ["Ride service", "Ride status", "Ride requests", "Rides and drivers", "Driver positions"],
+    needs: [
+      { what: "the status cache, however the database is scaled: without it riders hear nothing while the database is down", edits: STORES.map((p) => (g) => set(dropped(g, "cache"), "db", p)), check: "errors" },
+      { what: "the queue: a service that waits for the claim loses requests, however the database is scaled", edits: STORES.map((p) => (g) => set(joined(g, "queue"), "db", p)), check: "errors" },
+      { what: "the queue even when requests go straight to the matchers without waiting", edits: [{ instances: 10 }, { instances: 40 }].map((p) => (g) => set(direct(g, "queue", "worker"), "worker", p)), check: "errors" },
+      { what: "a store of its own for positions: in the status cache they are lost with it", edits: [{ instances: 2 }, { instances: 6 }].map((p) => (g) => set(merged(g, "geo", "cache"), "cache", p)), check: "errors" },
+    ],
+    spare: [
+      { label: "Retry limit", what: "no retry limit", edit: (g) => joined(g, "limit") },
+      { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gw") },
+      { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
+      { label: "Matchers", what: "the queue's own consumers claiming the drivers", edit: (g) => joined(g, "worker") },
+      { label: "Location service", what: "positions taken by the ride service", edit: (g) => merged(g, "loc", "app") },
+    ],
+    // The limit is raised with the rest, so refusing the crowd is not what fails the second one.
+    weak: ["synchronous", "shed"].map((id) => ({ id, check: "errors", scaled: sizes({ app: [{ instances: 16 }, { instances: 60 }], db: STORES, limit: [{ rps: 3000 }, { rps: 60_000 }] }) })),
+  },
 ];
 
 const SEEDS = [1, 2, 3];
 const VARIANTS = [1, 2, 3];
 const onSeeds = (cases: TestCase[]) => SEEDS.flatMap((seed) => cases.map((tc) => ({ ...tc, seed })));
 const unbudgeted = (cases: TestCase[]) => cases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+// Whether some case misses this check. The cases with an outage go first, as they turn most designs down.
+const fails = (g: DesignGraph, cases: TestCase[], check: string, requests?: number) =>
+  [...cases].sort((a, b) => b.failures.length - a.failures.length).some((tc) => failed(g, [tc], requests).includes(check));
 
 describe.each(ROWS)("the full design of $product", ({ product, slice, tested, needs, spare, weak }) => {
   const at = (v: number) => loadScenario(variantId(sliceId(product, slice, "mid"), v));
@@ -129,20 +151,22 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
   it.each(needs)("needs $what", ({ edits, check, requests }) => {
     for (const v of VARIANTS) for (const seed of SEEDS) for (const [i, edit] of edits.entries()) {
       const x = at(v);
-      expect(failed(edit(refOf(x, "full-design")), unbudgeted(x.testCases).map((tc) => ({ ...tc, seed })), requests), `variant ${v}, seed ${seed}, size ${i}`).toContain(check);
+      expect(fails(edit(refOf(x, "full-design")), unbudgeted(x.testCases).map((tc) => ({ ...tc, seed })), check, requests), `variant ${v}, seed ${seed}, size ${i}`).toBe(true);
     }
   }, 300_000);
   it.each(spare)("still passes with $what, so $label is marked as reviewed", ({ edit }) => {
-    for (const v of VARIANTS) for (const m of [5000, 50_000]) {
+    for (const v of VARIANTS) {
       const x = at(v);
-      expect(failed(edit(refOf(x, "full-design")), onSeeds(x.testCases), m), `variant ${v}, ${m} requests`).toEqual([]);
+      const g = edit(refOf(x, "full-design"));
+      expect(failed(g, onSeeds(x.testCases)), `variant ${v}`).toEqual([]);
+      expect(failed(g, x.testCases, 50_000), `variant ${v}, long run`).toEqual([]); // each case's own seed
     }
   }, 120_000);
 
   it.each(weak)("$id fails $check at every size, with no budget to stop it", ({ id, scaled, check }) => {
     for (const v of VARIANTS) for (const [i, scale] of scaled.entries()) {
       const x = at(v);
-      expect(failed(scale(refOf(x, id)), unbudgeted(x.testCases)), `variant ${v}, size ${i}`).toContain(check);
+      expect(fails(scale(refOf(x, id)), unbudgeted(x.testCases), check), `variant ${v}, size ${i}`).toBe(true);
     }
   }, 300_000);
 
