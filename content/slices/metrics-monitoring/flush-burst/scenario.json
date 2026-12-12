@@ -12,8 +12,8 @@
   },
   "title": "The hosts all report at once",
   "timeLimitMin": 35,
-  "briefMd": "Thousands of hosts send us their readings, and their agents flush on the same clock tick, so once a minute the points arrive at twice the usual rate. Design how we take them in and keep them, so no agent is left waiting.",
-  "contextMd": "- The operations: **ingest** one point, which must be stored, and **query** a series for a dashboard.\n- The agents on the hosts and the dashboards already exist.",
+  "briefMd": "Thousands of hosts send us their readings, and their agents flush on the same clock tick, so once a minute the points arrive at twice the usual rate. Teams watch the points on dashboards and are woken by alerts when something breaks. Design how we take the points in, keep them, show them and check them, so no agent is left waiting.",
+  "contextMd": "- The operations: **ingest** one point, which must be stored, **query** a recent series for a dashboard, **old_query** for points from weeks ago, **alert_check**, which tests one alert rule against the points coming in, and **roll_up**, which boils a batch of points down to fewer and saves them as one file.\n- The collector sets off the alert checks itself, and a timer sets off the roll-ups. The run has every operation start at the client, so both come in through the front door.\n- The collector keeps each batch on its own disk until its file is saved. A roll-up that fails is sent again at the next tick of the timer.\n- Points more than two weeks old are kept only as files in an object store.\n- An alert check or a roll-up is about 4 ms of work and needs a worker on the Go profile. A Node worker is enough to write points.\n- The agents on the hosts, the dashboards and the service that sends an alert to a person already exist.",
   "palette": [
     "client",
     "load_balancer",
@@ -21,6 +21,7 @@
     "app_server",
     "cache",
     "database",
+    "object_store",
     "queue",
     "worker"
   ],
@@ -42,19 +43,50 @@
       "id": "flush-burst",
       "label": "The flush lands: 40,000 points a second for 10 seconds",
       "load": {
-        "rps": 20000,
+        "rps": 24300,
         "durationS": 90,
         "warmupS": 0,
         "operations": [
           {
             "name": "ingest",
-            "share": 0.98,
+            "share": 0.823045,
             "kind": "write"
           },
           {
             "name": "query",
-            "share": 0.02,
-            "kind": "read"
+            "share": 0.123457,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "old_query",
+            "share": 0.004033,
+            "kind": "read",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "alert_check",
+            "share": 0.049383,
+            "kind": "write",
+            "servedBy": [
+              "worker"
+            ],
+            "profiles": [
+              "go"
+            ]
+          },
+          {
+            "name": "roll_up",
+            "share": 8.2e-05,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
           }
         ]
       },
@@ -63,6 +95,7 @@
           "atS": 20,
           "durationS": 10,
           "rps": 40000,
+          "op": "ingest",
           "label": "the agents flush"
         }
       ],
@@ -75,6 +108,30 @@
           "ms": 100
         },
         {
+          "id": "query_p99",
+          "kind": "p99_below",
+          "op": "query",
+          "ms": 200
+        },
+        {
+          "id": "old_p99",
+          "kind": "p99_below",
+          "op": "old_query",
+          "ms": 1000
+        },
+        {
+          "id": "alert_p99",
+          "kind": "p99_below",
+          "op": "alert_check",
+          "ms": 100
+        },
+        {
+          "id": "roll_up_p99",
+          "kind": "p99_below",
+          "op": "roll_up",
+          "ms": 1000
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
@@ -83,6 +140,204 @@
           "id": "lag",
           "kind": "queue_lag_below",
           "ms": 250
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "store-down",
+      "label": "The store that takes the points goes down for 20 seconds, at 20,000 points a second",
+      "load": {
+        "rps": 24300,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "ingest",
+            "share": 0.823045,
+            "kind": "write"
+          },
+          {
+            "name": "query",
+            "share": 0.123457,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "old_query",
+            "share": 0.004033,
+            "kind": "read",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "alert_check",
+            "share": 0.049383,
+            "kind": "write",
+            "servedBy": [
+              "worker"
+            ],
+            "profiles": [
+              "go"
+            ]
+          },
+          {
+            "name": "roll_up",
+            "share": 8.2e-05,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "ingest",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "ingest_p99",
+          "kind": "p99_below",
+          "op": "ingest",
+          "ms": 100
+        },
+        {
+          "id": "query_p99",
+          "kind": "p99_below",
+          "op": "query",
+          "ms": 200
+        },
+        {
+          "id": "old_p99",
+          "kind": "p99_below",
+          "op": "old_query",
+          "ms": 1000
+        },
+        {
+          "id": "alert_p99",
+          "kind": "p99_below",
+          "op": "alert_check",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "checkers-down",
+      "label": "The workers that check the alert rules go down for 20 seconds, at 20,000 points a second",
+      "load": {
+        "rps": 24300,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "ingest",
+            "share": 0.823045,
+            "kind": "write"
+          },
+          {
+            "name": "query",
+            "share": 0.123457,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "old_query",
+            "share": 0.004033,
+            "kind": "read",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "alert_check",
+            "share": 0.049383,
+            "kind": "write",
+            "servedBy": [
+              "worker"
+            ],
+            "profiles": [
+              "go"
+            ]
+          },
+          {
+            "name": "roll_up",
+            "share": 8.2e-05,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "worker",
+          "op": "alert_check",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "ingest_p99",
+          "kind": "p99_below",
+          "op": "ingest",
+          "ms": 100
+        },
+        {
+          "id": "query_p99",
+          "kind": "p99_below",
+          "op": "query",
+          "ms": 200
+        },
+        {
+          "id": "old_p99",
+          "kind": "p99_below",
+          "op": "old_query",
+          "ms": 1000
+        },
+        {
+          "id": "alert_p99",
+          "kind": "p99_below",
+          "op": "alert_check",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -122,6 +377,50 @@
             "label": "Collector"
           },
           {
+            "id": "reader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Query service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Recent panels"
+          },
+          {
+            "id": "old",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Old points"
+          },
+          {
+            "id": "checker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 3,
+              "serviceMs": 4
+            },
+            "label": "Alert checkers"
+          },
+          {
+            "id": "roller",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 4
+            },
+            "label": "Roll-up worker"
+          },
+          {
             "id": "db",
             "type": "database",
             "profile": "postgres",
@@ -137,7 +436,14 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "query",
+              "old_query",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -146,21 +452,115 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
-            "id": "e_app_db",
+            "id": "e_lb_reader",
+            "from": "lb",
+            "to": "reader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query",
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_query",
+            "from": "reader",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query"
+            ]
+          },
+          {
+            "id": "e_query_miss",
+            "from": "reader",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "query"
+            ],
+            "missOf": "e_query"
+          },
+          {
+            "id": "e_old",
+            "from": "reader",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_roll_save",
+            "from": "roller",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_ingest",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_alert",
+            "from": "app",
+            "to": "checker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "alert_check"
+            ]
+          },
+          {
+            "id": "e_roll",
+            "from": "app",
+            "to": "roller",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "roll_up"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Every point is a commit that waits for the log to reach disk. One Postgres commits about 4,000 a second, so in the flush the agents wait in line."
+      "whyMd": "The dashboards and old points are the same in every design here. Every point is a commit that waits for the log to reach disk. One Postgres commits about 4,000 a second, so in the flush the agents wait in line. More shards would shorten the line, but each point still waits for the store, and when it goes down the points sent in that time are lost."
     },
     {
       "id": "queued",
@@ -195,24 +595,68 @@
             "label": "Collector"
           },
           {
-            "id": "q",
+            "id": "queue",
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 4,
-              "consumers": 16
+              "partitions": 14,
+              "consumers": 128
             },
             "label": "Point queue"
           },
           {
-            "id": "wk",
+            "id": "writer",
+            "type": "worker",
+            "profile": "node",
+            "params": {
+              "instances": 10,
+              "serviceMs": 0.2
+            },
+            "label": "Writers"
+          },
+          {
+            "id": "reader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Query service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Recent panels"
+          },
+          {
+            "id": "old",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Old points"
+          },
+          {
+            "id": "checker",
             "type": "worker",
             "profile": "go",
             "params": {
-              "instances": 4,
-              "serviceMs": 1
+              "instances": 3,
+              "serviceMs": 4
             },
-            "label": "Writers"
+            "label": "Alert checkers"
+          },
+          {
+            "id": "roller",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 4
+            },
+            "label": "Roll-up worker"
           },
           {
             "id": "db",
@@ -230,7 +674,14 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "query",
+              "old_query",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -239,44 +690,144 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
-            "id": "e_app_q",
+            "id": "e_lb_reader",
+            "from": "lb",
+            "to": "reader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query",
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_query",
+            "from": "reader",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query"
+            ]
+          },
+          {
+            "id": "e_query_miss",
+            "from": "reader",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "query"
+            ],
+            "missOf": "e_query"
+          },
+          {
+            "id": "e_old",
+            "from": "reader",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_roll_save",
+            "from": "roller",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_ingest_q",
             "from": "app",
-            "to": "q",
+            "to": "queue",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
           },
           {
-            "id": "e_q_wk",
-            "from": "q",
-            "to": "wk",
+            "id": "e_take",
+            "from": "queue",
+            "to": "writer",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
           },
           {
-            "id": "e_wk_db",
-            "from": "wk",
+            "id": "e_write",
+            "from": "writer",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_alert",
+            "from": "app",
+            "to": "checker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "alert_check"
+            ]
+          },
+          {
+            "id": "e_roll",
+            "from": "app",
+            "to": "roller",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "roll_up"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The queue answers at once, but the points still go into a database that commits 4,000 a second, and the flush brings far more than that. The backlog is not a short delay, it is a long one."
+      "whyMd": "The dashboards and old points are the same in every design here. The queue answers at once and holds the points when the store goes down. But they still go into a database that commits 4,000 a second, and the flush brings far more than that, so the backlog is a long one. About a dozen shards would clear it, for more money than the whole budget. The alert checks have no such cover: each is handed straight to a worker, so when the workers go down the checks are lost and nobody is woken."
     },
     {
       "id": "write-store",
       "rank": 3,
-      "title": "A store built for appends",
+      "title": "A store built for appends, written directly",
       "graph": {
         "version": 1,
         "nodes": [
@@ -306,6 +857,50 @@
             "label": "Collector"
           },
           {
+            "id": "reader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Query service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Recent panels"
+          },
+          {
+            "id": "old",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Old points"
+          },
+          {
+            "id": "checker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 3,
+              "serviceMs": 4
+            },
+            "label": "Alert checkers"
+          },
+          {
+            "id": "roller",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 4
+            },
+            "label": "Roll-up worker"
+          },
+          {
             "id": "db",
             "type": "database",
             "profile": "cassandra",
@@ -323,7 +918,14 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "query",
+              "old_query",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -332,27 +934,397 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest",
+              "alert_check",
+              "roll_up"
+            ]
           },
           {
-            "id": "e_app_db",
+            "id": "e_lb_reader",
+            "from": "lb",
+            "to": "reader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query",
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_query",
+            "from": "reader",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query"
+            ]
+          },
+          {
+            "id": "e_query_miss",
+            "from": "reader",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "query"
+            ],
+            "missOf": "e_query"
+          },
+          {
+            "id": "e_old",
+            "from": "reader",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_roll_save",
+            "from": "roller",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_ingest",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_alert",
+            "from": "app",
+            "to": "checker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "alert_check"
+            ]
+          },
+          {
+            "id": "e_roll",
+            "from": "app",
+            "to": "roller",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "roll_up"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Cassandra appends each point to a log and a memory table instead of committing to a tree on disk, so one node takes several times what Postgres does. Two nodes take the flush with room to spare."
+      "whyMd": "The dashboards and old points are the same in every design here. Cassandra appends each point to a log and a memory table instead of committing to a tree on disk, so one node takes several times what Postgres does. Two nodes take the flush with room to spare. But nothing holds a point on its way to the store, so a bad twenty seconds there is twenty seconds of readings gone, for every host at once. The alert checks go straight to the workers too, and are lost when those go down."
+    },
+    {
+      "id": "full-design",
+      "rank": 4,
+      "title": "A queue that holds the points, in front of a store built for appends",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Collector"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 14,
+              "consumers": 128
+            },
+            "label": "Point queue"
+          },
+          {
+            "id": "writer",
+            "type": "worker",
+            "profile": "node",
+            "params": {
+              "instances": 10,
+              "serviceMs": 0.2
+            },
+            "label": "Writers"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "cassandra",
+            "params": {
+              "shards": 2
+            },
+            "label": "Points store"
+          },
+          {
+            "id": "reader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Query service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Recent panels"
+          },
+          {
+            "id": "old",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Old points"
+          },
+          {
+            "id": "checker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 3,
+              "serviceMs": 4
+            },
+            "label": "Alert checkers"
+          },
+          {
+            "id": "roller",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 4
+            },
+            "label": "Roll-up worker"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ingest",
+              "query",
+              "old_query",
+              "alert_check",
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ingest",
+              "alert_check",
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_lb_reader",
+            "from": "lb",
+            "to": "reader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query",
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_query",
+            "from": "reader",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "query"
+            ]
+          },
+          {
+            "id": "e_query_miss",
+            "from": "reader",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "query"
+            ],
+            "missOf": "e_query"
+          },
+          {
+            "id": "e_old",
+            "from": "reader",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "old_query"
+            ]
+          },
+          {
+            "id": "e_roll_save",
+            "from": "roller",
+            "to": "old",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "roll_up"
+            ]
+          },
+          {
+            "id": "e_ingest_q",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_take",
+            "from": "queue",
+            "to": "writer",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_write",
+            "from": "writer",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ingest"
+            ]
+          },
+          {
+            "id": "e_alert_q",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "alert_check"
+            ]
+          },
+          {
+            "id": "e_alert_take",
+            "from": "queue",
+            "to": "checker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "alert_check"
+            ]
+          },
+          {
+            "id": "e_roll",
+            "from": "app",
+            "to": "roller",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "roll_up"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The collector puts each point on a queue and answers the agent, so a store that goes down shows up as points that arrive late, not as points lost. Writers move them into a store that appends, and two nodes of it take the flush. The alert checks read from the same queue, so an alert does not wait for the store, and checks that pile up while the workers are down are done when they return. Dashboards mostly ask for the same panels, so a copy in memory answers nine in ten of them, even while the store is down. The rest cannot be read until it is back. Old points are boiled down to fewer and kept as files, which is far cheaper than keeping a year of them in the store. The roll-ups need no queue, as a timer sends any that fail again. The price of the queue is another box to run and a point that can show a moment late."
     }
   ],
   "probes": [
     {
       "id": "node-down",
-      "label": "Lose one store node",
+      "label": "Take the points store down",
       "failures": [
         {
           "nodeId": "db",
@@ -362,20 +1334,21 @@
           "kind": "down"
         }
       ],
-      "lessonMd": "Points that arrive while the store is down need somewhere to wait. Say where they are held, and whether an agent resends them."
+      "lessonMd": "Points that arrive while the store is down need somewhere to wait. Say where they are held, how long they can wait there, and what a dashboard shows meanwhile."
     }
   ],
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them."
+    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Dashboards, looks at old points, alert checks and roll-ups come on top. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them. It also squeezes the minute into a moment, so a queue that cannot keep up shows only a short wait. That is why the limit in the flush is 250 ms, far below what a dashboard would notice."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: take a point in, and answer a dashboard query.",
+      "scopeMd": "Three use cases, given: take points in, show them on a dashboard, and check the alert rules.",
       "useCases": [
-        "Ingest a point",
-        "Query a series"
+        "Take in points from every host, and keep them when the store is down",
+        "Show a series on a dashboard, recent or from weeks ago",
+        "Check every alert rule against new points, and miss none"
       ],
       "rungs": [
         "L0",
@@ -384,16 +1357,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say what happens to one point from the agent to the store.",
-      "costCapUsd": 1400
+      "passMd": "The run passes inside the budget, and you can say what happens to one point from the agent to the store, and to an alert.",
+      "costCapUsd": 3900
     },
     "senior": {
-      "scopeMd": "Choose three use cases from ingesting, querying, alerting on a threshold and keeping old data cheaply, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: taking in the flush, fast questions over weeks of points, or alerts you can trust.",
       "useCases": [
-        "Ingest a point",
-        "Query a series",
-        "Alert on a threshold",
-        "Keep old data cheaply"
+        "Take in points from every host, and keep them when the store is down",
+        "Show a series on a dashboard, recent or from weeks ago",
+        "Check every alert rule against new points, and miss none"
       ],
       "rungs": [
         "L0",
@@ -404,15 +1376,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative store, what it costs, and why you chose yours.",
-      "costCapUsd": 1400
+      "costCapUsd": 3900
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
-        "Ingest a point",
-        "Query a series",
-        "Alert on a threshold",
-        "Keep old data cheaply"
+        "Take in points from every host, and keep them when the store is down",
+        "Show a series on a dashboard, recent or from weeks ago",
+        "Check every alert rule against new points, and miss none"
       ],
       "rungs": [
         "L2",
@@ -422,7 +1393,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: points a second, writes a node takes, and what you chose not to build.",
-      "costCapUsd": 1400
+      "costCapUsd": 3900
     }
   },
   "pairs": [
@@ -430,14 +1401,14 @@
       "id": "queue-or-direct",
       "a": {
         "title": "Write each point straight to the store",
-        "md": "The collector commits the point before it replies. Fewer boxes, and the agent knows the point is kept."
+        "md": "The collector writes the point before it replies. Fewer boxes, and the agent knows the point is kept."
       },
       "b": {
         "title": "Put a queue between the collector and the store",
-        "md": "The collector appends to a queue and replies; writers batch into the store at their own pace. The flush is smoothed out, at the price of delay and more boxes."
+        "md": "The collector appends to a queue and replies; writers move the points into the store at their own pace. The flush is smoothed out and an outage is waited out, at the price of delay and more boxes."
       },
-      "flipFact": "f_late",
-      "flipMd": "The run writes one point at a time, so a queue cannot batch and gains nothing over a store that already takes the flush. B pays off when the store is slow per write and a write can carry many points; the run cannot show that.",
+      "flipFact": "f_loss",
+      "flipMd": "Here a whole flush must not be lost and the store can go down, so B is right: the queue keeps the points until the store is back. If agents kept their own points and sent them again after a failure, A would do, as this store takes the flush by itself.",
       "patch": []
     }
   ],
@@ -460,6 +1431,10 @@
       "query": {
         "why": "Dashboards ask for the same few series again and again",
         "cache": 0.9
+      },
+      "old_query": {
+        "why": "Each look at old points asks for a different stretch of time",
+        "cache": 0.05
       }
     },
     "service": [
@@ -471,8 +1446,42 @@
       {
         "type": "worker",
         "profile": "go",
-        "ms": 1
+        "ms": 4
+      },
+      {
+        "type": "worker",
+        "profile": "node",
+        "ms": 0.2
       }
     ]
-  }
+  },
+  "shift": {
+    "id": "alerts-x3",
+    "label": "A new team adds its alert rules: the checks triple",
+    "op": "alert_check",
+    "factor": 3,
+    "referenceDiff": 1
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the collectors as one pool, so every check still passes with no balancer in front. The review asks how the agents are shared out and what they do when a collector dies."
+    },
+    {
+      "label": "Writers",
+      "type": "worker",
+      "why": "The run lets a queue write to the store by itself, so every check still passes without them. A real queue only holds points: something has to take them off, write them, and try again when the store is down."
+    },
+    {
+      "label": "Query service",
+      "type": "app_server",
+      "why": "The collectors could answer the dashboards too and every check would still pass. The split keeps one heavy question from slowing the points coming in, and lets each side be sized on its own."
+    },
+    {
+      "label": "Roll-up worker",
+      "type": "worker",
+      "why": "Roll-ups are a couple a second in this cell, so the alert checkers could do them and every check would still pass. On its own it can run a long job without holding up an alert."
+    }
+  ]
 }

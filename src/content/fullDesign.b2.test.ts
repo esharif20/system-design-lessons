@@ -1,4 +1,4 @@
-// GH-116, lane b: the unique ID generator, held to the same
+// GH-116, lane b's second pair: the unique ID generator and metrics monitoring, held to the same
 // promises as fullDesign.b.test.ts. The ID generator is a small design by nature, and has no async path.
 import { describe, expect, it } from "vitest";
 import type { DesignGraph, GraphEdge, TestCase } from "@/src/contracts";
@@ -23,6 +23,7 @@ type Row = {
 // One arrow for one operation, drawn in place of others.
 const arrow = (from: string, to: string, op: string, async = false): GraphEdge => ({ id: `x_${op}`, from, to, protocol: "http1_json", fanout: 1, order: 0, async, ops: [op] });
 const instead = (g: DesignGraph, gone: string[], ...edges: GraphEdge[]): DesignGraph => ({ ...g, edges: [...g.edges.filter((e) => !gone.includes(e.id)), ...edges] });
+const profile = (g: DesignGraph, id: string, to: string, params: Record<string, number>): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, profile: to, params } : n)) });
 const redis = (g: DesignGraph): DesignGraph => ({ ...g, nodes: [...g.nodes, { id: "counter", type: "cache", profile: "redis", params: {} }] });
 
 const ROWS: Row[] = [
@@ -41,6 +42,26 @@ const ROWS: Row[] = [
       ["server numbers that nothing keeps", (g) => dropped(g, "registry"), "number_p99"],
     ],
     same: [["Load balancer", (g) => joined(g, "lb")], ["Number service", (g) => joined(g, "registrar")]],
+  },
+  {
+    id: "slice.metrics-monitoring.flush-burst.mid",
+    best: "full-design",
+    size: [9, 12],
+    tested: ["Collector", "Point queue", "Points store", "Recent panels", "Old points", "Alert checkers"],
+    weak: { postgres: "store-down", "write-store": "store-down", queued: "checkers-down" },
+    servers: [8, 14],
+    round: [
+      ["points taken in by the query service", (g) => merged(g, "app", "reader"), "ingest_p99"],
+      ["points sent straight to the writers", (g) => instead(g, ["e_ingest_q", "e_take"], arrow("app", "writer", "ingest", true)), "errors"],
+      ["points written straight to the store, waiting", (g) => instead(dropped(g, "writer"), ["e_ingest_q"], arrow("app", "db", "ingest")), "errors"],
+      ["alert checks sent straight to the workers", (g) => instead(g, ["e_alert_q", "e_alert_take"], arrow("app", "checker", "alert_check", true)), "errors"],
+      ["one Postgres behind the queue", (g) => profile(g, "db", "postgres", {}), "lag"],
+      ["no copy of recent panels, however many copies of the store", (g) => set(joined(g, "cache"), "db", { shards: 4, replicas: 3 }), "errors"],
+      ["old points left in the store", (g) => merged(g, "old", "db"), "old_p99"],
+      ["alert checks done by the writers", (g) => merged(g, "checker", "writer"), "alert_p99"],
+      ["alert checks done by the collector", (g) => merged(g, "checker", "app"), "alert_p99"],
+    ],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Writers", (g) => joined(g, "writer")], ["Query service", (g) => merged(g, "reader", "app")], ["Roll-up worker", (g) => merged(g, "roller", "checker")]],
   },
 ];
 
@@ -102,8 +123,18 @@ describe.each(ROWS)("$id", ({ id, best, size, tested, weak, servers, round, same
   }, 120_000);
 });
 
+// Another answer that works, said openly rather than hidden.
+it.each(SIZES)("metrics holds on a dozen or so Postgres shards behind the queue, over the budget (size %i)", (v) => {
+  const { s, on, full, ref } = at("slice.metrics-monitoring.flush-burst.mid", "full-design", v);
+  const g = on(profile(full, "db", "postgres", { shards: 14 }));
+  expect(failed(g, unbudgeted(seeded(s.testCases)))).toEqual([]);
+  expect(failed(g, s.testCases)).toContain("budget");
+  expect(ref("queued")).toBeDefined();
+  expect(s.referenceSolutions.find((r) => r.id === "queued")!.whyMd).toMatch(/a dozen shards/);
+}, 120_000);
+
 // A handful of these reach a run, so in an outage they can all fail by luck, which reads as "nothing
 // got through" and would fail a right answer.
-it.each([["slice.unique-id-generator.order-ids.mid", "renew_number"]])("%s judges %s by speed only while nothing is down", (id, op) => {
+it.each([["slice.unique-id-generator.order-ids.mid", "renew_number"], ["slice.metrics-monitoring.flush-burst.mid", "roll_up"]])("%s judges %s by speed only while nothing is down", (id, op) => {
   for (const tc of loadScenario(id).testCases) expect(tc.invariants.some((i) => i.kind === "p99_below" && i.op === op), tc.id).toBe(tc.failures.length === 0);
 });
