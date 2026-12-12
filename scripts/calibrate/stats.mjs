@@ -81,5 +81,5 @@ export async function openLoop({ due, warmMs, conns, send, now = () => performan
     };
     loop();
   });
-  return { latency: summary(latency), held: summary(held), late: summary(late), errors, firstError, unfinished: due.length - done };
+  return { latency: summary(latency), held: summary(held), late: summary(late), sent: next, errors, firstError, unfinished: due.length - done };
 }
