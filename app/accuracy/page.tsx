@@ -6,8 +6,9 @@ import { COMPONENT_TYPES } from "@/src/contracts/components";
 import { TYPE_LABEL, profileName } from "@/src/scenario/componentMeta";
 import { allProfiles, type Profile } from "@/src/sim/catalogue";
 import { factsFor, num, parseSource, range, type Service } from "@/src/workings/facts";
-import { loadMeasured, type Measured } from "@/src/workings/measured";
+import { loadMeasured } from "@/src/workings/measured";
 import { SourceLink } from "@/src/workings/SourceLink";
+import { Comparison } from "./Comparison";
 
 export const metadata: Metadata = {
   title: "How accurate is this?",
@@ -50,38 +51,12 @@ function sourcesOf(p: Profile): { use: string; raw: string }[] {
         { use: "Writes", raw: p.writeMs.source },
         { use: "Calls at once", raw: p.defaults.source },
         { use: "Price", raw: p.usdPerCall.typical > 0 ? p.usdPerCall.source : p.usdPerInstanceMonth.source },
+        ...(p.usdPerWriteCall ? [{ use: "Price of a write", raw: p.usdPerWriteCall.source }] : []),
+        ...(p.usdPerGbMonth ? [{ use: "Price of storage", raw: p.usdPerGbMonth.source }] : []),
         ...(p.missPenaltyMs ? [{ use: "Trip to the origin on a miss", raw: p.missPenaltyMs.source }] : []),
         ...(p.indexLagMs ? [{ use: "Delay before a write is searchable", raw: p.indexLagMs.source }] : []),
       ];
   return all.filter((s, i) => parseSource(s.raw).href && all.findIndex((x) => x.raw === s.raw) === i);
-}
-
-function Comparison({ measured }: { measured: Measured }) {
-  return (
-    <>
-      <p>Measured on {measured.measuredOn}, on {measured.machine}.</p>
-      <div className="overflow-x-auto rounded-[10px] border border-grid-major" tabIndex={0} role="region" aria-label="Simulated against measured">
-        <table className="t-ui w-full border-collapse">
-          <thead>
-            <tr className="border-b border-grid-major text-left">
-              <th scope="col" className="px-3 py-2 font-semibold">What</th>
-              {["Simulated", "Measured", "Off by"].map((h) => <th key={h} scope="col" className="px-3 py-2 text-right font-semibold">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {measured.rows.map((r) => (
-              <tr key={`${r.component} ${r.metric}`} className="border-b border-grid-fine last:border-0">
-                <th scope="row" className="px-3 py-2 text-left font-normal">{r.component}, {r.metric}</th>
-                <td className="num px-3 py-2 text-right">{num(r.simulated)} {r.unit}</td>
-                <td className="num px-3 py-2 text-right">{num(r.measured)} {r.unit}</td>
-                <td className="num px-3 py-2 text-right">{Math.round(Math.abs(r.simulated / r.measured - 1) * 100)}%</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
 }
 
 export default function AccuracyPage() {

@@ -8,6 +8,7 @@ import { allProfiles } from "@/src/sim/catalogue";
 import { parseSource } from "@/src/workings/facts";
 import { loadMeasured } from "@/src/workings/measured";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+import { Comparison } from "./Comparison";
 import AccuracyPage from "./page";
 
 afterEach(cleanup);
@@ -26,8 +27,12 @@ describe("the accuracy page", () => {
   it("reads the measured comparison when the file is there, and does without it when not", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "accuracy-"));
     expect(loadMeasured(path.join(dir, "none.json"))).toBeNull();
-    const data = { measuredOn: "12 December 2026", machine: "a laptop", rows: [{ component: "Redis", metric: "mean read", unit: "ms", simulated: 0.01, measured: 0.012 }] };
+    const data = { measuredOn: "12 December 2026", machine: "a laptop", rows: [{ part: "service", component: "Redis", metric: "GET", unit: "ms", simulated: 0.01, range: { low: 0.005, high: 0.05 }, measured: 0.012 }] };
     writeFileSync(path.join(dir, "a.json"), JSON.stringify(data));
-    expect(loadMeasured(path.join(dir, "a.json"))).toEqual(data);
+    const measured = loadMeasured(path.join(dir, "a.json"))!;
+    expect(measured).toEqual(data);
+    render(<Comparison measured={measured} />);
+    expect(screen.getByRole("row", { name: /Redis, GET/ }).textContent).toBe("Redis, GET0.01 ms (0.005–0.05)0.012 ms17% under");
+    expect(screen.queryByRole("region", { name: "One box under a rising load" })).toBeNull(); // no rows for it
   });
 });
