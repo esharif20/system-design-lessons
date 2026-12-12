@@ -1371,11 +1371,6 @@
       "label": "Upload service",
       "type": "app_server",
       "why": "It checks who is uploading and signs the address a piece is sent to. The run has no accounts, so the position service could do it and every check would still pass."
-    },
-    {
-      "label": "Writers",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run stores the positions whether or not this box is drawn. Drawing it makes plain who does the writing. The review asks how a late, older save is kept from winning."
     }
   ]
 }

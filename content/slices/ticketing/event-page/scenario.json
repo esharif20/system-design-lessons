@@ -1204,11 +1204,6 @@
       "label": "Booking service",
       "type": "app_server",
       "why": "The event service could take holds and payments too, given the same servers, and every check would still pass. The split keeps the code that touches money and seats small, and lets you release the page without touching it."
-    },
-    {
-      "label": "Ticket issuer",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run records the orders whether or not this box is drawn. Drawing it makes plain who issues the tickets. The review asks how a payment delivered twice issues one ticket."
     }
   ]
 }

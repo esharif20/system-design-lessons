@@ -1105,11 +1105,6 @@
       "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer. The review asks what happens to requests in hand when a server dies."
     },
     {
-      "label": "Matchers",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run matches the requests whether or not this box is drawn. Drawing it makes plain who does the matching. The review asks how a request delivered twice gets one driver."
-    },
-    {
       "label": "Location service",
       "type": "app_server",
       "why": "The ride service could take the drivers' positions too and every check would still pass. The split lets each grow with its own crowd: positions with the drivers at work, requests with the riders."

@@ -94,11 +94,12 @@ describe("breaking point", () => {
   it("does not blame a queue for a slow redirect: its backlog is blamed only where a check looks at lag", async () => {
     const q = applyPatch(cached, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], u.testCases);
     if (!q.ok) throw new Error(q.why);
+    const roomy = { ...q.graph, nodes: q.graph.nodes.map((n) => (n.id === "b_worker" ? { ...n, params: { instances: 70 } } : n)) }; // so only the queue can fall behind
     const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
-    const b = await breakingPoint(q.graph, unlagged, run.simulate);
+    const b = await breakingPoint(roomy, unlagged, run.simulate);
     expect(b.point.hottest!.nodeId).toBe("app");
     const lagged = u.testCases.map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, ms: 1 }] }));
-    expect((await breakingPoint(q.graph, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
+    expect((await breakingPoint(roomy, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
   }, 60_000);
   it("says so when every check holds to the top, and when the design fails at its own load", async () => {
     const easy = u.testCases.map((tc) => ({ ...tc, load: { ...tc.load, rps: tc.load.rps / 100 } }));

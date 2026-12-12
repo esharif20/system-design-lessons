@@ -13,7 +13,7 @@
   "title": "One client will not stop retrying",
   "timeLimitMin": 35,
   "briefMd": "One of our API's customers has shipped a bug: their program retries in a tight loop and is sending far more than it ever has. Everyone else is timing out. Design how the API decides who to refuse, what a refused client is told, and how we change a client's limit while this is going on.",
-  "contextMd": "- The operations: **normal** requests from well-behaved clients, **noisy** requests from the looping one, and **change_limit**, our own staff saving a new limit for one client.\n- Every normal and noisy request reads the database.\n- We can already tell clients apart by their API key.",
+  "contextMd": "- The operations: **normal** requests from well-behaved clients, **noisy** requests from the looping one, and **change_limit**, our own staff giving one client a new limit. It is done once the new limit is in the cache the limiters read.\n- Every normal and noisy request runs our own code on an API server, which reads the database.\n- We can already tell clients apart by their API key.",
   "palette": [
     "client",
     "load_balancer",
@@ -60,13 +60,16 @@
             "share": 0.909,
             "kind": "read",
             "servedBy": [
-              "database"
+              "app_server"
             ]
           },
           {
             "name": "change_limit",
             "share": 0.001,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": [
+              "cache"
+            ]
           }
         ]
       },
@@ -88,6 +91,134 @@
           "id": "answered",
           "kind": "throughput_at_least",
           "rps": 5500
+        },
+        {
+          "id": "rule_lag",
+          "kind": "queue_lag_below",
+          "ms": 5000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "loop-doubles",
+      "label": "The loop doubles: 105,000 requests a second in this cell",
+      "load": {
+        "rps": 105000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "normal",
+            "share": 0.0475,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "noisy",
+            "share": 0.952,
+            "kind": "read",
+            "servedBy": [
+              "app_server"
+            ]
+          },
+          {
+            "name": "change_limit",
+            "share": 0.0005,
+            "kind": "write",
+            "servedBy": [
+              "cache"
+            ]
+          }
+        ]
+      },
+      "failures": [],
+      "invariants": [
+        {
+          "id": "normal_p99",
+          "kind": "p99_below",
+          "op": "normal",
+          "ms": 30
+        },
+        {
+          "id": "change_p99",
+          "kind": "p99_below",
+          "op": "change_limit",
+          "ms": 50
+        },
+        {
+          "id": "answered",
+          "kind": "throughput_at_least",
+          "rps": 5000
+        },
+        {
+          "id": "rule_lag",
+          "kind": "queue_lag_below",
+          "ms": 5000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "counters-down",
+      "label": "The client counters go down for 20 seconds while staff are changing limits",
+      "load": {
+        "rps": 5000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "normal",
+            "share": 0.99,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "change_limit",
+            "share": 0.01,
+            "kind": "write",
+            "servedBy": [
+              "cache"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "op": "change_limit",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "normal_p99",
+          "kind": "p99_below",
+          "op": "normal",
+          "ms": 30
+        },
+        {
+          "id": "change_p99",
+          "kind": "p99_below",
+          "op": "change_limit",
+          "ms": 50
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.002
+        },
+        {
+          "id": "rule_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -318,6 +449,24 @@
             "profile": "postgres",
             "params": {},
             "label": "Rules"
+          },
+          {
+            "id": "changes",
+            "type": "queue",
+            "profile": "generic",
+            "params": {
+              "consumers": 8
+            },
+            "label": "Limit changes"
+          },
+          {
+            "id": "pusher",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 1
+            },
+            "label": "Limit pusher"
           }
         ],
         "edges": [
@@ -430,13 +579,37 @@
             ]
           },
           {
-            "id": "e_push",
+            "id": "e_changed",
             "from": "rules",
-            "to": "counts",
+            "to": "changes",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 1,
-            "async": true,
+            "async": false,
+            "ops": [
+              "change_limit"
+            ]
+          },
+          {
+            "id": "e_take",
+            "from": "changes",
+            "to": "pusher",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "change_limit"
+            ]
+          },
+          {
+            "id": "e_push",
+            "from": "pusher",
+            "to": "counts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
             "ops": [
               "change_limit"
             ]
@@ -444,7 +617,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The looping client is turned away at the door, where saying no is cheap, and everyone inside their own limit is untouched. Each API key has a bucket of tokens that refills at its limit, so a short burst passes and a steady flood does not. A refused request gets status 429 and the time to try again. The buckets live in shared memory, so every limiter sees the same count. Staff change a limit through a service of its own: the rule is saved, then copied next to the counters, so it takes effect with no release and does not depend on the API being well."
+      "whyMd": "The looping client is turned away at the door, where saying no is cheap, and everyone inside their own limit is untouched. Each API key has a bucket of tokens that refills at its limit, so a short burst passes and a steady flood does not. A refused request gets status 429 and the time to try again. The buckets live in shared memory, so every limiter sees the same count. Staff change a limit through a service of its own: the rule is saved, then a message goes onto a queue and a worker copies the new limit next to the counters. It takes effect within seconds, with no release. If the counters are down the message waits, so a change arrives late instead of being lost."
     }
   ],
   "probes": [
@@ -481,7 +654,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket. In a real system every client's requests pass the same check."
+    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket. Refused requests count as errors in the run, so the case that checks no limit change is lost leaves the looping client out. In a real system every client's requests pass the same check."
   },
   "levels": {
     "mid": {
@@ -596,11 +769,6 @@
       "label": "Edge load balancer",
       "type": "load_balancer",
       "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer in front. The review asks how requests are shared out and what happens when a server dies."
-    },
-    {
-      "label": "Client counters",
-      "type": "cache",
-      "why": "They hold each client's tokens where every limiter can see them. The run's limiter keeps a count of its own, so here the counters are only an extra hop. The review asks how two limiters avoid spending the same token."
     },
     {
       "label": "Gateway",
