@@ -2,6 +2,8 @@
 // Runs go through `run`, so the page uses the sim worker and tests call the simulator directly.
 // None of this touches the grade or the attempt record: it is practice on the learner's own board.
 import type { ComponentType, DesignGraph, Pair, SimResult, TestCase } from "@/src/contracts";
+import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+import { analyse as analyseHere } from "@/src/sim";
 import { checkLine } from "./doc";
 import { applyPatch, opRate, scaleLoad, scaleOp, type Patched } from "./patch";
 
@@ -11,6 +13,8 @@ export type Analyse = (graph: DesignGraph, tc: TestCase) => Promise<SimResult>;
 // steady-state model instead: a short simulated window at each rate ends before a queue has time to
 // build, so it would put the flip far past the point where a box really saturates.
 export type Runners = { simulate: Run; analyse: Analyse };
+// A bare Run still gets the steady-state rule (GH-113), worked out where it is called.
+export const runnersOf = (run: Run | Runners): Runners => (typeof run === "function" ? { simulate: run, analyse: async (g, tc) => analyseHere(g, tc) } : run);
 export type Side = { met: number; total: number; costUsd: number; p99Ms: number; over?: Record<string, number> };
 export type Winner = "a" | "b" | "tie";
 export type CaseFace = { caseId: string; label: string; a: Side; b: Side; winner: Winner };
@@ -116,7 +120,9 @@ export const BREAK = { from: 1, to: 20, step: 0.1 } as const;
 const GRID = Math.round((BREAK.to - BREAK.from) / BREAK.step);
 const gridX = (i: number) => Number((BREAK.from + i * BREAK.step).toFixed(1));
 
-export type FailedCheck = { caseLabel: string; label: string };
+// `busy`: no check failed in the short run, but this box gets more work than it can finish.
+export type Busy = { nodeId: string; utilisation: number };
+export type FailedCheck = { caseLabel: string; label: string; busy?: Busy };
 // The first check a run missed, in the words the results list uses.
 export function firstFailed(tc: TestCase, r: SimResult): FailedCheck | null {
   const miss = r.invariants.find((i) => !i.pass);
@@ -124,7 +130,7 @@ export function firstFailed(tc: TestCase, r: SimResult): FailedCheck | null {
   return miss ? { caseLabel: tc.label, label: inv ? checkLine(inv) : miss.label } : null;
 }
 // p99Ms is the p99 of the check the chart follows, so the curve and its limit line are one number.
-export type LoadPoint = { x: number; p99Ms: number; failed: FailedCheck | null; hottest: { nodeId: string; utilisation: number } | null };
+export type LoadPoint = { x: number; p99Ms: number; failed: FailedCheck | null; hottest: Busy | null };
 export type Break = {
   at: number | null; // null: every check still held at the top of the sweep
   point: LoadPoint; // the run at `at`, or at the top of the sweep
@@ -136,7 +142,82 @@ export type Break = {
 // where queue lag is the check that fails.
 export const canGoFirst = (type: ComponentType | undefined, lagFails: boolean) => type !== undefined && type !== "client" && (lagFails || (type !== "queue" && type !== "worker"));
 
-export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run, chartTo = 0): Promise<Break> {
+// GH-113: DUEL_REQUESTS is a fraction of a second at these rates, so an overloaded box can end the run
+// before any check shows it. The steady-state model says what the case's full length would. It leaves
+// bursts, schedules and failures to the event run, so it only ever adds misses.
+export type LabelOf = (nodeId: string) => string;
+export type SteadyMiss = FailedCheck & { hottest: Busy };
+const boxName = (graph: DesignGraph): LabelOf => (id) => {
+  const n = graph.nodes.find((x) => x.id === id);
+  return n ? (n.label ?? TYPE_LABEL[n.type]) : id;
+};
+
+// `drains`: with no lag check to judge it, work left behind a queue counts as a miss too.
+export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: LabelOf = boxName(graph)) {
+  const typeOf = new Map(graph.nodes.map((n) => [n.id, n.type]));
+  const queues = graph.nodes.filter((n) => n.type === "queue").map((n) => n.id);
+  // What a request waits for: a queue answers at once, so nothing behind it is on that path.
+  const front = queues.length ? { ...graph, edges: graph.edges.filter((e) => typeOf.get(e.from) !== "queue") } : graph;
+  const behind = (from: string) => {
+    const seen = new Set([from]);
+    for (const at of seen) for (const e of graph.edges) if (e.from === at) seen.add(e.to);
+    seen.delete(from);
+    return [...seen];
+  };
+  // Cases often differ only in their burst or failure, which this model ignores: one run serves them.
+  const memo = new Map<string, Promise<SimResult>>();
+  const nodesAt = async (g: DesignGraph, tc: TestCase) => {
+    const { burst: _burst, ...load } = tc.load;
+    const key = `${g === front ? "front" : "all"}:${JSON.stringify(load)}`;
+    const r = memo.get(key) ?? analyse(g, { ...tc, load, schedule: undefined, failures: [], invariants: [] });
+    memo.set(key, r);
+    return new Map((await r).nodes.map((n) => [n.id, n]));
+  };
+  return async (tc: TestCase, drains = false): Promise<SteadyMiss | null> => {
+    const lagCheck = tc.invariants.find((i) => i.kind === "queue_lag_below");
+    const over = (ids: Iterable<string>, nodes: Map<string, { utilisation: number }>): Busy | null => {
+      const worst = [...ids].map((nodeId) => ({ nodeId, utilisation: nodes.get(nodeId)?.utilisation ?? 0 })).reduce<Busy | null>((a, b) => (a && a.utilisation >= b.utilisation ? a : b), null);
+      return worst && worst.utilisation >= 1 ? worst : null;
+    };
+    const cannotKeepUp = (busy: Busy): SteadyMiss => ({ caseLabel: tc.label, label: `${labelOf(busy.nodeId)} can't keep up: work arrives faster than it finishes`, busy, hottest: busy });
+
+    const onPath = await nodesAt(front, tc);
+    const stuck = over(graph.nodes.filter((n) => canGoFirst(n.type, !!lagCheck)).map((n) => n.id), onPath);
+    if (stuck) return cannotKeepUp(stuck);
+    if (!queues.length || !(lagCheck || drains)) return null;
+
+    const all = await nodesAt(graph, tc);
+    if (!lagCheck) {
+      const queue = over(queues, all);
+      if (queue) return { caseLabel: tc.label, label: "Queues keep up with what arrives", hottest: queue };
+      const blocked = over(queues.flatMap(behind), all);
+      return blocked && cannotKeepUp(blocked);
+    }
+    for (const q of queues) {
+      const arriving = all.get(q)?.throughputRps ?? 0;
+      const busyOf = (id: string) => all.get(id)?.utilisation ?? 0;
+      const path = behind(q);
+      // Times over the work it can finish: the consumers, or a box behind them in what requests on the
+      // path leave it. More consumers cannot get past a full database.
+      const load = Math.max(busyOf(q), ...path.map((id) => {
+        const taken = onPath.get(id)?.utilisation ?? 0;
+        return (busyOf(id) - taken) / (1 - taken);
+      }));
+      if (arriving <= 0 || load <= 1) continue;
+      // The backlog at the end of the load, over the rate it drains at: how long the last message waits.
+      const { durationS, burst } = tc.load;
+      const extraS = burst ? (burst.multiplier - 1) * Math.max(0, Math.min(burst.durationS, durationS - burst.atS)) : 0;
+      const lagMs = ((durationS + extraS) * load - durationS) * 1000;
+      if (lagMs < lagCheck.ms) continue;
+      return { caseLabel: tc.label, label: checkLine(lagCheck), hottest: over([q, ...path], all) ?? { nodeId: q, utilisation: load } };
+    }
+    return null;
+  };
+}
+
+export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run | Runners, chartTo = 0, labelOf?: LabelOf): Promise<Break> {
+  const { simulate, analyse } = runnersOf(run);
+  const steady = steadyJudge(graph, analyse, labelOf);
   const p99Check = (tc: TestCase) => tc.invariants.find((i) => i.kind === "p99_below");
   const charted = cases.find(p99Check) ?? cases[0];
   const check = p99Check(charted);
@@ -149,9 +230,10 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
     let p99Ms = 0;
     let failed: FailedCheck | null = null;
     let lag = false;
+    let stuck: Busy | null = null;
     let nodes: SimResult["nodes"] = [];
     for (const tc of cases) {
-      const r = await run(graph, scaleLoad(tc, x), DUEL_REQUESTS);
+      const r = await simulate(graph, scaleLoad(tc, x), DUEL_REQUESTS);
       if (tc === charted) p99Ms = limit?.op ? (r.ops[limit.op]?.p99Ms ?? 0) : side(r).p99Ms;
       const miss = firstFailed(tc, r);
       // The busiest box is read from the case that failed, or from them all while every one holds.
@@ -159,10 +241,18 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
         failed = miss;
         lag = tc.invariants.some((i) => i.kind === "queue_lag_below" && r.invariants.find((x) => !x.pass)?.id === i.id);
         nodes = r.nodes;
-      } else if (!failed) nodes = [...nodes, ...r.nodes];
+      } else if (!failed) {
+        nodes = [...nodes, ...r.nodes];
+        const slow = await steady(scaleLoad(tc, x));
+        if (slow) {
+          const { hottest, ...check } = slow;
+          failed = check;
+          stuck = hottest;
+        }
+      }
     }
     const top = nodes.filter((n) => canGoFirst(typeOf.get(n.id), lag)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
-    const p: LoadPoint = { x, p99Ms, failed, hottest: top && { nodeId: top.id, utilisation: top.utilisation } };
+    const p: LoadPoint = { x, p99Ms, failed, hottest: stuck ?? (top && { nodeId: top.id, utilisation: top.utilisation }) };
     seen.set(x, p);
     return p;
   }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
+import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch, opRate } from "@/src/slices/patch";
+import { steadyJudge } from "@/src/slices/sweep";
 import { fixDiff, markFix, shiftCases } from "./fix";
 
 const ID = "slice.url-shortener.redirect-storm.mid";
@@ -44,9 +46,9 @@ describe("fixDiff", () => {
 });
 
 describe("the URL shortener's shift", () => {
-  it("multiplies new links by ten and leaves redirects alone", () => {
+  it("multiplies new links by eight and leaves redirects alone", () => {
     const [now] = shiftCases(s.testCases, shift);
-    expect(opRate(now, "create")).toBeCloseTo(10 * opRate(s.testCases[0], "create"));
+    expect(opRate(now, "create")).toBeCloseTo(8 * opRate(s.testCases[0], "create"));
     expect(opRate(now, "redirect")).toBeCloseTo(opRate(s.testCases[0], "redirect"));
   });
   it.each(["", "@2", "@3"])("breaks the cached reference, and one change is enough (variant %s)", async (v) => {
@@ -89,5 +91,36 @@ describe("the URL shortener's shift", () => {
   it("rejects a fix that loses the original case", async () => {
     const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name);
     expect(v).toMatchObject({ ok: false, broke: "original" });
+  });
+});
+
+// GH-113: a run of 5,000 requests is a fraction of a second, so the steady state is judged as well.
+describe("a load the short run is too short to show", () => {
+  const slice = (id: string, ref: string, v = "") => {
+    const x = loadScenario(`slice.${id}.mid${v}`);
+    return { cases: x.testCases, graph: x.referenceSolutions.find((r) => r.id === ref)!.graph };
+  };
+  const times = (op: string, factor: number) => ({ id: "t", label: `${op} x${factor}`, op, factor, referenceDiff: 1 });
+  it("names the box that cannot keep up, though every check passed", async () => {
+    const { cases, graph } = slice("ticketing.event-page", "waiting-room");
+    const more = times("seat_map", 50);
+    for (const tc of shiftCases(cases, more)) expect((await run(graph, tc, 5000)).invariants.every((i) => i.pass)).toBe(true);
+    const v = await markFix(graph, graph, cases, more, run, (id) => `Box ${id}`);
+    expect(v).toMatchObject({ ok: false, broke: "shifted", check: { label: "Box app can't keep up: work arrives faster than it finishes", busy: { nodeId: "app" } } });
+  });
+  it.each(["", "@2", "@3"])("lets a case's own lag check say how much backlog is too much (variant %s)", async (v) => {
+    const { cases, graph } = slice("ride-hailing.stadium-requests", "queued", v);
+    expect((await markFix(graph, graph, cases, times("request_ride", 1), run, name)).ok).toBe(true);
+    const more = await markFix(graph, graph, cases, times("request_ride", 4), run, name);
+    expect(more).toMatchObject({ ok: false, broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } });
+  });
+  it("is not held by more consumers in front of a full database", async () => {
+    const { cases, graph } = slice("ride-hailing.stadium-requests", "queued");
+    const judge = steadyJudge(set(graph, "queue", { consumers: 100 }), async (g, tc) => analyse(g, tc), name);
+    expect(await judge(shiftCases(cases, times("request_ride", 4))[0])).toMatchObject({ label: "Queue lag p99 under 60000 ms", hottest: { nodeId: "db" } });
+    // With no lag check to judge it, the backlog has to drain.
+    const unjudged = cases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
+    expect(await judge(unjudged[0], true)).toMatchObject({ busy: { nodeId: "db" } });
+    expect(await markFix(graph, graph, unjudged, times("request_ride", 1), run, name)).toMatchObject({ ok: false, check: { label: "Queues keep up with what arrives" } });
   });
 });

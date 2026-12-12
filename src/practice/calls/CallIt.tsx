@@ -7,7 +7,7 @@ import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/sr
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
 import { opRate } from "@/src/slices/patch";
-import { BREAK, breakingPoint, canGoFirst, type Break, type FailedCheck, type Run } from "@/src/slices/sweep";
+import { BREAK, breakingPoint, canGoFirst, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
 import { fixDiff, markFix, type FixVerdict, type Shift } from "./fix";
@@ -22,7 +22,7 @@ type Props = {
   variant: number;
   labelOf: (nodeId: string) => string;
   onBoard?: () => void; // phones: the board is on another tab
-  run?: Run; // tests pass the simulator; the page uses the worker
+  run?: Run | Runners; // tests pass the simulator; the page uses the worker
 };
 type Claim = { kind: CallKind; predicted: number | string; actual: number | string; missed?: boolean }; // missed: scores 0 whatever the numbers
 type Mode = "break" | "fix";
@@ -42,7 +42,8 @@ const hashOf = (g: DesignGraph) => {
     return "";
   }
 };
-const missed = (c: FailedCheck) => `“${c.label}” failed on “${c.caseLabel}”`;
+// An overloaded box is not a named check: the sentence says what is wrong instead.
+const missed = (c: FailedCheck) => (c.busy ? `${c.label}, on “${c.caseLabel}”` : `“${c.label}” failed on “${c.caseLabel}”`);
 const why = (e: unknown) => (e instanceof Error ? e.message : "The run failed.");
 
 // The verdict and its chart land below the form; bring them up as they appear.
@@ -58,7 +59,7 @@ function Calibration({ calls }: { calls: readonly Call[] }) {
   );
 }
 
-type PartProps = Omit<Props, "run" | "problemId" | "variant"> & { run: Run; record: (claims: Claim[]) => void; calls: readonly Call[] };
+type PartProps = Omit<Props, "run" | "problemId" | "variant"> & { run: Runners; record: (claims: Claim[]) => void; calls: readonly Call[] };
 
 function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartProps) {
   const ids = useId();
@@ -79,7 +80,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
     setLocked({ times: n, first, hash: hashOf(graph), names: Object.fromEntries(parts.map((p) => [p.id, labelOf(p.id)])) });
     setError(null);
     try {
-      const b = await breakingPoint(graph, cases, run, n);
+      const b = await breakingPoint(graph, cases, run, n, labelOf);
       setFound(b);
       const claims: Claim[] = [{ kind: "breaking_point", predicted: n, actual: b.at ?? BREAK.to }];
       // Nothing went first on a design that never broke, so that half of the call is not scored.
@@ -110,7 +111,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
               <span aria-hidden className="num text-muted">×</span>
               <input id={`${ids}x`} type="number" inputMode="decimal" min={BREAK.from} max={BREAK.to} step={BREAK.step} value={times} onChange={(e) => setTimes(e.target.value)} aria-describedby={`${ids}h`} className="num min-h-11 w-28 rounded-lg border border-grid-major bg-paper px-3 text-base text-ink disabled:bg-page" />
             </div>
-            <p id={`${ids}h`} className="t-caption">From {BREAK.from} to {BREAK.to}. It breaks when any check fails.</p>
+            <p id={`${ids}h`} className="t-caption">From {BREAK.from} to {BREAK.to}. It breaks when any check fails, or a part gets more work than it can finish.</p>
           </div>
           <div className="grid gap-1">
             <label htmlFor={`${ids}f`} className="t-label">Which part goes first?</label>
@@ -131,7 +132,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
           <>
             <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
-              <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}.`}</p>
+              <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}.`}</p>
               {hot && found.at !== null && (
                 <p className="t-ui">
                   <span className={`font-semibold ${right ? "text-good" : "text-bad"}`}>{right ? "Right part." : "Wrong part."}</span>{" "}
@@ -247,7 +248,10 @@ export function CallIt({ problemId, variant, run, ...rest }: Props) {
     sim.current = createSimClient(() => new Worker(new URL("../../sim/worker.ts", import.meta.url), { type: "module" }));
     return () => sim.current?.dispose();
   }, [run]);
-  const runner: Run = useMemo(() => run ?? ((graph, testCase, maxRequests) => sim.current!.run<SimResult>({ kind: "simulate", graph, testCase, opts: { maxRequests } })), [run]);
+  const runner = useMemo<Runners>(() => (run ? runnersOf(run) : {
+    simulate: (graph, testCase, maxRequests) => sim.current!.run<SimResult>({ kind: "simulate", graph, testCase, opts: { maxRequests } }),
+    analyse: (graph, testCase) => sim.current!.run<SimResult>({ kind: "analyse", graph, testCase }),
+  }), [run]);
 
   function record(claims: Claim[]) {
     const at = new Date().toISOString();

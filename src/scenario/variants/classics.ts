@@ -42,7 +42,7 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
 
 const URL_SIZES = [
   { rps: 40_000, app: 6, usd: 1300 },
-  { rps: 45_000, app: 6, usd: 1300 },
+  { rps: 45_000, app: 7, usd: 1300 },
   { rps: 50_000, app: 7, usd: 1400 },
 ];
 export const redirectStorm = spec("Redirects at the peak", URL_SIZES, (s) => words(s.rps * 10), {

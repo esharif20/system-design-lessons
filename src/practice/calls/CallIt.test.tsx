@@ -45,19 +45,19 @@ describe("breaking point", () => {
     expect(screen.queryByRole("button", { name: "Lock it in and run" })).toBeNull();
     expect(kept()).toEqual([]);
 
-    await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.4"));
-    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 49%\. The first check to fail was “Redirect: p99 under 20 ms”\./);
+    await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.2"));
+    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 26%\. Box app can't keep up: work arrives faster than it finishes\. Left running, the wait only grows\./);
     expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said Box db\./);
     expect(screen.getByText(/^Your call/, { selector: "span" }).textContent).toBe("Your call ×2");
-    expect(screen.getByText(/^Broke/).textContent).toBe("Broke ×1.4");
+    expect(screen.getByText(/^Over 100% busy/, { selector: "span" }).textContent).toBe("Over 100% busy ×1.2");
     expect(times().matches(":disabled")).toBe(true);
     expect(times().value).toBe("2");
 
     expect(kept()).toMatchObject([
-      { kind: "breaking_point", problemId: PROBLEM, variant: 1, seed: 1, predicted: 2, actual: 1.4 },
+      { kind: "breaking_point", problemId: PROBLEM, variant: 1, seed: 1, predicted: 2, actual: 1.2 },
       { kind: "first_to_fail", predicted: "db", actual: "app", score: 0 },
     ]);
-    expect(screen.getByText(/You overestimate capacity by about 43%/)).toBeTruthy();
+    expect(screen.getByText(/You overestimate capacity by about 67%/)).toBeTruthy();
 
     // The answer is out for this board, so only a changed one takes a new call.
     expect(screen.queryByRole("button", { name: "Call the changed board" })).toBeNull();
@@ -65,6 +65,17 @@ describe("breaking point", () => {
     fireEvent.click(screen.getByRole("button", { name: "Call the changed board" }));
     expect(times().value).toBe("");
     expect(times().matches(":disabled")).toBe(false);
+  }, 60_000);
+
+  it("says a part is over 100% busy when no check failed, and marks the chart as that (GH-113)", async () => {
+    const t = loadScenario("slice.ticketing.event-page.mid");
+    const room = t.referenceSolutions.find((r) => r.id === "waiting-room")!.graph;
+    render(<CallIt graph={room} green cases={t.testCases} shift={s.shift!} problemId="slice.ticketing.event-page" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
+    call("8", "app");
+    await waitFor(() => expect(screen.getByText("Right part.")).toBeTruthy(), { timeout: 30_000 });
+    expect(screen.getByText(/^You said/).textContent).toMatch(/Box app can't keep up: work arrives faster than it finishes, in “.+”\. Left running, the wait only grows\.$/);
+    expect(screen.getByText(/^Over 100% busy/, { selector: "span" })).toBeTruthy();
+    expect(screen.getByText(/ends before the backlog shows/)).toBeTruthy();
   }, 60_000);
 
   it("takes no call out of range, or on a board that has not held", () => {
@@ -107,7 +118,7 @@ describe("smallest fix", () => {
   const start = () => {
     const view = render(card(cached));
     fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
-    expect(screen.getByText(/Create goes from/).textContent).toMatch(/from 400 to 4,000 a second/);
+    expect(screen.getByText(/Create goes from/).textContent).toMatch(/from 400 to 3,200 a second/);
     fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
     return view;
   };
@@ -133,7 +144,7 @@ describe("smallest fix", () => {
   it("says when the shifted load still fails", async () => {
     start();
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
-    await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/failed on “New links arrive ten times as fast”/));
+    await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/Box db can't keep up: work arrives faster than it finishes, on “New links arrive eight times as fast”\./));
     expect(kept()).toMatchObject([{ kind: "smallest_fix", score: 0 }]);
     expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 0% on average\.$/);
   }, 60_000);
