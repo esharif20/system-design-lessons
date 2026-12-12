@@ -7,7 +7,8 @@ import { CACHE_ASIDE_OFF, editableFields, PARAM_FIELDS, profilesFor } from "./bo
 import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
 import { ParamControl } from "./ParamControl";
 import type { Hit } from "./work";
-import { WorkSettings } from "./WorkSettings";
+import { HitRate } from "./HitRate";
+import { ProfileCard } from "@/src/workings/ProfileCard";
 
 
 export function NodeSettings({ node, hit, onProfile, onParam }: { hit?: Hit; node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
@@ -20,7 +21,7 @@ export function NodeSettings({ node, hit, onProfile, onParam }: { hit?: Hit; nod
       {editableFields(node).map((f) => (
         <ParamControl key={f.key} field={f} value={node.params[f.key]} onChange={(v) => onParam(f.key, v)} />
       ))}
-      <WorkSettings node={node} hit={hit} />
+      <HitRate node={node} hit={hit} />
       {PARAM_FIELDS[node.type].length === 0 && <p className="text-sm text-neutral-600">Nothing to tune here: the client is the source of the load.</p>}
     </div>
   );
@@ -32,6 +33,7 @@ export function NodeInspector({ node, hit, util, onProfile, onParam, onDrill }: 
       <Header type={node.type} title={TYPE_LABEL[node.type]} sub={node.id} />
       {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
       <div className="mt-4"><NodeSettings node={node} hit={hit} onProfile={onProfile} onParam={onParam} /></div>
+      <ProfileCard node={node} />
       <button type="button" onClick={onDrill} className="mt-5 w-full border border-[#004add] px-3 py-2 text-sm text-[#004add]">Zoom in and add a note</button>
     </div>
   );

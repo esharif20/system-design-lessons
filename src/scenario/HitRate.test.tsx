@@ -13,13 +13,14 @@ const nothing = () => {};
 it.each([
   ["the drill's panel", (n: GraphNode) => <NodePanel node={n} hit={hit} label="Box" onProfile={nothing} onParam={nothing} />],
   ["the scenario's panel", (n: GraphNode) => <NodeSettings node={n} hit={hit} onProfile={nothing} onParam={nothing} />],
-])("%s shows the hit rate and a named profile's time with the reason, and types neither", (_name, panel) => {
+])("%s shows the hit rate with its reason, and types neither that nor a named profile's time", (_name, panel) => {
   const { rerender } = render(panel(node("cache", "redis")));
   expect(screen.getByText("A few hot links take most clicks: about 90% of reads hit.")).toBeTruthy();
   expect(screen.queryByLabelText(/^Hit rate/)).toBeNull();
   expect(screen.queryByLabelText(/^Mean service time/)).toBeNull();
   rerender(panel(node("app_server", "go", { serviceMs: 0.5 })));
-  expect(screen.getByText("0.5 ms")).toBeTruthy();
+  expect(screen.queryByText("Hit rate")).toBeNull();
+  expect(screen.queryByLabelText(/^Mean service time/)).toBeNull();
   rerender(panel(node("app_server", "generic")));
   expect(screen.getByLabelText(/^Mean service time/)).toBeTruthy();
 });

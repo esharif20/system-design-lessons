@@ -13,6 +13,7 @@ import { RealCache } from "./RealCache";
 import { RunResults, Verdict } from "./RunResults";
 import { Timeline } from "./runs/Timeline";
 import { createSimClient, type SimClient } from "./simClient";
+import { Workings } from "@/src/workings/Workings";
 import type { ScenarioView, ViewProbe } from "./view";
 
 // 20 shortened runs keep a full comparison to a few seconds; the engine scales the window to the request budget.
@@ -167,6 +168,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
             setProbeGuesses((m) => ({ ...m, [probe.id]: p }));
           }}
         >{(r) => row(probeGuesses[r.probe.id])}</BreakIt>}
+        {state && <Workings graph={state.graph} testCase={tcNow} nodes={state.mine.nodes} labelOf={labelOf} maxRequests={20_000} />}
         {state && <p className="mt-2 text-xs text-neutral-600">Rankings between designs are reliable; absolute numbers are within roughly 20 to 50%.</p>}
         {error !== null && !(error instanceof Error) && <ErrorNotice error={error} />}
       </div>

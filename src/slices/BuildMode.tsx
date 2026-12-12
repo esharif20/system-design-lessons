@@ -26,6 +26,7 @@ import { DesignDoc } from "./DesignDoc";
 import { gbpMonth } from "./format";
 import { ModeSwitch } from "./ModeSwitch";
 import { WhatAboutB } from "./WhatAboutB";
+import { Workings } from "@/src/workings/Workings";
 import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./versions";
 
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
@@ -220,6 +221,9 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
     </div>
   );
 
+  // The case that pushed the board hardest is the one worth looking inside.
+  const top = (r: SimResult) => Math.max(0, ...r.nodes.map((n) => n.utilisation));
+  const busiest = sims.map((sim, i) => ({ sim, tc: doc.cases[i] })).sort((a, b) => top(b.sim) - top(a.sim))[0];
   const runsPane = (at: "wide" | "phone") => (
     <div className="@container grid gap-6">
       {at === "phone" && callButton && (
@@ -232,6 +236,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
           <div className="mt-3"><Results doc={doc} now={latest} before={before} /></div>
+          {busiest && <Workings graph={latest.graph} testCase={busiest.tc} nodes={busiest.sim.nodes} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
         </section>
       ) : null}
       <section aria-labelledby={`versions-title-${at}`}>

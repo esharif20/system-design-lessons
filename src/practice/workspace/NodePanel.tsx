@@ -7,8 +7,9 @@ import type { GraphNode } from "@/src/contracts/graph";
 import { editableFields, PARAM_FIELDS, profilesFor, type ParamField } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import type { Hit } from "@/src/scenario/work";
-import { WorkSettings } from "@/src/scenario/WorkSettings";
+import { HitRate } from "@/src/scenario/HitRate";
 import { Segmented } from "./Segmented";
+import { ProfileCard } from "@/src/workings/ProfileCard";
 
 export { profileName } from "@/src/scenario/componentMeta";
 import { profileName } from "@/src/scenario/componentMeta";
@@ -64,7 +65,8 @@ export function NodePanel({ node, hit, label, util, onProfile, onParam }: { hit?
       ) : (
         <p className="t-caption">Nothing to tune here: the client is the source of the load.</p>
       )}
-      <WorkSettings node={node} hit={hit} />
+      <HitRate node={node} hit={hit} />
+      <ProfileCard node={node} />
     </div>
   );
 }
