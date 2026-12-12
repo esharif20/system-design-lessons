@@ -112,32 +112,57 @@
       "check": "Saves do not wait for the durable history store to commit.",
       "guide": "A log or queue, or a write-behind store, takes the save; the durable write happens after the reply.",
       "component": "queue",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "A queue or log takes each save, and the player gets its reply before the history store has written it.",
+        "senior": "A queue or log takes each save before the history store writes it, and you say what that protects: a slow store shows up as lag, not as slow saves.",
+        "staff": "A queue or log takes each save before the history store writes it, and you say how far behind the writers may fall, how you would see it, and what is lost if the log itself fails."
+      }
     },
     {
       "id": "r_resume",
       "check": "Resume reads come from a copy built for fast point reads, with a fallback.",
       "guide": "A cache or key-value store keyed by profile and title, falling back to the store on a miss.",
       "component": "cache",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Resume reads the latest position from a cache or key-value store, and goes to the history store on a miss.",
+        "senior": "Resume reads the latest position from a store keyed by profile and title, goes to the history store on a miss, and you say how that copy stays current as saves arrive.",
+        "staff": "Resume reads the latest position from a store keyed by profile and title, and you say which copy is the record, how old an answer from the fallback can be, and how the history store copes when the fast copy is lost."
+      }
     },
     {
       "id": "r_newest",
       "check": "A late, older save cannot overwrite a newer position.",
       "guide": "Each save carries the time or a sequence number, and the store keeps the larger one.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Each save carries a time or a sequence number, and an older one does not replace a newer one.",
+        "senior": "Each save carries a time or a sequence number, and the comparison happens in the same step as the write, so two devices saving at once cannot slip past it.",
+        "staff": "Each save carries a time or a sequence number compared as part of the write, the same rule holds in every copy, and you say what a device with a wrong clock does to it."
+      }
     },
     {
       "id": "r_b",
       "check": "Names saving on pause as the alternative and chooses between it and saving on a timer.",
       "guide": "Says B cuts writes about a hundredfold but loses whole sessions for the 1 in 5 that end without a pause event.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Saving only on pause or stop is named as another option, and one of the two is chosen.",
+        "senior": "Saving only on pause or stop is named as another option, with both sides given: far fewer writes, against whole sessions lost when a device dies.",
+        "staff": "Saving only on pause or stop is compared with a timer on write cost and on progress lost, and you say what share of sessions ending cleanly, or what longer interval, would change the choice."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the save rate worked out from the facts.",
       "guide": "About 2 million saves a second from 20 million viewers every 10 seconds, or the cell's 10,000.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes a save rate from the facts and sizes at least one box against it.",
+        "senior": "Works the save rate out from viewers and the save interval, takes it down to the cell, and sizes the store and the writers against it.",
+        "staff": "Works the save rate out from viewers and the save interval, sizes the cell against it, and says which box runs out first as it grows and what a longer interval would save."
+      }
     }
   ],
   "followUps": [

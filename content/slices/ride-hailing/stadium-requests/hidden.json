@@ -119,33 +119,58 @@
       "check": "Accepting a request is separated from matching it.",
       "guide": "The request is stored in a queue or log and acknowledged; matchers consume it at their own pace.",
       "component": "queue",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "A queue or log stores each ride request and the rider gets a reply before a driver is found.",
+        "senior": "A queue or log stores each ride request before a driver is found, and you say how long the backlog takes to clear against the minute a rider will wait.",
+        "staff": "A queue or log stores each ride request before a driver is found, and you say how the backlog clears, how riders learn where they stand, and what you do if it will not clear within a minute."
+      }
     },
     {
       "id": "r_limit",
       "check": "Repeated taps are limited without turning away the crowd.",
       "guide": "A per-rider limit or an idempotency key, set above the expected surge.",
       "component": "rate_limiter",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Repeated taps from one rider are limited or recognised as the same request.",
+        "senior": "Repeated taps from one rider are limited or recognised as the same request, and the limit sits above the expected surge so that first requests get through.",
+        "staff": "Repeated taps from one rider are recognised as the same request, the overall limit sits above the surge, and you say what a refused rider sees and how the app avoids making the surge worse by retrying."
+      }
     },
     {
       "id": "r_once",
       "check": "A driver cannot be claimed twice, and a redelivered request is not matched twice.",
       "guide": "The claim is a conditional write keyed by driver, and the request carries an id the matcher checks.",
       "component": "database",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "The database refuses a claim on a driver who is already taken.",
+        "senior": "The database refuses a claim on a driver who is already taken, and each request carries an id, so one delivered twice gets only one driver.",
+        "staff": "The database refuses a claim on a driver who is already taken, each request carries an id, and you follow a matcher that dies after the claim but before the request is marked done."
+      }
     },
     {
       "id": "r_b",
       "check": "Names matching while the rider waits as the alternative and chooses between the two.",
       "guide": "Says it is simpler and answers at once, and fails when requests outrun claims.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Matching while the rider waits is named as another option, and one of the two is chosen.",
+        "senior": "Matching while the rider waits is named as another option, with its gain and its limit: a simpler path with an instant answer, until requests arrive faster than drivers can be claimed.",
+        "staff": "Matching while the rider waits is compared with queueing on simplicity, waiting time and failure, and you give the request rate at which you would move from one to the other."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the surge worked out from the facts.",
       "guide": "About 16,000 requests a second from 160,000 riders in 10 seconds, or the zone's 8,000, against about 4,000 claims a second.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes a request rate from the facts and sets it beside how many claims the database can make.",
+        "senior": "Works the request rate out from the riders and how quickly they ask, takes it down to one zone, and shows how far it is past the claim rate.",
+        "staff": "Works the request rate out for one zone, turns the gap into a backlog and a time to clear it, and says what happens when one zone takes most of the crowd."
+      }
     }
   ],
   "followUps": [

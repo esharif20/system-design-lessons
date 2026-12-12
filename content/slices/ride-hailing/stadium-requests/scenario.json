@@ -767,6 +767,13 @@
       ]
     }
   ],
+  "shift": {
+    "id": "requests-x3.5",
+    "label": "Three and a half times as many ride requests arrive",
+    "op": "request_ride",
+    "factor": 3.5,
+    "referenceDiff": 2
+  },
   "sources": [
     {
       "label": "Hello Interview: Uber problem breakdown",

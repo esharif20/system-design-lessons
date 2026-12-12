@@ -110,33 +110,58 @@
       "check": "Hold attempts are limited before they reach the database, and the rest are made to wait.",
       "guide": "A waiting room or rate limiter in front of the hold path, set below what the database can commit.",
       "component": "rate_limiter",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Something in front of the database limits how many hold attempts get through, and the other buyers are told to wait.",
+        "senior": "Something in front of the database limits how many hold attempts get through, and its rate is set against what one database can commit, with room to spare.",
+        "staff": "Something in front of the database limits how many hold attempts get through, buyers keep their place while they wait, and you say what happens to them if that part itself fails."
+      }
     },
     {
       "id": "r_edge",
       "check": "The event page is served from the edge or a cache, not rebuilt for each view.",
       "guide": "A CDN for the parts that are the same for everyone.",
       "component": "cdn",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "The event page comes from a CDN or a cache, so most views never reach the service.",
+        "senior": "The event page comes from a CDN or a cache, and you separate the parts that are the same for everyone from the seat map, which may be only 2 seconds old.",
+        "staff": "The event page comes from a CDN or a cache, the seat map has its own freshness limit, and you say what each shows buyers when the copy behind it is lost or late."
+      }
     },
     {
       "id": "r_once",
       "check": "A seat cannot be held twice.",
       "guide": "The hold is a conditional write or a unique constraint on the primary; a cache or replica is never the record.",
       "component": "database",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "The database decides each hold, so a second buyer asking for the same seat is refused.",
+        "senior": "The database decides each hold with a conditional write or a unique constraint, and you say why a cache or a replica cannot make that decision.",
+        "staff": "The database decides each hold with a conditional write or a unique constraint, and you cover the awkward cases: a hold that runs out during payment, and a retry from a buyer who already has the seat."
+      }
     },
     {
       "id": "r_b",
       "check": "Names caching the whole page with its seats as the alternative and chooses between them.",
       "guide": "Says B removes almost all reads but shows seats up to 30 seconds old, past the 2 seconds allowed.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Caching the whole page, seats included, is named as another option, and one of the two is chosen.",
+        "senior": "Caching the whole page, seats included, is named as another option, and turned down because its seats would be older than the 2 seconds allowed.",
+        "staff": "Caching the whole page, seats included, is compared on reads saved and on the failed holds that stale seats cause, and you say what freshness limit would make it the better choice."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the hold rate worked out from the facts.",
       "guide": "About 125,000 attempts a second from 500,000 buyers every 4 seconds, or the cell's 12,500, against about 4,000 writes a second on one database.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes a hold rate from the facts and sets it beside what one database can commit.",
+        "senior": "Works the hold rate out from the number of buyers and how often each tries, then shows how far it is past what one database can commit.",
+        "staff": "Works the hold rate out from the facts, sizes the admit rate against the database, and says how long the last buyer waits and which assumption moves that most."
+      }
     }
   ],
   "followUps": [

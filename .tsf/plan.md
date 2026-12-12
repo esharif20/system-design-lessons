@@ -380,6 +380,7 @@ Seats: Opus (lane-builder) for all three; the shift tuning is subtle sim logic (
 Files:
 - lane a: content/slices/{rate-limiter,notifications,consistent-hashing,unique-id-generator}/**, src/practice/calls/shifts.a.test.ts
 - lane b: content/slices/{metrics-monitoring,search-autocomplete,ai-assistant,player-profiles}/**, src/practice/calls/shifts.b.test.ts
+- lane b (from 12 Dec, loophole fix): src/practice/calls/fix.ts and fix.test.ts, the optional addedHitRate field in src/contracts/scenario.ts
 - lane c: content/slices/{ticketing,video-streaming,ride-hailing}/**, src/practice/calls/shifts.c.test.ts, src/review/settle.ts, src/review/settle.test.ts, and for GH-113 src/slices/sweep.ts, src/practice/calls/{fix,CallIt}.ts* and their tests, the Call it wiring in src/slices/BuildMode.tsx, and the shift in content/slices/url-shortener/redirect-storm/scenario.json (GH-113 option A), and the size-2 app line in src/scenario/variants/classics.ts:45, and scaleOp in src/slices/patch.ts
 - Nobody: src/sim/**, src/contracts/**, src/practice/calls/ledger.ts (report blocked instead)
 Contract: ScenarioPublic.shift and rubric bars in src/contracts/scenario.ts (M16). markFix/shiftCases in src/practice/calls/fix.ts:83-107; sweep in src/slices/sweep.ts; loadScenario(id) src/content/index.ts:23 takes "slice.<p>.<s>.<level>@<variant>".
@@ -388,8 +389,9 @@ prose: UK spelling, plain words, each bar standalone; no book or outside rubric 
 
 ## M18 interview-level designs and show the workings (issues/M18), owner yes to all three 12 Dec 2026
 lane w: GH-114 GH-118 (GH-118 alone at the end, Docker is heavy)
-lane f: GH-115 then its share of GH-116
-lane t: GH-117 (after GH-115 lands)
+lane b: GH-115 GH-117 then its share of GH-116 (worktree .tsf/lanes/b)
+lane c: GH-119 (worktree .tsf/lanes/c)
+lane f2, f3: GH-116 shares, after GH-115 lands
 review: GH-114 GH-115
 skills w: frontend
 skills f: none
@@ -398,5 +400,7 @@ Seats: Opus for w and f; Sonnet for t.
 Files:
 - lane w: src/sim/des/** (trace option only), the details panel and run view in src/scenario/BoardScreen.tsx and src/practice/workspace/ResultsDrawer.tsx, new src/workings/**, app/accuracy/**, later scripts/calibrate/** and docs/accuracy.*
 - lane f: content/slices/url-shortener/**, the URL entries in src/scenario/variants/classics.ts, src/practice/cards/art/drawings*.tsx for its problems, src/practice/calls/fix.test.ts
-- lane t: src/tour/**, src/home/**, guided parts of src/slices/BuildMode.tsx, Whiteboard fitting
+- lane b (M18) also: src/practice/calls/{fix,CallIt}.test.ts* pilot expectations; for GH-117 src/tour/**, src/home/**, guided parts of src/slices/BuildMode.tsx, Whiteboard fitting
+- lane c (M18): src/scenario/board.ts, the hit-rate resolve step, its own optional field in src/contracts/scenario.ts
+- Contract: ScenarioPublic.reviewOnly (scaffold, src/contracts/scenario.ts)
 Research: .tsf/research/full-designs.md (depth spec for all 12, in progress)

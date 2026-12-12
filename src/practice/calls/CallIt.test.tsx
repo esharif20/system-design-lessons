@@ -78,6 +78,17 @@ describe("breaking point", () => {
     expect(screen.getByText(/ends before the backlog shows/)).toBeTruthy();
   }, 60_000);
 
+  it("marks a break on the backlog as that, not as the p99 line (GH-113)", async () => {
+    const r = loadScenario("slice.ride-hailing.stadium-requests.mid");
+    render(<CallIt graph={r.referenceSolutions.find((x) => x.id === "queued")!.graph} green cases={r.testCases} shift={r.shift!} problemId="slice.ride-hailing.stadium-requests" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
+    call("3", "db");
+    await waitFor(() => expect(screen.getByText("Right part.")).toBeTruthy(), { timeout: 30_000 });
+    expect(screen.getByText(/^You said/).textContent).toMatch(/The first check to fail was “Queue lag p99 under 60000 ms”, in “.+”, judged over the full load\.$/);
+    expect(screen.getByText(/^Backlog too long/, { selector: "span" })).toBeTruthy();
+    expect(screen.queryByText(/^Broke /, { selector: "span" })).toBeNull();
+    expect(screen.getByText(/ends before the backlog shows/)).toBeTruthy();
+  }, 60_000);
+
   it("takes no call out of range, or on a board that has not held", () => {
     const view = render(card(cached));
     fireEvent.change(first(), { target: { value: "app" } });
@@ -88,11 +99,12 @@ describe("breaking point", () => {
     expect(screen.getByText(/A call needs a design that holds/)).toBeTruthy();
   });
 
-  it("offers a queue as the first to fail only where a check judges its lag", () => {
+  it("offers a queue as the first to fail, whether or not a check judges its lag", () => {
     const options = () => [...first().options].map((o) => o.value);
     const view = render(card(queued(cached)));
     expect(options()).toContain("app");
-    expect(options()).not.toContain("b_queue");
+    expect(options()).toContain("b_queue");
+    expect(options()).not.toContain("client");
     const lagged = s.testCases.map((tc) => ({ ...tc, invariants: [...tc.invariants, { id: "lag", kind: "queue_lag_below" as const, ms: 100 }] }));
     view.rerender(<CallIt graph={queued(cached)} green cases={lagged} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
     expect(options()).toContain("b_queue");

@@ -102,6 +102,28 @@ describe("breaking point", () => {
 });
 
 describe("breaking point past the short run (GH-113)", () => {
+  it("breaks where a queue stops draining, though no check judges its lag", async () => {
+    const x = loadScenario("slice.video-streaming.play-position.mid");
+    const graph = x.referenceSolutions.find((r) => r.id === "cache-and-log")!.graph;
+    const b = await breakingPoint(graph, x.testCases, run);
+    // 93% busy at the load it was sized for, so it falls behind just above that.
+    expect(b.at).toBe(1.1);
+    expect(b.point).toMatchObject({ failed: { busy: { nodeId: "queue" } }, hottest: { nodeId: "queue" } });
+    for (const p of b.points) expect(p.failed !== null).toBe(p.x >= b.at!);
+  }, 60_000);
+  it("breaks where a worker behind the queue is full, though the queue has consumers to spare", async () => {
+    const x = loadScenario("slice.video-streaming.play-position.mid");
+    const ref = x.referenceSolutions.find((r) => r.id === "cache-and-log")!.graph;
+    const graph = { ...ref, nodes: ref.nodes.map((n) => (n.id === "queue" ? { ...n, params: { ...n.params, consumers: 500 } } : n)) };
+    const b = await breakingPoint(graph, x.testCases, run);
+    expect(b.at).toBeLessThan(4); // the service is full at x4
+    expect(b.point).toMatchObject({ failed: { busy: { nodeId: "worker" } }, hottest: { nodeId: "worker" } });
+  }, 60_000);
+  it("marks a break on the full load's backlog as that", async () => {
+    const x = loadScenario("slice.ride-hailing.stadium-requests.mid");
+    const b = await breakingPoint(x.referenceSolutions.find((r) => r.id === "queued")!.graph, x.testCases, run);
+    expect(b.point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
+  }, 60_000);
   it.each([["ticketing.event-page", "waiting-room"], ["ride-hailing.stadium-requests", "queued"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
     const x = loadScenario(`slice.${id}.mid`);
     const graph = x.referenceSolutions.find((r) => r.id === refId)!.graph;
