@@ -36,6 +36,9 @@ export const Failure = z.object({
   // A learner's board has its own node ids, so a failure written against a reference's "db" would
   // miss it. When the design has no node `nodeId`, the failure hits every node of this type.
   nodeType: ComponentType.optional(),
+  // With nodeType: only the boxes of that type this operation's arrows reach, so a case can name "the
+  // database that takes click_event" on any board. Absent: every box of the type.
+  op: z.string().min(1).optional(),
   atS: z.number().nonnegative(),
   durationS: z.number().positive(),
   kind: z.enum(["down", "slow"]),
@@ -44,6 +47,7 @@ export const Failure = z.object({
   // shards); the rest keep serving. Absent, or at least the node's instance count: the whole node.
   instances: z.number().int().positive().optional(),
 });
+export type Failure = z.infer<typeof Failure>;
 
 export const Invariant = z.discriminatedUnion("kind", [
   // Without `op`, the check applies to the worst operation.
@@ -51,7 +55,7 @@ export const Invariant = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("error_rate_below"), max: z.number().min(0).max(1) }),
   z.object({ id: z.string(), kind: z.literal("throughput_at_least"), rps: z.number().positive() }),
   z.object({ id: z.string(), kind: z.literal("monthly_cost_below"), usd: z.number().positive() }),
-  // Judged on SimResult.queueLagMs.p99Ms. A design with no queue has no lag to judge and passes;
+  // Judged on SimResult.queueLagMs.p99Ms. A design that puts nothing off has no lag to judge and passes;
   // the latency checks still hold it to account.
   z.object({ id: z.string(), kind: z.literal("queue_lag_below"), ms: z.number().positive() }),
 ]);
@@ -113,7 +117,9 @@ export type SimResult = {
   ops: Record<string, OpMetrics>; // keyed by Operation.name
   nodes: NodeMetrics[];
   monthlyCostUsd: number; // estimate: instance costs plus per-call costs (e.g. LLM tokens)
-  queueLagMs?: { p50Ms: number; p99Ms: number }; // only when the graph has a queue
+  // How late work nobody waits for is done: a queue's messages, and async calls sent straight to another
+  // box. Only when the graph has either.
+  queueLagMs?: { p50Ms: number; p99Ms: number };
   invariants: InvariantResult[];
   bands?: Record<string, Band>; // monte_carlo only; keys "<op>.p99Ms", "monthlyCostUsd", ...
   samples?: Record<string, number[]>; // monte_carlo only; one value per run, same keys, for histograms
@@ -129,7 +135,7 @@ export type SeriesWindow = {
   rps: number; // arrivals per second of simulated time
   ops: Record<string, { count: number; p99Ms: number; errorRate: number }>;
   nodes: Record<string, number>; // utilisation by node id, 0..1+
-  queueLagP99Ms?: number; // only when the graph has a queue
+  queueLagP99Ms?: number; // only when the result has queueLagMs
 };
 // windowS is on the test case's clock; when the run was scaled, each window covers windowS times
 // scaledDurationS / durationS of simulated time. Warm-up windows are included.

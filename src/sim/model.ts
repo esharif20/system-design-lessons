@@ -195,10 +195,16 @@ export function runProbability(model: Model, e: ResolvedEdge, taken: Set<string>
   return missProbability(model, ref.to, kind, ref.fanout);
 }
 
+// Async work sent straight to a box that is not a queue: nothing holds it, so it is lost if that path
+// fails and late if it is busy. `touched`: the nodes it needs to finish.
+export type Handoff = { op: OpLoad; edge: ResolvedEdge; rate: number; touched: Set<string> };
+export const isHandoff = (model: Model, e: ResolvedEdge): boolean => e.async && model.nodes.get(e.to)!.type !== "queue";
+
 export type Flows = {
   calls: Map<string, { read: number; write: number }>; // calls per second arriving at each node
   consumed: Map<string, number>; // messages per second the consumers of each queue take
   visited: Map<string, Set<string>>; // per operation, nodes its sync path touches
+  handoffs: Handoff[];
   cycle: boolean;
 };
 
@@ -229,6 +235,7 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
   const calls = new Map<string, { read: number; write: number }>();
   const consumed = new Map<string, number>();
   const visited = new Map<string, Set<string>>();
+  const handoffs: Handoff[] = [];
   for (const id of model.nodes.keys()) calls.set(id, { read: 0, write: 0 });
   let cycle = false;
 
@@ -240,7 +247,11 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     for (const group of groups) {
       for (const e of group) {
         const m = rate * e.fanout * runProbability(model, e, taken, op.kind, byId);
-        visit(e.to, op, m, depth + 1, sync && !e.async, vis);
+        if (isHandoff(model, e)) {
+          const touched = new Set<string>();
+          if (m > 0) handoffs.push({ op, edge: e, rate: m, touched });
+          visit(e.to, op, m, depth + 1, true, touched);
+        } else visit(e.to, op, m, depth + 1, sync && !e.async, vis);
       }
     }
   };
@@ -270,7 +281,7 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     for (const c of model.clients) seq(c, op, op.rate / model.clients.length, 0, true, vis);
     visited.set(op.name, vis);
   }
-  return { calls, consumed, visited, cycle };
+  return { calls, consumed, visited, handoffs, cycle };
 }
 
 export function monthlyCost(model: Model, flows: Flows): number {
