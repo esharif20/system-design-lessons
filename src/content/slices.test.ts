@@ -116,7 +116,7 @@ describe("ticketing, event page under a rush", () => {
 
   it("a waiting room that shuts the door does not pass", () => {
     const s = at(1);
-    const shut = structuredClone(graph(s, "waiting-room"));
+    const shut = structuredClone(graph(s, "full-design"));
     shut.nodes.find((n) => n.type === "rate_limiter")!.params = { rps: 1 };
     expect(passes(shut, s.testCases)).toBe(false);
   }, 60_000);

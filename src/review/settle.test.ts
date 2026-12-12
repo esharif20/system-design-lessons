@@ -89,8 +89,8 @@ describe("settlers for the other slices (GH-112)", () => {
     ["notifications.sale-email", "r_queue", "queued", "queue", ["inline", "sharded"]],
     ["video-streaming.play-position", "r_async", "cache-and-log", "queue", ["one-database", "sharded-database"]],
     ["video-streaming.play-position", "r_resume", "cache-and-log", "cache", ["one-database", "sharded-database"]],
-    ["ticketing.event-page", "r_room", "waiting-room", "rate_limiter", ["replicas", "cached"]],
-    ["ticketing.event-page", "r_edge", "waiting-room", "cdn", ["replicas"]],
+    ["ticketing.event-page", "r_room", "full-design", "rate_limiter", ["replicas", "cached"]],
+    ["ticketing.event-page", "r_edge", "full-design", "cdn", ["replicas"]],
     ["rate-limiter.runaway-client", "r_limit", "full-design", "rate_limiter", ["no-limit", "scale-out"]],
     ["search-autocomplete.prefix-surge", "r_edge", "full-design", "cdn", ["every-keystroke", "redis-in-front"]],
     ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
@@ -119,7 +119,7 @@ describe("settlers for the other slices (GH-112)", () => {
   const edit = (g: DesignGraph, id: string, change: Record<string, unknown>) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, ...change } : n)) }) as DesignGraph;
   it("leaves a limiter that refuses nothing to the grader", () => {
     const s = open("ticketing.event-page");
-    expect(s.verdict(edit(s.graph("waiting-room"), "room", { params: { rps: 1_000_000 } }), "r_room")).toBeUndefined();
+    expect(s.verdict(edit(s.graph("full-design"), "room", { params: { rps: 1_000_000 } }), "r_room")).toBeUndefined();
   });
   it("fails a limiter with a way round it", () => {
     const s = open("rate-limiter.runaway-client");

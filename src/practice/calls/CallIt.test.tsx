@@ -69,9 +69,9 @@ describe("breaking point", () => {
 
   it("says a part is over 100% busy when no check failed, and marks the chart as that (GH-113)", async () => {
     const t = loadScenario("slice.ticketing.event-page.mid");
-    const room = t.referenceSolutions.find((r) => r.id === "waiting-room")!.graph;
+    const room = t.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     render(<CallIt graph={room} green cases={t.testCases} shift={s.shift!} problemId="slice.ticketing.event-page" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
-    call("8", "app");
+    call("4", "app");
     await waitFor(() => expect(screen.getByText("Right part.")).toBeTruthy(), { timeout: 30_000 });
     expect(screen.getByText(/^You said/).textContent).toMatch(/Box app can't keep up: work arrives faster than it finishes, in “.+”\. Left running, the wait only grows\.$/);
     expect(screen.getByText(/^Over 100% busy/, { selector: "span" })).toBeTruthy();

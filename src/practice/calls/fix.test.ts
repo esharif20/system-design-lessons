@@ -136,8 +136,8 @@ describe("a load the short run is too short to show", () => {
   };
   const times = (op: string, factor: number) => ({ id: "t", label: `${op} x${factor}`, op, factor, referenceDiff: 1 });
   it("names the box that cannot keep up, though every check passed", async () => {
-    const { cases, graph } = slice("ticketing.event-page", "waiting-room");
-    const more = times("seat_map", 50);
+    const { cases, graph } = slice("ticketing.event-page", "full-design");
+    const more = times("seat_map", 8);
     for (const tc of shiftCases(cases, more)) expect((await run(graph, tc, 5000)).invariants.every((i) => i.pass)).toBe(true);
     const v = await markFix(graph, graph, cases, more, run, (id) => `Box ${id}`);
     expect(v).toMatchObject({ ok: false, broke: "shifted", check: { label: "Box app can't keep up: work arrives faster than it finishes", busy: { nodeId: "app" } } });

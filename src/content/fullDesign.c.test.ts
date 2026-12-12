@@ -35,6 +35,7 @@ const sizes = (by: Record<string, Record<string, number>[]>): Edit[] =>
   Object.entries(by).reduce<Edit[]>((all, [id, options]) => all.flatMap((f) => options.map((p): Edit => (g) => set(f(g), id, p))), [(g) => g]);
 
 const SHARDS = [{ shards: 2 }, { shards: 6 }, { shards: 12 }];
+const STORES = [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 1 }, { replicas: 3, shards: 12 }];
 const SERVERS = [{ instances: 4 }, { instances: 12 }];
 
 const ROWS: Row[] = [
@@ -74,6 +75,25 @@ const ROWS: Row[] = [
       { label: "Handover worker", what: "the queue's own consumers passing handovers on", edit: (g) => joined(g, "worker") },
     ],
     weak: ["one-model", "answer-cache"].flatMap((id) => ["simple_p99", "errors"].map((check) => ({ id, check, scaled: sizes({ app: SERVERS, big: [{ concurrency: 50 }, { concurrency: 400 }], db: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }) }))),
+  },
+  {
+    product: "ticketing", slice: "event-page",
+    tested: ["Waiting room", "Event service", "Page and seat map", "Seats and holds", "Paid orders queue", "Orders"],
+    needs: [
+      { what: "the waiting room: the seats store cannot commit every attempt", edits: [(g) => joined(g, "room")], check: "hold_p99" },
+      { what: "the cache, however many replicas the seats store has: they go down with it", edits: STORES.map((p) => (g) => set(dropped(g, "cache"), "db", p)), check: "errors" },
+      { what: "the queue: a service that waits for the order to be written loses payments", edits: [(g) => joined(g, "queue")], check: "errors" },
+      { what: "the queue even when payments go straight to the ticket issuer without waiting", edits: [{ instances: 2 }, { instances: 12 }].map((p) => (g) => set(direct(g, "queue", "worker"), "worker", p)), check: "errors" },
+      { what: "a store of its own for orders: with the seats, an outage takes the holds as well", edits: STORES.map((p) => (g) => set(merged(g, "orders", "db"), "db", p)), check: "errors" },
+    ],
+    spare: [
+      { label: "Page cache", what: "no page cache", edit: (g) => joined(g, "cdn") },
+      { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
+      { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
+      { label: "Booking service", what: "holds and payments in the event service, with the same servers", edit: (g) => set(merged(g, "booking", "app"), "app", { instances: 14 }) },
+      { label: "Ticket issuer", what: "the queue's own consumers recording the orders", edit: (g) => joined(g, "worker") },
+    ],
+    weak: ["replicas", "cached"].map((id) => ({ id, check: "errors", scaled: sizes({ app: [{ instances: 20 }, { instances: 60 }], db: STORES }) })),
   },
 ];
 
