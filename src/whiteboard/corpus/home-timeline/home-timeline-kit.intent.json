@@ -4,13 +4,13 @@
   "heldOut": true,
   "nodes": [
     {
-      "elementId": "MzQs7kl9Zl7wPX9mrbv-a",
+      "elementId": "NTaxrf8e-waoXKnVUaf8I",
       "type": "client",
       "label": "Browsers and apps",
       "params": {}
     },
     {
-      "elementId": "eUjK2PkQDpx7ezUKU_RKi",
+      "elementId": "BUjbdxfhZ8M1sH-yKs36T",
       "type": "load_balancer",
       "label": "Load balancer",
       "params": {
@@ -18,7 +18,7 @@
       }
     },
     {
-      "elementId": "cusa5kXU-pSb3kIk-qkjo",
+      "elementId": "_O-sI1G1LgxSAYa2YHSIA",
       "type": "app_server",
       "label": "App servers",
       "params": {
@@ -27,16 +27,15 @@
       }
     },
     {
-      "elementId": "CqzhQzIWfWsFCrRyiXGkc",
+      "elementId": "WRdJIcAtJNSHeblJFNTww",
       "type": "cache",
       "label": "Timeline cache",
       "params": {
-        "instances": 6,
-        "hitRate": 0.98
+        "instances": 6
       }
     },
     {
-      "elementId": "lj6ljtaIqm-ebJLPrKxHl",
+      "elementId": "IghUPllHsDUGUpng391Wk",
       "type": "database",
       "label": "Tweet and follow store",
       "params": {
@@ -45,104 +44,125 @@
       }
     },
     {
-      "elementId": "M_m7Pt2g9rsG5bbwwvGKi",
+      "elementId": "fTUGQJmkqnwoQQcik2w3z",
       "type": "queue",
       "label": "Fan-out queue",
       "params": {
         "partitions": 12,
         "consumers": 16
       }
+    },
+    {
+      "elementId": "Sw3IBKBDhLdJfFMHAmchs",
+      "type": "worker",
+      "label": "Fan-out workers",
+      "params": {
+        "instances": 4,
+        "concurrency": 16
+      }
     }
   ],
   "edges": [
     {
-      "from": "MzQs7kl9Zl7wPX9mrbv-a",
-      "to": "eUjK2PkQDpx7ezUKU_RKi",
+      "from": "NTaxrf8e-waoXKnVUaf8I",
+      "to": "BUjbdxfhZ8M1sH-yKs36T",
       "ops": [],
       "async": false,
       "elementIds": [
-        "v2jRc6u7cEfsyk2zLwpQh"
+        "Dh2W42C2jxiJKbiWvZplQ"
       ]
     },
     {
-      "from": "eUjK2PkQDpx7ezUKU_RKi",
-      "to": "cusa5kXU-pSb3kIk-qkjo",
+      "from": "BUjbdxfhZ8M1sH-yKs36T",
+      "to": "_O-sI1G1LgxSAYa2YHSIA",
       "ops": [],
       "async": false,
       "elementIds": [
-        "P59e5sd1iO0anHsMIiTcT"
+        "dfWR_iSYWHV7x5OjD_OjS"
       ]
     },
     {
-      "from": "cusa5kXU-pSb3kIk-qkjo",
-      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "from": "_O-sI1G1LgxSAYa2YHSIA",
+      "to": "WRdJIcAtJNSHeblJFNTww",
       "ops": [
         "home_timeline"
       ],
       "async": false,
       "fanout": 2,
       "elementIds": [
-        "bytPRaqhQAzr2lSjM4J2Z"
+        "j3zTxbvkKdjkbhURsx7vM"
       ]
     },
     {
-      "from": "cusa5kXU-pSb3kIk-qkjo",
-      "to": "lj6ljtaIqm-ebJLPrKxHl",
+      "from": "_O-sI1G1LgxSAYa2YHSIA",
+      "to": "IghUPllHsDUGUpng391Wk",
       "ops": [
         "home_timeline"
       ],
       "async": false,
-      "missOf": "CqzhQzIWfWsFCrRyiXGkc",
+      "missOf": "WRdJIcAtJNSHeblJFNTww",
       "elementIds": [
-        "unxMErvUDaM7GEP8zstgs"
+        "xOzTvBHLCVwVvQ-g36VNW"
       ]
     },
     {
-      "from": "cusa5kXU-pSb3kIk-qkjo",
-      "to": "lj6ljtaIqm-ebJLPrKxHl",
+      "from": "_O-sI1G1LgxSAYa2YHSIA",
+      "to": "IghUPllHsDUGUpng391Wk",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "NkRPCE1qyqxT0cWl7_Iyn"
+        "_DCj2gbwY0KiFQQIdm0Ps"
       ]
     },
     {
-      "from": "cusa5kXU-pSb3kIk-qkjo",
-      "to": "M_m7Pt2g9rsG5bbwwvGKi",
+      "from": "_O-sI1G1LgxSAYa2YHSIA",
+      "to": "fTUGQJmkqnwoQQcik2w3z",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "Jm0qnBWCFnzDB5zLHdsK2"
+        "xcUXLgVql_wMU8UiIZhX4"
       ]
     },
     {
-      "from": "M_m7Pt2g9rsG5bbwwvGKi",
-      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "from": "fTUGQJmkqnwoQQcik2w3z",
+      "to": "Sw3IBKBDhLdJfFMHAmchs",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "gQGgUtd16Oq1B6nwcPQVt"
+      ]
+    },
+    {
+      "from": "Sw3IBKBDhLdJfFMHAmchs",
+      "to": "WRdJIcAtJNSHeblJFNTww",
       "ops": [
         "post_tweet"
       ],
       "async": false,
       "fanout": 30,
       "elementIds": [
-        "kvIatbIYFukuCavPCRVAP"
+        "-ZU46wrq13VJ0Hw7Kvnzj"
       ]
     },
     {
-      "from": "M_m7Pt2g9rsG5bbwwvGKi",
-      "to": "CqzhQzIWfWsFCrRyiXGkc",
+      "from": "Sw3IBKBDhLdJfFMHAmchs",
+      "to": "WRdJIcAtJNSHeblJFNTww",
       "ops": [
         "celebrity_post"
       ],
       "async": false,
       "fanout": 1,
       "elementIds": [
-        "QeFMiYauwgsBZIi4J26hp"
+        "JR2Ao789DLg_nu4ujn0KW"
       ]
     }
   ],

@@ -30,7 +30,8 @@
     "app_server",
     "cache",
     "database",
-    "queue"
+    "queue",
+    "worker"
   ],
   "testCases": [
     {
@@ -988,6 +989,16 @@
         "type": "queue",
         "profile": "kafka",
         "ms": 0.05
+      },
+      {
+        "type": "worker",
+        "profile": "node",
+        "ms": 1
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 1
       }
     ]
   }
