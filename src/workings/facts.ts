@@ -2,7 +2,8 @@
 // simulator uses (src/sim/model.ts), with the catalogue's ranges and sources beside them.
 import type { GraphNode } from "@/src/contracts/graph";
 import { getProfile, type Profile } from "@/src/sim/catalogue";
-import { buildModel } from "@/src/sim/model";
+import type { DesignGraph, TestCase } from "@/src/contracts";
+import { buildModel, computeFlows, opLoads } from "@/src/sim/model";
 
 export type Source = { text: string; href?: string; site?: string };
 
@@ -58,8 +59,11 @@ export type Facts = {
   perUnitSource: Source;
   consumers: number; // queues only
   usdPerMonth: number;
-  usdPerMillionCalls: number;
+  storedGb: number; // object stores: what the monthly cost is for
+  usdPerMillionReads: number;
+  usdPerMillionWrites: number;
   costSource: Source;
+  writeCostSource?: Source; // only where writes are priced apart
 };
 
 const UNIT: Partial<Record<GraphNode["type"], [string, string]>> = { database: ["copy", "copies"], queue: ["partition", "partitions"], search_index: ["shard", "shards"] };
@@ -99,8 +103,11 @@ export function factsFor(node: GraphNode): Facts | null {
     perUnitSource: prm.concurrency !== undefined ? { text: "Set on this box." } : parseSource(p.defaults.source),
     consumers: r.consumers,
     usdPerMonth: r.usdPerMonth,
-    usdPerMillionCalls: r.usdPerCall * 1e6,
+    storedGb: p.usdPerGbMonth ? (prm.storedGb ?? p.storedGb ?? 0) : 0,
+    usdPerMillionReads: r.usdPerCall * 1e6,
+    usdPerMillionWrites: r.usdPerWriteCall * 1e6,
     costSource: parseSource(perCall),
+    ...(p.usdPerWriteCall ? { writeCostSource: parseSource(p.usdPerWriteCall.source) } : {}),
   };
 }
 
@@ -108,21 +115,39 @@ export function factsFor(node: GraphNode): Facts | null {
 export const num = (v: number) => (v >= 100 ? Math.round(v).toLocaleString("en-GB") : String(Number(v.toPrecision(2))));
 export const range = (s: { low: number; high: number }) => `${num(s.low)}–${num(s.high)}`;
 
-export type Machine = { slots: number; kind: string; each: number; shown: number; busy: number; waiting: number };
+export type Group = { name: string; u: number; slots: number; kind: string; each: number; shown: number; busy: number; waiting: number };
 const SHOWN = 16;
 const QUEUE_SHOWN = 8;
 
-// The row of work slots for a box at this utilisation. A big pool draws one square for several slots.
-// `waiting`: how far demand runs past the slots, in squares. A queue's busy % is its consumers' when
-// they, not its partitions, are what is full.
-export function machineFor(node: GraphNode, result: { utilisation: number; throughputRps: number }): Machine | null {
-  const f = factsFor(node);
-  if (!f) return null;
-  const partitionsBusy = (result.throughputRps * Math.max(f.read.typical, f.write.typical)) / 1000 / f.slots;
-  const byConsumers = node.type === "queue" && result.utilisation > partitionsBusy * 1.2;
-  const slots = byConsumers ? f.consumers : f.slots;
+// A row of work slots at this utilisation. A big pool draws one square for several slots. `waiting`:
+// how far demand runs past the slots, in squares.
+function group(name: string, u: number, slots: number, kind = "slot"): Group {
   const each = Math.ceil(slots / SHOWN);
   const shown = Math.ceil(slots / each);
-  const u = Math.max(0, result.utilisation);
-  return { slots, kind: byConsumers ? "consumer" : "slot", each, shown, busy: Math.min(1, u) * shown, waiting: u > 1 ? Math.min(QUEUE_SHOWN, Math.max(1, Math.ceil((u - 1) * shown))) : 0 };
+  return { name, u, slots, kind, each, shown, busy: Math.min(1, Math.max(0, u)) * shown, waiting: u > 1 ? Math.min(QUEUE_SHOWN, Math.max(1, Math.ceil((u - 1) * shown))) : 0 };
+}
+
+// The slots of one box, in groups that are busy to the same degree. A result's utilisation is its
+// busiest group's, so a replicated database is split: leaders take every write, followers only a
+// share of the reads. The followers' figure is the leaders' scaled by the work the design sends each.
+export function groupsOf(graph: DesignGraph, tc: TestCase, result: { id: string; utilisation: number; throughputRps: number }): Group[] {
+  const node = graph.nodes.find((n) => n.id === result.id);
+  const f = node && factsFor(node);
+  if (!node || !f) return [];
+  const u = result.utilisation;
+  if (node.type === "queue") {
+    // A queue's busy % is its consumers' when they, not its partitions, are what is full.
+    const partitionsBusy = (result.throughputRps * Math.max(f.read.typical, f.write.typical)) / 1000 / f.slots;
+    return u > partitionsBusy * 1.2 ? [group("", u, f.consumers, "consumer")] : [group("", u, f.slots)];
+  }
+  const model = buildModel(graph);
+  const n = model.nodes.get(node.id)!;
+  if (n.classes.length < 2) return [group("", u, f.slots)];
+  const calls = computeFlows(model, opLoads(tc)).calls.get(node.id)!;
+  const load = n.classes.map((c) => (calls.read * c.readShare * n.readMs + calls.write * c.writeShare * n.writeMs) / c.count);
+  const top = Math.max(...load);
+  return n.classes.map((c, i) => {
+    const name = i === 0 ? (c.count === 1 ? "leader" : "leaders") : c.count === 1 ? "follower" : "followers";
+    return group(`${c.count} ${name}`, top > 0 ? (u * load[i]) / top : 0, c.count * n.servers);
+  });
 }

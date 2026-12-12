@@ -236,7 +236,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
           <div className="mt-3"><Results doc={doc} now={latest} before={before} /></div>
-          {busiest && <Workings graph={latest.graph} testCase={busiest.tc} nodes={busiest.sim.nodes} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
+          {busiest && <Workings graph={latest.graph} testCase={busiest.tc} result={busiest.sim} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
         </section>
       ) : null}
       <section aria-labelledby={`versions-title-${at}`}>
