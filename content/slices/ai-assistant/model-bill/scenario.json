@@ -349,7 +349,9 @@
             "id": "cache",
             "type": "cache",
             "profile": "redis",
-            "params": {},
+            "params": {
+              "hitRate": 0.1
+            },
             "label": "Answer cache"
           },
           {

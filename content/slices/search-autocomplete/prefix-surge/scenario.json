@@ -404,7 +404,9 @@
             "id": "cache",
             "type": "cache",
             "profile": "redis",
-            "params": {},
+            "params": {
+              "hitRate": 0.9
+            },
             "label": "Popular prefixes"
           },
           {
@@ -515,7 +517,9 @@
             "id": "cdn",
             "type": "cdn",
             "profile": "cloudflare",
-            "params": {},
+            "params": {
+              "hitRate": 0.9
+            },
             "label": "Edge cache"
           },
           {
@@ -541,7 +545,9 @@
             "id": "cache",
             "type": "cache",
             "profile": "redis",
-            "params": {},
+            "params": {
+              "hitRate": 0.9
+            },
             "label": "Popular prefixes"
           },
           {
