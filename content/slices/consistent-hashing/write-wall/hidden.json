@@ -74,6 +74,13 @@
       "tag": "nfr"
     },
     {
+      "id": "f_store",
+      "topic": "which database we may use",
+      "answer": "Any you can run. Postgres split into shards and Cassandra are both fine: Cassandra splits its keys over its nodes by consistent hashing, so you need no shard map of your own.",
+      "matters": false,
+      "tag": "constraint"
+    },
+    {
       "id": "f_cost",
       "topic": "the budget",
       "answer": "The cell you run must cost under $5,100 a month.",
@@ -98,7 +105,7 @@
     {
       "id": "r_shard",
       "check": "Splits the messages over several databases by a key, so each takes some of the writes.",
-      "guide": "A shard key such as the conversation id, with each message stored on one shard.",
+      "guide": "A shard key such as the conversation id, with each message stored on one shard. Cassandra with the conversation id as its partition key counts in full: it does this split inside itself.",
       "component": "database",
       "signal": "working_design",
       "bars": {
@@ -121,7 +128,7 @@
     {
       "id": "r_count",
       "check": "Works out how many shards the peak needs.",
-      "guide": "18,000 saves a second in the cell over about 4,000 each is 4.5, so five at full load and six with room.",
+      "guide": "18,000 saves a second in the cell over about 4,000 each is 4.5, so five at full load and six with room. The 4,000 is for Postgres. A Cassandra node takes more small writes, so judge a Cassandra answer by its own stated figure.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Gives a number of shards and the save rate it is meant to carry.",

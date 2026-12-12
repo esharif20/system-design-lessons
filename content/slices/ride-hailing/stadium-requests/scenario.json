@@ -741,7 +741,7 @@
             "profile": "kafka",
             "params": {
               "partitions": 48,
-              "consumers": 32
+              "consumers": 48
             },
             "label": "Ride requests"
           },
@@ -758,7 +758,9 @@
             "id": "db",
             "type": "database",
             "profile": "postgres",
-            "params": {},
+            "params": {
+              "concurrency": 8
+            },
             "label": "Rides and drivers"
           },
           {
@@ -939,7 +941,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The request is written to a log and acknowledged, and matchers take requests from it at a pace the database can hold. A surge now shows as waiting time, not as errors: the rider sees 'finding your driver' for some seconds while the backlog drains. The costs are a second screen that polls for the answer, and a request that must not be matched twice if a matcher dies. Drivers' positions go to a small store of their own in memory, where a matcher looks for the nearest driver before claiming one in the database. Losing a few seconds of positions does no harm, so they never touch the database."
+      "whyMd": "The request is written to a log and acknowledged, and matchers take requests from it at a pace the database can hold. A surge now shows as waiting time, not as errors: the rider sees 'finding your driver' for some seconds while the backlog drains. The costs are a second screen that polls for the answer, and a request that must not be matched twice if a matcher dies. Drivers' positions go to a small store of their own in memory, where a matcher looks for the nearest driver before claiming one in the database. Losing a few seconds of positions does no harm, so they never touch the database.\n\nThe database sets how fast the backlog drains, so it is sized for the crowd: the last rider still hears within a minute when the store is slow. More matchers in front of a full database only wait in a different line, and crowd out the riders reading their status."
     }
   ],
   "probes": [
@@ -1059,7 +1061,7 @@
     "label": "Three and a half times as many ride requests arrive",
     "op": "request_ride",
     "factor": 3.5,
-    "referenceDiff": 2
+    "referenceDiff": 1
   },
   "sources": [
     {

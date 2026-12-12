@@ -3,6 +3,7 @@ import type { PublicReference } from "@/src/content/public";
 import { useEffect, useRef, useState } from "react";
 import type { CompareResult, DesignGraph, GradeResponse, SimResult } from "@/src/contracts";
 import type { ScenarioApi } from "./api";
+import { judgedRun } from "./judgedRun";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
 
@@ -38,9 +39,10 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         const tc = scenario.testCases[0];
         if (tc) {
           const so = { runs: 20, maxRequests: 4000 };
-          const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
+          const runOf = (graph: DesignGraph) => judgedRun(sim.current!, graph, tc, so);
+          const mine = await runOf(graphRef.current);
           const refResults: Record<string, SimResult> = {};
-          for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
+          for (const r of references) refResults[r.id] = await runOf(r.graph);
           const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
           set({ mine, refResults, compare });
         }

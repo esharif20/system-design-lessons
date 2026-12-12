@@ -747,15 +747,6 @@
             "params": {}
           },
           {
-            "id": "cdn",
-            "type": "cdn",
-            "profile": "cloudfront",
-            "params": {
-              "hitRate": 0.95
-            },
-            "label": "Page cache"
-          },
-          {
             "id": "room",
             "type": "rate_limiter",
             "profile": "redis_token_bucket",
@@ -787,7 +778,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 10
+              "instances": 14
             },
             "label": "Event service"
           },
@@ -846,18 +837,6 @@
         ],
         "edges": [
           {
-            "id": "e_client_cdn",
-            "from": "client",
-            "to": "cdn",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false,
-            "ops": [
-              "view_page"
-            ]
-          },
-          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
@@ -866,6 +845,7 @@
             "order": 0,
             "async": false,
             "ops": [
+              "view_page",
               "seat_map"
             ]
           },
@@ -891,18 +871,6 @@
             "async": false,
             "ops": [
               "confirm"
-            ]
-          },
-          {
-            "id": "e_cdn_lb",
-            "from": "cdn",
-            "to": "lb",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false,
-            "ops": [
-              "view_page"
             ]
           },
           {
@@ -1034,7 +1002,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The waiting room admits 1,000 holds a second in the cell and tells everyone else to wait, keeping their place. The database runs at about a quarter of what it can commit however big the rush is, and the page and seat map come from the edge and the cache. The cost is that most buyers wait, and the room itself must be fair and must not fall over. Once a buyer has paid, the order goes onto a queue, so it is kept while the orders store is down and the ticket follows when it is back. When the seats store is down nobody can hold a seat, but the cache still shows the page and the last seat map."
+      "whyMd": "The waiting room admits 1,000 holds a second in the cell and tells everyone else to wait, keeping their place. The database runs at about a quarter of what it can commit however big the rush is, and the page and seat map come from the cache. The cost is that most buyers wait, and the room itself must be fair and must not fall over. Once a buyer has paid, the order goes onto a queue, so it is kept while the orders store is down and the ticket follows when it is back. When the seats store is down nobody can hold a seat, but the cache still shows the page and the last seat map.\n\nThere is no edge cache here, because it does not pay at this size. The page is a small share of the requests and the event service answers it with ease, while an edge that charges for every request would cost more than the rest of the design put together. It earns its place when buyers are far away, when the page is heavy, or when views outgrow the servers. An edge could also replace the cache, holding the seat map for a second or two: that is a sound design and passes the run, at several times the price."
     }
   ],
   "probes": [
@@ -1171,7 +1139,7 @@
       "id": "seat-map",
       "a": {
         "title": "Seat map read live from a cache",
-        "md": "The CDN holds only the parts of the page that never change. The seat map is fetched on its own from a cache the service updates as holds land, so it is at most a second or two old."
+        "md": "The page and its seats are kept apart. The seat map is fetched on its own from a cache the service updates as holds land, so it is at most a second or two old."
       },
       "b": {
         "title": "Whole page, seats included, cached at the edge for 30 seconds",
@@ -1222,11 +1190,6 @@
     }
   },
   "reviewOnly": [
-    {
-      "label": "Page cache",
-      "type": "cdn",
-      "why": "It answers most page views close to the buyer, before they reach our servers. The run has servers enough to take those views too, so every check passes without it. The review asks what may be kept there and for how long."
-    },
     {
       "label": "Gateway",
       "type": "api_gateway",

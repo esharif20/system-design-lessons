@@ -20,6 +20,23 @@ export function zoneLoad(riders: number, window: number) {
   return { requests, rps, shares: { request_ride: request, ride_status: status, driver_ping: Number((1 - request - status).toFixed(4)) } as Record<string, number> };
 }
 
+// What the crowd sets, by requests a second in the zone.
+// - The full design's database: enough that the last rider hears within a minute in most draws of the
+//   numbers, the slow store included. Six consumers for each claim it makes at once: fewer leave it idle,
+//   many more crowd out the status reads.
+// - The shift's factor: every size breaks, and a larger database alone mends it. One factor cannot do
+//   both: 8,000 requests a second hold at 3 times, and the gateway is full before 20,000 reach 2.5.
+// - Gateways and ride servers: only the largest crowd needs more, to have room for its shift.
+const SIZES = [
+  { upTo: 8_000, db: 8, factor: 3.5, says: "Three and a half times" },
+  { upTo: 10_000, db: 8, factor: 3, says: "Three times" },
+  { upTo: 13_500, db: 10, factor: 2.5, says: "Two and a half times" },
+  { upTo: 15_000, db: 10, factor: 2, says: "Twice" },
+  { upTo: 17_000, db: 11, factor: 2, says: "Twice" },
+  { upTo: Infinity, db: 13, factor: 2, says: "Twice", pools: { gw: 19, app: 17 } },
+];
+const CONSUMERS_PER_CLAIM = 6;
+
 export const stadiumRequests: VariantSpec = {
   knobs: [
     { id: "riders", label: "Asking for a ride", values: [{ value: 160_000, label: "160,000" }, { value: 200_000, label: "200,000" }, { value: 240_000, label: "240,000" }] },
@@ -35,6 +52,18 @@ export const stadiumRequests: VariantSpec = {
       load: { ...tc.load, rps: now.rps, operations: tc.load.operations.map((o) => ({ ...o, share: now.shares[o.name] })) },
     }));
     if (s.simScale) s.simScale = { ...s.simScale, noteMd: swap(swap(s.simScale.noteMd, `${words(d.riders / ZONES)} riders`, `${words(k.riders / ZONES)} riders`), `${words(was.rps)} requests`, `${words(now.rps)} requests`) };
+    const [from, to] = [was, now].map((x) => SIZES.find((y) => x.requests <= y.upTo)!);
+    const params: Record<string, Record<string, number>> = {
+      db: { concurrency: to.db },
+      queue: { consumers: to.db * CONSUMERS_PER_CLAIM },
+      ...(to.pools && { gw: { instances: to.pools.gw }, app: { instances: to.pools.app } }),
+    };
+    s.referenceSolutions = s.referenceSolutions.map((r) =>
+      r.id !== "full-design" ? r : { ...r, graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (params[n.id] ? ({ ...n, params: { ...n.params, ...params[n.id] } } as typeof n) : n)) } },
+    );
+    if (s.shift) {
+      s.shift = { ...s.shift, id: `requests-x${to.factor}`, factor: to.factor, label: swap(s.shift.label, from.says, to.says) };
+    }
     const per = (t: string) => t.split(`${words(was.requests)} `).join(`${words(now.requests)} `);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, whyMd: per(r.whyMd) }));
     s.pairs = s.pairs.map((p) => ({ ...p, flipMd: per(p.flipMd) }));

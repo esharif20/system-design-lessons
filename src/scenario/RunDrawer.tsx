@@ -12,6 +12,7 @@ import { DesignRunButton } from "@/src/practice/lab/DesignRun";
 import { RealCache } from "./RealCache";
 import { RunResults, Verdict } from "./RunResults";
 import { Timeline } from "./runs/Timeline";
+import { judgedRun } from "./judgedRun";
 import { createSimClient, type SimClient } from "./simClient";
 import { Workings } from "@/src/workings/Workings";
 import type { ScenarioView, ViewProbe } from "./view";
@@ -106,7 +107,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
     setError(null);
     try {
       const opts = OPTS;
-      const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts });
+      const mine = await judgedRun(sim.current!, graph, tc, opts);
       const refs: SimResult[] = [];
       for (const r of scenario.references) refs.push(await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts }));
       const series = tc.schedule?.length ? (await sim.current!.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: TIMELINE_OPTS })).series : undefined;
@@ -124,8 +125,8 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
   }
 
   const tcNow = scenario.testCases.find((t) => t.id === caseId)!;
-  // A probe reruns this design with the same client and budget as the plain run.
-  const runProbe = (g: DesignGraph, tc: TestCase) => sim.current!.run<SimResult>({ kind: "monte_carlo", graph: g, testCase: tc, opts: OPTS });
+  // A probe reruns this design with the same client and budget as the plain run, and is judged the same way.
+  const runProbe = (g: DesignGraph, tc: TestCase) => judgedRun(sim.current!, g, tc, OPTS);
   // The parts of the board a guess can name; the client only sends.
   const guessNodes = (state?.graph ?? graph).nodes.filter((n) => n.type !== "client").map((n) => ({ id: n.id, label: labelOf(n.id) }));
   const panel = (probe?: ViewProbe) => asking && asking.probe?.id === probe?.id && (
@@ -169,6 +170,7 @@ export function RunDrawer({ scenario, graph, onBottleneck, labelOf = (id) => id,
           }}
         >{(r) => row(probeGuesses[r.probe.id])}</BreakIt>}
         {state && <Workings graph={state.graph} testCase={tcNow} result={state.mine} labelOf={labelOf} maxRequests={OPTS.maxRequests} />}
+        {state && <p className="mt-2 text-xs text-neutral-600">The checks come from one run at typical prices and speeds, the same run your grade uses. The bill and the spread come from {RUNS} runs that vary both, so they can read higher.</p>}
         {state && <p className="mt-2 text-xs text-neutral-600">Rankings between designs are reliable; absolute numbers are within roughly 20 to 50%.</p>}
         {error !== null && !(error instanceof Error) && <ErrorNotice error={error} />}
       </div>
