@@ -881,7 +881,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. Read replicas could do it too, and the run would pass: it takes three or four of them, for about a fifth more money. The cache buys the same speed for less, and spares the database the work. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door."
+      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. Read replicas could do it too, and the run would pass: it takes three or four of them, for about a fifth more money. The cache buys the same speed for less, and spares the database the work. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door. If the streak store goes down, the queue keeps every login safe, but it cannot show anyone their streak: players who ask see an error until the store is back."
     }
   ],
   "probes": [

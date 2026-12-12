@@ -60,6 +60,15 @@ const SHIFTS = [
     wrong: (g: DesignGraph) => tune(g, "jobs", { consumers: 256 }),
     wrongBreaks: /^(Queue lag p99 under 60000 ms$|transcoder can't keep up)/,
   },
+  {
+    id: "slice.metrics-monitoring.flush-burst.mid", best: "full-design", other: "ingest",
+    breaks: /^(Queue lag p99 under 5000 ms$|(queue|checker) can't keep up)/,
+    // Three times the checks: the queue keeps them, but only more workers do them any faster.
+    fix: (g: DesignGraph) => tune(g, "checker", { instances: 6 }),
+    // More writers move more points, and check no rules.
+    wrong: (g: DesignGraph) => tune(g, "writer", { instances: 16 }),
+    wrongBreaks: /^(Queue lag p99 under 5000 ms$|(queue|checker) can't keep up)/,
+  },
 ];
 
 describe.each(SHIFTS)("$id", ({ id, best, other, breaks, fix, wrong, wrongBreaks }) => {

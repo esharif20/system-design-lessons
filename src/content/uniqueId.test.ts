@@ -30,6 +30,8 @@ const cached = (g: DesignGraph): DesignGraph => ({
 describe("unique ID generator", () => {
   const at = (size: number) => loadScenario(variantId(sliceId("unique-id-generator", "order-ids", "mid"), size));
 
+  const ids = (tc: TestCase) => Math.round(tc.load.rps * tc.load.operations.find((o) => o.name === "next_id")!.share);
+
   it.each([1, 2, 3])("size %i: the reference passes, one sequence fails and no fix passes", (size) => {
     const s = at(size);
     const g = Object.fromEntries(s.referenceSolutions.map((r) => [r.id, r.graph])) as Record<string, DesignGraph>;
@@ -44,7 +46,7 @@ describe("unique ID generator", () => {
       const x = tune(tune(g.sequence, "lb", { instances: 1 }), "app", { instances });
       return [...range(2, 12).map((shards) => tune(x, "db", { shards })), ...range(2, 6).map((replicas) => tune(x, "db", { replicas })), cached(x)];
     });
-    for (const fix of fixes) for (const budget of [4000, 5000]) expect(failed(fix, tc, budget), `${JSON.stringify(fix.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
+    for (const fix of fixes) for (const budget of [4000, 5000]) expect(s.testCases.flatMap((c) => failed(fix, c, budget)), `${JSON.stringify(fix.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
     expect(failed(g["sharded-sequence"], tc, 50_000)).not.toEqual([]);
   }, 300_000);
 
@@ -62,12 +64,12 @@ describe("unique ID generator", () => {
       const s = at(size);
       const hidden = loadHidden(variantId(sliceId("unique-id-generator", "order-ids", "staff"), size));
       const tc = s.testCases[0];
-      const rps = tc.load.rps.toLocaleString("en-GB");
+      const rps = ids(tc).toLocaleString("en-GB");
       expect(s.simScale!.noteMd).toContain(rps);
       expect(tc.label).toContain(rps);
       const cost = tc.invariants.find((i) => i.kind === "monthly_cost_below")!;
       expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
-      expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain((tc.load.rps * 10).toLocaleString("en-GB"));
+      expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain((ids(tc) * 10).toLocaleString("en-GB"));
     }
   });
 });
