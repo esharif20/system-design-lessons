@@ -50,7 +50,7 @@ const ROWS: Row[] = [
   {
     id: "slice.consistent-hashing.write-wall.mid",
     best: "full-design",
-    tested: ["Photo store", "Message service", "Messages by conversation", "Index queue", "Search index"],
+    tested: ["Photo store", "Message service", "Messages by conversation", "Index queue", "Indexer", "Search index"],
     weak: ["replicas", "queued", "sharded"],
     outage: "index-down",
     round: [
@@ -58,16 +58,17 @@ const ROWS: Row[] = [
       ["one database and five replicas", (g) => set(g, "db", { shards: 1, replicas: 5 }), "save_p99"],
       ["saves in the search service", (g) => merged(g, "app", "finder"), "save_p99"],
       ["batches sent straight to the indexer", direct("e_index_q", "indexer", "queue"), "errors"],
+      ["batches the queue writes to the index, with no worker", (g) => joined(g, "indexer"), "errors"],
       ["batches that wait for the index", (g) => joined(g, "queue"), "errors"],
       ["search in the message database", (g) => merged(g, "index", "db"), "errors"],
     ],
-    same: [["Load balancer", (g) => joined(g, "lb")], ["Shard map", (g) => joined(g, "map")], ["Search service", (g) => merged(g, "finder", "app")], ["Indexer", (g) => joined(g, "indexer")]],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Shard map", (g) => joined(g, "map")], ["Search service", (g) => merged(g, "finder", "app")]],
   },
   {
     id: "slice.video-streaming.play-position.mid",
     best: "cache-and-log",
     sizes: [1, 5, 9], // the first, the smallest and the largest
-    tested: ["Video edge", "Video store", "Position service", "Transcode queue", "Transcoders", "Save log", "Position history"],
+    tested: ["Video edge", "Video store", "Position service", "Transcode queue", "Transcoders", "Save log", "Writers", "Position history"],
     weak: ["one-database", "sharded-database"],
     outage: "store-down",
     round: [
@@ -81,9 +82,10 @@ const ROWS: Row[] = [
       // The review's cheapest board: edge, store, one service, the log and the history.
       ["the five-box design", (g) => merged(["lb", "cache", "worker", "transcoder", "jobs"].reduce(joined, g), "uploader", "app"), "errors"],
       ["saves sent straight to the writers", direct("e_save_q", "worker", "queue"), "errors"],
+      ["saves the queue writes to the store, with no worker", (g) => joined(g, "worker"), "errors"],
       ["saves that go to the cache and no further", (g) => dropped(g, "db"), "errors"],
     ],
-    same: [["Load balancer", (g) => joined(g, "lb")], ["Latest positions", (g) => joined(g, "cache")], ["Upload service", (g) => merged(g, "uploader", "app")], ["Writers", (g) => joined(g, "worker")]],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Latest positions", (g) => joined(g, "cache")], ["Upload service", (g) => merged(g, "uploader", "app")]],
   },
 ];
 

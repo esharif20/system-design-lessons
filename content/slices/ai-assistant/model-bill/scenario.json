@@ -502,6 +502,15 @@
             "label": "Usage ledger"
           },
           {
+            "id": "usage",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1
+            },
+            "label": "Usage worker"
+          },
+          {
             "id": "queue",
             "type": "queue",
             "profile": "sqs",
@@ -608,6 +617,32 @@
             "fanout": 1,
             "order": 2,
             "async": true,
+            "ops": [
+              "simple",
+              "hard"
+            ]
+          },
+          {
+            "id": "e_usage_take",
+            "from": "ledger",
+            "to": "usage",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "simple",
+              "hard"
+            ]
+          },
+          {
+            "id": "e_usage",
+            "from": "usage",
+            "to": "store",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
             "ops": [
               "simple",
               "hard"
@@ -822,9 +857,9 @@
       "why": "It records the tokens each answer used, for the bill and for each customer's limit. No check reads it, so the run passes without it. The review asks how you would find out which questions cost the most."
     },
     {
-      "label": "Handover worker",
+      "label": "Usage worker",
       "type": "worker",
-      "why": "A queue's consumers are the workers, so the run passes handovers on whether or not this box is drawn. Drawing it makes plain who does it, and who tries again while the support desk is down. The review asks how a handover delivered twice opens one case."
+      "why": "It takes the token counts off the ledger and adds them up for each customer. The handover worker could do that too and every check would still pass. Apart, a backlog of counts never holds up a customer waiting for a person."
     }
   ]
 }

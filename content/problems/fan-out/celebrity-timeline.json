@@ -211,6 +211,17 @@
               "serviceMs": 0.05
             },
             "label": "Fan-out queue"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Fan-out workers"
           }
         ],
         "edges": [
@@ -278,8 +289,20 @@
             ]
           },
           {
-            "id": "e_fan",
+            "id": "e_take",
             "from": "queue",
+            "to": "worker",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "worker",
             "to": "cache",
             "fanout": 30,
             "order": 0,
@@ -290,7 +313,7 @@
           },
           {
             "id": "e_celeb",
-            "from": "queue",
+            "from": "worker",
             "to": "cache",
             "fanout": 1,
             "order": 0,
@@ -474,6 +497,17 @@
               "serviceMs": 0.05
             },
             "label": "Fan-out queue"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Fan-out workers"
           }
         ],
         "edges": [
@@ -541,8 +575,20 @@
             ]
           },
           {
-            "id": "e_fan",
+            "id": "e_take",
             "from": "queue",
+            "to": "worker",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "worker",
             "to": "cache",
             "fanout": 75,
             "order": 0,
@@ -553,7 +599,7 @@
           },
           {
             "id": "e_celeb",
-            "from": "queue",
+            "from": "worker",
             "to": "cache",
             "fanout": 20000,
             "order": 0,

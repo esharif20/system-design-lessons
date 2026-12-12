@@ -8,6 +8,9 @@
 // judged by them is unchanged. Operation.profiles narrows it further to named profiles, so a test
 // case can say a hard question needs a large model; a node of the right type with another profile
 // does not serve it.
+// A queue holds messages and does no work, so whatever takes them is a box of its own: its arrows go to
+// a worker or an app server, and every operation that puts messages on it needs one (GH-116 reviews).
+// Otherwise the queue's own consumers did the work for free, and leaving the worker out paid.
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
@@ -47,6 +50,9 @@ const orList = (types: ComponentType[]) => {
   return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 };
 
+const CONSUMERS: ComponentType[] = ["worker", "app_server"];
+const takes = (t: ComponentType) => (t === "cache" || STORES.includes(t) ? `writes to the ${NAME[t]}` : `calls the ${NAME[t]}`);
+
 export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const type = new Map(graph.nodes.map((n) => [n.id, n.type]));
   const profile = new Map(graph.nodes.map((n) => [n.id, n.profile]));
@@ -77,13 +83,24 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
       hasStore(reachFrom([cache])) ||
       mine.some((into) => into.to === cache && mine.some((e) => e.missOf === into.id && hasStore(reachFrom([e.to]))));
     const reached = reachFrom(firstHops);
+    // Read on this operation's own arrows: one operation's worker does not excuse another's queue.
+    const queues = reached.filter((id) => type.get(id) === "queue");
+    const direct = queues.flatMap((q) => next(q).filter((e) => !CONSUMERS.includes(type.get(e.to)!)))[0];
+    if (direct) {
+      out.push({ op: o.name, stoppedAt: direct.from, reason: `a queue only holds messages; draw the worker that takes them and ${takes(type.get(direct.to)!)}` });
+      continue;
+    }
     const serves = (id: string) => {
       const t = type.get(id)!;
       if (!servedBy.includes(t) || ROLE[t] === "forwarder") return false;
       if (o.profiles && !o.profiles.includes(profile.get(id)!)) return false;
       return t !== "cache" || cacheIsSource || backed(id);
     };
-    if (reached.some(serves)) continue;
+    if (reached.some(serves)) {
+      const untaken = queues.find((q) => next(q).length === 0);
+      if (untaken) out.push({ op: o.name, stoppedAt: untaken, reason: `nothing takes ${o.name} messages off the queue; draw the worker that does` });
+      continue;
+    }
     // Where it stopped: the first dead end in breadth-first order, or the last node reached on a cycle.
     const stoppedAt = reached.find((id) => next(id).every((e) => e.to === id)) ?? reached[reached.length - 1];
     const t = type.get(stoppedAt)!;

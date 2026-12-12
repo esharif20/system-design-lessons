@@ -4,7 +4,7 @@ import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch } from "./patch";
-import { BREAK, breakingPoint, duel, flipPoint, points, winner, type SweepPoint, sharedBottleneck } from "./sweep";
+import { BREAK, breakingPoint, duel, flipPoint, points, steadyJudge, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -38,13 +38,18 @@ describe("flip point", () => {
 });
 
 describe("A against B on the learner's board", () => {
-  it("one database: B wins every case on the same seeds, and the pair has no sweep", async () => {
+  it("one database: B is ahead or level by day on the same seeds, and the pair has no sweep", async () => {
     runs = 0;
     models = 0;
     const { patched, duel: d } = await duel(ref("one-database"), pair, s.testCases, run);
     expect(patched.ok).toBe(true);
-    // At night there are few saves, so the two are level there.
-    expect(d!.cases.map((c) => c.winner)).toEqual(s.testCases.map((t) => (t.id === "upload-rush" ? expect.any(String) : "b")));
+    // The queue makes saves quick, but the one database behind it is still full, so its backlog grows past the
+    // lag limit. At nine that costs B as many checks as slow saves cost A. At night few saves come at all.
+    const by: Record<string, unknown> = { "nine-pm": "tie", "upload-rush": expect.any(String) };
+    expect(d!.cases.map((c) => c.winner)).toEqual(s.testCases.map((t) => by[t.id] ?? "b"));
+    if (!patched.ok) return;
+    const nine = simulate(patched.graph, s.testCases.find((t) => t.id === "nine-pm")!, { maxRequests: 5000 });
+    expect(nine.invariants.filter((i) => !i.pass).map((i) => i.id)).toEqual(["lag"]);
     expect(d!.sweep).toBeUndefined();
     expect(runs).toBe(s.testCases.length * 2); // event-simulator runs: A and B on each case
     expect(models).toBe(0);
@@ -85,13 +90,15 @@ describe("breaking point", () => {
     expect(await at(1)).toEqual(found[0]); // the same seed gives the same answer
     expect(found[0].limit).toEqual({ op: "redirect", ms: 20 });
   }, 60_000);
-  it("does not blame a queue for a slow redirect: its backlog fails no check here", async () => {
+  it("does not blame a queue for a slow redirect: its backlog is blamed only where a check looks at lag", async () => {
     const q = applyPatch(cached, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], u.testCases);
     if (!q.ok) throw new Error(q.why);
-    const b = await breakingPoint(q.graph, u.testCases, run.simulate);
+    const roomy = { ...q.graph, nodes: q.graph.nodes.map((n) => (n.id === "b_worker" ? { ...n, params: { instances: 70 } } : n)) }; // so only the queue can fall behind
+    const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
+    const b = await breakingPoint(roomy, unlagged, run.simulate);
     expect(b.point.hottest!.nodeId).toBe("app");
     const lagged = u.testCases.map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, ms: 1 }] }));
-    expect((await breakingPoint(q.graph, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
+    expect((await breakingPoint(roomy, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
   }, 60_000);
   it("says so when every check holds to the top, and when the design fails at its own load", async () => {
     const easy = u.testCases.map((tc) => ({ ...tc, load: { ...tc.load, rps: tc.load.rps / 100 } }));
@@ -133,7 +140,10 @@ describe("breaking point past the short run (GH-113)", () => {
   }, 60_000);
   it("marks a break on the full load's backlog as that", async () => {
     const x = loadScenario("slice.ride-hailing.stadium-requests.mid");
-    const b = await breakingPoint(x.referenceSolutions.find((r) => r.id === "full-design")!.graph, x.testCases, run);
+    // With room in front: as drawn, the gateway fills in the same step, when everyone taps again.
+    const full = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+    const graph = { ...full, nodes: full.nodes.map((n) => (["gw", "app", "loc"].includes(n.id) ? { ...n, params: { ...n.params, instances: 32 } } : n)) } as DesignGraph;
+    const b = await breakingPoint(graph, x.testCases, run);
     expect(b.point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
   }, 60_000);
   it.each([["ticketing.event-page", "full-design"], ["ride-hailing.stadium-requests", "full-design"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
@@ -146,4 +156,32 @@ describe("breaking point past the short run (GH-113)", () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
     for (const b of found) expect(b.point.hottest!.utilisation).toBeGreaterThanOrEqual(1);
   }, 60_000);
+});
+
+// A short run squeezes a burst into a few milliseconds, so the event run can miss what it does. The
+// steady judge follows the load through its bursts and schedule and adds up the wait at each box.
+describe("a burst the short run is too short to show", () => {
+  const t = loadScenario("slice.ticketing.event-page.mid@2");
+  const full = t.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  const [wave] = t.testCases.filter((tc) => tc.id === "second-wave");
+  const judge = (tc: TestCase) => steadyJudge(full, async (g, x) => analyse(g, x))(tc);
+  const burst = (over: object): TestCase => ({ ...wave, load: { ...wave.load, burst: { ...wave.load.burst!, ...over } } });
+  it("breaks ticketing at the same load on every seed", async () => {
+    const at: number[] = [];
+    for (const seed of [1, 2, 3]) at.push((await breakingPoint(full, t.testCases.map((tc) => ({ ...tc, seed })), run)).at!);
+    expect(Math.max(...at) - Math.min(...at), at.join()).toBeLessThanOrEqual(BREAK.step + 1e-9);
+  }, 60_000);
+  it("names the box a burst fills, in a burst or a schedule alike", async () => {
+    expect(await judge(wave)).toBeNull();
+    expect(await judge(burst({ multiplier: 5 }))).toMatchObject({ caseLabel: wave.label, busy: { nodeId: "app" } });
+    const { burst: _b, ...load } = wave.load;
+    void _b;
+    const scheduled: TestCase = { ...wave, load, schedule: [{ atS: 25, durationS: 10, rps: 5 * load.rps }] };
+    expect(await judge(scheduled)).toMatchObject({ busy: { nodeId: "app" } });
+  });
+  it("lets a box run over its limit for a moment, while the wait stays inside every check", async () => {
+    // 175% busy builds up 0.75 s of waiting each second: 150 ms in a fifth of a second, 7.5 s in ten.
+    expect(await judge(burst({ multiplier: 5, durationS: 0.2 }))).toBeNull();
+    expect(await judge(burst({ multiplier: 5, durationS: 10 }))).not.toBeNull();
+  });
 });
