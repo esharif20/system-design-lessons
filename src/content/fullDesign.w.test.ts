@@ -43,7 +43,7 @@ const oneQueue = (g: DesignGraph): DesignGraph => {
 const ROWS: Row[] = [
   {
     product: "rate-limiter", slice: "runaway-client", size: [8, 12],
-    tested: ["Per-client limit", "Client counters", "API servers", "Data", "Limit changes", "Limit pusher"],
+    tested: ["Per-client limit", "Client counters", "API servers", "Data", "Limit changes"],
     needs: [
       { what: "the limiter: without it the loop reaches the gateway", edit: (g) => joined(g, "rl"), check: "normal_p99" },
       { what: "a limit the API can carry: at 20,000 a second the loop still swamps it", edit: (g) => set(g, "rl", { rps: 20_000 }), check: "normal_p99" },
@@ -63,6 +63,7 @@ const ROWS: Row[] = [
       { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
       { label: "Rules service", what: "limits saved by the API servers", edit: (g) => merged(g, "rules", "app") },
       { label: "Rules", what: "rules kept in the main database", edit: (g) => merged(g, "rulesdb", "db") },
+      { label: "Limit pusher", what: "new limits copied by the API servers", edit: (g) => merged(g, "pusher", "app") },
     ],
   },
   {
@@ -129,6 +130,31 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, size, test
     expect(Math.min(...found)).toBeGreaterThan(1);
     expect(Math.max(...found) - Math.min(...found), found.join()).toBeLessThanOrEqual(0.1 + 1e-9);
   }, 60_000);
+});
+
+// The limiter once had a single count, so the loop had to be sent to it alone and everyone else around it.
+describe("the rate limiter in front of all the traffic", () => {
+  const at = (v: number) => loadScenario(variantId(sliceId("rate-limiter", "runaway-client", "mid"), v));
+  const full = (v: number) => at(v).referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  const onSeeds = (v: number) => [1, 2, 3].flatMap((seed) => at(v).testCases.map((tc) => ({ ...tc, seed })));
+  it.each([1, 2, 3])("takes every operation on one path, with no way round (variant %i)", (v) => {
+    const g = full(v);
+    const into = g.edges.filter((e) => e.from === "client" || e.from === "lb" || e.from === "rl");
+    expect(into.every((e) => e.ops === undefined)).toBe(true);
+    expect(g.edges.filter((e) => e.to === "gateway").map((e) => e.from)).toEqual(["rl"]);
+    expect(failed(g, onSeeds(v))).toEqual([]);
+  });
+  it.each([1, 2, 3])("refuses the looping client and nobody else (variant %i)", (v) => {
+    for (const tc of at(v).testCases) for (const seed of [1, 2, 3]) {
+      const { ops } = simulate(full(v), { ...tc, seed }, { maxRequests: 20_000 });
+      expect(ops.normal.errorRate, tc.id).toBe(0);
+      if (ops.noisy) expect(ops.noisy.errorRate, tc.id).toBeGreaterThan(0.9);
+    }
+  });
+  it("needs the limit to be each client's: counted together, the normal clients are refused as well", () => {
+    const together = onSeeds(1).map((tc) => ({ ...tc, load: { ...tc.load, operations: tc.load.operations.map(({ clients: _clients, ...o }) => (void _clients, o)) } }));
+    expect(failed(full(1), together)).toEqual(expect.arrayContaining(["answered", "errors"]));
+  });
 });
 
 describe("the rate limiter's weaker designs, scaled up", () => {

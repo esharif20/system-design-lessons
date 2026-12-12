@@ -52,11 +52,11 @@ export function markBottlenecks(nodes: NodeMetrics[]): NodeMetrics[] {
 
 // Rate limiters that turned requests away, and search indexes that writes reach (their refresh lag).
 // Shared by the analytical layer (expected rates) and the DES (counted in the window).
-export function limiterWarnings(rows: { n: { id: string; type: string; limitRps: number; indexLagMs?: number }; offered: number; rejected: number; writes: number }[]): string[] {
+export function limiterWarnings(rows: { n: { id: string; type: string; limitRps: number; indexLagMs?: number }; offered: number; rejected: number; writes: number }[], perClient = false): string[] {
   const out: string[] = [];
   for (const { n, offered, rejected, writes } of rows) {
     if (n.type === "rate_limiter" && offered > 0 && rejected / offered >= 0.0005)
-      out.push(`rate limited: ${n.id} rejects ${round((rejected / offered) * 100, 1)}% (offered ${round(offered)} req/s over a limit of ${round(n.limitRps)})`);
+      out.push(`rate limited: ${n.id} rejects ${round((rejected / offered) * 100, 1)}% (offered ${round(offered)} req/s over a limit of ${round(n.limitRps)}${perClient ? " for each client" : ""})`);
     if (n.type === "search_index" && writes > 0 && n.indexLagMs !== undefined)
       out.push(`index lag: writes to ${n.id} become searchable after about ${round(n.indexLagMs)} ms`);
   }

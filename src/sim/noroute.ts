@@ -16,6 +16,7 @@
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
+import { counterChecks } from "./model";
 
 export type Unserved = {
   op: string;
@@ -63,7 +64,10 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
   const out: Unserved[] = [];
   for (const o of tc.load.operations) {
-    const mine = edges.filter((e) => !e.ops || e.ops.includes(o.name));
+    // A limiter checking its counters serves nobody, so that arrow takes a request nowhere.
+    const drawn = edges.filter((e) => !e.ops || e.ops.includes(o.name));
+    const checks = counterChecks(drawn, (id) => type.get(id));
+    const mine = drawn.filter((e) => !checks.has(e.id));
     const waited = mine.filter((e) => !e.async && type.get(e.from) !== "queue");
     const next = (id: string, on = mine) => on.filter((e) => e.from === id);
     const reachFrom = (starts: string[], on = mine) => {

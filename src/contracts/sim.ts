@@ -16,6 +16,11 @@ export const Operation = z.object({
   // Catalogue profile ids that can answer it, where the type alone is not enough: a hard question
   // needs a large model, not any llm_call (GH-102). Absent: any profile of a servedBy type will do.
   profiles: z.array(z.string().min(1)).min(1).optional(),
+  // How many distinct callers share this operation's traffic, evenly. A rate limiter then counts each
+  // of them apart: its `rps` is what one caller may send. 1 is a single caller with an allowance of its
+  // own. Absent: the limiter cannot tell callers apart, and every operation that leaves this out shares
+  // one allowance, as at a waiting room or a limit on the whole service.
+  clients: z.number().int().positive().optional(),
 });
 
 export const LoadProfile = z.object({
