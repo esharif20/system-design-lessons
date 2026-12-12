@@ -4,7 +4,8 @@
     "At the peak, 400,000 requests a second reach the service. Three in four are lookups: 300,000 a second.",
     "Each login looks up about nine or ten profiles, the player's own and their friends': 300,000 / 32,000 logins = about 9.",
     "300,000 lookups a second / about 75 lookups per new player = about 4,000 new players a second.",
-    "Cell: a tenth of the peak = 40,000 requests a second: 30,000 lookups, 6,000 pictures, 3,200 logins, 400 new players and 400 edits.",
+    "Cell: a tenth of the peak = 40,000 requests a second: 30,000 lookups, 5,600 pictures, 3,200 logins, 400 streaks, 400 new players and 400 edits.",
+    "Counting: 3,200 logins a second, 3 ms each = about 10 cores busy, so 4 workers of 4 cores run at about 60%. Twice the logins need 20 cores, so 8 workers.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -75,7 +76,7 @@
     {
       "id": "f_write_speed",
       "topic": "how fast registering and saving an edit must be",
-      "answer": "Each should finish within 50 ms at p99. Reporting a login should take under 15 ms.",
+      "answer": "Each should finish within 50 ms at p99. Reporting a login should take under 15 ms. Showing a streak should take under 50 ms.",
       "matters": false,
       "tag": "nfr"
     },
@@ -127,7 +128,7 @@
     {
       "id": "r_b",
       "check": "Names read replicas as the other way to take the reads and says why it was not chosen.",
-      "guide": "Says the replicas needed cost more than one cache that holds the hot profiles.",
+      "guide": "Both work. Says the replicas needed cost more than one cache that holds the hot profiles.",
       "signal": "compares_options",
       "bars": {
         "mid": "Read replicas are named as an alternative to a cache.",

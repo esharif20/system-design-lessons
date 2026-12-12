@@ -7,7 +7,7 @@
     "The 21:00 case squeezes 20:45 to 21:15 into a minute: saves climb from 40% of the peak (4,000 a second in the cell) to the peak, and when a new episode drops, starts jump tenfold for 10 seconds (about 400 resumes a second in the cell).",
     "Save on pause only: about one pause or stop per viewer every 20 minutes (1,200 s) = about 16,700 a second, 0.0083 of 2,000,000.",
     "Play: 20 million viewers, one ten-second piece every ten seconds = 2 million pieces a second, 10,000 in the cell. An edge that has 95 in 100 of them leaves the store 500.",
-    "Uploads: 10 pieces a second in the cell in the evening and 30 in the rush at night. Each takes about 0.4 s of a transcoder, so the rush needs about 12 at work at once.",
+    "Uploads: 10 pieces a second in the cell in the evening and 20 in the rush at night. Each takes about 0.4 s of a transcoder's core, so the rush keeps 8 cores busy: 3 transcoders of 4 cores run at about two thirds. Three times the uploads need 24 cores, so 6 would be full and 9 have room.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -95,10 +95,10 @@
     {
       "id": "f_ready",
       "topic": "how soon an uploaded video must be ready",
-      "answer": "A piece should be ready in every quality within five minutes, and no uploaded piece may be lost. Sending one piece should take under two seconds.",
+      "answer": "A piece should be ready in every quality within a minute, and no uploaded piece may be lost. Sending one piece should take under two seconds. Transcoding a piece takes about 0.4 s of one core.",
       "matters": true,
       "tag": "nfr",
-      "assume": "Assume an uploaded piece is ready within five minutes, and none is lost."
+      "assume": "Assume an uploaded piece is ready within a minute, and none is lost."
     },
     {
       "id": "f_quality",
@@ -111,10 +111,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $6,000 a month.",
+      "answer": "The cell you run must cost under $6,500 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $6,000 a month for the cell.",
+      "assume": "Assume a budget of $6,500 a month for the cell.",
       "levels": [
         "staff"
       ]
@@ -205,7 +205,7 @@
     {
       "id": "r_transcode",
       "check": "An uploaded video is made ready behind a queue, piece by piece.",
-      "guide": "Pieces go to a queue and are transcoded in parallel; a piece whose worker dies is done again.",
+      "guide": "About 0.4 s of a core a piece, so the upload rate sets how many transcoders there are. Pieces go to a queue and are transcoded in parallel; a piece whose worker dies is done again.",
       "signal": "working_design",
       "bars": {
         "mid": "Uploaded video is put on a queue and transcoded after the upload has been accepted.",
