@@ -89,31 +89,56 @@
       "check": "Requests over a client's limit are refused before they reach the app servers or database.",
       "guide": "A rate limiter at the edge or gateway on the path of the traffic.",
       "component": "rate_limiter",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "A rate limiter sits on the looping client's path, ahead of the app servers and the database.",
+        "senior": "A rate limiter sits ahead of the app servers and the database, and you say why the place matters: a refusal at the door costs almost nothing, while one made after the database read saves nothing.",
+        "staff": "A rate limiter sits ahead of the app servers and the database, and you say what it adds to every request, in delay and in cost, and why that is worth paying on ordinary days too."
+      }
     },
     {
       "id": "r_key",
       "check": "The limit is kept per client.",
       "guide": "Keyed by API key or account, so one client's excess does not use another's allowance.",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "The limit is counted for each client, by API key or account.",
+        "senior": "The limit is counted for each client, and you say where the count is kept so that every API server sees the same one.",
+        "staff": "The limit is counted for each client, and you say what it does not cover: many clients, each inside its own limit, can still add up to more than the database can serve."
+      }
     },
     {
       "id": "r_b",
       "check": "Names one global limit or scaling out as the alternative and says why it was not chosen.",
       "guide": "A global limit refuses innocent clients; scaling out pays to serve the bug.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "One limit for the whole API, or more servers, is named as another way.",
+        "senior": "One limit for the whole API, or more servers, is named as another way, with what goes wrong: the shared limit refuses innocent clients, or the extra servers pay to serve a bug.",
+        "staff": "One limit for the whole API, or more servers, is named as another way, and you say when you would want it: a shared limit as a backstop for total load, or more servers when the growth is real."
+      }
     },
     {
       "id": "r_lost",
       "check": "Says what happens when the limiter's counters are unavailable.",
       "guide": "Chooses to fail open or closed, with the reason.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says whether requests are let through or refused when the limiter's counters cannot be reached.",
+        "senior": "Says whether requests are let through or refused when the limiter's counters cannot be reached, and gives the reason in terms of who is hurt by each choice.",
+        "staff": "Says whether requests are let through or refused when the limiter's counters cannot be reached, what protects the database in the meantime, and how the team would find out."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the limit to what the database can serve and what clients normally send.",
       "guide": "A limit above a client's usual rate and well below what would saturate the store.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Sets a limit as a number and compares it with what a client usually sends.",
+        "senior": "Sets a limit as a number and shows the sum: normal traffic plus what the limit lets through, against what the database can read.",
+        "staff": "Sets a limit as a number that fits inside what the database can read, and says when it would have to change: normal traffic grows, or the database slows down."
+      }
     }
   ],
   "followUps": [
