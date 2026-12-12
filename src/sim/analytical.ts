@@ -8,7 +8,7 @@ import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
 import { evaluateInvariants, histogramEdges, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
-import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
+import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, passOf, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
 import { station, type Station } from "./queueing";
 
 const GRID_POINTS = 4096;
@@ -206,14 +206,14 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     for (const id of vis) {
       ok *= 1 - blockOf(id);
       const n = model.nodes.get(id)!;
-      ok *= n.pass; // a rate limiter rejects what it does not let through
+      ok *= passOf(n, op.name); // a rate limiter rejects what it does not let through
       if (n.maxQueue === undefined) rhoMax = Math.max(rhoMax, ...stations.get(id)!.map((s) => s.rho));
     }
     // Async work with no queue to hold it: a request whose hand-off is turned away counts as failed. The
     // rate says how many each request makes; below one, it is the chance of making it at all.
     for (const h of flows.handoffs.filter((x) => x.op === op)) {
       let done = 1;
-      for (const id of h.touched) done *= (1 - blockOf(id)) * model.nodes.get(id)!.pass;
+      for (const id of h.touched) done *= (1 - blockOf(id)) * passOf(model.nodes.get(id)!, op.name);
       const calls = h.rate / op.rate;
       ok *= calls >= 1 ? Math.pow(done, calls) : 1 - calls * (1 - done);
     }
@@ -272,8 +272,8 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   );
   warnings.push(...limiterWarnings([...model.nodes.values()].map((n) => {
     const c = flows.calls.get(n.id)!;
-    return { n, offered: c.read + c.write, rejected: (c.read + c.write) * (1 - n.pass), writes: c.write };
-  })));
+    return { n, offered: c.read + c.write, rejected: [...(flows.offered.get(n.id) ?? [])].reduce((t, [op, rate]) => t + rate * (1 - passOf(n, op)), 0), writes: c.write };
+  }), ops.some((o) => o.clients !== undefined)));
   const sat = saturationWarnings(nodes);
   warnings.push(...sat);
   if (sat.length) warnings.push("unstable: saturated queues grow without bound; latencies are a fluid estimate over the test window");

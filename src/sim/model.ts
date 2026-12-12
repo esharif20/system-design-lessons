@@ -28,8 +28,9 @@ export type ResolvedNode = {
   missPenaltyMs: number; // CDNs: the origin round trip a miss adds; 0 elsewhere
   consumers: number; // queues only
   maxQueue?: number;
-  limitRps: number; // rate limiters: requests a second let through; Infinity elsewhere
+  limitRps: number; // rate limiters: requests a second let through, for each client where the load names them; Infinity elsewhere
   pass: number; // rate limiters: share of arrivals let through at this load (set by computeFlows); 1 elsewhere
+  passes: Map<string, number>; // the same share for each operation, where they differ (see passOf)
   indexLagMs?: number; // search indexes: time until a write is searchable
   usdPerMonth: number; // all units, plus storage for object stores
   usdPerCall: number;
@@ -49,7 +50,24 @@ export type Model = {
   groupCache: Map<string, ResolvedEdge[][]>;
 };
 
-export type OpLoad = { name: string; kind: "read" | "write"; rate: number };
+export type OpLoad = { name: string; kind: "read" | "write"; rate: number; clients?: number };
+
+// The share of one operation's arrivals a limiter lets through.
+export const passOf = (n: ResolvedNode, op: string): number => n.passes.get(op) ?? n.pass;
+
+// A limiter that keeps its counts in a cache asks it about every request. Such an arrow is a check, not
+// a place the request is served: it goes from a limiter to a cache with nothing behind it, while the
+// request itself goes on to another box. `edges`: the arrows one operation takes.
+export function counterChecks(edges: readonly GraphEdge[], typeOf: (id: string) => string | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const e of edges) {
+    if (typeOf(e.from) !== "rate_limiter" || typeOf(e.to) !== "cache") continue;
+    const goesOn = edges.some((x) => x.from === e.from && typeOf(x.to) !== "cache");
+    const holdsCopies = edges.some((x) => x.from === e.to || x.missOf === e.id);
+    if (goesOn && !holdsCopies) out.add(e.id);
+  }
+  return out;
+}
 
 export function buildModel(graph: DesignGraph, pick: Pick = typical): Model {
   const warnings: string[] = [];
@@ -157,6 +175,7 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     maxQueue: prm.maxQueue,
     limitRps: n.type === "rate_limiter" ? (prm.rps ?? p.limitRps ?? Infinity) : Infinity,
     pass: 1,
+    passes: new Map(),
     ...(p.indexLagMs ? { indexLagMs: pick(p.indexLagMs, key("indexLagMs")) } : {}),
     usdPerMonth:
       units * size * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
@@ -208,25 +227,40 @@ export const isHandoff = (model: Model, e: ResolvedEdge): boolean => e.async && 
 export type Flows = {
   calls: Map<string, { read: number; write: number }>; // calls per second arriving at each node
   consumed: Map<string, Map<string, number>>; // messages per second the consumers of each queue take, per operation
+  offered: Map<string, Map<string, number>>; // requests per second arriving at each rate limiter, per operation
   visited: Map<string, Set<string>>; // per operation, nodes its sync path touches
   handoffs: Handoff[];
   cycle: boolean;
 };
 
 // Expected call rates from the open-loop arrivals: Little's law and the utilisation law need these.
-// A rate limiter lets through at most its limit across all operations, so its pass share depends on
-// the total it is offered: flows are recomputed until every limiter's share settles (a chain of
+// A rate limiter lets through at most its limit, for each client of an operation that says how many it
+// has, and across all the operations that do not. So its pass shares depend on what it is offered: flows are recomputed until every limiter's share settles (a chain of
 // limiters settles in as many rounds as it is long).
 export function computeFlows(model: Model, ops: OpLoad[]): Flows {
   const limiters = [...model.nodes.values()].filter((n) => Number.isFinite(n.limitRps));
-  for (const n of limiters) n.pass = 1;
+  for (const n of limiters) {
+    n.pass = 1;
+    n.passes.clear();
+  }
+  const apart = ops.filter((o) => o.clients !== undefined);
   let flows = flowsOnce(model, ops);
   for (let round = 0; round < limiters.length + 1 && limiters.length; round++) {
     let moved = false;
     for (const n of limiters) {
       const c = flows.calls.get(n.id)!;
       const offered = c.read + c.write;
-      const pass = offered > n.limitRps ? n.limitRps / offered : 1;
+      const share = (rate: number, limit: number) => (rate > limit ? limit / rate : 1);
+      const by = flows.offered.get(n.id) ?? new Map<string, number>();
+      let shared = offered;
+      for (const op of apart) {
+        const rate = by.get(op.name) ?? 0;
+        const own = share(rate, n.limitRps * op.clients!);
+        if (Math.abs(own - passOf(n, op.name)) > 1e-12) moved = true;
+        n.passes.set(op.name, own);
+        shared -= rate;
+      }
+      const pass = share(shared, n.limitRps);
       if (Math.abs(pass - n.pass) > 1e-12) moved = true;
       n.pass = pass;
     }
@@ -239,6 +273,7 @@ export function computeFlows(model: Model, ops: OpLoad[]): Flows {
 function flowsOnce(model: Model, ops: OpLoad[]): Flows {
   const calls = new Map<string, { read: number; write: number }>();
   const consumed = new Map<string, Map<string, number>>();
+  const offered = new Map<string, Map<string, number>>();
   const visited = new Map<string, Set<string>>();
   const handoffs: Handoff[] = [];
   for (const id of model.nodes.keys()) calls.set(id, { read: 0, write: 0 });
@@ -277,7 +312,10 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     } else if (isCacheLike(n.type)) {
       seq(nodeId, op, op.kind === "read" ? rate * (1 - n.hitRate) : rate, depth, sync, vis);
     } else if (n.type === "rate_limiter") {
-      seq(nodeId, op, rate * n.pass, depth, sync, vis);
+      const mine = offered.get(nodeId) ?? new Map<string, number>();
+      mine.set(op.name, (mine.get(op.name) ?? 0) + rate);
+      offered.set(nodeId, mine);
+      seq(nodeId, op, rate * passOf(n, op.name), depth, sync, vis);
     } else {
       seq(nodeId, op, rate, depth, sync, vis);
     }
@@ -288,7 +326,7 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     for (const c of model.clients) seq(c, op, op.rate / model.clients.length, 0, true, vis);
     visited.set(op.name, vis);
   }
-  return { calls, consumed, visited, handoffs, cycle };
+  return { calls, consumed, offered, visited, handoffs, cycle };
 }
 
 export function monthlyCost(model: Model, flows: Flows): number {
@@ -301,5 +339,5 @@ export function monthlyCost(model: Model, flows: Flows): number {
 }
 
 export function opLoads(testCase: TestCase): OpLoad[] {
-  return testCase.load.operations.map((o) => ({ name: o.name, kind: o.kind, rate: testCase.load.rps * o.share }));
+  return testCase.load.operations.map((o) => ({ name: o.name, kind: o.kind, rate: testCase.load.rps * o.share, clients: o.clients }));
 }

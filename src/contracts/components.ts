@@ -152,7 +152,7 @@ export const ComponentParams = {
   // latency. Requests under the limit pass on to the next arrows.
   rate_limiter: z
     .object({
-      rps: z.number().positive().optional(), // the limit, requests a second across all operations
+      rps: z.number().positive().optional(), // the limit, requests a second: for each client where an operation says how many it has, else in all
       serviceMs: z.number().positive().optional(),
     })
     .strict(),
