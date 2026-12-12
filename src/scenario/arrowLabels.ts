@@ -39,6 +39,7 @@ export const shortLines = (f: Flow) => (f.all ? ["all"] : f.ops.map((o) => opWor
 const hits = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const LINE = 15;
 const DOT = 14;
+const APART = 12; // between two labels, so each reads as its own arrow's
 export type LabelSpot = Box & { key: string; kind: "label" | "dot" };
 
 // Screen pixels without the pan. A label sits on its own line, or just above a level one so the arrow
@@ -57,7 +58,7 @@ export function placeLabels(lines: readonly { key: string; from: Pt; to: Pt; tex
     const h = l.text.length * LINE + 2;
     const free = l.text.length ? at(w, h, dy < dx * 0.25 ? h / 2 + 3 : 0).find((b) => !taken.some((t) => hits(b, t))) : undefined;
     const spot: LabelSpot = free ? { ...free, key: l.key, kind: "label" } : { ...(at(DOT, DOT).find((b) => !taken.some((t) => hits(b, t))) ?? at(DOT, DOT)[0]), key: l.key, kind: "dot" };
-    taken.push(spot);
+    taken.push({ x: spot.x - APART, y: spot.y - APART, w: spot.w + 2 * APART, h: spot.h + 2 * APART });
     return spot;
   });
 }

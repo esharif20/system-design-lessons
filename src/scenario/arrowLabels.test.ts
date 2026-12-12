@@ -25,7 +25,7 @@ describe("what an arrow carries (GH-120)", () => {
   });
 });
 
-it.each([0.3, 0.45, 0.6, 0.75, 0.83, 1])("labels cover no box and no other label at zoom %f", (zoom) => {
+it.each([0.3, 0.45, 0.6, 0.75, 0.83, 1])("labels cover no box and keep clear of each other at zoom %f", (zoom) => {
   const els = graphToElements(best) as unknown as { id: string; type: string; x: number; y: number; width: number; height: number; customData: { sdm?: { id: string } } }[];
   const boxes = els.filter((e) => e.id.startsWith("ring_")).map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }));
   const lines = flows(best).map((f) => { const a = els.find((e) => e.id === `ar_${f.edgeIds[0]}`)!; return { key: f.key, text: shortLines(f), from: [a.x, a.y] as [number, number], to: [a.x + a.width, a.y + a.height] as [number, number] }; });
@@ -34,7 +34,7 @@ it.each([0.3, 0.45, 0.6, 0.75, 0.83, 1])("labels cover no box and no other label
   const labels = spots.filter((s) => s.kind === "label");
   for (const s of labels) {
     for (const b of boxes) expect(meets(s, { x: b.x * zoom, y: b.y * zoom, w: b.w * zoom, h: b.h * zoom })).toBe(false);
-    for (const o of labels) if (o !== s) expect(meets(s, o)).toBe(false);
+    for (const o of labels) if (o !== s) expect(meets(s, { x: o.x - 11, y: o.y - 11, w: o.w + 22, h: o.h + 22 })).toBe(false);
   }
   if (zoom >= 0.75) expect(labels).toHaveLength(lines.length);
 });
