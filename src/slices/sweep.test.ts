@@ -69,7 +69,7 @@ it("names the box that is over capacity under both sides when neither holds", ()
 
 describe("breaking point", () => {
   const u = loadScenario("slice.url-shortener.redirect-storm.mid");
-  const cached = u.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+  const cached = u.referenceSolutions.find((r) => r.id === "full-design")!.graph;
   const at = (seed: number) => breakingPoint(cached, u.testCases.map((tc) => ({ ...tc, seed })), run.simulate);
   it("finds the URL shortener's within one step across seeds 1 to 3, with the link service first", async () => {
     const found = [await at(1), await at(2), await at(3)];

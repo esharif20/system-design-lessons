@@ -27,5 +27,5 @@ export async function reveal(deps: RevealDeps, rawId: string, sessionId?: string
     const s = await deps.submittedSession(deps.userId, sessionId);
     if (s.scenarioId !== scenarioId) throw new ApiFailure("not_found", "No such session.");
   }
-  return { references: publicReferences(scenario.referenceSolutions) };
+  return { references: publicReferences(scenario.referenceSolutions, scenario.reviewOnly) };
 }

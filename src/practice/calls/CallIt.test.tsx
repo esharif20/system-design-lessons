@@ -11,7 +11,7 @@ import { CALLS_KEY, type Call } from "./ledger";
 
 const s = loadScenario("slice.url-shortener.redirect-storm.mid");
 const PROBLEM = "slice.url-shortener.redirect-storm";
-const cached = s.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+const cached = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
 const run = async (g: DesignGraph, tc: TestCase, maxRequests: number) => simulate(g, tc, { maxRequests });
 const card = (graph: DesignGraph, green = true) => <CallIt graph={graph} green={green} cases={s.testCases} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => `Box ${id}`} run={run} />;
 const kept = (): Call[] => JSON.parse(window.localStorage.getItem(CALLS_KEY) ?? "[]");
@@ -45,19 +45,19 @@ describe("breaking point", () => {
     expect(screen.queryByRole("button", { name: "Lock it in and run" })).toBeNull();
     expect(kept()).toEqual([]);
 
-    await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.2"));
-    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 26%\. Box app can't keep up: work arrives faster than it finishes\. Left running, the wait only grows\./);
+    await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.3"));
+    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 38%\. Box app can't keep up: work arrives faster than it finishes\. Left running, the wait only grows\./);
     expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said Box db\./);
     expect(screen.getByText(/^Your call/, { selector: "span" }).textContent).toBe("Your call ×2");
-    expect(screen.getByText(/^Over 100% busy/, { selector: "span" }).textContent).toBe("Over 100% busy ×1.2");
+    expect(screen.getByText(/^Over 100% busy/, { selector: "span" }).textContent).toBe("Over 100% busy ×1.3");
     expect(times().matches(":disabled")).toBe(true);
     expect(times().value).toBe("2");
 
     expect(kept()).toMatchObject([
-      { kind: "breaking_point", problemId: PROBLEM, variant: 1, seed: 1, predicted: 2, actual: 1.2 },
+      { kind: "breaking_point", problemId: PROBLEM, variant: 1, seed: 1, predicted: 2, actual: 1.3 },
       { kind: "first_to_fail", predicted: "db", actual: "app", score: 0 },
     ]);
-    expect(screen.getByText(/You overestimate capacity by about 67%/)).toBeTruthy();
+    expect(screen.getByText(/You overestimate capacity by about 54%/)).toBeTruthy();
 
     // The answer is out for this board, so only a changed one takes a new call.
     expect(screen.queryByRole("button", { name: "Call the changed board" })).toBeNull();
@@ -130,7 +130,7 @@ describe("smallest fix", () => {
   const start = () => {
     const view = render(card(cached));
     fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
-    expect(screen.getByText(/Create goes from/).textContent).toMatch(/from 400 to 3,200 a second/);
+    expect(screen.getByText(/Create goes from/).textContent).toMatch(/from 400 to 4,000 a second/);
     fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
     return view;
   };
@@ -156,7 +156,7 @@ describe("smallest fix", () => {
   it("says when the shifted load still fails", async () => {
     start();
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
-    await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/Box db can't keep up: work arrives faster than it finishes, on “New links arrive eight times as fast”\./));
+    await waitFor(() => expect(screen.getByText("Not fixed yet.").parentElement!.textContent).toMatch(/“Redirect: p99 under 20 ms”.* “New links arrive ten times as fast”\./));
     expect(kept()).toMatchObject([{ kind: "smallest_fix", score: 0 }]);
     expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 0% on average\.$/);
   }, 60_000);

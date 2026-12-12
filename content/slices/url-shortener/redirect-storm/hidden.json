@@ -1,18 +1,21 @@
 {
   "id": "slice.url-shortener.redirect-storm",
   "_arithmetic": [
-    "400,000 redirects a second at the peak / 100 redirects per new link = 4,000 new links a second.",
-    "Cell: a tenth of the peak = 40,000 requests a second, 99 in 100 of them redirects.",
+    "At the peak, 400,000 requests a second reach the service. Nine in ten are redirects: 360,000 a second.",
+    "360,000 redirects a second / about 100 redirects per new link = about 4,000 new links a second.",
+    "360,000 clicks a second, ten to a message = 36,000 click messages a second.",
+    "Cell: a tenth of the peak = 40,000 requests a second: 36,000 redirects, 3,600 click messages and 400 new links.",
+    "Seven characters from 62 letters and digits = 62^7, about 3.5 trillion codes.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
     {
       "id": "f_peak",
       "topic": "how many clicks arrive at the peak",
-      "answer": "About 400,000 clicks a second at the peak, across the whole service.",
+      "answer": "About 400,000 requests a second at the peak, across the whole service. Nine in ten are clicks to redirect.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume about 400,000 redirects a second at the peak."
+      "assume": "Assume about 400,000 requests a second at the peak, nine in ten of them redirects."
     },
     {
       "id": "f_ratio",
@@ -49,25 +52,48 @@
     {
       "id": "f_count",
       "topic": "whether clicks must be counted",
-      "answer": "Yes. Link owners see their click counts, so every click has to reach us.",
+      "answer": "Yes. Link owners see their click counts, so every click has to reach us. The counts may run up to two seconds behind.",
       "matters": true,
       "tag": "functional",
-      "assume": "Assume every click must be counted."
+      "assume": "Assume every click must be counted, and the counts may run two seconds behind."
     },
     {
       "id": "f_alias",
       "topic": "whether users may choose their own code",
-      "answer": "Paying users may choose an alias; everyone else gets a generated code.",
+      "answer": "Yes. Anyone may ask for a code of their own, and whoever asks first keeps it. Everyone else gets a generated code.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a user may choose a code, and the first to ask keeps it."
+    },
+    {
+      "id": "f_expiry",
+      "topic": "whether a link can expire",
+      "answer": "A link may carry an expiry date. After it, a visitor is told the link has gone.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a link may expire, and must stop working when it does."
+    },
+    {
+      "id": "f_create_speed",
+      "topic": "how fast making a link must be",
+      "answer": "A new link should be ready within 50 ms at p99.",
       "matters": false,
-      "tag": "functional"
+      "tag": "nfr"
+    },
+    {
+      "id": "f_batch",
+      "topic": "how clicks reach the counts",
+      "answer": "Each redirect server groups its clicks and sends one message for every ten. Handing a message over should take under 15 ms at p99.",
+      "matters": false,
+      "tag": "scale"
     },
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,300 a month.",
+      "answer": "The cell you run must cost under $2,500 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,300 a month for the cell."
+      "assume": "Assume a budget of $2,500 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -98,7 +124,7 @@
     {
       "id": "r_code",
       "check": "Says how a short code is generated without two links getting the same one.",
-      "guide": "A counter or range handed out to each server, or a random code with a uniqueness check on write.",
+      "guide": "A range of numbers handed out to each server, or a random code with a uniqueness check on write. A chosen alias is settled by a unique key, so the first to ask keeps it.",
       "signal": "working_design",
       "bars": {
         "mid": "One way to make a code is named, such as a counter or a random code checked on write.",
@@ -131,12 +157,35 @@
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the redirect rate worked out from the facts.",
-      "guide": "About 400,000 redirects a second at the peak, or the cell's 40,000, against what one database can read.",
+      "guide": "About 400,000 requests a second at the peak, or the cell's 40,000, nine in ten of them redirects, against what one database can read.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Quotes a redirect rate from the facts and sets a box size against it.",
         "senior": "Quotes a redirect rate from the facts and shows the sum from peak to cell to what one database can read.",
         "staff": "Quotes a redirect rate from the facts, sizes against it, and says which figure the design is most sensitive to and what changes if it is wrong."
+      }
+    },
+    {
+      "id": "r_count",
+      "check": "Clicks are counted off the redirect path, so counting can fall behind without slowing a redirect.",
+      "guide": "Clicks go to a queue, and workers add them to a store of their own.",
+      "component": "queue",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Clicks go onto a queue and are counted by something behind it, so a redirect never waits for a count.",
+        "senior": "Clicks go onto a queue and are counted by something behind it, and you say how far behind the counts may run and how a message delivered twice is not counted twice.",
+        "staff": "Clicks go onto a queue and are counted by something behind it, with how far behind they may run, how double counts are avoided, and what happens to one very popular link whose count every worker wants to update."
+      }
+    },
+    {
+      "id": "r_expiry",
+      "check": "Says how an expired link stops working, including the copy in the cache.",
+      "guide": "The expiry date is kept with the link and checked on each redirect; the cached copy lives no longer than the link. Clearing old rows can happen later.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "The expiry date is stored with the link and checked when it is clicked.",
+        "senior": "The expiry date is stored with the link and checked when it is clicked, and the cached copy is set to expire no later than the link.",
+        "staff": "The expiry date is stored with the link and checked when it is clicked, the cached copy expires no later than the link, and you say when old rows are cleared and whether a code may be used again."
       }
     }
   ],
@@ -158,6 +207,27 @@
       },
       "question": "Two people create a link at the same instant. How do you stop them getting the same code?",
       "good": "A counter or per-server ranges, or random codes checked by a unique constraint.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_alias",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Two people ask for the same alias at the same moment. What does each of them see?",
+      "good": "The links table has a unique key on the code, so one insert wins and the other is told the alias is taken. Checking first and then writing leaves a gap.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "Where is a click counted in your design, and what does the visitor wait for?",
+      "good": "Counting moves behind a queue, so the visitor waits only for the redirect.",
       "level": "mid",
       "rung": "L1"
     },
@@ -201,9 +271,19 @@
         "kind": "always"
       },
       "question": "What if you added read replicas and no cache? When would you choose that?",
-      "good": "When reads are spread over many links so a cache misses often; here they cost more than the budget.",
+      "good": "When reads are spread over many links so a cache misses often; here the copies cost several times what the cache does.",
       "level": "senior",
       "rung": "L3"
+    },
+    {
+      "id": "fu_twice",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A click worker dies after adding its batch to the counts but before saying so. What does the link's owner see?",
+      "good": "The batch is delivered again and counted twice, unless each batch has an id the store remembers. Says whether a small overcount is acceptable.",
+      "level": "senior",
+      "rung": "L4"
     },
     {
       "id": "fu_cold",

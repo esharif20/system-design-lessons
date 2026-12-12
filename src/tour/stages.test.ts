@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SimResult } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { TOUR_SLICE } from "@/src/home/loop";
@@ -8,10 +8,13 @@ import type { El } from "@/src/whiteboard/outline";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
 import { connect, disconnect, starter, tidy } from "./board";
 import { place } from "./place";
+import { tourRound } from "./round";
 import { CACHE_LINK, factsOf, hasLink, LINKS, nextLink, say, strays, whyNot, type Link } from "./stages";
 
-const s = loadScenario(TOUR_SLICE);
-const ref = s.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+vi.mock("server-only", () => ({}));
+const { loadHidden } = await import("@/src/content/hidden");
+const s = tourRound(loadScenario(TOUR_SLICE), loadHidden(TOUR_SLICE)).pub;
+const ref = s.referenceSolutions.at(-1)!.graph;
 const cases = buildCases(s, buildBudget(s, "mid"));
 const bare = (wide = true) => starter(ref, wide) as unknown as readonly El[];
 const read = (els: readonly El[]) => canvasToGraph(els as never).graph;

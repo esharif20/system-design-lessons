@@ -40,21 +40,27 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
   if (f.assume) f.assume = swap(f.assume, from, to);
 };
 
+// The URL shortener's full design costs more than its twin's, so each has its own budgets (GH-115).
 const URL_SIZES = [
+  { rps: 40_000, app: 6, usd: 2500 },
+  { rps: 45_000, app: 7, usd: 2600 },
+  { rps: 50_000, app: 7, usd: 2600 },
+];
+const LAUNCH_SIZES = [
   { rps: 40_000, app: 6, usd: 1300 },
   { rps: 45_000, app: 7, usd: 1300 },
   { rps: 50_000, app: 7, usd: 1400 },
 ];
-export const redirectStorm = spec("Redirects at the peak", URL_SIZES, (s) => words(s.rps * 10), {
+const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => words(s.rps * 10), {
   pub(s, k) {
-    const [was, now] = [URL_SIZES[0], URL_SIZES[k.size]];
+    const [was, now] = [sizes[0], sizes[k.size]];
     resizeCell(s, now, was);
     s.testCases = s.testCases.map((tc) => ({ ...tc, label: swap(tc.label, `${words(was.rps)} requests`, `${words(now.rps)} requests`), load: { ...tc.load, rps: now.rps } }));
     s.simScale!.noteMd = swap(s.simScale!.noteMd, `${words(was.rps)} requests`, `${words(now.rps)} requests`);
     return s;
   },
   hidden(h, k) {
-    const [was, now] = [URL_SIZES[0], URL_SIZES[k.size]];
+    const [was, now] = [sizes[0], sizes[k.size]];
     edit(h, "f_peak", words(was.rps * 10), words(now.rps * 10));
     budgetFact(h, was.usd, now.usd);
     const f = now.rps / was.rps;
@@ -63,6 +69,8 @@ export const redirectStorm = spec("Redirects at the peak", URL_SIZES, (s) => wor
     return h;
   },
 });
+export const redirectStorm = readStorm("Requests at the peak", URL_SIZES);
+export const launchNight = readStorm("Lookups at the peak", LAUNCH_SIZES); // GH-106: the disguised twin
 
 // The loop is ten times the normal traffic of the cell; the bucket stays at 1,000 a second.
 const RL_SIZES = [

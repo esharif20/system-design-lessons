@@ -3,7 +3,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadScenario } from "@/src/content";
 import type { SimResult } from "@/src/contracts";
+import { publicReferences } from "@/src/content/public";
 import { SplitView } from "./SplitView";
+import { toView } from "./view";
 
 // Excalidraw needs a canvas: the boards are replaced by what they were asked to mark.
 vi.mock("./ReadOnlyLoader", () => ({
@@ -32,6 +34,19 @@ describe("compare view", () => {
     expect(differs.textContent).toContain("The reference puts a cache");
     expect(differs.textContent).toContain("Not in the reference: a rate limiter.");
     expect(differs.textContent).toContain(reference.whyMd);
+  });
+
+  it("names the boxes the run cannot test, with the reason (GH-115)", () => {
+    const s = loadScenario("slice.url-shortener.redirect-storm.mid");
+    expect(JSON.stringify(toView(s))).not.toContain(s.reviewOnly![0].why); // never before submit
+    const best = publicReferences(s.referenceSolutions, s.reviewOnly).find((r) => r.id === "full-design")!;
+    view({ reference: best });
+    const differs = screen.getByRole("region", { name: "What differs" });
+    expect(differs.textContent).toContain("Checked by the review, not the run");
+    for (const r of s.reviewOnly!) expect(differs.textContent).toContain(`${r.label}. ${r.why}`);
+    cleanup();
+    view({ reference: publicReferences(s.referenceSolutions, s.reviewOnly)[0] });
+    expect(screen.queryByText("Checked by the review, not the run")).toBeNull();
   });
 
   it("reads both p99s at the learner's worst operation", () => {
