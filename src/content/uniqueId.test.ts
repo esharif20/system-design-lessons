@@ -3,6 +3,7 @@
 // reference (each server makes its own IDs) passes on seeds 1 to 3, one database sequence fails the
 // lesson check, and the previous rung's fixes (a sharded sequence, a cache in front, replicas) fail
 // however far they are turned up.
+import { gbpMonth } from "@/src/contracts/money";
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
@@ -68,7 +69,7 @@ describe("unique ID generator", () => {
       expect(s.simScale!.noteMd).toContain(rps);
       expect(tc.label).toContain(rps);
       const cost = tc.invariants.find((i) => i.kind === "monthly_cost_below")!;
-      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
+      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(gbpMonth(cost.kind === "monthly_cost_below" ? cost.usd : NaN));
       expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain((ids(tc) * 10).toLocaleString("en-GB"));
     }
   });

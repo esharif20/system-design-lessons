@@ -3,6 +3,7 @@
 // to 30 questions a second, so a minute's run is under 2,000 requests and every budget runs it whole.
 // At each size routing passes, the large model for everything fails on the bill, and no earlier fix
 // (a cache, a queue, a limiter, more calls in flight, a mid-sized model) passes.
+import { gbpMonth } from "@/src/contracts/money";
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
@@ -84,7 +85,7 @@ describe("ai assistant, the model bill", () => {
       for (const c of s.testCases) expect(c.label).toContain(`${questions} questions`);
       expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain(`${questions} questions`);
       const cost = tc.invariants.find((i) => i.kind === "monthly_cost_below")!;
-      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
+      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(gbpMonth(cost.kind === "monthly_cost_below" ? cost.usd : NaN));
     }
   });
 });

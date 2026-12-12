@@ -83,7 +83,7 @@ describe("a design that passes (GH-72)", () => {
     render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} />);
     expect(screen.queryByRole("group", { name: "What to do next" })).toBeNull();
     const costLine = screen.getByText(/^Estimated cloud bill for this design:/);
-    expect(costLine.textContent).toMatch(/Estimated cloud bill for this design: (£[\d,]+\.\d\d|[\d.]+p) a month/);
+    expect(costLine.textContent).toMatch(/Estimated cloud bill for this design: (£[\d,]+(\.\d\d)?|[\d.]+p) a month/);
     expect(costLine.textContent).toContain(COST_NOTE);
     expect(COST_NOTE).toContain("not what this site costs");
     const summary = screen.getByText("Show the spread");

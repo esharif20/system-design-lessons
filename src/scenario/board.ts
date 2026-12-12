@@ -79,7 +79,7 @@ const F = {
   replicas: { key: "replicas", label: "Replicas", min: 1, max: 16, step: 1 },
   shards: { key: "shards", label: "Shards", min: 1, max: 64, step: 1 },
   partitions: { key: "partitions", label: "Partitions", min: 1, max: 64, step: 1 },
-  consumers: { key: "consumers", label: "Consumers", min: 1, max: 64, step: 1 },
+  consumers: { key: "consumers", label: "Consumers", min: 1, max: 256, step: 1 },
   inputTokens: { key: "inputTokens", label: "Input tokens", min: 1, max: 100_000, step: 50 },
   outputTokens: { key: "outputTokens", label: "Output tokens", min: 1, max: 20_000, step: 10 },
   storedGb: { key: "storedGb", label: "Data stored", min: 0, max: 1_000_000, step: 10, unit: "GB" },

@@ -8,6 +8,7 @@ import { variantCount, variantId } from "@/src/scenario/variants/core";
 import { loadScenario } from "./index";
 import { listSlices, parseSliceId, sliceId } from "./slices";
 import { applyPatch } from "@/src/slices/patch";
+import { editableFields } from "@/src/scenario/board";
 
 vi.mock("server-only", () => ({}));
 const { loadHidden } = await import("./hidden");
@@ -67,6 +68,20 @@ describe.each(slices.map((s) => [s.id, s] as const))("%s", (base, authored) => {
 
   const count = variantCount(VARIANTS[`${base}.mid`]);
   it("has at least three seeded variants", () => expect(count).toBeGreaterThanOrEqual(3));
+
+  it("uses only settings a learner can pick on the board, at every size", () => {
+    const beyond = Array.from({ length: count }, (_, i) => loadScenario(variantId(sliceId(product, slice, "mid"), i + 1))).flatMap((s) =>
+      s.referenceSolutions.flatMap((r) =>
+        r.graph.nodes.flatMap((n) =>
+          editableFields(n).flatMap((f) => {
+            const v = n.params[f.key as keyof typeof n.params];
+            return v !== undefined && (v < f.min || v > f.max) ? [`${s.id} ${r.id}: ${n.label} ${f.label} ${v}, board ${f.min} to ${f.max}`] : [];
+          }),
+        ),
+      ),
+    );
+    expect(beyond).toEqual([]);
+  });
 
   const runs = LEVELS.flatMap((level) => Array.from({ length: count }, (_, i) => [level, i + 1] as const));
   it.each(runs)("at %s, seed %i: the reference passes and the tempting design fails", (level, seed) => {

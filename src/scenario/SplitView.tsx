@@ -3,7 +3,7 @@
 // scenario reveal and the practice problems share it.
 import { useMemo, useState, type ReactNode } from "react";
 import type { PublicReference } from "@/src/content/public";
-import { formatGbp } from "@/src/contracts/money";
+import { gbpMonth, inPounds } from "@/src/contracts/money";
 import type { CompareResult, DesignGraph, SimResult } from "@/src/contracts";
 import { extraLines, missingLines, settingLines, structuralDiff } from "./compare";
 import { columns, CELL } from "@/src/whiteboard/layout";
@@ -39,7 +39,7 @@ function failure(r: SimResult): string | null {
   if (errors) return `${ratePct(errors.actual)} errors`;
   const dead = deadOp(r);
   if (dead) return `100% errors on ${opOf(dead)}`;
-  return r.invariants.filter((i) => !i.pass).map((i) => i.label.replaceAll("_", " ")).join("; ") || null;
+  return r.invariants.filter((i) => !i.pass).map((i) => inPounds(i.label).replaceAll("_", " ")).join("; ") || null;
 }
 
 type Show = "reference" | "mine" | "both";
@@ -92,7 +92,7 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
   const rows: [string, (r: SimResult) => string][] = [
     [`p99 (${opOf(key)})`, (r) => (served(r) ? ms(p99At(r, key)) : "n/a")],
     ...(errors ? [[`Errors (${opOf(errorKey)})`, (r: SimResult) => ratePct(errorsAt(r, errorKey))] as [string, (r: SimResult) => string]] : []),
-    ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => formatGbp(costOf(r))] as [string, (r: SimResult) => string]] : []),
+    ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => gbpMonth(costOf(r))] as [string, (r: SimResult) => string]] : []),
   ];
 
   const tabs = TABS.map(([id, text]) => (

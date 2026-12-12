@@ -2,8 +2,9 @@
 // GH-97 "What about B?": the interviewer offers the other side of a choice; the learner predicts,
 // then B is applied to their own board and both run on the same seeds, followed by a sweep to the
 // flip point. The choice goes into the ledger. Practice only: nothing here grades or records.
+import { gbpMonth } from "@/src/contracts/money";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatGbp, type DesignGraph, type Level, type Pair, type SimResult, type TestCase } from "@/src/contracts";
+import { type DesignGraph, type Level, type Pair, type SimResult, type TestCase } from "@/src/contracts";
 import { ms } from "@/src/scenario/runs";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { primary } from "@/src/ui/Button";
@@ -36,7 +37,7 @@ function SideCell({ s }: { s: Side }) {
   return (
     <td className="py-1.5 pe-3 align-top">
       <span className={`font-semibold ${s.met === s.total ? "text-good" : "text-bad"}`}>{s.met === s.total ? "Held" : `${s.met} of ${s.total}`}</span>
-      <span className="t-caption block num">p99 {ms(s.p99Ms)} · {formatGbp(s.costUsd)}/mo</span>
+      <span className="t-caption block num">p99 {ms(s.p99Ms)} · {gbpMonth(s.costUsd)}/mo</span>
     </td>
   );
 }
