@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { loadScenario } from "@/src/content";
+import { graphToElements } from "@/src/whiteboard/palette";
+import type { DesignGraph } from "@/src/contracts";
+import type { Box } from "./board";
+import { flows, placeLabels, shortLines } from "./arrowLabels";
+
+const best = loadScenario("slice.url-shortener.redirect-storm.mid").referenceSolutions.find((r) => r.id === "full-design")!.graph;
+const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe("what an arrow carries (GH-120)", () => {
+  it("follows operations down the design, and says which reads are misses", () => {
+    const by = new Map(flows(best).map((f) => [f.key, f]));
+    expect(shortLines(by.get("client>lb")!)).toEqual(["all"]);
+    expect(shortLines(by.get("lb>app")!)).toEqual(["redirect", "click event"]);
+    expect(by.get("app>db")!.ops).toEqual([{ name: "redirect", onMiss: true }]);
+    expect(shortLines(by.get("counter>clicks")!)).toEqual(["click event"]);
+  });
+  it("gives an unnamed edge only the operations that reach it, and joins edges on one line", () => {
+    const edge = (id: string, from: string, to: string, ops?: string[]) => ({ id, from, to, ops, protocol: "grpc" as const, fanout: 1, order: 0, async: false });
+    const node = (id: string) => ({ id, type: "app_server" as const, profile: "go", params: {} });
+    const g: DesignGraph = { version: 1, nodes: ["a", "b", "c", "d"].map(node), edges: [edge("1", "a", "b", ["write"]), edge("2", "b", "c"), edge("3", "a", "d", ["read"]), edge("4", "a", "d", ["write"])] };
+    expect(flows(g).map((f) => [f.key, shortLines(f)])).toEqual([["a>b", ["write"]], ["b>c", ["write"]], ["a>d", ["all"]]]);
+    expect(shortLines(flows({ ...g, edges: [edge("1", "a", "b")] }, ["redirect"])[0])).toEqual(["redirect"]);
+  });
+});
+
+it.each([0.3, 0.45, 0.6, 0.75, 0.83, 1])("labels cover no box and no other label at zoom %f", (zoom) => {
+  const els = graphToElements(best) as unknown as { id: string; type: string; x: number; y: number; width: number; height: number; customData: { sdm?: { id: string } } }[];
+  const boxes = els.filter((e) => e.id.startsWith("ring_")).map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }));
+  const lines = flows(best).map((f) => { const a = els.find((e) => e.id === `ar_${f.edgeIds[0]}`)!; return { key: f.key, text: shortLines(f), from: [a.x, a.y] as [number, number], to: [a.x + a.width, a.y + a.height] as [number, number] }; });
+  const spots = placeLabels(lines, boxes, zoom);
+  expect(spots).toHaveLength(lines.length);
+  const labels = spots.filter((s) => s.kind === "label");
+  for (const s of labels) {
+    for (const b of boxes) expect(meets(s, { x: b.x * zoom, y: b.y * zoom, w: b.w * zoom, h: b.h * zoom })).toBe(false);
+    for (const o of labels) if (o !== s) expect(meets(s, o)).toBe(false);
+  }
+  if (zoom >= 0.75) expect(labels).toHaveLength(lines.length);
+});

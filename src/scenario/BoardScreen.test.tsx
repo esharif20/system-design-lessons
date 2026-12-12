@@ -170,7 +170,7 @@ describe("signed in, not the owner", () => {
 
     rerender(<BoardScreen scenario={view} step="reveal" port={{ ...port, submitted: true }} />);
     expect(screen.getByText("AI review is open to the site owner only for now")).toBeTruthy();
-    await screen.findByText("Open side by side with your board");
+    await screen.findByText("Open the reference");
     expect(reveal).toHaveBeenCalledWith(scenario.id, undefined);
 
     rerender(<BoardScreen scenario={view} step="review" port={{ ...port, submitted: true }} />);

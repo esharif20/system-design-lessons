@@ -138,19 +138,20 @@ export function extraLines(mine: DesignGraph, ref: DesignGraph): string[] {
 
 const PAD = 10;
 
-// A dashed accent box around each marked component, as skeletons for the read-only board. The canvas
+// An outline around each marked component, as skeletons for the read-only board: blue for a part the
+// other design lacks, dashed for one only the review checks (GH-120), so a box can be both. The canvas
 // cannot read a CSS variable, so --accent is written out.
-export function markSkeletons(elements: readonly El[], ids: ReadonlySet<string>) {
+export function markSkeletons(elements: readonly El[], ids: ReadonlySet<string>, review: ReadonlySet<string> = new Set()) {
   const live = elements.filter((e) => !e.isDeleted && e.type !== "arrow");
   return live.flatMap((e) => {
     const sdm = e.customData?.sdm as { id?: string } | undefined;
     const id = sdm ? (sdm.id ?? e.id) : undefined;
-    if (id === undefined || !ids.has(id)) return [];
+    if (id === undefined || !(ids.has(id) || review.has(id))) return [];
     const group = e.groupIds?.[0];
     const box = boxOf(group ? live.filter((p) => p.groupIds?.[0] === group) : [e]);
     return [{
       id: `mark_${id}`, type: "rectangle" as const, x: box.x - PAD, y: box.y - PAD, width: box.w + 2 * PAD, height: box.h + 2 * PAD,
-      strokeColor: "#004add", strokeWidth: 3, strokeStyle: "dashed" as const, backgroundColor: "transparent", roughness: 0,
+      strokeColor: ids.has(id) ? "#004add" : "#5b6472", strokeWidth: 3, strokeStyle: review.has(id) ? "dashed" as const : "solid" as const, backgroundColor: "transparent", roughness: 0,
     }];
   });
 }

@@ -21,7 +21,7 @@ export function RevealCards({ refs, onOpen }: { refs: Ref[]; onOpen: (id: string
               <span className="mt-1 block font-medium">
                 {reduced ? r.title : <DecryptedText text={r.title} animateOn="view" speed={40} />}
               </span>
-              <span className="mt-1 block text-sm text-neutral-600">Open side by side with your board</span>
+              <span className="mt-1 block text-sm text-neutral-600">Open the reference</span>
             </button>
           </li>
         ))}

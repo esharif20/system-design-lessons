@@ -84,7 +84,9 @@ it("boxes each marked component's whole group", () => {
     { id: "p", type: "ellipse", x: 0, y: 10, width: 30, height: 30, groupIds: ["g"], customData: { sdmPart: { of: "db" } } },
     { id: "o", type: "rectangle", x: 500, y: 0, width: 10, height: 10, groupIds: ["h"], customData: { sdm: { id: "other", type: "cache" } } },
   ];
-  expect(markSkeletons(els, new Set(["db"]))).toMatchObject([{ id: "mark_db", x: -10, y: 0, width: 130, height: 80, strokeStyle: "dashed" }]);
+  expect(markSkeletons(els, new Set(["db"]))).toMatchObject([{ id: "mark_db", x: -10, y: 0, width: 130, height: 80, strokeStyle: "solid", strokeColor: "#004add" }]);
+  expect(markSkeletons(els, new Set(["db"]), new Set(["db"]))).toMatchObject([{ strokeStyle: "dashed", strokeColor: "#004add" }]);
+  expect(markSkeletons(els, new Set(), new Set(["db"]))).toMatchObject([{ strokeStyle: "dashed", strokeColor: "#5b6472" }]);
   expect(markSkeletons(els, new Set())).toEqual([]);
 });
 
