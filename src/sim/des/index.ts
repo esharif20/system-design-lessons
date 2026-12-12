@@ -12,6 +12,7 @@ import { failureTargets } from "../failures";
 import { buildModel, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
+import { fullLengthLag, type LagSample } from "./lag";
 import { buildTimeline, nextScheduled, pickScheduled, windowFor } from "./schedule";
 import { newSpan, newTracer, type RequestTrace, type Span } from "./trace";
 
@@ -25,7 +26,8 @@ export type { Hop, RequestTrace } from "./trace";
 type Done = (ok: boolean, missed: boolean, down: boolean, ms: number) => void;
 type Job = { svc: number; done: Action };
 type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
-type Msg = { t0: number; op: Op; depth: number; tries: number };
+// `began`: when its first try started; until then it stood in the queue's own line.
+type Msg = { t0: number; op: Op; depth: number; tries: number; began?: number };
 // `span`: set only on a request being traced (opts.trace); each call then gets its own copy of the op.
 type Op = { name: string; kind: "read" | "write"; share: number; index: number; span?: Span; req?: Req; attempt?: Attempt };
 // One try at a queued message: whether a box it called, at any depth, was down.
@@ -55,7 +57,8 @@ type NodeState = {
 };
 
 // How long a message waits before its next try: doubling from 100 ms to at most 5 s, as a visibility
-// timeout or a consumer's backoff does. On the test case's clock, so it shrinks with a shortened run.
+// timeout or a consumer's backoff does. On the test case's clock, so it shrinks with a shortened run; the
+// lag it adds is put back on that clock when it is reported (lag.ts).
 const RETRY = { firstMs: 100, maxMs: 5000 };
 
 // A limiter's bucket holds a tenth of a second of its rate (at least 5 tokens): short clumps of
@@ -271,7 +274,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     }
   };
 
-  const lags: number[] = [];
+  const lagSamples: LagSample[] = [];
   const consume = (s: NodeState) => {
     while (s.free > 0 && s.bh < s.backlog.length) {
       const m = s.backlog[s.bh]!;
@@ -281,6 +284,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         s.bh = 0;
       }
       s.free--;
+      const tried = now;
+      const began = m.began ?? now;
       // The consumer stays blocked for the whole downstream call (waits included), so lag grows
       // behind a saturated station; its busy time is the wait-free service (`ms`).
       let inLoop = true; // a call that fails at once answers before this loop moves on, which then takes the next
@@ -291,18 +296,16 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           // later; its lag runs from when it first arrived.
           const wait = Math.min(RETRY.maxMs, RETRY.firstMs * 2 ** m.tries) * f;
           heap.push(now + wait, () => {
-            s.backlog.push({ ...m, tries: m.tries + 1 });
+            s.backlog.push({ ...m, tries: m.tries + 1, began });
             consume(s);
           });
           s.free++;
           if (!inLoop) consume(s);
           return;
         }
-        if (inWindow(m.t0)) {
-          lags.push(now - m.t0);
-          s.consumerWork += ms;
-        }
-        if (ser) ser.lag(nodeIndex.get(s.n.id)!, m.t0, now - m.t0, ms / s.n.consumers);
+        if (inWindow(m.t0)) s.consumerWork += ms;
+        lagSamples.push({ t0: m.t0, ms: now - m.t0, retryMs: tried - began, waits: [{ line: s.n.id, ms: began - m.t0 }, { line: `${s.n.id}/${m.op.name}`, ms: Math.max(0, now - tried - ms) }] });
+        ser?.drain(nodeIndex.get(s.n.id)!, m.t0, ms / s.n.consumers);
         s.free++;
         consume(s);
       });
@@ -353,7 +356,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   };
   const send = (e: ResolvedEdge, op: Op, depth: number) => {
     const sent = now;
-    callEdge(e, op, depth, (ok) => {
+    callEdge(e, op, depth, (ok, _missed, _down, ms) => {
       if (!ok) {
         if (!op.req || op.req.lost) return;
         op.req.lost = true;
@@ -361,8 +364,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         return;
       }
       if (!isHandoff(model, e)) return;
-      if (inWindow(sent)) lags.push(now - sent);
-      ser?.late(sent, now - sent);
+      lagSamples.push({ t0: sent, ms: now - sent, retryMs: 0, waits: [{ line: `${e.id}/${op.name}`, ms: Math.max(0, now - sent - ms) }] });
     });
   };
   // `cb`'s `ms`: the groups' wait-free time, each group its slowest synchronous call (see Done).
@@ -532,7 +534,9 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   let queueLagMs: SimResult["queueLagMs"];
   const putsOff = sendsAsync || graph.nodes.some((n) => n.type === "queue");
   if (putsOff) {
-    const xs = Float64Array.from(lags).sort();
+    const lags = fullLengthLag(lagSamples, f, durationMs);
+    lagSamples.forEach((x, i) => ser?.late(x.t0, lags[i]));
+    const xs = Float64Array.from(lags.filter((_, i) => inWindow(lagSamples[i].t0))).sort();
     queueLagMs = { p50Ms: round(quantileSorted(xs, 0.5)), p99Ms: round(quantileSorted(xs, 0.99)) };
   }
 
@@ -586,10 +590,7 @@ function newTally(durationS: number, f: number, durationMs: number, nOps: number
     work: (node: number, cls: number, t: number, ms: number) => (busy[(node * nW + at(t)) * K + cls] += ms),
     lose: (t0: number, op: number) => lost[at(t0)][op]++,
     late: (t0: number, ms: number) => lags[at(t0)].push(ms),
-    lag: (node: number, t0: number, ms: number, work: number) => {
-      lags[at(t0)].push(ms);
-      busy[(node * nW + at(t0)) * K + K - 1] += work;
-    },
+    drain: (node: number, t0: number, work: number) => (busy[(node * nW + at(t0)) * K + K - 1] += work),
     out: (opNames: string[], nodeIds: (readonly [string, number])[], hasLag: boolean): Series => ({
       windowS,
       windows: arrivals.map((n, w) => {

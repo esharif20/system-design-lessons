@@ -6,6 +6,7 @@ import { loadScenario } from "@/src/content";
 import { loadHidden } from "@/src/content/hidden";
 import { VARIANTS } from "@/src/scenario/variants";
 import { variantCount } from "@/src/scenario/variants/core";
+import { monteCarlo } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { opRate } from "@/src/slices/patch";
 import { BREAK, breakingPoint } from "@/src/slices/sweep";
@@ -28,7 +29,8 @@ const PROBLEMS: Problem[] = [
     reference: "full-design",
     breaks: "app can't keep up: work arrives faster than it finishes",
     // The cache answers the map, but every read still passes through the service.
-    fix: (g) => set(g, "app", { instances: 28 }),
+    // Sized for the second wave: at twice the rush, 28 servers are 183% busy with the largest crowd.
+    fix: (g) => set(g, "app", { instances: 56 }),
     wrong: [
       { why: "a bigger cache", fix: (g) => set(g, "cache", { instances: 4 }), verdict: { broke: "shifted", check: { busy: { nodeId: "app" } } } },
     ],
@@ -37,10 +39,10 @@ const PROBLEMS: Problem[] = [
     id: "slice.ride-hailing.stadium-requests",
     reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
-    // More requests taken off the queue at once, and a larger primary to claim the drivers.
-    fix: (g) => set(set(g, "queue", { consumers: 64 }), "db", { concurrency: 16 }),
+    // A larger primary to claim the drivers.
+    fix: (g) => set(g, "db", { concurrency: 32 }),
     wrong: [
-      { why: "more consumers in front of a full database", fix: (g) => set(g, "queue", { consumers: 64 }), verdict: { broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } } },
+      { why: "more consumers in front of a full database", fix: (g) => set(g, "queue", { consumers: (g.nodes.find((n) => n.id === "queue")!.params as { consumers: number }).consumers + 16 }), verdict: { broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } } },
       { why: "a limit that turns the crowd away", fix: (g) => set(g, "limit", { rps: 6000 }), verdict: { broke: "original" } },
     ],
   },
@@ -100,6 +102,13 @@ it("ride hailing's shift says the factor it uses, on every variant and level", (
     expect(shift!.id).toBe(`requests-x${shift!.factor}`);
   }
 });
+
+// The short runs Monte Carlo makes once hid a backlog that took more than a minute to clear.
+it.each(Array.from({ length: 9 }, (_, i) => i + 1))("ride-hailing's full design holds in most draws of the numbers (variant %i)", (v) => {
+  const s = loadScenario(`slice.ride-hailing.stadium-requests.mid${v > 1 ? `@${v}` : ""}`);
+  const graph = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  for (const tc of s.testCases) expect(monteCarlo(graph, tc, { runs: 20, maxRequests: 4000 }).invariants.filter((i) => !i.pass), tc.label).toEqual([]);
+}, 60_000);
 
 // Play position has its bars here; its shift is lane b's (shifts.b.test.ts).
 it.each([...PROBLEMS.map((p) => p.id), "slice.video-streaming.play-position"])("has a bar of its own at every level for every check: %s", (id) => {

@@ -73,7 +73,11 @@ describe("the URL shortener's shift", () => {
   it.each(["", "@2", "@3"])("is not held by a queue that never drains (variant %s)", async (v) => {
     const x = loadScenario(ID + v);
     const g = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
-    expect(await markFix(g, queued(g), x.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted", check: { label: "b_queue can't keep up: work arrives faster than it finishes" } });
+    // One consumer is over 100% busy before the load even shifts, so the problem's own lag check says no.
+    expect(await markFix(g, queued(g), x.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, check: { label: "Queue lag p99 under 2000 ms" } });
+    // Where no check looks at lag, the queue still has to keep up.
+    const unlagged = x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
+    expect(await markFix(g, queued(g), unlagged, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted", check: { label: "Queues keep up with what arrives" } });
     // Consumers to spare only move the wait to the full database behind them.
     const wide = set(queued(g), "b_queue", { partitions: 2, consumers: 500 });
     expect(await markFix(g, wide, x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })), shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
