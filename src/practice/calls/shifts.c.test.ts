@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { loadHidden } from "@/src/content/hidden";
+import { VARIANTS } from "@/src/scenario/variants";
+import { variantCount } from "@/src/scenario/variants/core";
 import { simulate } from "@/src/sim/des";
 import { opRate } from "@/src/slices/patch";
 import { BREAK, breakingPoint } from "@/src/slices/sweep";
@@ -50,13 +52,16 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
     return { cases: s.testCases, shift: s.shift!, graph: s.referenceSolutions.find((r) => r.id === reference)!.graph };
   };
 
+  // A learner can be given any variant, not only the first three.
+  const every = Array.from({ length: variantCount(VARIANTS[`${id}.mid`]) }, (_, i) => (i ? `@${i + 1}` : ""));
+
   it("moves one operation and leaves the others alone", () => {
     const { cases, shift } = load("");
     const [now] = shiftCases(cases, shift);
     for (const o of cases[0].load.operations) expect(opRate(now, o.name)).toBeCloseTo(opRate(cases[0], o.name) * (o.name === shift.op ? shift.factor : 1));
   });
 
-  it.each(["", "@2", "@3"])("breaks the reference, and the reference fix holds (variant %s)", async (v) => {
+  it.each(every)("breaks the reference, and the reference fix holds (variant %s)", async (v) => {
     const { cases, shift, graph } = load(v);
     expect(await markFix(graph, graph, cases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted", check: { label: breaks } });
     for (const seed of [1, 2, 3]) {
@@ -67,13 +72,13 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
   }, 60_000);
 
   it.each(wrong)("is not held by $why", async ({ fix: tried, verdict }) => {
-    for (const v of ["", "@2", "@3"]) {
+    for (const v of every) {
       const { cases, shift, graph } = load(v);
       expect(await markFix(graph, tried(graph), cases, shift, run, name)).toMatchObject({ ok: false, ...verdict });
     }
   }, 60_000);
 
-  it.each(["", "@2", "@3"])("has one breaking point, whatever the seed (variant %s)", async (v) => {
+  it.each(every)("has one breaking point, whatever the seed (variant %s)", async (v) => {
     const { cases, graph } = load(v);
     const at: number[] = [];
     for (const seed of [1, 2, 3]) {
@@ -84,6 +89,15 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
     expect(Math.min(...at)).toBeGreaterThan(BREAK.from);
     expect(Math.max(...at) - Math.min(...at)).toBeLessThanOrEqual(BREAK.step + 1e-9);
   }, 60_000);
+});
+
+it("ride hailing's shift says the factor it uses, on every variant and level", () => {
+  const SAYS: Record<number, RegExp> = { 3.5: /^Three and a half times as many/, 3: /^Three times as many/, 2.5: /^Two and a half times as many/, 2: /^Twice as many/ };
+  for (const level of ["mid", "senior", "staff"]) for (let v = 1; v <= 9; v++) {
+    const { shift } = loadScenario(`slice.ride-hailing.stadium-requests.${level}${v > 1 ? `@${v}` : ""}`);
+    expect(shift!.label).toMatch(SAYS[shift!.factor]);
+    expect(shift!.id).toBe(`requests-x${shift!.factor}`);
+  }
 });
 
 // Play position has its bars here; its shift is lane b's (shifts.b.test.ts).
