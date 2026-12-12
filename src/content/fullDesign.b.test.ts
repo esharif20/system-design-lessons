@@ -159,6 +159,14 @@ describe("honest alternatives", () => {
     expect(cost(replicas)).toBeGreaterThan(1.1 * cost(full.graph));
     expect(full.whyMd).toMatch(/replicas/);
   }, 120_000);
+  it("player profiles keeps every login while the streak store is down, but cannot show a streak, and says so", () => {
+    const s = loadScenario("slice.player-profiles.launch-night.mid");
+    const full = s.referenceSolutions.find((r) => r.id === "full-design")!;
+    const r = simulate(withWork(full.graph, { work: s.work, cases: s.testCases }), s.testCases.find((t) => t.id === "streak-store-down")!, { maxRequests: 50_000 });
+    expect(r.ops.login_event.errorRate).toBe(0);
+    expect(r.ops.streak.errorRate).toBeGreaterThan(0.2);
+    expect(full.whyMd).toMatch(/cannot show anyone their streak/);
+  });
   it.each(SIZES)("the message store holds on Cassandra, which shards inside itself (size %i)", (v) => {
     const s = loadScenario(variantId("slice.consistent-hashing.write-wall.mid", v));
     const full = s.referenceSolutions.find((r) => r.id === "full-design")!;

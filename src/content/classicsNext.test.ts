@@ -3,7 +3,7 @@
 // grading). At each size the reference passes, the tempting design fails, and the previous rung's
 // fix fails however far it is turned up. The gate's numbers held at 200,000 requests only for
 // the queue designs (a short run never builds a backlog), so these cells run steady load that
-// outpaces the one database from the first second, and bound the queue's lag at 250 ms.
+// outpaces the one database from the first second, and bound the queue's lag.
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
@@ -34,7 +34,7 @@ const CLASSICS = [
     ],
   },
   {
-    product: "metrics-monitoring", slice: "flush-burst", lesson: "ingest_p99", reference: "write-store", tempting: "postgres", previous: "queued",
+    product: "metrics-monitoring", slice: "flush-burst", lesson: "ingest_p99", reference: "full-design", tempting: "postgres", previous: "queued",
     fixes: (g: Graphs) => [
       ...trimmed(g.postgres, [4, 6, 9]).flatMap((x) => range(2, 12).map((shards) => tune(x, "db", { shards }))),
       ...trimmed(g.queued, [4, 6, 9]).flatMap((x) => [[8, 1], [16, 4], [32, 8], [64, 16]].map(([consumers, instances]) => tune(tune(x, "q", { consumers, partitions: 16 }), "wk", { instances }))),
@@ -54,7 +54,7 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
       expect(failed(graphs[tempting], tc, budget), `tempting, ${budget}`).toContain(lesson);
     }
     for (const g of fixes(graphs)) {
-      for (const budget of [4000, 5000]) expect(failed(g, tc, budget), `${JSON.stringify(g.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
+      for (const budget of [4000, 5000]) expect(s.testCases.flatMap((c) => failed(g, c, budget)), `${JSON.stringify(g.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
     }
     expect(failed(graphs[previous], tc, 50_000)).not.toEqual([]);
   }, 300_000);

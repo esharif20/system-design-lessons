@@ -5,6 +5,8 @@
     "Cell: a tenth of the peak = 20,000 IDs a second.",
     "One Postgres primary commits about 4,000 a second (2 ms a commit, 8 at a time), so one sequence is five times short and needs at least 5 shards, 6 with room.",
     "41 bits of milliseconds = 2^41 ms, about 69.7 years. 10 bits of server number = 1,024 servers. 12 bits of counter = 4,096 IDs a millisecond on each server.",
+    "Renewals: 4 order servers in the cell, one every 2 seconds each, is 2 a second. They are 2 of 20,002 requests, so losing them for 20 of the 50 measured seconds is 0.004% of all requests.",
+    "The outage: a design that asks a database for every ID loses 20 of 50 seconds, 40% of its IDs, whatever its size.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -33,6 +35,14 @@
       "assume": "Assume 20 ms at p99 for an ID."
     },
     {
+      "id": "f_outage",
+      "topic": "whether orders may stop when a database is down",
+      "answer": "No. A database can be down for 20 seconds, and fewer than 1 order in 100 may fail over that minute.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume orders must carry on through a 20 second database outage."
+    },
+    {
       "id": "f_sorted",
       "topic": "whether IDs must sort by time",
       "answer": "Yes, roughly. Orders are listed newest first by ID, and the ID column is 64 bits.",
@@ -42,11 +52,11 @@
     },
     {
       "id": "f_servers",
-      "topic": "how many order servers there are",
-      "answer": "Up to a few hundred across all cells, each started with its own number.",
+      "topic": "how many order servers there are, and what sets them apart",
+      "answer": "Up to a few hundred across all cells. They come and go with the load, and nothing numbers them yet.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume fewer than 1,024 servers."
+      "assume": "Assume fewer than 1,024 servers, and that you must number them."
     },
     {
       "id": "f_gaps",
@@ -60,16 +70,17 @@
       "id": "f_clock",
       "topic": "whether server clocks agree",
       "answer": "Within a few milliseconds, kept in step by NTP. Now and then one is stepped back.",
-      "matters": false,
-      "tag": "constraint"
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume clocks agree within a few milliseconds, and that one can step back."
     },
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,000 a month.",
+      "answer": "The cell you run must cost under $1,500 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,000 a month for the cell."
+      "assume": "Assume a budget of $1,500 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -88,13 +99,25 @@
     {
       "id": "r_local",
       "check": "Each order server makes IDs itself, with no call on the path.",
-      "guide": "Time, server number and a counter, packed into 64 bits.",
+      "guide": "Time, server number and a counter, packed into 64 bits. Blocks of IDs handed to each server also take the call off the path, but they do not sort by time.",
       "component": "app_server",
       "signal": "working_design",
       "bars": {
         "mid": "Each order server makes its own IDs, with no call to another box.",
         "senior": "Each order server makes its own IDs, and you say why two can never match: the time, the server's own number and a counter are all in the ID.",
         "staff": "Each order server makes its own IDs, and you say what has to be looked after instead: handing out server numbers so that no two live servers ever hold the same one."
+      }
+    },
+    {
+      "id": "r_lease",
+      "check": "Says how a server gets a number nobody else holds, and keeps it.",
+      "guide": "A number service or a coordinator such as ZooKeeper or etcd. The hold is renewed, runs out some time after the server goes quiet, and is called on at start-up and in the background, never for an ID.",
+      "component": "database",
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Each order server gets its own number from one shared place when it starts.",
+        "senior": "Each order server gets its own number from one shared place when it starts and keeps renewing it, and you say when a dead server's number may be given to another.",
+        "staff": "Each order server gets its own number from one shared place and keeps renewing it, and you say how long a server may go on making IDs when it cannot renew, and why that is shorter than the wait before its number is handed on."
       }
     },
     {
@@ -111,7 +134,7 @@
     {
       "id": "r_b",
       "check": "Names the database sequence, sharded or not, as the other way and says why it was not chosen.",
-      "guide": "One primary commits about 4,000 a second; the cell needs 20,000, so 6 shards, over the budget.",
+      "guide": "One primary commits about 4,000 a second; the cell needs 20,000, so 6 shards, over the budget. Every order also waits on it, so an outage stops the sale.",
       "signal": "compares_options",
       "bars": {
         "mid": "A database sequence is named as another way to get IDs.",
@@ -169,8 +192,8 @@
         "kind": "has_node",
         "nodeType": "database"
       },
-      "question": "Every ID is a call to your database. How many can it hand out a second?",
-      "good": "A commit each, about 4,000 on one primary; the cell needs 20,000.",
+      "question": "Your design has a database. Which of your two operations reach it, and how many writes can it take a second?",
+      "good": "Only the renewals, a few a second. If IDs reach it too: a commit each, about 4,000 on one primary, and the cell needs 20,000.",
       "level": "mid",
       "rung": "L1"
     },
@@ -183,6 +206,16 @@
       },
       "question": "An ID took {p99} ms at p99 in {case}, against a 20 ms target. What is it waiting for?",
       "good": "Names the saturated box and its queue.",
+      "level": "mid",
+      "rung": "L2"
+    },
+    {
+      "id": "fu_outage",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Whatever hands out your server numbers is down for 20 seconds. What happens to orders?",
+      "good": "Nothing for a server that already holds a number, as its hold lasts longer than that. A server that starts in those seconds has to wait.",
       "level": "mid",
       "rung": "L2"
     },
@@ -218,12 +251,22 @@
       "rung": "L4"
     },
     {
+      "id": "fu_restart",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A server restarts and its clock is now behind where it was. What stops it making an ID it has already used?",
+      "good": "It reads the last time it saved and waits until its clock is past it, allowing for the time since the last save.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
       "id": "fu_number",
       "trigger": {
         "kind": "always"
       },
-      "question": "A server dies and a new one starts. How does it get a server number nobody else holds?",
-      "good": "Leases from a coordinator such as ZooKeeper or etcd, or a table, at start-up only; never on the ID path.",
+      "question": "A server dies and a new one starts. How does it get a server number nobody else holds, and how soon may it take the dead one's?",
+      "good": "Leases from a number service or a coordinator such as ZooKeeper or etcd, only after the old hold has run out; never on the ID path.",
       "level": "staff",
       "rung": "L5"
     }

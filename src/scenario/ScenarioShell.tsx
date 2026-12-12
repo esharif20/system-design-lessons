@@ -23,7 +23,7 @@ const STEP_HINT: Record<Step, string> = {
   draw: "Build the design on the board.",
   run: "Test it against the load.",
   reason: "Say why you chose it, then submit.",
-  reveal: "Compare with three reference designs.",
+  reveal: "Compare with the reference designs.",
   review: "Talk it through with the reviewer and see your grade.",
 };
 import type { ScenarioView } from "./view";

@@ -69,25 +69,34 @@ export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => wor
   },
 });
 
-// Metrics. The flush is twice the usual rate; Cassandra nodes write 32,000 a second each.
-type FlushSize = Size & { base: number; nodes: number };
+// Metrics. The flush is twice the usual rate; Cassandra nodes write 32,000 a second each. The queue and
+// its writers grow with the flush; dashboards, alert checks and roll-ups stay as they are.
+type FlushSize = Size & { base: number; nodes: number; partitions: number; writers: number };
 const FLUSH_SIZES: FlushSize[] = [
-  { rps: 40_000, base: 20_000, nodes: 2, usd: 1400 },
-  { rps: 46_000, base: 23_000, nodes: 2, usd: 1550 },
-  { rps: 52_000, base: 26_000, nodes: 2, usd: 1650 },
+  { rps: 40_000, base: 20_000, nodes: 2, partitions: 14, writers: 10, usd: 3900 },
+  { rps: 46_000, base: 23_000, nodes: 2, partitions: 16, writers: 12, usd: 4200 },
+  { rps: 52_000, base: 26_000, nodes: 2, partitions: 18, writers: 13, usd: 4500 },
 ];
 export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((s) => words(s.rps * 10)), {
   pub(s, k) {
     const [was, now] = [FLUSH_SIZES[0], FLUSH_SIZES[k.size]];
     resize(s, now, was, { id: "db", param: "shards", was: was.nodes, now: now.nodes });
+    s.referenceSolutions = s.referenceSolutions.map((r) => ({
+      ...r,
+      graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (n.id === "queue" ? { ...n, params: { ...n.params, partitions: now.partitions } } : n.id === "writer" ? { ...n, params: { ...n.params, instances: now.writers } } : n)) },
+    }));
     const sub = (t: string, a: string, b: string) => (t.includes(a) ? swap(t, a, b) : t);
     const say = (t: string) => sub(sub(t, `${words(was.rps)} points`, `${words(now.rps)} points`), `${words(was.base)} points`, `${words(now.base)} points`);
-    s.testCases = s.testCases.map((tc) => ({
-      ...tc,
-      label: say(tc.label),
-      load: { ...tc.load, rps: now.base },
-      schedule: tc.schedule!.map((g) => ({ ...g, rps: now.rps })),
-    }));
+    s.testCases = s.testCases.map((tc) => {
+      const rate = (o: { name: string; share: number }) => (o.name === "ingest" ? now.base : o.share * tc.load.rps);
+      const rps = tc.load.operations.reduce((t, o) => t + rate(o), 0);
+      return {
+        ...tc,
+        label: say(tc.label),
+        load: { ...tc.load, rps, operations: tc.load.operations.map((o) => ({ ...o, share: rate(o) / rps })) },
+        ...(tc.schedule && { schedule: tc.schedule.map((g) => ({ ...g, rps: now.rps })) }),
+      };
+    });
     s.simScale!.noteMd = say(s.simScale!.noteMd);
     return s;
   },

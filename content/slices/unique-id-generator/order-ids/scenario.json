@@ -12,8 +12,8 @@
   },
   "title": "Every order needs a number nobody else has",
   "timeLimitMin": 35,
-  "briefMd": "A flash sale is about to start and every order placed needs an ID. Two orders must never share one, even when they are made on different servers in the same millisecond. Design how the order servers get their IDs.",
-  "contextMd": "- The operation: **next_id**, which hands an order server a new ID.\n- The orders themselves are stored by a service that already exists; only the ID is yours.\n- Today every ID comes from one database sequence.",
+  "briefMd": "A flash sale is about to start and every order placed needs an ID. Two orders must never share one, even when they are made on different servers in the same millisecond, and even after a server has restarted. Design how the order servers get their IDs.",
+  "contextMd": "- The operations: **next_id**, which hands an order a new ID, and **renew_number**. If your servers hold anything that must be theirs alone, such as a number or a block of IDs, they send renew_number every couple of seconds to keep it and to save how far they have got.\n- The order servers send renew_number themselves. The run has every operation start at the client, so it comes in through the front door.\n- The orders are stored by a service that already exists; only the ID is yours.\n- Today every ID comes from one database sequence.",
   "palette": [
     "client",
     "load_balancer",
@@ -39,24 +39,96 @@
   "testCases": [
     {
       "id": "sale-start",
-      "label": "The sale opens: 20,000 requests a second in this cell",
+      "label": "The sale opens: 20,000 IDs a second in this cell",
       "load": {
-        "rps": 20000,
+        "rps": 20002,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "next_id",
-            "share": 1,
+            "share": 0.9999,
             "kind": "write",
             "servedBy": [
               "app_server",
+              "database"
+            ]
+          },
+          {
+            "name": "renew_number",
+            "share": 0.0001,
+            "kind": "write",
+            "servedBy": [
               "database"
             ]
           }
         ]
       },
       "failures": [],
+      "invariants": [
+        {
+          "id": "id_p99",
+          "kind": "p99_below",
+          "op": "next_id",
+          "ms": 20
+        },
+        {
+          "id": "number_p99",
+          "kind": "p99_below",
+          "op": "renew_number",
+          "ms": 500
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "shared-down",
+      "label": "Every database and cache the order servers call goes down for 20 seconds, at 20,000 IDs a second",
+      "load": {
+        "rps": 20002,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "next_id",
+            "share": 0.9999,
+            "kind": "write",
+            "servedBy": [
+              "app_server",
+              "database"
+            ]
+          },
+          {
+            "name": "renew_number",
+            "share": 0.0001,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        },
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
       "invariants": [
         {
           "id": "id_p99",
@@ -122,7 +194,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -131,7 +207,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           },
           {
             "id": "e_app_db",
@@ -140,12 +220,16 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Correct and simple: the database never hands out the same number twice. But every ID is a round trip and a commit on one primary, so it caps out at a few thousand a second and the sale queues behind it."
+      "whyMd": "Correct and simple: the database never hands out the same number twice. But every ID is a round trip and a commit on one primary, so it caps out at a few thousand a second and the sale queues behind it. When that database goes down, nobody can place an order at all."
     },
     {
       "id": "sharded-sequence",
@@ -197,7 +281,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -206,7 +294,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           },
           {
             "id": "e_app_db",
@@ -215,17 +307,21 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Each shard steps by two from a different start, so their numbers never meet. It doubles the ceiling, but this load needs six of them, and you pay for every one to count."
+      "whyMd": "Each shard steps by two from a different start, so their numbers never meet. It doubles the ceiling, and six of them would carry this load. But every order still waits on a database, so however many you add, twenty seconds without them is twenty seconds without orders."
     },
     {
       "id": "snowflake",
       "rank": 3,
-      "title": "Each server makes its own IDs",
+      "title": "Each server makes its own IDs, with a number it holds",
       "graph": {
         "version": 1,
         "nodes": [
@@ -253,6 +349,23 @@
               "serviceMs": 0.5
             },
             "label": "Order servers"
+          },
+          {
+            "id": "registrar",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Number service"
+          },
+          {
+            "id": "registry",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Server numbers"
           }
         ],
         "edges": [
@@ -263,7 +376,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -272,12 +389,40 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "next_id",
+              "renew_number"
+            ]
+          },
+          {
+            "id": "e_renew",
+            "from": "app",
+            "to": "registrar",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "renew_number"
+            ]
+          },
+          {
+            "id": "e_save",
+            "from": "registrar",
+            "to": "registry",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "renew_number"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "An ID is the time in milliseconds, then the server's own number, then a counter that resets each millisecond. No two servers share a number, so none of them has to ask anyone: an ID costs a few microseconds of CPU and the database drops out of the path."
+      "whyMd": "An ID is the time in milliseconds, then the server's own number, then a counter that resets each millisecond. No two live servers hold the same number, so none of them has to ask anyone: an ID costs a little CPU and no database is in the way. The numbers come from a small service that keeps them in a database. A server takes one when it starts, then renews it every couple of seconds and saves the last time it used. If that service is down for a while, every server keeps the number it has and the sale goes on. Handing each server a block of IDs at a time uses these same boxes and would pass too. Its IDs do not sort by time, though, and a block has to be large enough to outlast an outage."
     }
   ],
   "probes": [
@@ -300,13 +445,15 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 20,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the peak: 20,000 IDs a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run counts time, errors and money. It cannot see two IDs that match, or a clock that steps back, so the review asks about those."
   },
   "levels": {
     "mid": {
-      "scopeMd": "One use case, given: hand an order server a new ID that no other order has.",
+      "scopeMd": "Three use cases, given: hand out IDs that never repeat, keep them in time order, and stay safe through restarts and clock changes.",
       "useCases": [
-        "Get a new order ID"
+        "Give each order an ID no other order has, short enough for 64 bits",
+        "List orders by when they were made, from the ID alone",
+        "Keep IDs unique when a server restarts or its clock steps back"
       ],
       "rungs": [
         "L0",
@@ -315,15 +462,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say what each part of an ID is for.",
-      "costCapUsd": 1000
+      "passMd": "The run passes inside the budget, and you can say what each part of an ID is for and where a server's number comes from.",
+      "costCapUsd": 1500
     },
     "senior": {
-      "scopeMd": "Get a new order ID, and choose one more from sorting orders by time and keeping IDs short enough to read out. Say which you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: what makes an ID unique, what time order costs you, or what a restart can break.",
       "useCases": [
-        "Get a new order ID",
-        "Sort orders by when they were made",
-        "Keep IDs short enough to read out"
+        "Give each order an ID no other order has, short enough for 64 bits",
+        "List orders by when they were made, from the ID alone",
+        "Keep IDs unique when a server restarts or its clock steps back"
       ],
       "rungs": [
         "L0",
@@ -334,14 +481,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your scheme, what it costs, and why you chose yours.",
-      "costCapUsd": 1000
+      "costCapUsd": 1500
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build, and what you would do when a clock goes backwards.",
+      "scopeMd": "You lead. The same three use cases: say what you would not build, and what you would do when a clock goes backwards.",
       "useCases": [
-        "Get a new order ID",
-        "Sort orders by when they were made",
-        "Keep IDs short enough to read out"
+        "Give each order an ID no other order has, short enough for 64 bits",
+        "List orders by when they were made, from the ID alone",
+        "Keep IDs unique when a server restarts or its clock steps back"
       ],
       "rungs": [
         "L2",
@@ -351,7 +498,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how many servers and IDs a millisecond your bits allow, and how long the clock lasts.",
-      "costCapUsd": 1000
+      "costCapUsd": 1500
     }
   },
   "pairs": [
@@ -395,5 +542,17 @@
         "ms": 0.5
       }
     ]
-  }
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the order servers as one pool, so every check still passes with no balancer in front. The review asks how orders are shared out and what happens to them when a server dies."
+    },
+    {
+      "label": "Number service",
+      "type": "app_server",
+      "why": "The order servers could write to the number table themselves and every check would still pass. One small service keeps the rule for when a number may be handed on in one place, and keeps the order servers out of that database."
+    }
+  ]
 }
