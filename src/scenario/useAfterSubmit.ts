@@ -1,7 +1,7 @@
 "use client";
 import type { PublicReference } from "@/src/content/public";
 import { useEffect, useRef, useState } from "react";
-import type { CompareResult, DesignGraph, GradeResponse, SimResult } from "@/src/contracts";
+import { SIM_LIMITS, type CompareResult, type DesignGraph, type GradeResponse, type SimResult } from "@/src/contracts";
 import type { ScenarioApi } from "./api";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
@@ -38,9 +38,17 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         const tc = scenario.testCases[0];
         if (tc) {
           const so = { runs: 20, maxRequests: 4000 };
-          const mine = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: graphRef.current, testCase: tc, opts: so });
+          // The numbers are medians over runs with prices and speeds drawn from their ranges, which skew
+          // high, so a design that meets a check can miss it there. Whether it met its checks is read
+          // from the run the grade uses (src/review/codeGrade.ts).
+          const runOf = async (graph: DesignGraph): Promise<SimResult> => {
+            const judged = await sim.current!.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { seed: tc.seed, maxRequests: SIM_LIMITS.server.maxRequests } });
+            const spread = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts: so });
+            return { ...spread, invariants: judged.invariants };
+          };
+          const mine = await runOf(graphRef.current);
           const refResults: Record<string, SimResult> = {};
-          for (const r of references) refResults[r.id] = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph: r.graph, testCase: tc, opts: so });
+          for (const r of references) refResults[r.id] = await runOf(r.graph);
           const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
           set({ mine, refResults, compare });
         }

@@ -13,7 +13,7 @@
   "title": "Launch night",
   "timeLimitMin": 35,
   "briefMd": "A new game opens to millions of players at once. Each login fetches the player's own profile and their friends', with a picture for each, far faster than anything we have served before. Design how players register and edit a profile, how profiles and pictures are fetched, and how logins are counted, so that lookups stay fast.",
-  "contextMd": "- The operations: **lookup** a profile by player id, fetch a profile **picture**, **register** a new player, **update** a profile, and **login_event**, which tells us a player logged in, for their streak.\n- The profile service makes the login events itself. The run has every operation start at the game, so it sends them in through the front door.\n- Pictures are files and are already uploaded. Accounts and the analytics pipeline already exist.",
+  "contextMd": "- The operations: **lookup** a profile by player id, fetch a profile **picture**, **register** a new player, **update** a profile, **login_event**, which tells us a player logged in, and **streak**, which shows players how many days in a row they have logged in.\n- The profile service makes the login events itself. The run has every operation start at the game, so it sends them in through the front door.\n- Working out a streak from a login takes about 3 ms, so a worker does it, not the service a player is waiting on.\n- Pictures are files and are already uploaded. Accounts and the analytics pipeline already exist.",
   "palette": [
     "client",
     "cdn",
@@ -59,7 +59,7 @@
           },
           {
             "name": "picture",
-            "share": 0.15,
+            "share": 0.14,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -79,7 +79,19 @@
           {
             "name": "login_event",
             "share": 0.08,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": [
+              "worker"
+            ]
+          },
+          {
+            "name": "streak",
+            "share": 0.01,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           }
         ]
       },
@@ -116,6 +128,12 @@
           "ms": 15
         },
         {
+          "id": "streak_p99",
+          "kind": "p99_below",
+          "op": "streak",
+          "ms": 50
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
@@ -147,7 +165,7 @@
           },
           {
             "name": "picture",
-            "share": 0.15,
+            "share": 0.14,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -167,7 +185,19 @@
           {
             "name": "login_event",
             "share": 0.08,
-            "kind": "write"
+            "kind": "write",
+            "servedBy": [
+              "worker"
+            ]
+          },
+          {
+            "name": "streak",
+            "share": 0.01,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
           }
         ]
       },
@@ -211,6 +241,12 @@
           "kind": "p99_below",
           "op": "login_event",
           "ms": 15
+        },
+        {
+          "id": "streak_p99",
+          "kind": "p99_below",
+          "op": "streak",
+          "ms": 50
         },
         {
           "id": "errors",
@@ -274,6 +310,16 @@
             "label": "Profile service"
           },
           {
+            "id": "streaks",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 3
+            },
+            "label": "Streak counter"
+          },
+          {
             "id": "db",
             "type": "database",
             "profile": "postgres",
@@ -318,7 +364,8 @@
               "lookup",
               "register",
               "update",
-              "login_event"
+              "login_event",
+              "streak"
             ]
           },
           {
@@ -337,17 +384,47 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "lookup",
+              "register",
+              "update",
+              "streak"
+            ]
+          },
+          {
+            "id": "e_login",
+            "from": "app",
+            "to": "streaks",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_streak",
+            "from": "streaks",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "login_event"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Simple and correct, until launch night. One primary cannot answer every lookup and count every login as well, so lookups queue behind each other and time out. Read replicas would take the lookups, but every login still waits on the one database that writes."
+      "whyMd": "Simple and correct, until launch night. One primary cannot answer every lookup and store every streak as well, so lookups queue behind each other and time out. Read replicas would take the lookups, but every login still needs the one database that writes, and nothing holds the logins while it is down."
     },
     {
       "id": "count-inline",
       "rank": 2,
-      "title": "Keep the hot profiles close, count logins in the same database",
+      "title": "Keep the hot profiles close, count logins with no queue",
       "graph": {
         "version": 1,
         "nodes": [
@@ -398,6 +475,16 @@
             "label": "Hot profiles"
           },
           {
+            "id": "streaks",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 3
+            },
+            "label": "Streak counter"
+          },
+          {
             "id": "db",
             "type": "database",
             "profile": "postgres",
@@ -442,7 +529,8 @@
               "lookup",
               "register",
               "update",
-              "login_event"
+              "login_event",
+              "streak"
             ]
           },
           {
@@ -489,14 +577,49 @@
             "async": false,
             "ops": [
               "register",
-              "update",
+              "update"
+            ]
+          },
+          {
+            "id": "e_login",
+            "from": "app",
+            "to": "streaks",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
               "login_event"
+            ]
+          },
+          {
+            "id": "e_streak",
+            "from": "streaks",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_streak_read",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "streak"
             ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The cache takes nearly every lookup, which is right. But each login is still a write to the profiles database, and the login waits for it. When that database has a bad twenty seconds, the logins in them are lost and streaks are broken."
+      "whyMd": "The cache takes nearly every lookup, which is right. But each login is handed straight to a worker, and nothing holds it on the way. When the database has a bad twenty seconds, the logins in them are lost and streaks are broken."
     },
     {
       "id": "full-design",
@@ -633,7 +756,8 @@
               "lookup",
               "register",
               "update",
-              "login_event"
+              "login_event",
+              "streak"
             ]
           },
           {
@@ -647,7 +771,8 @@
             "ops": [
               "lookup",
               "update",
-              "login_event"
+              "login_event",
+              "streak"
             ]
           },
           {
@@ -746,11 +871,23 @@
             "ops": [
               "login_event"
             ]
+          },
+          {
+            "id": "e_streak_read",
+            "from": "app",
+            "to": "logins",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "streak"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door."
+      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. Read replicas could do it too, and the run would pass: it takes three or four of them, for about a fifth more money. The cache buys the same speed for less, and spares the database the work. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door."
     }
   ],
   "probes": [
@@ -772,7 +909,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Three in four look up a profile. The rest fetch pictures, report logins, register players and save edits. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Three in four look up a profile. The rest fetch pictures, report logins, read streaks, register players and save edits. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
@@ -780,7 +917,7 @@
       "useCases": [
         "Register with a display name nobody else has, and edit your profile",
         "Look up a profile and its picture",
-        "Count each login towards a streak"
+        "Count each login towards a streak, and show it"
       ],
       "rungs": [
         "L0",
@@ -797,7 +934,7 @@
       "useCases": [
         "Register with a display name nobody else has, and edit your profile",
         "Look up a profile and its picture",
-        "Count each login towards a streak"
+        "Count each login towards a streak, and show it"
       ],
       "rungs": [
         "L0",
@@ -815,7 +952,7 @@
       "useCases": [
         "Register with a display name nobody else has, and edit your profile",
         "Look up a profile and its picture",
-        "Count each login towards a streak"
+        "Count each login towards a streak, and show it"
       ],
       "rungs": [
         "L2",
@@ -875,6 +1012,11 @@
         "why": "Players see the same faces, but pictures are large, so only an edge has room for most of them",
         "cache": 0.3,
         "cdn": 0.95
+      },
+      "streak": {
+        "why": "Each player looks only at their own streak",
+        "cache": 0.05,
+        "cdn": 0
       }
     },
     "service": [
@@ -900,11 +1042,6 @@
       "label": "Registration service",
       "type": "app_server",
       "why": "The profile service could register players too and every check would still pass. The split lets you change the rules for names and sign-up, and release them, without touching the code every login runs through."
-    },
-    {
-      "label": "Streak counter",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run counts the logins whether or not this box is drawn. Drawing it makes plain who does the counting. The review asks how a login delivered twice is counted once."
     }
   ]
 }

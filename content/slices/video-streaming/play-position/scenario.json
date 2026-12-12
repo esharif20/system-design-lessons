@@ -13,7 +13,7 @@
   "title": "Play and resume at the evening peak",
   "timeLimitMin": 35,
   "briefMd": "Sunday, 21:00, our evening peak: about 20 million people are watching. Someone pauses a film on their phone and opens the TV, and the film should carry on where they stopped. Design how a new video is uploaded and made ready, how it plays without stopping, and how we save and serve the play position.",
-  "contextMd": "- The operations: **play** one ten-second piece of a video, **save_position**, sent by the player while a title plays, **resume**, read when a title starts, **upload** one ten-second piece of a new video, and **transcode**, the message that a piece has landed and must be made ready in every quality.\n- The upload service makes the transcode messages itself. The run has every operation start at the player, so it sends them in through the front door.\n- The phone sends each uploaded piece straight to the file store, with an address the upload service signs.\n- A position is a profile id, a title id, a time in seconds and when the player sent it.\n- Accounts, profiles and billing already exist.",
+  "contextMd": "- The operations: **play** one ten-second piece of a video, **save_position**, sent by the player while a title plays, **resume**, read when a title starts, and **upload** one ten-second piece of a new video.\n- An upload does two things. The phone sends the piece straight to the file store, with an address the upload service signs, and the upload service hands on a job to transcode it: to make the piece ready in every quality.\n- Transcoding is heavy work, about 0.4 s of a processor core for each piece. It needs a worker on the Go profile. A Node worker is enough to write positions.\n- A position is a profile id, a title id, a time in seconds and when the player sent it.\n- Accounts, profiles and billing already exist.",
   "palette": [
     "client",
     "cdn",
@@ -43,13 +43,13 @@
       "id": "evening-peak",
       "label": "Evening peak: 10,000 saves a second in this cell",
       "load": {
-        "rps": 20060,
+        "rps": 20050,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -58,7 +58,7 @@
           },
           {
             "name": "resume",
-            "share": 0.001994,
+            "share": 0.001995,
             "kind": "read",
             "servedBy": [
               "cache",
@@ -67,7 +67,7 @@
           },
           {
             "name": "play",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -79,15 +79,10 @@
             "share": 0.000499,
             "kind": "write",
             "servedBy": [
-              "object_store"
-            ]
-          },
-          {
-            "name": "transcode",
-            "share": 0.000499,
-            "kind": "write",
-            "servedBy": [
-              "object_store"
+              "worker"
+            ],
+            "profiles": [
+              "go"
             ]
           }
         ]
@@ -135,13 +130,13 @@
       "id": "nine-pm",
       "label": "21:00 in one minute: saves climb to the peak, and starts jump tenfold when a new episode drops",
       "load": {
-        "rps": 20060,
+        "rps": 20050,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -150,7 +145,7 @@
           },
           {
             "name": "resume",
-            "share": 0.001994,
+            "share": 0.001995,
             "kind": "read",
             "servedBy": [
               "cache",
@@ -159,7 +154,7 @@
           },
           {
             "name": "play",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -171,15 +166,10 @@
             "share": 0.000499,
             "kind": "write",
             "servedBy": [
-              "object_store"
-            ]
-          },
-          {
-            "name": "transcode",
-            "share": 0.000499,
-            "kind": "write",
-            "servedBy": [
-              "object_store"
+              "worker"
+            ],
+            "profiles": [
+              "go"
             ]
           }
         ]
@@ -254,13 +244,13 @@
       "id": "store-down",
       "label": "The position store goes down for 20 seconds at the peak",
       "load": {
-        "rps": 20060,
+        "rps": 20050,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -269,7 +259,7 @@
           },
           {
             "name": "resume",
-            "share": 0.001994,
+            "share": 0.001995,
             "kind": "read",
             "servedBy": [
               "cache",
@@ -278,7 +268,7 @@
           },
           {
             "name": "play",
-            "share": 0.498504,
+            "share": 0.498753,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -290,15 +280,10 @@
             "share": 0.000499,
             "kind": "write",
             "servedBy": [
-              "object_store"
-            ]
-          },
-          {
-            "name": "transcode",
-            "share": 0.000499,
-            "kind": "write",
-            "servedBy": [
-              "object_store"
+              "worker"
+            ],
+            "profiles": [
+              "go"
             ]
           }
         ]
@@ -355,13 +340,13 @@
       "id": "upload-rush",
       "label": "03:00: a studio sends a whole season, and the transcoders go down for 20 seconds",
       "load": {
-        "rps": 261,
+        "rps": 40,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.383141,
+            "share": 0.375,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -370,7 +355,7 @@
           },
           {
             "name": "resume",
-            "share": 0.003831,
+            "share": 0.025,
             "kind": "read",
             "servedBy": [
               "cache",
@@ -379,7 +364,7 @@
           },
           {
             "name": "play",
-            "share": 0.383142,
+            "share": 0.1,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -388,18 +373,13 @@
           },
           {
             "name": "upload",
-            "share": 0.114943,
+            "share": 0.5,
             "kind": "write",
             "servedBy": [
-              "object_store"
-            ]
-          },
-          {
-            "name": "transcode",
-            "share": 0.114943,
-            "kind": "write",
-            "servedBy": [
-              "object_store"
+              "worker"
+            ],
+            "profiles": [
+              "go"
             ]
           }
         ]
@@ -408,7 +388,7 @@
         {
           "nodeId": "*",
           "nodeType": "worker",
-          "op": "transcode",
+          "op": "upload",
           "atS": 25,
           "durationS": 20,
           "kind": "down"
@@ -447,7 +427,7 @@
         {
           "id": "lag",
           "kind": "queue_lag_below",
-          "ms": 300000
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -523,9 +503,9 @@
           {
             "id": "transcoder",
             "type": "worker",
-            "profile": "node",
+            "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 3,
               "serviceMs": 400
             },
             "label": "Transcoders"
@@ -574,8 +554,7 @@
             "ops": [
               "save_position",
               "resume",
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -612,8 +591,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -625,7 +603,7 @@
             "order": 0,
             "async": true,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -637,7 +615,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -649,7 +627,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -739,9 +717,9 @@
           {
             "id": "transcoder",
             "type": "worker",
-            "profile": "node",
+            "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 3,
               "serviceMs": 400
             },
             "label": "Transcoders"
@@ -792,8 +770,7 @@
             "ops": [
               "save_position",
               "resume",
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -830,8 +807,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -843,7 +819,7 @@
             "order": 0,
             "async": true,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -855,7 +831,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -867,7 +843,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -966,9 +942,9 @@
           {
             "id": "transcoder",
             "type": "worker",
-            "profile": "node",
+            "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 3,
               "serviceMs": 400
             },
             "label": "Transcoders"
@@ -986,9 +962,9 @@
           {
             "id": "worker",
             "type": "worker",
-            "profile": "go",
+            "profile": "node",
             "params": {
-              "instances": 4,
+              "instances": 8,
               "serviceMs": 0.5
             },
             "label": "Writers"
@@ -1039,8 +1015,7 @@
             "ops": [
               "save_position",
               "resume",
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -1077,8 +1052,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "upload",
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -1090,7 +1064,7 @@
             "order": 0,
             "async": true,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -1102,7 +1076,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -1114,7 +1088,7 @@
             "order": 0,
             "async": false,
             "ops": [
-              "transcode"
+              "upload"
             ]
           },
           {
@@ -1266,7 +1240,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 6000
+      "costCapUsd": 6500
     }
   },
   "pairs": [
@@ -1309,9 +1283,9 @@
           "ops": [
             "save_position"
           ],
-          "profile": "go",
+          "profile": "node",
           "params": {
-            "instances": 4,
+            "instances": 8,
             "serviceMs": 0.5
           }
         }
@@ -1366,20 +1340,20 @@
       {
         "type": "worker",
         "profile": "go",
-        "ms": 0.5
+        "ms": 400
       },
       {
         "type": "worker",
         "profile": "node",
-        "ms": 400
+        "ms": 0.5
       }
     ]
   },
   "shift": {
-    "id": "saves-x2",
-    "label": "A new player app saves twice as often",
-    "op": "save_position",
-    "factor": 2,
+    "id": "uploads-x3",
+    "label": "Three studios send a season each on the same night: uploads triple",
+    "op": "upload",
+    "factor": 3,
     "referenceDiff": 1
   },
   "reviewOnly": [
@@ -1397,11 +1371,6 @@
       "label": "Upload service",
       "type": "app_server",
       "why": "It checks who is uploading and signs the address a piece is sent to. The run has no accounts, so the position service could do it and every check would still pass."
-    },
-    {
-      "label": "Transcoders",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run finishes each piece whether or not this box is drawn. Drawing it makes plain who does the heavy work. The review asks what happens when one dies halfway through a piece."
     },
     {
       "label": "Writers",

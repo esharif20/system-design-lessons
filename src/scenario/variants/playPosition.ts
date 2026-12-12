@@ -22,8 +22,10 @@ const PIECE_S = 10;
 const cellPieces = (viewers: number) => Math.round(viewers / CELL / PIECE_S);
 // One position server takes about 2,500 saves a second with room to spare.
 const servers = (saves: number) => Math.ceil(saves / 2500);
-// The staff budget follows the size, with room for twice the position servers (the shift's fix).
-const budget = (viewers: number, saves: number) => Math.ceil((3400 + viewers / 16_000 + saves * 0.115) / 500) * 500;
+// A writer runs one save at a time, 0.5 ms each, so 1,250 a second keeps it under two thirds busy.
+const writers = (saves: number) => Math.max(2, Math.ceil(saves / 1250));
+// The staff budget follows the size, with room for three times the transcoders (the shift's fix).
+const budget = (viewers: number, saves: number) => Math.ceil((4100 + viewers / 16_000 + saves * 0.115) / 500) * 500;
 const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 
 export const playPosition: VariantSpec = {
@@ -35,7 +37,7 @@ export const playPosition: VariantSpec = {
     const saves = cellSaves(k.viewers, k.interval);
     const rates = (tc: (typeof s.testCases)[number]): Record<string, number> => {
       const same = (op: string) => tc.load.operations.find((o) => o.name === op)!.share * tc.load.rps;
-      return { save_position: saves, resume: cellResumes(k.viewers), play: cellPieces(k.viewers), upload: same("upload"), transcode: same("transcode") };
+      return { save_position: saves, resume: cellResumes(k.viewers), play: cellPieces(k.viewers), upload: same("upload") };
     };
     const at = (tc: (typeof s.testCases)[number]) => {
       const r = rates(tc);
@@ -67,7 +69,7 @@ export const playPosition: VariantSpec = {
       },
       patch: p.patch.map((x) => (x.op === "load" ? { ...x, factor: Number((k.interval / PAUSE_S).toFixed(4)) } : x)),
     }));
-    const size = (n: DesignGraph["nodes"][number]) => (n.id === "app" ? { ...n, params: { ...n.params, instances: servers(saves) } } : n.id === "worker" ? { ...n, params: { ...n.params, instances: Math.max(2, servers(saves)) } } : n);
+    const size = (n: DesignGraph["nodes"][number]) => (n.id === "app" ? { ...n, params: { ...n.params, instances: servers(saves) } } : n.id === "worker" ? { ...n, params: { ...n.params, instances: writers(saves) } } : n);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({
       ...r,
       graph: { ...r.graph, nodes: r.graph.nodes.map(size) },

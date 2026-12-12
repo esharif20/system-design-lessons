@@ -884,7 +884,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The conversation id, hashed onto a ring, picks the shard, so a whole conversation loads from one place and each shard takes its share of the writes. The shard map says who holds which part of the ring. Adding a shard hands it a slice from its neighbours, and everything else stays put. A message counts as sent once its shard commits it. Search is a second copy, built from a queue, so a broken index costs a delay in finding new messages and never a message. Photos stay out of the database: a message holds only the address of the file."
+      "whyMd": "The conversation id, hashed onto a ring, picks the shard, so a whole conversation loads from one place and each shard takes its share of the writes. The shard map says who holds which part of the ring. Adding a shard hands it a slice from its neighbours, and everything else stays put. A message counts as sent once its shard commits it. Search is a second copy, built from a queue, so a broken index costs a delay in finding new messages and never a message. Photos stay out of the database: a message holds only the address of the file. Cassandra is an accepted way to do the same thing: it puts its own nodes on a hash ring and picks the one for each conversation itself, so the sharding is still there, inside the store. The run passes with it on fewer machines. You give up transactions across tables and unique keys, and take on tuning how many copies must agree."
     }
   ],
   "probes": [
