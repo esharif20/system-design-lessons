@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
 import { variantId } from "@/src/scenario/variants/core";
-import { breakingPoint } from "@/src/slices/sweep";
+import { oneBreak } from "@/src/slices/oneBreak";
 import { dropped, failed, joined, merged, set } from "./designEdits";
 import { loadScenario } from "./index";
 import { sliceId } from "./slices";
@@ -153,14 +153,12 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
       expect(fails(edit(refOf(x, "full-design")), unbudgeted(x.testCases).map((tc) => ({ ...tc, seed })), check, requests), `variant ${v}, seed ${seed}, size ${i}`).toBe(true);
     }
   }, 300_000);
-  it.each(spare)("still passes with $what, so $label is marked as reviewed", ({ edit }) => {
-    for (const v of VARIANTS) {
-      const x = at(v);
-      const g = edit(refOf(x, "full-design"));
-      expect(failed(g, onSeeds(x.testCases)), `variant ${v}`).toEqual([]);
-      expect(failed(g, x.testCases, 50_000), `variant ${v}, long run`).toEqual([]); // each case's own seed
-    }
-  }, 120_000);
+  it.each(spare.flatMap((x) => VARIANTS.map((v) => ({ ...x, v }))))("still passes with $what, so $label is marked as reviewed (variant $v)", ({ edit, v }) => {
+    const x = at(v);
+    const g = edit(refOf(x, "full-design"));
+    expect(failed(g, onSeeds(x.testCases))).toEqual([]);
+    expect(failed(g, x.testCases, 50_000), "long run").toEqual([]); // each case's own seed
+  }, 60_000);
 
   it.each(weak)("$id fails $check at every size, with no budget to stop it", ({ id, scaled, check }) => {
     for (const v of VARIANTS) for (const [i, scale] of scaled.entries()) {
@@ -169,16 +167,15 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
     }
   }, 300_000);
 
-  it.each(VARIANTS)("holds every case on every seed (variant %i)", (v) => {
+  it.each(VARIANTS.flatMap((v) => SEEDS.map((seed) => ({ v, seed }))))("holds every case (variant $v, seed $seed)", ({ v, seed }) => {
     const x = at(v);
-    for (const m of [4000, 5000, 50_000]) expect(failed(refOf(x, "full-design"), onSeeds(x.testCases), m), `${m} requests`).toEqual([]);
-  }, 120_000);
+    for (const m of [4000, 5000, 50_000]) expect(failed(refOf(x, "full-design"), x.testCases.map((tc) => ({ ...tc, seed })), m), `${m} requests`).toEqual([]);
+  }, 60_000);
   it.each(VARIANTS)("breaks at the same load within one step on seeds 1 to 3 (variant %i)", async (v) => {
     const x = at(v);
-    const found: number[] = [];
-    for (const seed of SEEDS) found.push((await breakingPoint(refOf(x, "full-design"), x.testCases.map((tc) => ({ ...tc, seed })), async (g, tc, maxRequests) => simulate(g, tc, { maxRequests }))).at!);
-    expect(Math.min(...found)).toBeGreaterThan(1);
-    expect(Math.max(...found) - Math.min(...found), found.join()).toBeLessThanOrEqual(0.1 + 1e-9);
+    const b = await oneBreak(refOf(x, "full-design"), x.testCases, async (g, tc, maxRequests) => simulate(g, tc, { maxRequests }), SEEDS);
+    expect(b.at).toBeGreaterThan(1);
+    expect(b.strays).toEqual([]);
   }, 120_000);
 });
 
