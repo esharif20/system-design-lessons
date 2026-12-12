@@ -122,7 +122,8 @@ const gridX = (i: number) => Number((BREAK.from + i * BREAK.step).toFixed(1));
 
 // `busy`: no check failed in the short run, but this box gets more work than it can finish.
 export type Busy = { nodeId: string; utilisation: number };
-export type FailedCheck = { caseLabel: string; label: string; busy?: Busy };
+// `backlog`: the lag check fails on the full load's backlog, which the short run ends too soon to show.
+export type FailedCheck = { caseLabel: string; label: string; busy?: Busy; backlog?: true };
 // The first check a run missed, in the words the results list uses.
 export function firstFailed(tc: TestCase, r: SimResult): FailedCheck | null {
   const miss = r.invariants.find((i) => !i.pass);
@@ -138,8 +139,8 @@ export type Break = {
   points: LoadPoint[]; // every run made, by load
 };
 
-// A queue past 100% busy delays only the work behind it, so it and its workers can go first only
-// where queue lag is the check that fails.
+// When a check fails in the event run: a queue past 100% busy delays only the work behind it, so it
+// and its workers are to blame only where queue lag is that check. The steady state judges every box.
 export const canGoFirst = (type: ComponentType | undefined, lagFails: boolean) => type !== undefined && type !== "client" && (lagFails || (type !== "queue" && type !== "worker"));
 
 // GH-113: DUEL_REQUESTS is a fraction of a second at these rates, so an overloaded box can end the run
@@ -152,7 +153,8 @@ const boxName = (graph: DesignGraph): LabelOf => (id) => {
   return n ? (n.label ?? TYPE_LABEL[n.type]) : id;
 };
 
-// `drains`: with no lag check to judge it, work left behind a queue counts as a miss too.
+// `drains`: with no lag check to judge it, a queue that never drains is a miss too, and so is a full
+// box behind it.
 export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: LabelOf = boxName(graph)) {
   const typeOf = new Map(graph.nodes.map((n) => [n.id, n.type]));
   const queues = graph.nodes.filter((n) => n.type === "queue").map((n) => n.id);
@@ -182,14 +184,14 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
     const cannotKeepUp = (busy: Busy): SteadyMiss => ({ caseLabel: tc.label, label: `${labelOf(busy.nodeId)} can't keep up: work arrives faster than it finishes`, busy, hottest: busy });
 
     const onPath = await nodesAt(front, tc);
-    const stuck = over(graph.nodes.filter((n) => canGoFirst(n.type, !!lagCheck)).map((n) => n.id), onPath);
+    const stuck = over(graph.nodes.filter((n) => canGoFirst(n.type, !!lagCheck || drains)).map((n) => n.id), onPath);
     if (stuck) return cannotKeepUp(stuck);
     if (!queues.length || !(lagCheck || drains)) return null;
 
     const all = await nodesAt(graph, tc);
     if (!lagCheck) {
       const queue = over(queues, all);
-      if (queue) return { caseLabel: tc.label, label: "Queues keep up with what arrives", hottest: queue };
+      if (queue) return cannotKeepUp(queue);
       const blocked = over(queues.flatMap(behind), all);
       return blocked && cannotKeepUp(blocked);
     }
@@ -209,7 +211,7 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
       const extraS = burst ? (burst.multiplier - 1) * Math.max(0, Math.min(burst.durationS, durationS - burst.atS)) : 0;
       const lagMs = ((durationS + extraS) * load - durationS) * 1000;
       if (lagMs < lagCheck.ms) continue;
-      return { caseLabel: tc.label, label: checkLine(lagCheck), hottest: over([q, ...path], all) ?? { nodeId: q, utilisation: load } };
+      return { caseLabel: tc.label, label: checkLine(lagCheck), backlog: true, hottest: over([q, ...path], all) ?? { nodeId: q, utilisation: load } };
     }
     return null;
   };
@@ -243,7 +245,7 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
         nodes = r.nodes;
       } else if (!failed) {
         nodes = [...nodes, ...r.nodes];
-        const slow = await steady(scaleLoad(tc, x));
+        const slow = await steady(scaleLoad(tc, x), true);
         if (slow) {
           const { hottest, ...check } = slow;
           failed = check;
