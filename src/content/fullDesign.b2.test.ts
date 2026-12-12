@@ -141,6 +141,30 @@ it.each([["slice.unique-id-generator.order-ids.mid", "renew_number"], ["slice.me
   for (const tc of loadScenario(id).testCases) expect(tc.invariants.some((i) => i.kind === "p99_below" && i.op === op), tc.id).toBe(tc.failures.length === 0);
 });
 
+// The size of the store is what the run asks for: no node to spare that the text calls needed.
+it.each(SIZES)("metrics sizes its store to the flush less what the queue spreads out (size %i)", (v) => {
+  const id = "slice.metrics-monitoring.flush-burst.mid";
+  const { s, on, full, ref } = at(id, "full-design", v);
+  const nodes = (g: DesignGraph) => g.nodes.find((n) => n.id === "db")!.params.shards!;
+  const flush = s.testCases[0].schedule![0];
+  const late = s.testCases[0].invariants.find((i) => i.kind === "queue_lag_below")!;
+  const needs = (flush.rps * flush.durationS) / (flush.durationS + (late.kind === "queue_lag_below" ? late.ms / 1000 : NaN));
+  expect(nodes(full)).toBe(Math.ceil(needs / 32_000));
+  expect(nodes(ref("write-store"))).toBe(Math.ceil(flush.rps / 32_000));
+  const { guide } = loadHidden(variantId(id, v)).rubric.find((r) => r.id === "r_count")!;
+  expect(guide).toContain(`so ${["one node", "two nodes"][nodes(full) - 1]}. Written to directly`);
+  // One node fewer is too few, wherever there is one to take away.
+  if (nodes(full) > 1) expect(failed(on(set(full, "db", { shards: nodes(full) - 1 })), seeded(s.testCases), 50_000)).toContain("lag");
+}, 120_000);
+it("metrics says that price alone turns down Postgres behind the queue", () => {
+  const { s, on, full } = at("slice.metrics-monitoring.flush-burst.mid", "full-design", 1);
+  expect([...new Set(failed(on(profile(full, "db", "postgres", { shards: 10 })), seeded(s.testCases)))]).toEqual(["budget"]);
+  const hidden = loadHidden(variantId("slice.metrics-monitoring.flush-burst.senior", 1));
+  expect(s.referenceSolutions.find((r) => r.id === "queued")!.whyMd).toMatch(/only the price is against Postgres/);
+  expect(hidden.rubric.find((r) => r.id === "r_store")!.guide).toMatch(/every check but the budget/);
+  expect(hidden.followUps.find((f) => f.id === "fu_shards")!.good).toMatch(/The reason not to is the price/);
+}, 60_000);
+
 it("metrics tells the learner the same wait for a point as the run allows", () => {
   const id = "slice.metrics-monitoring.flush-burst.mid";
   const lag = (c: string) => loadScenario(id).testCases.find((t) => t.id === c)!.invariants.find((i) => i.kind === "queue_lag_below");

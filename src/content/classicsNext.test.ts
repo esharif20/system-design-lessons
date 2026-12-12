@@ -4,6 +4,7 @@
 // fix fails however far it is turned up. The gate's numbers held at 200,000 requests only for
 // the queue designs (a short run never builds a backlog), so these cells run steady load that
 // outpaces the one database from the first second, and bound the queue's lag.
+import { gbpMonth } from "@/src/contracts/money";
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
@@ -66,7 +67,7 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
       const tc = s.testCases[0];
       expect(s.simScale!.noteMd).toContain((tc.schedule?.[0].rps ?? tc.load.rps).toLocaleString("en-GB"));
       const cost = tc.invariants.find((i) => i.kind === "monthly_cost_below")!;
-      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
+      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(gbpMonth(cost.kind === "monthly_cost_below" ? cost.usd : NaN));
     }
   });
 });

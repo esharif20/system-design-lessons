@@ -1,6 +1,6 @@
 // The run bar's chips: each requirement of each test case, said before a run ("view p99 under
 // 100 ms") and then marked pass or fail with the number the run got.
-import { formatGbp } from "@/src/contracts/money";
+import { gbpMonth } from "@/src/contracts/money";
 import type { Invariant, SimResult, TestCase } from "@/src/contracts";
 import { grouped, ms, ratePct } from "@/src/scenario/runs";
 
@@ -16,7 +16,7 @@ function label(inv: Invariant): string {
     case "throughput_at_least":
       return `at least ${grouped(inv.rps)} requests a second`;
     case "monthly_cost_below":
-      return `cost under ${formatGbp(inv.usd)} a month`;
+      return `cost under ${gbpMonth(inv.usd)} a month`;
     case "queue_lag_below":
       return `queue lag p99 under ${ms(inv.ms)}`;
   }
@@ -31,7 +31,7 @@ function actual(inv: Invariant, value: number): string {
     case "throughput_at_least":
       return `${grouped(value)}/s`;
     case "monthly_cost_below":
-      return formatGbp(value);
+      return gbpMonth(value);
     case "queue_lag_below":
       return ms(value);
   }

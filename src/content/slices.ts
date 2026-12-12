@@ -2,6 +2,7 @@
 // {scenario,hidden}.json and its id is "slice.<product>.<slice>.<level>", with "@<seed>" for a seeded
 // variant. The authored files hold every level; the level filters them here, before the variant
 // applies, so every route that loads by id (session, clarify, follow-ups, grade) sees the same round.
+import { textInPounds } from "@/src/contracts/money";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { LEVELS, type Level, ScenarioHidden, ScenarioPublic } from "@/src/contracts";
@@ -69,5 +70,5 @@ export function listSlices(): ScenarioPublic[] {
   const dirs = (p: string) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
   const step = (p: string) => (SLICE_LADDER.includes(p) ? SLICE_LADDER.indexOf(p) : SLICE_LADDER.length);
   const products = dirs(ROOT).sort((a, b) => step(a) - step(b));
-  return products.flatMap((product) => dirs(path.join(ROOT, product)).map((slice) => ScenarioPublic.parse(read(product, slice, "scenario.json"))));
+  return products.flatMap((product) => dirs(path.join(ROOT, product)).map((slice) => textInPounds(ScenarioPublic.parse(read(product, slice, "scenario.json")))));
 }

@@ -5,10 +5,11 @@ import { convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw"
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignGraph } from "@/src/contracts";
 import type { DataModel } from "@/src/contracts/scenario";
-import { boxOf, upgradeBoard, type El } from "@/src/whiteboard/outline";
+import { boxOf, isOutline, upgradeBoard, type El } from "@/src/whiteboard/outline";
 import { graphToElements, modelToElements } from "@/src/whiteboard/palette";
 import { refitOnFonts, type FontApi } from "./boardFonts";
 import { markSkeletons } from "./compare";
+import { openingView } from "./openingView";
 import { ReferenceNotes, type BoardView, type Explain } from "./ReferenceNotes";
 
 export type ReadOnlySource = { kind: "graph"; graph: DesignGraph; model?: DataModel } | { kind: "elements"; elements: unknown[] };
@@ -17,7 +18,7 @@ type App = { scrollX: number; scrollY: number; zoom: { value: number }; width: n
 
 // A board nobody can edit: a reference drawn from its graph, or your own submitted scene. `marks` are
 // component ids to outline in the compare view. `minZoom`: the design never opens smaller than this; a
-// wider one starts at its left edge and pans. `explain` labels the arrows and the review's boxes.
+// bigger one starts at its top left and pans. `explain` labels the arrows and the review's boxes.
 export default function ReadOnlyBoard({ source, marks, minZoom, explain }: { source: ReadOnlySource; marks?: string[]; minZoom?: number; explain?: Explain }) {
   const review = explain?.review;
   const elements = useMemo(() => {
@@ -41,11 +42,9 @@ export default function ReadOnlyBoard({ source, marks, minZoom, explain }: { sou
       if (!minZoom) return api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false });
       const { width, height } = api.getAppState();
       if (!width || !height) return; // behind another tab
-      const b = boxOf(elements as readonly El[]);
-      const [side, top] = [Math.min(32, width * 0.05), width < 640 ? 76 : 60]; // the caption and a box's tag sit in the top margin
-      const z = Math.max(minZoom, Math.min((width - 2 * side) / b.w, (height - top - 24) / b.h, 1.1));
-      const left = b.w * z > width - 2 * side ? side : (width - b.w * z) / 2;
-      api.updateScene({ appState: { zoom: { value: z }, scrollX: left / z - b.x, scrollY: Math.max(top, (height + top - 24 - b.h * z) / 2) / z - b.y } } as never);
+      const els = elements as readonly El[];
+      const { zoom, scrollX, scrollY } = openingView(boxOf(els), els.filter(isOutline).map((e) => boxOf([e])), width, height, minZoom);
+      api.updateScene({ appState: { zoom: { value: zoom }, scrollX, scrollY } } as never);
     };
     const id = requestAnimationFrame(fit);
     const stop = refitOnFonts(api);
