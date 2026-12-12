@@ -95,7 +95,7 @@ describe("settlers for the other slices (GH-112)", () => {
     ["search-autocomplete.prefix-surge", "r_edge", "full-design", "cdn", ["every-keystroke", "redis-in-front"]],
     ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
     ["unique-id-generator.order-ids", "r_local", "snowflake", "app_server", ["sequence", "sharded-sequence"]],
-    ["ai-assistant.model-bill", "r_route", "routed", "llm_call", ["one-model", "answer-cache"]],
+    ["ai-assistant.model-bill", "r_route", "full-design", "llm_call", ["one-model", "answer-cache"]],
   ];
   const open = (slice: string, v = "") => {
     const id = `slice.${slice}.mid${v}`;
@@ -143,8 +143,8 @@ describe("settlers for the other slices (GH-112)", () => {
   });
   it("does not pass a hard question sent to the small model", () => {
     const s = open("ai-assistant.model-bill");
-    const g = s.graph("routed");
-    const swapped = { ...g, edges: g.edges.map((e) => (e.ops ? { ...e, ops: e.ops.map((o) => (o === "simple" ? "hard" : "simple")) } : e)) };
+    const g = s.graph("full-design");
+    const swapped = { ...g, edges: g.edges.map((e) => (e.to === "small" || e.to === "big" ? { ...e, ops: e.ops!.map((o) => (o === "simple" ? "hard" : "simple")) } : e)) };
     expect(s.verdict(swapped, "r_route")).toBeUndefined();
   });
 });

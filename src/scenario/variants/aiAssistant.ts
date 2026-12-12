@@ -6,8 +6,9 @@ import type { VariantSpec } from "./core";
 import { swap, words } from "./core";
 
 type Size = { rps: number; usd: number };
-// Routed costs about $70,960, $88,620 and $106,280; a budget near 1.2 times that keeps every
-// all-large-model or all-Haiku design over it.
+// The run also opens conversations and hands customers over: five requests for every four questions.
+const PER_QUESTION = 1.25;
+// The full design costs about $71,800, $89,500 and $107,100; the budget is near 1.2 times that.
 const SIZES: Size[] = [
   { rps: 20, usd: 85_000 },
   { rps: 25, usd: 106_000 },
@@ -30,7 +31,7 @@ export const modelBill: VariantSpec = {
     s.testCases = s.testCases.map((tc) => ({
       ...tc,
       label: say(tc.label),
-      load: { ...tc.load, rps: now.rps },
+      load: { ...tc.load, rps: now.rps * PER_QUESTION },
       invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd: now.usd } : i)),
     }));
     if (s.levels) for (const l of Object.values(s.levels)) l.costCapUsd = now.usd;

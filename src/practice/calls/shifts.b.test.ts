@@ -24,7 +24,7 @@ const SHIFTS = [
     wrongBreaks: /^Queue lag p99 under /,
   },
   {
-    id: "slice.ai-assistant.model-bill.mid", best: "routed", other: "hard",
+    id: "slice.ai-assistant.model-bill.mid", best: "full-design", other: "hard",
     breaks: /^Simple: p99 under 3000 ms$/,
     // Shorter simple answers free the small model's calls in flight sooner, and cost less.
     fix: (g: DesignGraph) => tune(g, "small", { outputTokens: 50 }),

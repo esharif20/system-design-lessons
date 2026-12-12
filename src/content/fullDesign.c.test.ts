@@ -55,6 +55,25 @@ const ROWS: Row[] = [
     ],
     weak: ["every-keystroke", "redis-in-front"].flatMap((id) => ["suggest_p99", "errors"].map((check) => ({ id, check, scaled: sizes({ idx: SHARDS, app: SERVERS, db: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }) }))),
   },
+  {
+    product: "ai-assistant", slice: "model-bill",
+    tested: ["Assistant service", "Conversations", "Small model", "Large model", "Handover queue", "Support desk"],
+    needs: [
+      { what: "the small model, however many calls the large one takes at once", edits: [50, 400].map((concurrency) => (g) => set(merged(g, "small", "big"), "big", { concurrency })), check: "simple_p99" },
+      { what: "the large model: the small one leaves hard questions unanswered", edits: [(g) => merged(g, "big", "small")], check: "errors" },
+      { what: "the queue: a service that waits for the desk loses handovers", edits: [(g) => joined(g, "queue")], check: "errors" },
+      { what: "the queue even when handovers go straight to the worker without waiting", edits: [{ instances: 1 }, { instances: 12 }].map((p) => (g) => set(direct(g, "queue", "worker"), "worker", p)), check: "errors" },
+      { what: "a desk of its own: in the conversations store an outage stops the answers too", edits: sizes({ store: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }).map((f) => (g) => f(merged(g, "desk", "store"))), check: "errors" },
+    ],
+    spare: [
+      { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
+      { label: "Customer limit", what: "no limit", edit: (g) => joined(g, "limit") },
+      { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
+      { label: "Usage ledger", what: "no ledger", edit: (g) => dropped(g, "ledger") },
+      { label: "Handover worker", what: "no worker between the queue and the desk", edit: (g) => joined(g, "worker") },
+    ],
+    weak: ["one-model", "answer-cache"].flatMap((id) => ["simple_p99", "errors"].map((check) => ({ id, check, scaled: sizes({ app: SERVERS, big: [{ concurrency: 50 }, { concurrency: 400 }], db: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }) }))),
+  },
 ];
 
 const SEEDS = [1, 2, 3];
