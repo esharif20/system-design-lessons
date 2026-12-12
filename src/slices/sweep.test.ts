@@ -4,7 +4,7 @@ import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch } from "./patch";
-import { BREAK, breakingPoint, duel, flipPoint, points, winner, type SweepPoint, sharedBottleneck } from "./sweep";
+import { BREAK, breakingPoint, duel, flipPoint, points, steadyJudge, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -134,7 +134,10 @@ describe("breaking point past the short run (GH-113)", () => {
   }, 60_000);
   it("marks a break on the full load's backlog as that", async () => {
     const x = loadScenario("slice.ride-hailing.stadium-requests.mid");
-    const b = await breakingPoint(x.referenceSolutions.find((r) => r.id === "full-design")!.graph, x.testCases, run);
+    // With room in front: as drawn, the gateway fills in the same step, when everyone taps again.
+    const full = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+    const graph = { ...full, nodes: full.nodes.map((n) => (["gw", "app", "loc"].includes(n.id) ? { ...n, params: { ...n.params, instances: 32 } } : n)) } as DesignGraph;
+    const b = await breakingPoint(graph, x.testCases, run);
     expect(b.point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
   }, 60_000);
   it.each([["ticketing.event-page", "full-design"], ["ride-hailing.stadium-requests", "full-design"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
@@ -147,4 +150,32 @@ describe("breaking point past the short run (GH-113)", () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
     for (const b of found) expect(b.point.hottest!.utilisation).toBeGreaterThanOrEqual(1);
   }, 60_000);
+});
+
+// A short run squeezes a burst into a few milliseconds, so the event run can miss what it does. The
+// steady judge follows the load through its bursts and schedule and adds up the wait at each box.
+describe("a burst the short run is too short to show", () => {
+  const t = loadScenario("slice.ticketing.event-page.mid@2");
+  const full = t.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  const [wave] = t.testCases.filter((tc) => tc.id === "second-wave");
+  const judge = (tc: TestCase) => steadyJudge(full, async (g, x) => analyse(g, x))(tc);
+  const burst = (over: object): TestCase => ({ ...wave, load: { ...wave.load, burst: { ...wave.load.burst!, ...over } } });
+  it("breaks ticketing at the same load on every seed", async () => {
+    const at: number[] = [];
+    for (const seed of [1, 2, 3]) at.push((await breakingPoint(full, t.testCases.map((tc) => ({ ...tc, seed })), run)).at!);
+    expect(Math.max(...at) - Math.min(...at), at.join()).toBeLessThanOrEqual(BREAK.step + 1e-9);
+  }, 60_000);
+  it("names the box a burst fills, in a burst or a schedule alike", async () => {
+    expect(await judge(wave)).toBeNull();
+    expect(await judge(burst({ multiplier: 5 }))).toMatchObject({ caseLabel: wave.label, busy: { nodeId: "app" } });
+    const { burst: _b, ...load } = wave.load;
+    void _b;
+    const scheduled: TestCase = { ...wave, load, schedule: [{ atS: 25, durationS: 10, rps: 5 * load.rps }] };
+    expect(await judge(scheduled)).toMatchObject({ busy: { nodeId: "app" } });
+  });
+  it("lets a box run over its limit for a moment, while the wait stays inside every check", async () => {
+    // 175% busy builds up 0.75 s of waiting each second: 150 ms in a fifth of a second, 7.5 s in ten.
+    expect(await judge(burst({ multiplier: 5, durationS: 0.2 }))).toBeNull();
+    expect(await judge(burst({ multiplier: 5, durationS: 10 }))).not.toBeNull();
+  });
 });
