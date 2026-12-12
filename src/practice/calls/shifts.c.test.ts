@@ -40,9 +40,9 @@ const PROBLEMS: Problem[] = [
     id: "slice.ride-hailing.stadium-requests",
     reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
-    // A larger primary to claim the drivers. Provisional: the simulator does not price a database's
-    // concurrency yet, so this fix looks free. Check it against staff's budget once it does.
-    fix: (g) => set(g, "db", { concurrency: 32 }),
+    // A larger primary to claim the drivers, and no larger than it has to be: 32 is over staff's budget
+    // with the largest crowd.
+    fix: (g) => set(g, "db", { concurrency: 20 }),
     wrong: [
       { why: "more consumers in front of a full database", fix: (g) => set(g, "queue", { consumers: (g.nodes.find((n) => n.id === "queue")!.params as { consumers: number }).consumers + 16 }), verdict: { broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } } },
       { why: "a limit that turns the crowd away", fix: (g) => set(g, "limit", { rps: 6000 }), verdict: { broke: "original" } },
@@ -100,6 +100,17 @@ it("ride hailing's shift says the factor it uses, on every variant and level", (
 });
 
 // The short runs Monte Carlo makes once hid a backlog that took more than a minute to clear.
+// Staff is the level with a budget, and a larger primary is paid for.
+it.each(Array.from({ length: 9 }, (_, i) => i + 1))("ride-hailing's shift is mended inside staff's budget (variant %i)", async (v) => {
+  const { fix } = PROBLEMS.find((p) => p.id === "slice.ride-hailing.stadium-requests")!;
+  const s = loadScenario(`slice.ride-hailing.stadium-requests.staff${v > 1 ? `@${v}` : ""}`);
+  const graph = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  expect(s.testCases.every((tc) => tc.invariants.some((i) => i.kind === "monthly_cost_below"))).toBe(true);
+  const bill = (g: DesignGraph) => simulate(g, s.testCases[0], { maxRequests: 1000 }).monthlyCostUsd;
+  expect(bill(fix(graph))).toBeGreaterThan(bill(graph));
+  expect(await markFix(graph, fix(graph), s.testCases, s.shift!, run, name)).toMatchObject({ ok: true, spare: [] });
+}, 60_000);
+
 // One crowd for each size of database, the largest that gets it, in the two cases that wait the longest.
 it.each([2, 3, 6, 9].flatMap((v) => ["tap-again", "slow-store"].map((id) => ({ v, id }))))("ride-hailing's full design holds in most draws of the numbers (variant $v, $id)", ({ v, id }) => {
   const s = loadScenario(`slice.ride-hailing.stadium-requests.mid${v > 1 ? `@${v}` : ""}`);
