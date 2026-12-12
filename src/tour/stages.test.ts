@@ -1,36 +1,50 @@
-import { describe, expect, it, vi } from "vitest";
-import type { SimResult } from "@/src/contracts";
+import { describe, expect, it } from "vitest";
+import type { DesignGraph, SimResult } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { TOUR_SLICE } from "@/src/home/loop";
-import { simulate } from "@/src/sim";
+import { simulate } from "@/src/sim/des";
+import { boardToGraph } from "@/src/scenario/board";
 import { buildBudget, buildCases } from "@/src/slices/doc";
 import type { El } from "@/src/whiteboard/outline";
-import { canvasToGraph } from "@/src/whiteboard/toGraph";
-import { connect, disconnect, starter, tidy } from "./board";
+import { carry, connect, disconnect, starter, tidy } from "./board";
 import { place } from "./place";
-import { tourRound } from "./round";
-import { CACHE_LINK, factsOf, hasLink, LINKS, nextLink, say, strays, whyNot, type Link } from "./stages";
+import { boardIn, CACHE_LINK, casesIn, factsOf, hasLink, LINKS, linksIn, NAME, nextLink, partsIn, say, sayTrace, strays, whyNot, type Chapter, type Link } from "./stages";
 
-vi.mock("server-only", () => ({}));
-const { loadHidden } = await import("@/src/content/hidden");
-const s = tourRound(loadScenario(TOUR_SLICE), loadHidden(TOUR_SLICE)).pub;
+const s = loadScenario(TOUR_SLICE);
 const ref = s.referenceSolutions.at(-1)!.graph;
-const cases = buildCases(s, buildBudget(s, "mid"));
+const full = buildCases(s, buildBudget(s, "mid"));
 const bare = (wide = true) => starter(ref, wide) as unknown as readonly El[];
-const read = (els: readonly El[]) => canvasToGraph(els as never).graph;
+const read = (els: readonly El[]) => boardToGraph(els as never).graph;
+// An arrow drawn by hand: it carries every request until `carry` says which are its own.
 const draw = (els: readonly El[], from: string, to: string) => connect(els, { from, to, why: "" } as Link);
-const all = () => LINKS.reduce((els, l) => connect(els, l), bare());
+const all = (c: Chapter = 3, wide = true) => linksIn(c).reduce((els, l) => connect(els, l), bare(wide));
 const why = (els: readonly El[], l: Link) => whyNot(els as never, l);
-const run = (els: readonly El[]): SimResult[] => cases.map((tc) => simulate(read(els), tc, { maxRequests: 5000 }));
+const CHAPTERS = [1, 2, 3] as const;
+const run = (els: readonly El[], c: Chapter): SimResult[] => casesIn(full, c).map((tc) => simulate(boardIn(read(els), c), tc, { maxRequests: 5000 }));
 
 describe("the guided board", () => {
-  it("starts with the five parts and no arrows, and no two boxes overlap", () => {
-    for (const wide of [true, false]) {
-      const g = read(bare(wide));
-      expect(g.nodes.map((n) => n.id)).toEqual(["client", "lb", "app", "cache", "db"]);
-      expect(g.edges).toEqual([]);
-      const rings = bare(wide).filter((e) => e.id.startsWith("ring_"));
-      for (const a of rings) for (const b of rings) if (a !== b) expect(a.x! + a.width! + 40 <= b.x! || b.x! + b.width! + 40 <= a.x! || a.y! + a.height! + 40 <= b.y! || b.y! + b.height! + 40 <= a.y!, `${a.id} ${b.id}`).toBe(true);
+  it.each([true, false])("starts with every box of the full design and no arrows, none overlapping (wide: %s)", (wide) => {
+    const g = read(bare(wide));
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(Object.keys(NAME).sort());
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(ref.nodes.map((n) => n.id).sort());
+    expect(g.edges).toEqual([]);
+    const rings = bare(wide).filter((e) => e.id.startsWith("ring_"));
+    for (const a of rings) for (const b of rings) if (a !== b) expect(a.x! + a.width! + 40 <= b.x! || b.x! + b.width! + 40 <= a.x! || a.y! + a.height! + 40 <= b.y! || b.y! + b.height! + 40 <= a.y!, `${a.id} ${b.id}`).toBe(true);
+  });
+
+  it.each([true, false])("has no arrow crossing a box or another arrow (wide: %s)", (wide) => {
+    const rings = new Map(bare(wide).filter((e) => e.id.startsWith("ring_")).map((e) => [(e.customData?.sdmPart as { of: string }).of, { x: e.x!, y: e.y!, w: e.width!, h: e.height! }]));
+    const mid = (id: string) => { const r = rings.get(id)!; return [r.x + r.w / 2, r.y + r.h / 2]; };
+    const side = ([px, py]: number[], [qx, qy]: number[], [x, y]: number[]) => Math.sign((qx - px) * (y - py) - (qy - py) * (x - px));
+    const cross = (p: number[], q: number[], a: number[], b: number[]) => side(p, q, a) * side(p, q, b) < 0 && side(a, b, p) * side(a, b, q) < 0;
+    for (const l of LINKS) {
+      const [p, q] = [mid(l.from), mid(l.to)];
+      for (const [id, r] of rings) {
+        if (id === l.from || id === l.to) continue;
+        const c = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
+        expect(c.some((k, i) => cross(p, q, k, c[(i + 1) % 4])), `${l.from}>${l.to} over ${id}`).toBe(false);
+      }
+      for (const m of LINKS) if (![m.from, m.to].some((x) => x === l.from || x === l.to)) expect(cross(p, q, mid(m.from), mid(m.to)), `${l.from}>${l.to} and ${m.from}>${m.to}`).toBe(false);
     }
   });
 
@@ -43,21 +57,27 @@ describe("the guided board", () => {
       expect(connect(els, l)).toBe(els);
     });
     expect(nextLink(read(els))).toBe(-1);
-    // The reader sees cache-aside: the database is asked only on a miss.
-    const g = read(els);
-    expect(g.edges.find((e) => e.to === "db")!.missOf).toBe(g.edges.find((e) => e.to === "cache")!.id);
+  });
+
+  it("ends as the reference design, arrow for arrow, drawn by hand or shown", () => {
+    const arrows = (g: DesignGraph) => g.edges.map((e) => ({ from: e.from, to: e.to, ops: e.ops, async: e.async, order: e.order, onMiss: !!e.missOf })).sort((a, b) => `${a.from}${a.to}`.localeCompare(`${b.from}${b.to}`));
+    expect(arrows(read(all()))).toEqual(arrows(ref));
+    const byHand = carry(LINKS.reduce((els, l) => draw(els, l.from, l.to), bare()));
+    expect(arrows(read(byHand))).toEqual(arrows(ref));
+    expect(carry(byHand)).toBe(byHand);
   });
 
   it("says why an arrow is not the one asked for", () => {
-    const [first, , , last] = LINKS;
+    const first = LINKS[0];
+    const miss = LINKS[3];
     expect(why(bare(), first)).toBeNull();
     expect(why(draw(bare(), "lb", "client"), first)).toMatch(/wrong way round/);
-    expect(why(draw(bare(), "client", "app"), first)).toBe("I read that as Visitors → Link service. This one goes from Visitors to Load balancer.");
+    expect(why(draw(bare(), "client", "app"), first)).toBe("I read that as Visitors → Redirect service. This one goes from Visitors to Load balancer.");
     const loose = connect(bare(), first).map((e) => (e.type === "arrow" ? { ...e, endBinding: null } : e));
     expect(nextLink(read(loose))).toBe(0);
     expect(why(loose, first)).toMatch(/not attached to a component at both ends/);
-    expect(why(draw(bare(), "cache", "db"), last)).toMatch(/link service does the asking/);
-    expect(why(connect(bare(), LINKS[1]), first)).toBeNull(); // drawn early, still one of the four
+    expect(why(draw(bare(), "cache", "db"), miss)).toMatch(/redirect service does the asking/);
+    expect(why(connect(bare(), LINKS[8]), first)).toBeNull(); // drawn early, still one of the tour's
   });
 
   it("clears the tries that missed and keeps the rest", () => {
@@ -67,9 +87,30 @@ describe("the guided board", () => {
   });
 });
 
+describe("the three chapters", () => {
+  it.each(CHAPTERS)("chapter %i holds every check on its own boxes and requests", (c) => {
+    const g = boardIn(read(all(c)), c);
+    expect(g.nodes.map((n) => n.id)).toEqual(expect.arrayContaining(partsIn(c)));
+    expect(g.nodes).toHaveLength(partsIn(c).length);
+    for (const r of run(all(c), c)) expect(r.invariants.filter((i) => !i.pass)).toEqual([]);
+  });
+  it("adds requests without changing the rate of those already there", () => {
+    const rate = (c: Chapter, op: string) => { const { load } = casesIn(full, c)[0]; return load.rps * (load.operations.find((o) => o.name === op)?.share ?? 0); };
+    for (const c of CHAPTERS) expect(rate(c, "redirect")).toBeCloseTo(36_000);
+    expect([rate(1, "create"), rate(2, "create"), rate(3, "create")].map(Math.round)).toEqual([0, 400, 400]);
+    expect(casesIn(full, 3)).toEqual(full);
+  });
+  it("charges only for the boxes reached so far", () => {
+    const [one, two, three] = CHAPTERS.map((c) => run(all(c), c)[0].monthlyCostUsd);
+    expect(one).toBeLessThan(two);
+    expect(two).toBeLessThan(three);
+  });
+});
+
 describe("captions", () => {
-  const base = factsOf(cases, run(all()))!;
-  const broken = factsOf(cases, run(disconnect(all(), CACHE_LINK)))!;
+  const cases = casesIn(full, 3);
+  const base = factsOf(cases, run(all(), 3))!;
+  const broken = factsOf(cases, run(disconnect(all(), CACHE_LINK), 3))!;
 
   it("come from the run", () => {
     expect(base.met).toBe(base.total);
@@ -77,6 +118,17 @@ describe("captions", () => {
     expect(say("p99", { ...base, p99Ms: 31 })!).toMatchObject({ figure: "31 ms", text: expect.stringContaining("so it fails") });
     expect(say("boxes", base)!.text).toMatch(/calm.*only \d+ in every 100/);
     expect(say("checks", { ...base, met: 2 })!.figure).toBe(`2 of ${base.total}`);
+    expect(say("made", base)!.text).toContain("the check allows 50 ms");
+    expect(say("lag", base)!.text).toContain("2 seconds behind");
+    expect(say("made", factsOf(casesIn(full, 1), run(all(1), 1))!)).toBeNull();
+  });
+
+  it("follow a click that hit the cache and one that had to ask the database", () => {
+    const { trace } = simulate(boardIn(read(all(1)), 1), casesIn(full, 1)[0], { maxRequests: 5000, trace: true });
+    const t = sayTrace(trace!)!;
+    expect(t.text).toMatch(/Load balancer [\d.]+ ms, Redirect service [\d.]+ ms, Hot links [\d.]+ ms\. One of the slowest/);
+    expect(t.text).toMatch(/Links [\d.]+ ms\. Its link was not in memory/);
+    expect(sayTrace([])).toBeNull();
   });
 
   it("show the database past its limit and p99 climbing once the cache arrow is gone", () => {

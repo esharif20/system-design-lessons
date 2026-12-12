@@ -2,7 +2,7 @@
 // itself is saved by the board screen; the numbers come from running it again (the seed is fixed).
 import { STAGES, type Facts, type Stage } from "./stages";
 
-export const GUIDE_KEY = "sdm.guided.v1";
+export const GUIDE_KEY = "sdm.guided.v2";
 export type Progress = { stage: Stage; base?: Facts }; // base: the run before "Break it", to compare with
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

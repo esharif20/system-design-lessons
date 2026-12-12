@@ -17,7 +17,7 @@ import type { BoardElement } from "@/src/scenario/board";
 import { load, save } from "@/src/scenario/persist";
 import type { BoardHandle } from "@/src/scenario/Whiteboard";
 import { starter } from "@/src/tour/board";
-import { canRun, paneAfterRun } from "@/src/tour/stages";
+import { boardIn, canRun, casesIn, chapterOf, paneAfterRun } from "@/src/tour/stages";
 import { Guide } from "@/src/tour/Guide";
 import { useTour } from "@/src/tour/useTour";
 import { primary } from "@/src/ui/Button";
@@ -67,7 +67,7 @@ function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: V
                 {tc.invariants.map((inv) => {
                   const pass = !c.failed.includes(inv.id);
                   return (
-                    <tr key={inv.id} data-check={inv.kind} className="border-t border-grid-fine">
+                    <tr key={inv.id} data-check={inv.kind} data-check-id={inv.id} className="border-t border-grid-fine">
                       <td className="py-1.5 pe-3"><span aria-hidden className={`me-2 inline-block size-2 rounded-full ${pass ? "bg-good" : "bg-bad"}`} /><span className="sr-only">{pass ? "Met: " : "Not met: "}</span>{checkLine(inv)}</td>
                       <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c, now.costUsd))}</td>
                       <td className="num w-20 py-1.5 text-end text-faint">{g && before ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
@@ -118,12 +118,19 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   const [free] = useState(() => guided && load(window.localStorage, given.id).elements.length === 0);
   const guidedId = `${given.id}:guided`;
   const tour = useTour(guided, guidedId);
-  const scenario = useMemo(() => (guided && (tour.on || !free) ? { ...given, id: guidedId } : given), [given, guided, guidedId, tour.on, free]);
+  // Each chapter of the tour runs its own boxes and requests; the last one is the whole problem (GH-117).
+  const chapter = tour.on ? chapterOf(tour.stage) : 3;
+  const cases = useMemo(() => casesIn(doc.cases, chapter), [doc.cases, chapter]);
+  const scenario = useMemo(() => {
+    const s = guided && (tour.on || !free) ? { ...given, id: guidedId } : given;
+    return chapter === 3 ? s : { ...s, testCases: cases };
+  }, [given, guided, guidedId, tour.on, free, chapter, cases]);
   const [board, setBoard] = useState<BoardHandle | null>(null);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [sims, setSims] = useState<SimResult[]>([]); // the latest run in full
   const api = useMemo(() => createScenarioApi(), []);
-  const [graph, setGraph] = useState<DesignGraph>(EMPTY);
+  const [drawn, setDrawn] = useState<DesignGraph>(EMPTY);
+  const graph = useMemo(() => boardIn(drawn, chapter), [drawn, chapter]);
   const labelOf = useRef<(id: string) => string>((id) => id);
   const [versions, setVersions] = useState<Version[]>([]);
   const [busy, setBusy] = useState(false);
@@ -150,7 +157,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   }, []);
 
   const onGraph = useCallback((g: DesignGraph, label: (id: string) => string) => {
-    setGraph(g);
+    setDrawn(g);
     labelOf.current = label;
   }, []);
   const port = useMemo(
@@ -160,6 +167,11 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
 
   const endTour = () => {
     if (free) save(window.localStorage, given.id, { elements: elements.filter((e) => !e.isDeleted) });
+    // Runs of one part of the design are no version of the whole.
+    if (chapter < 3) {
+      setVersions([]);
+      setSims([]);
+    }
     tour.end();
     setRefit((n) => n + 1); // the doc comes back beside the board
   };
@@ -171,8 +183,8 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
     setError(null);
     try {
       const results: SimResult[] = [];
-      for (const tc of doc.cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
-      setVersions((list) => addVersion(list, makeVersion(0, graph, doc.cases, results)));
+      for (const tc of cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
+      setVersions((list) => addVersion(list, makeVersion(0, graph, cases, results)));
       setSims(results);
       setTab(tour.on ? paneAfterRun(tour.stage) : "runs");
       showTray(true);
@@ -223,7 +235,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
 
   // The case that pushed the board hardest is the one worth looking inside.
   const top = (r: SimResult) => Math.max(0, ...r.nodes.map((n) => n.utilisation));
-  const busiest = sims.map((sim, i) => ({ sim, tc: doc.cases[i] })).sort((a, b) => top(b.sim) - top(a.sim))[0];
+  const busiest = sims.map((sim, i) => ({ sim, tc: cases[i] })).sort((a, b) => top(b.sim) - top(a.sim))[0];
   const runsPane = (at: "wide" | "phone") => (
     <div className="@container grid gap-6">
       {at === "phone" && callButton && (
@@ -235,7 +247,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
       {latest ? (
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
-          <div className="mt-3"><Results doc={doc} now={latest} before={before} /></div>
+          <div className="mt-3"><Results doc={{ ...doc, cases }} now={latest} before={before} /></div>
           {busiest && <Workings graph={latest.graph} testCase={busiest.tc} result={busiest.sim} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
         </section>
       ) : null}
@@ -255,7 +267,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
       </header>
       {tour.on && (
         <Guide
-          tour={tour} graph={graph} elements={elements} board={board} cases={doc.cases} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
+          tour={tour} graph={graph} elements={elements} board={board} cases={cases} maxRequests={MAX_REQUESTS} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
           onRun={run} onCall={openCall} onEnd={endTour}
           onPane={setTab} onFit={() => setRefit((n) => n + 1)}
         />
