@@ -641,8 +641,7 @@
     "label": "New links arrive ten times as fast",
     "op": "create",
     "factor": 10,
-    "referenceDiff": 1,
-    "addedHitRate": 0.1
+    "referenceDiff": 1
   },
   "sources": [
     {
@@ -675,5 +674,26 @@
       "type": "cache",
       "why": "It hands each create server a range of numbers, so two links never get the same code. The run does not look at codes, so it cannot see a clash."
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "redirect": {
+        "why": "A few hot links take most clicks",
+        "cache": 0.9,
+        "cdn": 0.9
+      }
+    },
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 0.5
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 3
+      }
+    ]
+  }
 }

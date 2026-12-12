@@ -855,5 +855,13 @@
       "skew": 1.1,
       "shiftEvery": 50000
     }
+  },
+  "work": {
+    "hits": {
+      "read_article": {
+        "why": "A few articles take most reads",
+        "cache": 0.9
+      }
+    }
   }
 }

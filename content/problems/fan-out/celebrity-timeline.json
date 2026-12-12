@@ -924,5 +924,25 @@
       "keyspace": 1000000,
       "skew": 0.8
     }
+  },
+  "work": {
+    "hits": {
+      "home_timeline": {
+        "why": "Most people who open the app have been on lately, so their timeline is still in memory",
+        "cache": 0.98
+      }
+    },
+    "service": [
+      {
+        "type": "cache",
+        "profile": "redis",
+        "ms": 0.1
+      },
+      {
+        "type": "queue",
+        "profile": "kafka",
+        "ms": 0.05
+      }
+    ]
   }
 }

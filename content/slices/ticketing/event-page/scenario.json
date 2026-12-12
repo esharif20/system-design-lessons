@@ -824,5 +824,21 @@
       "label": "Hello Interview: what is expected at each level",
       "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "view_page": {
+        "why": "The page is the same for everyone",
+        "cache": 0.98,
+        "cdn": 0.95,
+        "behindCdn": 0.98
+      },
+      "seat_map": {
+        "why": "Every buyer asks for the same seat map",
+        "cache": 0.98,
+        "cdn": 0.95,
+        "behindCdn": 0.98
+      }
+    }
+  }
 }

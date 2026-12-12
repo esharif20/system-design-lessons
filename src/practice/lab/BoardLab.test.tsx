@@ -57,6 +57,8 @@ it("runs the real cache, compares it with the model, and hands the measured rate
   expect(onParams).toHaveBeenCalledWith({ hitRate: Math.round(expected * 1000) / 1000, instances: 2, capacityKeys: 1_000 });
   rerender(<CacheLabButton problem={problem} node={cache(onParams.mock.calls[0][0])} board="b" onParams={onParams} />);
   expect(screen.getByText("measured")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Go back to the usual rate" }));
+  expect(onParams).toHaveBeenLastCalledWith({ instances: 2, capacityKeys: 1_000 });
   rerender(<CacheLabButton problem={problem} node={cache({ ...onParams.mock.calls[0][0], hitRate: 0.5 })} board="b" onParams={onParams} />);
   expect(screen.queryByText("measured")).toBeNull();
 });

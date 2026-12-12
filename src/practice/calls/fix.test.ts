@@ -28,6 +28,13 @@ const secondCache = (g: DesignGraph): DesignGraph => ({
   edges: [...g.edges, { ...g.edges.find((e) => e.id === "e_lookup")!, id: "e_lookup2", to: "cache2" }],
 });
 
+// Read after the first cache misses, before the database.
+const behindCache = (g: DesignGraph): DesignGraph => ({
+  ...g,
+  nodes: [...g.nodes, { ...g.nodes.find((n) => n.id === "cache")!, id: "cache2" }],
+  edges: g.edges.flatMap((e) => (e.missOf ? [{ ...e, id: "e_second", to: "cache2" }, { ...e, order: e.order + 1, missOf: "e_second" }] : [e])),
+});
+
 describe("fixDiff", () => {
   it("counts boxes added and removed, and settings changed, not arrows", () => {
     expect(fixDiff(cached, cached, name)).toEqual([]);
@@ -54,9 +61,9 @@ describe("the URL shortener's shift", () => {
   it.each(["", "@2", "@3"])("breaks the cached reference, and one change is enough (variant %s)", async (v) => {
     const x = loadScenario(ID + v);
     const g = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
-    expect(await markFix(g, g, x.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(g, g, x.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
     for (const seed of [1, 2, 3]) {
-      const fixed = await markFix(g, appends(g), x.testCases.map((tc) => ({ ...tc, seed })), shift, run, name);
+      const fixed = await markFix(g, appends(g), x.testCases.map((tc) => ({ ...tc, seed })), shift, run, name, s.work);
       expect(fixed).toMatchObject({ ok: true, spare: [] });
       expect(fixed.changes).toHaveLength(shift.referenceDiff);
     }
@@ -64,23 +71,23 @@ describe("the URL shortener's shift", () => {
   it.each(["", "@2", "@3"])("is not held by a queue that never drains (variant %s)", async (v) => {
     const x = loadScenario(ID + v);
     const g = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
-    expect(await markFix(g, queued(g), x.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted", check: { label: "b_queue can't keep up: work arrives faster than it finishes" } });
+    expect(await markFix(g, queued(g), x.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted", check: { label: "b_queue can't keep up: work arrives faster than it finishes" } });
     // Consumers to spare only move the wait to the full database behind them.
     const wide = set(queued(g), "b_queue", { partitions: 2, consumers: 500 });
-    expect(await markFix(g, wide, x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })), shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(g, wide, x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })), shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   });
   it.each(["", "@2", "@3"])("is not held by a better hit rate, a bigger cache or more create servers (variant %s)", async (v) => {
     const x = loadScenario(ID + v);
     const g = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     for (const [box, params] of [["cache", { hitRate: 0.99 }], ["cache", { instances: 2 }], ["writer", { instances: 2 }]] as const) {
-      expect(await markFix(g, set(g, box, params), x.testCases, shift, run, name), box).toMatchObject({ ok: false, broke: "shifted" });
+      expect(await markFix(g, set(g, box, params), x.testCases, shift, run, name, s.work), box).toMatchObject({ ok: false, broke: "shifted" });
     }
   });
   it("names an extra box, added or removed, beside the reference fix", async () => {
-    expect(await markFix(cached, secondCache(appends(cached)), s.testCases, shift, run, name)).toMatchObject({ ok: true, spare: ["cache2 added"] });
+    expect(await markFix(cached, secondCache(appends(cached)), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["cache2 added"] });
     const a = appends(cached);
     const noBalancer = { ...a, nodes: a.nodes.filter((n) => n.id !== "lb"), edges: a.edges.filter((e) => e.to !== "lb").map((e) => (e.from === "lb" ? { ...e, from: "client" } : e)) };
-    expect(await markFix(cached, noBalancer, s.testCases, shift, run, name)).toMatchObject({ ok: true, spare: ["Load balancer removed"] });
+    expect(await markFix(cached, noBalancer, s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["Load balancer removed"] });
   });
   it("takes an added box out from the middle of an arrow, and puts a removed one back", () => {
     const pairs = (g: DesignGraph) => g.edges.map((e) => `${e.from}>${e.to}:${e.ops ?? "all"}`).sort();
@@ -92,24 +99,24 @@ describe("the URL shortener's shift", () => {
     expect(pairs(back)).toEqual(pairs(q));
   });
   it("is not held by luck on one seed: a single load balancer passes seed 1 only", async () => {
-    expect(await markFix(cached, set(cached, "lb", { instances: 1 }), s.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(cached, set(cached, "lb", { instances: 1 }), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   });
   it("names the changes the fix holds without", async () => {
-    const v = await markFix(cached, set(appends(cached), "lb", { instances: 1 }), s.testCases, shift, run, name);
+    const v = await markFix(cached, set(appends(cached), "lb", { instances: 1 }), s.testCases, shift, run, name, s.work);
     expect(v).toMatchObject({ ok: true, spare: ["lb: instances 2 to 1"] });
   });
   it.each([["cache", "hitRate", 0.99, "hit rate"], ["db", "serviceMs", 1, "service time"]] as const)("does not take a better number typed into %s's %s for a fix, and says why", async (box, key, value, label) => {
     const typed = set(cached, box, { [key]: value });
-    expect(await markFix(cached, typed, s.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(cached, typed, s.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
     expect(fixDiff(cached, typed, name).map((c) => c.text)).toEqual([`${box}: ${label} default to ${value} (not used when marking: it describes the work, not the design)`]);
   });
   it("marks an added cache at the rate the problem states", () => {
-    const g = asMarked(cached, set(secondCache(cached), "cache2", { hitRate: 0.99 }), shift.addedHitRate);
+    const g = asMarked(cached, set(behindCache(cached), "cache2", { hitRate: 0.99 }), s.testCases, s.work);
     expect(g.nodes.find((n) => n.id === "cache2")!.params).toMatchObject({ hitRate: 0.1 });
-    expect(g.nodes.find((n) => n.id === "cache")!.params).toEqual(cached.nodes.find((n) => n.id === "cache")!.params);
+    expect(g.nodes.find((n) => n.id === "cache")!.params).toMatchObject({ hitRate: 0.9 });
   });
   it("rejects a fix that loses the original case", async () => {
-    const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name);
+    const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name, s.work);
     expect(v).toMatchObject({ ok: false, broke: "original" });
   });
 });

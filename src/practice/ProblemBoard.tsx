@@ -22,7 +22,7 @@ import type { BoardHandle, Selection } from "@/src/scenario/Whiteboard";
 import { WhiteboardLoader } from "@/src/scenario/WhiteboardLoader";
 import { graphToElements } from "@/src/whiteboard/palette";
 import { ApproachCard } from "./ApproachCard";
-import { CacheLabButton } from "./lab/BoardLab";
+import { CacheLabButton, trafficOf } from "./lab/BoardLab";
 import { DesignRunButton } from "./lab/DesignRun";
 import { LeftOutNote } from "./lab/DesignRunLeftOut";
 import { leftOut } from "@/src/labs/design/leftOut";
@@ -35,6 +35,7 @@ import { plain, Reveal } from "./Reveal";
 import { showApproaches } from "./showApproaches";
 import { ExplainBack, StuckButton } from "./Tutor";
 import { GuessPanel } from "./workspace/GuessPanel";
+import { hitsOf, withWork, type WorkContext } from "@/src/scenario/work";
 import { NodePanel } from "./workspace/NodePanel";
 import { Race, type RunRace } from "./workspace/Race";
 import { racePoint } from "./workspace/racePoints";
@@ -87,6 +88,8 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   const ws = useWorkspace();
   const { seed, values, record } = useAttempt(problem);
   const v = useMemo(() => variant(problem, values), [problem, values]);
+  // GH-119: the work sets the hit rates and the named profiles' service times on every board.
+  const work = useMemo<WorkContext>(() => ({ work: problem.work, cases: v.testCases, start: v.start, traffic: trafficOf(problem) }), [problem, v]);
   const key = boardKey(problem.id, seed ?? 0);
   const scenarioId = `problem:${problem.id}`;
   // Cost is only shown where the problem checks it; elsewhere every design reads "0.0p".
@@ -211,7 +214,8 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
   const onCompare = graph.nodes.length ? openCompare : undefined;
 
   const onGraph = useCallback(
-    (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+    (drawn: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+      const g = withWork(drawn, work);
       setBoardWarnings((prev) => (prev.join("\n") === warnings.join("\n") ? prev : warnings));
       setGraph((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
       setElements((prev) => (prev.length === els.length && prev.every((e, i) => e === els[i]) ? prev : els));
@@ -222,7 +226,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         requestAnimationFrame(() => handle.current?.overview(phoneZoom()));
       }
     },
-    [key],
+    [key, work],
   );
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; }, []);
   // The drawer takes height from the board; once the board has its new size, fit the design to it so
@@ -244,7 +248,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
     save(window.localStorage, key, { elements: [] });
     const els = await initialElements(key, v.start);
     setInitial((i) => ({ n: (i?.n ?? 0) + 1, elements: els }));
-    setGraph(boardToGraph(els as BoardElement[]).graph);
+    setGraph(withWork(boardToGraph(els as BoardElement[]).graph, work));
     setSelection(null);
     setFeedback(null);
     fitted.current = false;
@@ -358,7 +362,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
         }
         inspector={node ? (
           <>
-            <NodePanel node={node} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
+            <NodePanel node={node} hit={hitsOf(graph, work).get(node.id)} label={label(node.id)} util={util[node.id]?.u} onProfile={(p) => edit(node.id, (e) => patchSdm(e, { profile: p }))} onParam={(k, x) => edit(node.id, (e) => patchParams(e, k, x))} />
             <CacheLabButton problem={problem} node={node} board={key} seed={seed || 1} onParams={(params) => edit(node.id, (e) => patchSdm(e, { params }))} />
           </>
         ) : edge && open ? (
