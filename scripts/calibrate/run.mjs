@@ -22,6 +22,8 @@ const dry = mode === "--dry";
 
 const KEYS = dry ? 1000 : 100_000;
 const LIGHT = dry ? { rate: 50, seconds: 3, warmS: 1 } : { rate: 200, seconds: 30, warmS: 10 };
+// 50 connections, as in redis-benchmark, which the Redis profile cites.
+const BUSY = { conns: 50, ...(dry ? { rate: 2000, seconds: 3 } : { rate: 20_000, seconds: 15 }) };
 const CONNS = 4; // twice the engine's two cores, the rule the Postgres profile cites
 const KNEE = { seconds: 15, warmS: 5, load: [0.1, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2] };
 
@@ -31,6 +33,10 @@ const load = (phase) => {
   if (out.errors) throw new Error(`${phase.engine} ${phase.op}: ${out.errors} requests failed, first: ${out.firstError}`);
   return out;
 };
+const redisCpuMs = () => {
+  const info = compose("exec", "-T", "redis", "redis-cli", "info", "cpu");
+  return ["sys", "user"].reduce((ms, k) => ms + Number(new RegExp(`used_cpu_${k}_main_thread:([\\d.]+)`).exec(info)[1]) * 1000, 0);
+};
 const psql = (sql) => compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-qAt", "-c", sql).trim();
 const cql = (text) => compose("exec", "-T", "cassandra", "cqlsh", "-e", text);
 
@@ -38,10 +44,14 @@ const cql = (text) => compose("exec", "-T", "cassandra", "cqlsh", "-e", text);
 const ENGINES = {
   redis: {
     setup: () => load({ engine: "redis", op: "fill" }),
-    reset: () => compose("exec", "-T", "redis", "redis-cli", "config", "resetstat"),
+    reset: () => {},
+    // Redis's own clock (commandstats) times the command alone, not reading the request or writing the
+    // reply, which are most of the work. So: the main thread's processor time, shared over the requests
+    // of a run busy enough that idle waiting is a small part of it.
     inside: (op) => {
-      const stats = compose("exec", "-T", "redis", "redis-cli", "info", "commandstats");
-      return Number(new RegExp(`cmdstat_${op === "read" ? "get" : "set"}:.*usec_per_call=([\\d.]+)`).exec(stats)[1]) / 1000;
+      const before = redisCpuMs();
+      const r = load({ engine: "redis", op, ...BUSY });
+      return (redisCpuMs() - before) / r.sent;
     },
   },
   postgres: {

@@ -76,7 +76,7 @@ export function compare(raw: Raw): Measured {
 }
 
 const table = (head: string[], rows: string[][]) => [head, head.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
-const times = (a: number, b: number) => (a >= b ? `${num(a / b)} times the real figure` : `${num(b / a)} times too low`);
+const times = (a: number, b: number) => (a >= b ? `${num(a / b)} times what was measured` : `${num(b / a)} times too low`);
 
 export function markdown(raw: Raw, measured: Measured): string {
   const service = measured.rows.filter((r) => r.part === "service");
@@ -95,12 +95,12 @@ To repeat it: \`node scripts/calibrate/run.mjs --full\`.
 
 - One engine ran at a time, on its own processor cores. The load came from a second container on the same network.
 - The load is open loop. Every request has a time it is due, set in advance, and its latency counts from then, so a slow reply cannot hide the requests queued behind it.
-- A service time here is what the engine's own clock reports for the operation: \`commandstats\` in Redis, \`pg_stat_statements\` in Postgres, \`coordinator_read_latency\` and \`coordinator_write_latency\` in Cassandra, which gives a median rather than a mean. The catalogue also counts work these clocks leave out, such as reading the request off the socket, so a figure below the range is not proof that the range is wrong.
+- A service time here is what the engine itself reports for the operation: processor time per request in Redis, \`pg_stat_statements\` in Postgres, \`coordinator_read_latency\` and \`coordinator_write_latency\` in Cassandra, which gives a median rather than a mean. The Postgres and Cassandra clocks leave out reading the request and sending the reply, which the catalogue counts, so for those two a figure a little below the range is not proof that the range is wrong.
 - This is a laptop, in a virtual machine. Disk flushes in particular are not those of a cloud server.
 
 ## Service time at a light load
 
-${table(["Operation", "Catalogue (low–high)", "Engine's own clock", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
+${table(["Operation", "Catalogue (low–high)", "Reported by the engine", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
 
 Seen from the client, network included. The empty round trip is the cheapest request the engine accepts, so it shows how much of each figure is not the operation.
 

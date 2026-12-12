@@ -28,7 +28,7 @@ describe("a typed hit rate", () => {
     expect(runs.nodes.find((n) => n.id === "cache")!.params.hitRate).toBe(0.9);
   });
   it("leaves the URL shortener's reference passing", () => {
-    const runs = withWork(tune(ref(url, "cache-aside"), "cache", { hitRate: 0.2 }), ctx(url));
+    const runs = withWork(tune(ref(url, "full-design"), "cache", { hitRate: 0.2 }), ctx(url));
     expect(passes(runs, url.testCases)).toBe(true);
     expect(hitLine(hitsOf(runs, ctx(url)).get("cache")!)).toBe("A few hot links take most clicks: about 90% of reads hit.");
   });
@@ -73,7 +73,7 @@ describe("service time", () => {
     expect(keys("cache", "generic")).not.toContain("hitRate");
   });
   it("comes from the work, the start design or the profile", () => {
-    const typed = tune(tune(ref(url, "cache-aside"), "app_server", { serviceMs: 0.01 }), "database", { serviceMs: 0.01 });
+    const typed = tune(tune(ref(url, "full-design"), "app_server", { serviceMs: 0.01 }), "database", { serviceMs: 0.01 });
     const g = withWork(typed, ctx(url));
     expect(g.nodes.find((n) => n.type === "app_server")!.params.serviceMs).toBe(0.5);
     expect(g.nodes.find((n) => n.type === "database")!.params.serviceMs).toBeUndefined();

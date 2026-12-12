@@ -21,7 +21,7 @@ const tune = (g: DesignGraph, id: string, params: Record<string, number>): Desig
 const trimmed = (g: DesignGraph, apps: number[]) => apps.map((instances) => tune(tune(g, "lb", { instances: 1 }), "app", { instances }));
 
 const CLASSICS = [
-  { product: "url-shortener", slice: "redirect-storm", lesson: "redirect_p99", reference: "cache-aside", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
+  { product: "url-shortener", slice: "redirect-storm", lesson: "redirect_p99", reference: "full-design", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
   // GH-106: the disguised twin must carry the same proof, under the same seeds and sizes.
   { product: "player-profiles", slice: "launch-night", lesson: "lookup_p99", reference: "hot-first", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
   { product: "rate-limiter", slice: "runaway-client", lesson: "normal_p99", reference: "per-client", tempting: "no-limit", fixes: (g: DesignGraph) => trimmed(g, [4, 6, 8, 10, 14, 22]).flatMap((x) => [x, tune(x, "db", { replicas: 4 })]) },

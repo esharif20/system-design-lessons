@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/src/auth/errors";
 import { loadScenario } from "@/src/content";
-import { reveal, type RevealDeps } from "./reveal";
+import { createScenarioApi } from "./api";
+import { reveal, revealId, type RevealDeps } from "./reveal";
 
 const id = "ddia-1e.1.home-timeline";
 const deps = (over: Partial<RevealDeps> = {}): RevealDeps => ({
@@ -35,6 +36,14 @@ describe("reveal", () => {
     for (const bad of [`${id}@99`, `${id}%4099`, `${id}%E0%A4`, "ddia-1e.1.no-such-scenario", "ddia-1e.1.llm-latency-budget@0"]) {
       await expect(reveal(deps(), bad), bad).rejects.toMatchObject({ code: "not_found" });
     }
+  });
+  it.each([id, `${id}@3`, "slice.url-shortener.redirect-storm.mid", "slice.url-shortener.redirect-storm.staff@2"])("opens %s by the path the page calls", async (want) => {
+    let path = "";
+    const f = async (url: string) => { path = url; return new Response("{}"); };
+    await createScenarioApi(f as unknown as typeof fetch).reveal(want);
+    const [, , book, chapter, scenario] = path.split("/");
+    expect(revealId(book, chapter, scenario)).toBe(want);
+    expect((await reveal(deps(), revealId(book, chapter, scenario))).references.length).toBeGreaterThan(0);
   });
   it("opens a real variant, percent-encoded or not", async () => {
     await expect(reveal(deps(), `${id}%403`)).resolves.toHaveProperty("references");

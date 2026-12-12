@@ -28,3 +28,4 @@ No decoration that pretends to be simulated.
 | GH-116 | Full designs for the other 11 problems, fanned out after GH-115 lands | f, f2, f3 |
 | GH-117 | Guided tour on the full URL shortener, staged arrows, and the board fixes at 1100 px and 390 px | t |
 | GH-118 | Simulator vs real software in Docker (run alone, at the end) | w |
+| GH-120 | A reference design you can read: big, laid out in paths, labelled arrows | c |

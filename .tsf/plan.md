@@ -388,10 +388,10 @@ structure: content edits are JSON only; each lane's tests live in its own shifts
 prose: UK spelling, plain words, each bar standalone; no book or outside rubric text.
 
 ## M18 interview-level designs and show the workings (issues/M18), owner yes to all three 12 Dec 2026
-lane w: GH-114 GH-118 (GH-118 alone at the end, Docker is heavy)
-lane b: GH-115 GH-117 then its share of GH-116 (worktree .tsf/lanes/b)
+lane w: GH-114 (done) GH-118 harness (done, full run waits for idle builders) GH-116 f2 share: rate-limiter, notifications, unique-id-generator, metrics-monitoring
+lane b: GH-115 (done, 15df7ae) GH-117 part 1 then GH-116: player-profiles, video-streaming, consistent-hashing
 lane c: GH-119 (done, landed 69ec57c) GH-117 part 2: board at 1100 px and 390 px (worktree .tsf/lanes/c)
-lane f2, f3: GH-116 shares, after GH-115 lands
+lane c after board fixes: GH-120 readable reference, then GH-116 f3 share: search-autocomplete, ai-assistant, ticketing, ride-hailing
 review: GH-114 GH-115
 skills w: frontend
 skills f: none

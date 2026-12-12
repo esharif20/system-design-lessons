@@ -36,7 +36,7 @@ describe("settleChecks (GH-105)", () => {
       [["e0", "client", "api"], ["e1", "api", "c"], ["e2", "c", "db"]]);
     const pass = (x: DesignGraph) => settleChecks(scenario, hidden, x)[0].pass;
     expect([pass(off), pass(noDb), pass(aside), pass(below)]).toEqual([false, false, true, true]);
-    const ref = scenario.referenceSolutions.find((r) => r.id === "cache-aside")!.graph;
+    const ref = scenario.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     expect(pass(ref)).toBe(true);
     expect(pass(scenario.referenceSolutions.find((r) => r.id === "every-read")!.graph)).toBe(false);
   });
