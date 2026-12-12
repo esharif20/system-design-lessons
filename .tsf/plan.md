@@ -391,7 +391,7 @@ prose: UK spelling, plain words, each bar standalone; no book or outside rubric 
 lane w: GH-114 (done) GH-118 harness (done, full run waits for idle builders) GH-116 f2 share: rate-limiter, notifications, unique-id-generator, metrics-monitoring
 lane b: GH-115 (done, 15df7ae) GH-117 part 1 then GH-116: player-profiles, video-streaming, consistent-hashing
 lane c: GH-119 (done, landed 69ec57c) GH-117 part 2: board at 1100 px and 390 px (worktree .tsf/lanes/c)
-lane c after board fixes: GH-116 f3 share: search-autocomplete, ai-assistant, ticketing, ride-hailing
+lane c after board fixes: GH-120 readable reference, then GH-116 f3 share: search-autocomplete, ai-assistant, ticketing, ride-hailing
 review: GH-114 GH-115
 skills w: frontend
 skills f: none
