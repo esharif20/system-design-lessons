@@ -3,13 +3,15 @@
 import type { DesignGraph } from "@/src/contracts";
 import { createComponentGroup, mainId, type Skeleton } from "@/src/whiteboard/kit";
 import { isOutline, snapArrows, type El } from "@/src/whiteboard/outline";
-import { arrowsOf, NAME, strays, type Link, type PartId } from "./stages";
+import { CACHE_ASIDE_OFF, patchSdm, sdmOf } from "@/src/scenario/board";
+import { arrowsOf, LINKS, NAME, strays, type Link, type PartId } from "./stages";
 
-// Wide: the path runs left to right, with the two stores one above the other. Narrow: two columns, so
-// the boxes stay readable and big enough to press on a phone.
+// Wide: the path runs left to right, clicks along the top and new links along the bottom, with the links
+// database between them. Narrow: three columns, so the boxes stay big enough to press on a phone. No
+// arrow of the finished design crosses a box or another arrow in either.
 const AT: Record<"wide" | "narrow", Record<PartId, [number, number]>> = {
-  wide: { client: [0, 110], lb: [270, 100], app: [550, 108], cache: [840, 0], db: [852, 216] },
-  narrow: { client: [0, 10], lb: [250, 0], app: [254, 180], cache: [0, 176], db: [267, 350] },
+  wide: { client: [0, 265], lb: [262, 255], app: [546, 170], cache: [836, 0], queue: [836, 176], db: [852, 336], gateway: [546, 508], writer: [836, 512], codes: [1126, 508], counter: [1122, 180], clicks: [1139, 0] },
+  narrow: { client: [4, 8], lb: [236, 0], gateway: [480, 4], cache: [0, 176], app: [240, 180], writer: [480, 180], queue: [0, 366], db: [253, 356], codes: [480, 356], counter: [0, 546], clicks: [253, 532] },
 };
 
 // Parts and settings come from the reference design; the arrows are the learner's to draw.
@@ -27,6 +29,19 @@ export function starter(graph: DesignGraph, wide: boolean): Skeleton[] {
 
 const rand = () => Math.floor(Math.random() * 2 ** 31);
 
+// What an arrow carries, as the board stores it. Nothing: it carries every request.
+const carries = (l: Link) => l.ops && { ops: [...l.ops], ...(l.async && { async: true }), ...(l.always && { order: 1, [CACHE_ASIDE_OFF]: true }) };
+
+// Arrows the learner drew, marked with the requests they carry.
+export function carry<T extends El>(elements: readonly T[]): readonly T[] {
+  const marks = new Map(arrowsOf(elements as never).flatMap((a) => {
+    const link = LINKS.find((l) => l.from === a.from && l.to === a.to);
+    return link && carries(link) ? [[a.id, carries(link)!] as const] : [];
+  }));
+  if (!elements.some((e) => marks.has(e.id) && !sdmOf(e as never).ops)) return elements;
+  return elements.map((e) => (marks.has(e.id) && !sdmOf(e as never).ops ? (patchSdm(e as never, marks.get(e.id)!) as T) : e));
+}
+
 // The arrow the learner would have drawn. Centre to centre, then landed on the two outlines.
 export function connect<T extends El>(elements: readonly T[], link: Link): readonly T[] {
   if (arrowsOf(elements as never).some((a) => a.from === link.from && a.to === link.to)) return elements; // already drawn
@@ -42,6 +57,7 @@ export function connect<T extends El>(elements: readonly T[], link: Link): reado
     startBinding: { elementId: a.id, focus: 0, gap: 6 }, endBinding: { elementId: b.id, focus: 0, gap: 6 }, startArrowhead: null, endArrowhead: "arrow",
     strokeColor: "#14181f", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 2, strokeStyle: "solid", roughness: 1, opacity: 100,
     roundness: { type: 2 }, groupIds: [], frameId: null, index: null, boundElements: null, link: null, locked: false, isDeleted: false,
+    ...(carries(link) && { customData: { sdm: carries(link) } }),
     seed: rand(), version: 1, versionNonce: rand(), updated: Date.now(),
   } as unknown as T;
   const bound = elements.map((e) => (e.id === a.id || e.id === b.id ? { ...e, version: (e.version ?? 0) + 1, versionNonce: rand(), boundElements: [...(e.boundElements ?? []), { id, type: "arrow" }] } : e));

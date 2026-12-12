@@ -21,7 +21,7 @@ const queued = (g: DesignGraph) => {
   if (!p.ok) throw new Error(p.why);
   return p.graph;
 };
-const appends = (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.type === "database" ? { ...n, profile: "cassandra" } : n)) });
+const sharded = (g: DesignGraph): DesignGraph => set(g, "db", { shards: 2 });
 const times = () => screen.getByLabelText("How many times this load breaks it?") as HTMLInputElement;
 const first = () => screen.getByLabelText("Which part goes first?") as HTMLSelectElement;
 
@@ -46,7 +46,7 @@ describe("breaking point", () => {
     expect(kept()).toEqual([]);
 
     await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.3"));
-    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 38%\. Box app can't keep up: work arrives faster than it finishes\. Left running, the wait only grows\./);
+    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 38%\. Box app can't keep up: work arrives faster than it finishes, in “.+”\. Left running, the wait only grows\./);
     expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said Box db\./);
     expect(screen.getByText(/^Your call/, { selector: "span" }).textContent).toBe("Your call ×2");
     expect(screen.getByText(/^Over 100% busy/, { selector: "span" }).textContent).toBe("Over 100% busy ×1.3");
@@ -137,13 +137,13 @@ describe("smallest fix", () => {
 
   it("rejects a fix that breaks the original case, then scores one that holds both and names the extras", async () => {
     const view = start();
-    view.rerender(card(set(appends(cached), "app", { instances: 2 }), false));
+    view.rerender(card(set(sharded(cached), "app", { instances: 2 }), false));
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
     await waitFor(() => expect(screen.getByText("Rejected: it breaks the original load.")).toBeTruthy());
     expect(kept()).toMatchObject([{ kind: "smallest_fix", predicted: 2, actual: 1, score: 0 }]); // a miss counts
     expect(screen.getByRole("button", { name: "Commit this fix" })).toHaveProperty("disabled", true); // the same board again
 
-    view.rerender(card(set(appends(cached), "lb", { instances: 1 }), false));
+    view.rerender(card(set(sharded(cached), "lb", { instances: 1 }), false));
     fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
     await waitFor(() => expect(screen.getByText(/^It holds with/).textContent).toBe("It holds with 2 changes"));
     expect(screen.getByText(/^The reference fix needs/).textContent).toBe("The reference fix needs 1, so yours scores 50%.");

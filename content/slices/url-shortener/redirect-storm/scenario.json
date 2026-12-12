@@ -101,6 +101,77 @@
         }
       ],
       "seed": 1
+    },
+    {
+      "id": "click-store-down",
+      "label": "The store that holds the counts goes down for 20 seconds, at 40,000 requests a second",
+      "load": {
+        "rps": 40000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "redirect",
+            "share": 0.9,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "create",
+            "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "click_event",
+            "share": 0.09,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "click_event",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "redirect_p99",
+          "kind": "p99_below",
+          "op": "redirect",
+          "ms": 20
+        },
+        {
+          "id": "create_p99",
+          "kind": "p99_below",
+          "op": "create",
+          "ms": 50
+        },
+        {
+          "id": "click_p99",
+          "kind": "p99_below",
+          "op": "click_event",
+          "ms": 15
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "click_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 1
     }
   ],
   "referenceSolutions": [
@@ -521,7 +592,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "A link's target never changes and a few links take most clicks, so a cache answers nearly every redirect. Clicks go onto a queue and workers add them to a store built for writes, so counting can fall behind without slowing anyone down. Creating a link has its own path: a gateway checks who is asking, and a counter hands each create server a range of numbers to turn into codes, so no two codes clash. A chosen alias relies on the links table refusing a duplicate. The expiry date is kept with the link and checked on each redirect, and the cached copy expires no later than the link does."
+      "whyMd": "A link's target never changes and a few links take most clicks, so a cache answers nearly every redirect. Clicks go onto a queue and workers add them to a store built for writes, so counting can fall behind without slowing anyone down. Creating a link has its own path: a gateway checks who is asking, and a counter hands each create server a range of numbers to turn into codes, so no two codes clash. A chosen alias relies on the links table refusing a duplicate. If new links outgrow one database, split the table by code: each code still lives in one place, so the rule holds. The expiry date is kept with the link and checked on each redirect, and the cached copy expires no later than the link does."
     }
   ],
   "probes": [
@@ -576,7 +647,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what each box does for a redirect, a create and a click count.",
-      "costCapUsd": 2500
+      "costCapUsd": 2700
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: codes that never clash, redirects that stay fast, or counts you can trust.",
@@ -594,7 +665,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
-      "costCapUsd": 2500
+      "costCapUsd": 2700
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -611,7 +682,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 2500
+      "costCapUsd": 2700
     }
   },
   "pairs": [
@@ -667,7 +738,7 @@
     {
       "label": "Create service",
       "type": "app_server",
-      "why": "At this rate the redirect service could make links too and every check would still pass. A pool of its own keeps a flood of new links from slowing clicks, and lets each side be released alone."
+      "why": "At this rate the redirect service could make links too and every check would still pass. The split lets you change and release the create code, which has sign-in and limits to get right, without touching the code every click runs through."
     },
     {
       "label": "Code counter",
