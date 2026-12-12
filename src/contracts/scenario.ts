@@ -251,6 +251,8 @@ export const ScenarioPublic = z
   shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive(), addedHitRate: z.number().min(0).max(1).optional() }).optional(),
   // GH-106: a disguised twin teaches this slice's lesson under another story; the reveal names it.
   disguise: z.object({ revealsAs: z.string() }).optional(),
+  // GH-115: reference boxes the run cannot test, each with the reason in plain words.
+  reviewOnly: z.array(z.object({ label: z.string(), type: ComponentType, why: z.string() })).optional(),
 })
   .superRefine((s, ctx) => {
     const isSlice = !!s.product;
