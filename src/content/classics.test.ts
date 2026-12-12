@@ -59,6 +59,19 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
 });
 
 describe("rate limiter", () => {
+  it.each([1, 2, 3])("states the load it runs, and the one limiter has room for the loop doubled (size %i)", (size) => {
+    const id = variantId(sliceId("rate-limiter", "runaway-client", "mid"), size);
+    const s = loadScenario(id);
+    const says = (fact: string) => loadHidden(id).facts.find((f) => f.id === fact)!.answer;
+    const [storm, doubled] = s.testCases;
+    const rate = (op: string) => storm.load.rps * storm.load.operations.find((o) => o.name === op)!.share;
+    const words = (n: number) => (Math.round(n / 500) * 500).toLocaleString("en-GB"); // "about": to the nearest 500
+    expect(says("f_noisy")).toContain(`About ${words(rate("noisy"))} `);
+    expect(says("f_normal")).toContain(`About ${words(rate("normal"))} `);
+    expect(says("f_normal")).toContain(`${storm.load.operations.find((o) => o.name === "normal")!.clients} clients`);
+    const full = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+    expect(simulate(full, doubled, { maxRequests: 50_000 }).nodes.find((n) => n.id === "rl")!.utilisation).toBeLessThan(0.95);
+  });
   // The sim's limiter always counts each client apart here, so one limit for everyone is asked as a pick.
   it("asks per client against global as a pick, at senior and up", () => {
     const hidden = loadHidden(sliceId("rate-limiter", "runaway-client", "senior"));
