@@ -33,4 +33,15 @@ describe("queue_lag_below in the checks UI", () => {
     expect(fmt("queue_lag_below", 1234)).toMatch(/ms|s$/);
     expect(invariantVerdict(inv, r.invariants[0])).toBe("fail");
   });
+
+  it("names the operation wherever the check is for one", () => {
+    const own = { ...inv, id: "own", op: "next_code" };
+    const t2 = TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "next_code", share: 1, kind: "write" }] }, invariants: [inv, own] });
+    const r2 = simulate(withQueue(1), t2);
+    render(<RunResults mine={r2} refs={[]} testCaseLabel={t2.label} checks={t2.invariants} />);
+    expect(screen.getByText("Expected next code queue lag p99 under 500 ms")).toBeTruthy();
+    expect(requirementChips([t2])[1].label).toBe("next code queue lag p99 under 500 ms");
+    expect(checkLine(own)).toBe("Next code: queue lag p99 under 500 ms");
+    expect(checkValue(own, caseResult(t2, r2), 0)).toBe(r2.opLagMs!.next_code.p99Ms);
+  });
 });

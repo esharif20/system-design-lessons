@@ -7,7 +7,7 @@
 import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
-import { evaluateInvariants, histogramEdges, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
+import { evaluateInvariants, histogramEdges, lagOps, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
 import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
 import { station, type Station } from "./queueing";
 
@@ -234,7 +234,16 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   const nodeRho = new Map<string, number>();
   for (const n of model.nodes.values()) nodeRho.set(n.id, Math.max(0, ...stations.get(n.id)!.map((s) => s.rho)));
   let queueLagMs: SimResult["queueLagMs"];
-  const lagParts: { w: number; g: D.Grid; d: D.Dist }[] = [];
+  type LagPart = { w: number; g: D.Grid; d: D.Dist };
+  const lagParts: LagPart[] = [];
+  // The same, for each operation a lag check names: its own work, behind the whole queue's line.
+  const ownLag = new Map<string, LagPart[]>(lagOps(tc).map((op) => [op, []]));
+  const mixed = (parts: LagPart[]) => {
+    const g = parts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), grid);
+    const wsum = parts.reduce((s, p) => s + p.w, 0);
+    const lag = wsum > 0 ? D.mix(parts.map((p) => [p.w / wsum, D.rebin(p.g, p.d, g)])) : zero;
+    return { p50Ms: round(D.quantile(g, lag, 0.5)), p99Ms: round(D.quantile(g, lag, 0.99)) };
+  };
   for (const n of model.nodes.values()) {
     if (n.type !== "queue") continue;
     const into = flows.consumed.get(n.id) ?? new Map<string, number>();
@@ -254,14 +263,17 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     const lagGrid: D.Grid = { dt: Math.max(grid.dt, (extra + TAIL_FACTOR * (st.meanWaitMs + D.mean(grid, down)) + 1) / GRID_POINTS), n: GRID_POINTS };
     const lag = D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, down, lagGrid));
     if (rate > 0) lagParts.push({ w: rate, g: lagGrid, d: lag });
+    for (const { op, share } of mine) ownLag.get(op.name)?.push({ w: share * rate, g: lagGrid, d: D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, seq(n.id, op, 0), lagGrid)) });
   }
-  for (const h of flows.handoffs) lagParts.push({ w: h.rate / h.edge.fanout, g: grid, d: edgeCall(h.edge, h.op, 0).d });
+  for (const h of flows.handoffs) {
+    const part = { w: h.rate / h.edge.fanout, g: grid, d: edgeCall(h.edge, h.op, 0).d };
+    lagParts.push(part);
+    ownLag.get(h.op.name)?.push(part);
+  }
   if (lagParts.length || graph.nodes.some((n) => n.type === "queue")) {
-    const g = lagParts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), grid);
-    const wsum = lagParts.reduce((s, p) => s + p.w, 0);
-    const lag = wsum > 0 ? D.mix(lagParts.map((p) => [p.w / wsum, D.rebin(p.g, p.d, g)])) : zero;
-    queueLagMs = { p50Ms: round(D.quantile(g, lag, 0.5)), p99Ms: round(D.quantile(g, lag, 0.99)) };
+    queueLagMs = mixed(lagParts);
   }
+  const opLagMs = Object.fromEntries([...ownLag].filter(([, parts]) => parts.length).map(([op, parts]) => [op, mixed(parts)]));
 
   const nodes = markBottlenecks(
     graph.nodes.map((gn): NodeMetrics => {
@@ -289,7 +301,8 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs),
+    ...(Object.keys(opLagMs).length ? { opLagMs } : {}),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs, opLagMs),
     warnings,
   };
 }

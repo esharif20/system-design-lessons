@@ -42,10 +42,15 @@ These decide whether a design passes, so a problem's text, references and checks
 - A queue keeps its messages while a box its consumers call is down: each message goes back and is tried again. A send into a queue that is itself down is lost.
 - A queue does no work of its own. Its arrows must go to a worker or an app server, or every operation put on it fails (`src/sim/noroute.ts`).
 - Lag reads as it would over the full test case, though a run is shortened to fit its request budget. Time spent waiting out an outage, and a backlog that never clears, are scaled up to full length. Handling time and short waits stay as measured (`src/sim/des/lag.ts`).
+- A lag check can name one operation (`op`), and is then judged on that operation's own wait. One p99 over all the queued work hides a few urgent messages behind many slow ones.
+- Queues that share a full box each get a share of it, by their consumers. The breaking point uses this to say which queue really falls behind (`src/slices/sweep.ts`).
 
 **Who serves a request**
 - An operation must reach a box that can serve it: the types in its `servedBy`, or a default for reads and writes.
 - A read is served only by a box the caller waits for. One behind a queue or an async arrow does not count, as its answer never gets back.
+
+**Outages**
+- A failure can aim at the boxes an operation reaches (`op`), less the ones another operation reaches too (`notOp`), unless that is all of them. Arrows do not say read or write, so this is how a case takes down the log that `send` writes and not the preferences its workers only read.
 
 **Limits and prices**
 - A rate limiter's `rps` is what one client may send, for an operation that says how many clients share its traffic (`Operation.clients`). Operations that leave it out share one limit between them. A refused request still takes the time of its check.

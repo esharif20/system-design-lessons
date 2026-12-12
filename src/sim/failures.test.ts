@@ -42,6 +42,17 @@ describe("Failure.op", () => {
     expect(failureTargets(graph, down({ op: "redirect" }))).toEqual(["links"]);
     expect(failureTargets(graph, down({ op: "create" }))).toEqual([]);
   });
+  // The log that `send` writes, and the preferences its senders only read: the arrows look the same, so
+  // the operation that also changes the preferences tells them apart.
+  it("leaves out the boxes another operation reaches too, unless that is all of them", () => {
+    const both = DesignGraph.parse({ ...graph, edges: [...graph.edges, { id: "e5", from: "counter", to: "links", protocol: "inproc" }] });
+    const aim = down({ op: "click_event", notOp: "redirect" });
+    expect(Failure.parse(aim)).toEqual(aim);
+    expect(failureTargets(both, down({ op: "click_event" }))).toEqual(["links", "clicks"]);
+    expect(failureTargets(both, aim)).toEqual(["clicks"]);
+    const one = { ...both, nodes: both.nodes.filter((n) => n.id !== "clicks"), edges: both.edges.filter((e) => e.to !== "clicks") };
+    expect(failureTargets(one, aim)).toEqual(["links"]);
+  });
   it("leaves a failure that names a box by id as it was", () => {
     expect(failureTargets(graph, down({ nodeId: "links", op: "click_event" }))).toEqual(["links"]);
     expect(failureTargets(graph, down({ nodeId: "gone", nodeType: undefined }))).toEqual([]);

@@ -7,7 +7,7 @@
 // once), CDN misses paying the origin trip, bursts and failures.
 import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
-import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
+import { emptyOp, evaluateInvariants, histogramFromSorted, lagOps, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { failureTargets } from "../failures";
 import { buildModel, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
@@ -304,7 +304,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           return;
         }
         if (inWindow(m.t0)) s.consumerWork += ms;
-        lagSamples.push({ t0: m.t0, ms: now - m.t0, retryMs: tried - began, waits: [{ line: s.n.id, ms: began - m.t0 }, { line: `${s.n.id}/${m.op.name}`, ms: Math.max(0, now - tried - ms) }] });
+        lagSamples.push({ op: m.op.name, t0: m.t0, ms: now - m.t0, retryMs: tried - began, waits: [{ line: s.n.id, ms: began - m.t0 }, { line: `${s.n.id}/${m.op.name}`, ms: Math.max(0, now - tried - ms) }] });
         ser?.drain(nodeIndex.get(s.n.id)!, m.t0, ms / s.n.consumers);
         s.free++;
         consume(s);
@@ -364,7 +364,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         return;
       }
       if (!isHandoff(model, e)) return;
-      lagSamples.push({ t0: sent, ms: now - sent, retryMs: 0, waits: [{ line: `${e.id}/${op.name}`, ms: Math.max(0, now - sent - ms) }] });
+      lagSamples.push({ op: op.name, t0: sent, ms: now - sent, retryMs: 0, waits: [{ line: `${e.id}/${op.name}`, ms: Math.max(0, now - sent - ms) }] });
     });
   };
   // `cb`'s `ms`: the groups' wait-free time, each group its slowest synchronous call (see Done).
@@ -532,12 +532,17 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   warnings.push(...saturationWarnings(nodes));
 
   let queueLagMs: SimResult["queueLagMs"];
+  const opLagMs: NonNullable<SimResult["opLagMs"]> = {};
   const putsOff = sendsAsync || graph.nodes.some((n) => n.type === "queue");
   if (putsOff) {
     const lags = fullLengthLag(lagSamples, f, durationMs);
     lagSamples.forEach((x, i) => ser?.late(x.t0, lags[i]));
     const xs = Float64Array.from(lags.filter((_, i) => inWindow(lagSamples[i].t0))).sort();
     queueLagMs = { p50Ms: round(quantileSorted(xs, 0.5)), p99Ms: round(quantileSorted(xs, 0.99)) };
+    for (const op of lagOps(tc)) {
+      const own = Float64Array.from(lags.filter((_, i) => lagSamples[i].op === op && inWindow(lagSamples[i].t0))).sort();
+      if (own.length) opLagMs[op] = { p50Ms: round(quantileSorted(own, 0.5)), p99Ms: round(quantileSorted(own, 0.99)) };
+    }
   }
 
   const monthlyCostUsd = round(monthlyCost(model, computeFlows(model, opLoads(tc))), 2);
@@ -551,7 +556,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs),
+    ...(Object.keys(opLagMs).length ? { opLagMs } : {}),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs, opLagMs),
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
     ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), putsOff) } : {}),
     warnings,

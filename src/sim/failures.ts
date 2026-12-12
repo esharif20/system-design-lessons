@@ -11,10 +11,14 @@ function carriers(graph: DesignGraph, op: string): Set<string> {
 }
 
 // A box named by `nodeId` is the target by itself. Otherwise every box of `nodeType`, or with `op`
-// only those the operation reaches.
-export function failureTargets(graph: DesignGraph, f: Pick<Failure, "nodeId" | "nodeType" | "op">): string[] {
+// only those the operation reaches, less the ones `notOp` reaches too, unless that is all of them.
+export function failureTargets(graph: DesignGraph, f: Pick<Failure, "nodeId" | "nodeType" | "op" | "notOp">): string[] {
   if (graph.nodes.some((n) => n.id === f.nodeId)) return [f.nodeId];
   if (!f.nodeType) return [];
   const reached = f.op === undefined ? undefined : carriers(graph, f.op);
-  return graph.nodes.filter((n) => n.type === f.nodeType && (!reached || reached.has(n.id))).map((n) => n.id);
+  const hit = graph.nodes.filter((n) => n.type === f.nodeType && (!reached || reached.has(n.id))).map((n) => n.id);
+  if (f.notOp === undefined) return hit;
+  const shared = carriers(graph, f.notOp);
+  const own = hit.filter((id) => !shared.has(id));
+  return own.length ? own : hit;
 }

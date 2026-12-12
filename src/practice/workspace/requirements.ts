@@ -18,7 +18,7 @@ function label(inv: Invariant): string {
     case "monthly_cost_below":
       return `cost under ${gbpMonth(inv.usd)} a month`;
     case "queue_lag_below":
-      return `queue lag p99 under ${ms(inv.ms)}`;
+      return `${inv.op ? `${inv.op.replaceAll("_", " ")} ` : ""}queue lag p99 under ${ms(inv.ms)}`;
   }
 }
 
