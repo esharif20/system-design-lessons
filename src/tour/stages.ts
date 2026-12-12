@@ -52,7 +52,7 @@ export const LINKS: readonly Link[] = [
   { chapter: 1, from: "app", to: "cache", ops: ["redirect"], why: "The redirect service looks in memory first, where the hot links are kept." },
   { chapter: 1, from: "app", to: "db", ops: ["redirect"], why: "When a link is not in memory, the service asks the links database." },
   { chapter: 2, from: "lb", to: "gateway", ops: ["create"], why: "Now someone makes a link. That goes another way, past a gateway that checks who is asking." },
-  { chapter: 2, from: "gateway", to: "writer", ops: ["create"], why: "Making links has a service of its own, so a flood of new links cannot slow the clicks." },
+  { chapter: 2, from: "gateway", to: "writer", ops: ["create"], why: "Making links has a service of its own, so it can be changed and released without touching the clicks." },
   { chapter: 2, from: "writer", to: "codes", ops: ["create"], why: "The counter hands out numbers to turn into codes, so no two links get the same one." },
   { chapter: 2, from: "writer", to: "db", ops: ["create"], always: true, why: "Then the new link is saved, where redirects will look for it." },
   { chapter: 3, from: "app", to: "queue", ops: ["click_event"], async: true, why: "Owners want to see their clicks. The redirect service drops a message here and does not wait." },

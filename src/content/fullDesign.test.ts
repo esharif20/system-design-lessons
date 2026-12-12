@@ -5,6 +5,8 @@ import type { DesignGraph, GraphEdge, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
 import { variantId } from "@/src/scenario/variants/core";
 import { breakingPoint } from "@/src/slices/sweep";
+import { shiftCases } from "@/src/practice/calls/fix";
+import { LINKS } from "@/src/tour/stages";
 import { loadScenario } from "./index";
 import { sliceId } from "./slices";
 
@@ -76,6 +78,13 @@ describe("the URL shortener's full design", () => {
   it("still passes with creates in the redirect service, so the split is marked as reviewed", () => {
     expect(review.has("Create service")).toBe(true);
     expect(failed(merged(full, "writer", "app"), s.testCases)).toEqual([]);
+  });
+  it("claims no more for the split than is true: a flood of creates slows clicks through the links table either way", async () => {
+    const flood = shiftCases(s.testCases, s.shift!);
+    expect(failed(full, flood)).toContain("redirect_p99");
+    expect(failed(merged(set(full, "db", { shards: 2 }), "writer", "app"), flood)).toEqual([]);
+    expect(s.reviewOnly!.find((r) => r.label === "Create service")!.why).not.toMatch(/flood|slow/i);
+    expect(LINKS.find((l) => l.to === "writer")!.why).not.toMatch(/flood|slow/i);
   });
 
   it.each([1, 2, 3])("breaks at the same load within one step on seeds 1 to 3 (variant %i)", async (v) => {

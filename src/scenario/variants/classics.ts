@@ -42,9 +42,9 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
 
 // The URL shortener's full design costs more than its twin's, so each has its own budgets (GH-115).
 const URL_SIZES = [
-  { rps: 40_000, app: 6, usd: 2500 },
-  { rps: 45_000, app: 7, usd: 2600 },
-  { rps: 50_000, app: 7, usd: 2600 },
+  { rps: 40_000, app: 6, usd: 2700 },
+  { rps: 45_000, app: 7, usd: 2800 },
+  { rps: 50_000, app: 7, usd: 2800 },
 ];
 const LAUNCH_SIZES = [
   { rps: 40_000, app: 6, usd: 1300 },

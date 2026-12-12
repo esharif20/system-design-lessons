@@ -90,10 +90,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $2,500 a month.",
+      "answer": "The cell you run must cost under $2,700 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $2,500 a month for the cell."
+      "assume": "Assume a budget of $2,700 a month for the cell."
     }
   ],
   "estimateBands": [
