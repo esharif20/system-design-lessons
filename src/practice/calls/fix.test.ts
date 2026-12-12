@@ -20,8 +20,10 @@ const queued = (g: DesignGraph) => {
   return p.graph;
 };
 
-// The reference fix: a store that takes writes by appending them. One setting.
-const appends = (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.type === "database" ? { ...n, profile: "cassandra" } : n)) });
+// The reference fix: the links table split in two by code. One setting, and a code still lives in one
+// place, so the first to ask for an alias keeps it. An append-only store would hold the load as well,
+// but it has no unique key, which the problem's own alias rule needs (GH-115 review).
+const sharded = (g: DesignGraph): DesignGraph => set(g, "db", { shards: 2 });
 const secondCache = (g: DesignGraph): DesignGraph => ({
   ...g,
   nodes: [...g.nodes, { ...g.nodes.find((n) => n.id === "cache")!, id: "cache2" }],
@@ -63,7 +65,7 @@ describe("the URL shortener's shift", () => {
     const g = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     expect(await markFix(g, g, x.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
     for (const seed of [1, 2, 3]) {
-      const fixed = await markFix(g, appends(g), x.testCases.map((tc) => ({ ...tc, seed })), shift, run, name, s.work);
+      const fixed = await markFix(g, sharded(g), x.testCases.map((tc) => ({ ...tc, seed })), shift, run, name, s.work);
       expect(fixed).toMatchObject({ ok: true, spare: [] });
       expect(fixed.changes).toHaveLength(shift.referenceDiff);
     }
@@ -84,8 +86,8 @@ describe("the URL shortener's shift", () => {
     }
   });
   it("names an extra box, added or removed, beside the reference fix", async () => {
-    expect(await markFix(cached, secondCache(appends(cached)), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["cache2 added"] });
-    const a = appends(cached);
+    expect(await markFix(cached, secondCache(sharded(cached)), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["cache2 added"] });
+    const a = sharded(cached);
     const noBalancer = { ...a, nodes: a.nodes.filter((n) => n.id !== "lb"), edges: a.edges.filter((e) => e.to !== "lb").map((e) => (e.from === "lb" ? { ...e, from: "client" } : e)) };
     expect(await markFix(cached, noBalancer, s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["Load balancer removed"] });
   });
@@ -102,7 +104,7 @@ describe("the URL shortener's shift", () => {
     expect(await markFix(cached, set(cached, "lb", { instances: 1 }), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   });
   it("names the changes the fix holds without", async () => {
-    const v = await markFix(cached, set(appends(cached), "lb", { instances: 1 }), s.testCases, shift, run, name, s.work);
+    const v = await markFix(cached, set(sharded(cached), "lb", { instances: 1 }), s.testCases, shift, run, name, s.work);
     expect(v).toMatchObject({ ok: true, spare: ["lb: instances 2 to 1"] });
   });
   it.each([["cache", "hitRate", 0.99, "hit rate"], ["db", "serviceMs", 1, "service time"]] as const)("does not take a better number typed into %s's %s for a fix, and says why", async (box, key, value, label) => {
@@ -116,7 +118,7 @@ describe("the URL shortener's shift", () => {
     expect(g.nodes.find((n) => n.id === "cache")!.params).toMatchObject({ hitRate: 0.9 });
   });
   it("rejects a fix that loses the original case", async () => {
-    const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name, s.work);
+    const v = await markFix(cached, set(sharded(cached), "app", { instances: 2 }), s.testCases, shift, run, name, s.work);
     expect(v).toMatchObject({ ok: false, broke: "original" });
   });
 });

@@ -2,7 +2,7 @@
 // The guided first run (GH-108): coach marks over build mode itself. The learner draws each arrow, the
 // board's own reader says when it is in, the run is a real one, and every caption is made from its
 // numbers. Nothing here calls a model.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { useMedia } from "@/src/home/useMedia";
 import type { BoardElement } from "@/src/scenario/board";
@@ -10,17 +10,19 @@ import type { BoardHandle } from "@/src/scenario/Whiteboard";
 import { primary } from "@/src/ui/Button";
 import CountUp from "@/src/ui/bits/CountUp";
 import { pathPreview } from "@/src/whiteboard/read/readBack";
-import { connect, disconnect, tidy } from "./board";
+import { runOf, traceRun } from "@/src/workings/traceRun";
+import { carry, connect, disconnect, tidy } from "./board";
 import { Coach } from "./Coach";
-import { CACHE_LINK, factsOf, hasLink, LINKS, NAME, nextLink, paneOf, say, STEPS, stepOf, whyNot, type Pane, type Stage } from "./stages";
+import { CACHE_LINK, chapterOf, DRAW, DRAWN, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, whyNot, type Pane, type Stage } from "./stages";
 import type { Tour } from "./useTour";
 
 export type GuideProps = {
   tour: Tour;
-  graph: DesignGraph;
+  graph: DesignGraph; // the part of the board this chapter runs
   elements: readonly BoardElement[];
   board: BoardHandle | null;
-  cases: readonly TestCase[];
+  cases: readonly TestCase[]; // and the requests it sends
+  maxRequests: number; // the cap the runs were made with
   sims: readonly SimResult[]; // the latest run
   fresh: boolean; // the latest run is of the board as it stands
   held: boolean; // and it met every check
@@ -39,7 +41,12 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   parts: Object.keys(NAME).map(box),
   understood: ["[data-read-back] section"],
   run: ["[data-run]"],
-  p99: ['[data-check="p99_below"]'],
+  runWrite: ["[data-run]"],
+  runCount: ["[data-run]"],
+  p99: ['[data-check-id="redirect_p99"]'],
+  follow: [box("app"), box("cache"), box("db")],
+  made: ['[data-check-id="create_p99"]'],
+  lag: ['[data-check="queue_lag_below"]'],
   boxes: [box("db"), badge("db")],
   cost: ['[data-check="monthly_cost_below"]'],
   checks: ["[data-checks]"],
@@ -49,16 +56,17 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
 };
 const BOX_CHIP = "[data-chip].text-accent"; // what a box was read as; the arrows' chips are grey
 // Where the card would otherwise cover a box the step is about, it goes under these instead.
-const BESIDE: Partial<Record<Stage, string[]>> = { parts: [box("client"), box("app")], understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")] };
+const BESIDE: Partial<Record<Stage, string[]>> = { parts: Object.keys(NAME).map(box), understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
 // The read-back's list of paths would cover the top boxes, so there the card says the paths
 // itself, and only the boxes' own chips are shown.
 const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]", "[data-read-back] section", "[data-chip]:not(.text-accent)", "div:has(> [data-read-back]) [data-badge]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } [data-touring] [data-chip] { font-size: 10px; padding: 0 5px; } }`;
 const TITLE: Record<Stage, string> = {
-  parts: "The parts", connect: "Connect them", understood: "What I understood", run: "Run it", p99: "How slow is slow?", boxes: "How busy is each box?",
+  parts: "The parts", connect: "Follow a click", understood: "What I understood", run: "Run it", p99: "How slow is slow?", follow: "Where did the time go?", boxes: "How busy is each box?",
+  write: "Make a link", runWrite: "Run it again", made: "How long to make a link?", count: "Count the clicks", runCount: "Run all of it", lag: "How far behind are the counts?",
   cost: "What does it cost?", checks: "Did it hold?", break: "Break it", broken: "Without the cache", mend: "Putting it back", call: "Call it",
 };
-const READS: ReadonlySet<Stage> = new Set(["p99", "boxes", "cost", "checks", "break", "broken", "mend"]);
+const READS: ReadonlySet<Stage> = new Set(["p99", "follow", "boxes", "made", "lag", "cost", "checks", "break", "broken", "mend"]);
 
 // True while a pointer is down: an arrow still being drawn is not yet right or wrong.
 function usePressing(): boolean {
@@ -88,22 +96,30 @@ function Figure({ text, reduced }: { text: string; reduced: boolean }) {
   );
 }
 
-export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, busy, error, onRun, onCall, onEnd, onPane, onFit }: GuideProps) {
+export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, fresh, held, busy, error, onRun, onCall, onEnd, onPane, onFit }: GuideProps) {
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const pressing = usePressing();
   const ready = board !== null && graph.nodes.length > 0;
   const { stage: saved, go } = tour;
 
   // An arrow removed later sends the learner back to draw it, then on to where they were.
-  const missing = nextLink(graph, saved === "broken" || saved === "mend" ? LINKS.filter((l) => l !== CACHE_LINK) : LINKS);
-  const stage: Stage = saved !== "parts" && ready && missing >= 0 ? "connect" : saved;
-  const at = nextLink(graph);
-  const link = LINKS[Math.max(at, 0)];
+  const chapter = chapterOf(saved);
+  const links = linksIn(chapter);
+  const missing = nextLink(graph, saved === "broken" || saved === "mend" ? links.filter((l) => l !== CACHE_LINK) : links);
+  const stage: Stage = saved !== "parts" && ready && missing >= 0 ? DRAW[chapter] : saved;
+  const at = nextLink(graph, links);
+  const link = links[Math.max(at, 0)];
   const cached = hasLink(graph, CACHE_LINK);
   const shaped = stage === "broken" ? !cached : cached; // the board is the one this stage runs
   const ran = fresh && shaped;
   const facts = ran ? factsOf(cases, sims) : null;
-  const said = facts && say(stage, facts, tour.base);
+  // The same seeded run once more, with the paths of a few clicks kept.
+  const traced = useMemo(() => {
+    if (stage !== "follow" || !ran || !sims[0]) return null;
+    const r = traceRun({ graph, testCase: cases[0], maxRequests, ...runOf(sims[0]) });
+    return "trace" in r ? sayTrace(r.trace) : null;
+  }, [stage, ran, sims, graph, cases, maxRequests]);
+  const said = stage === "follow" ? traced : facts && say(stage, facts, tour.base);
   const to = (s: Stage) => {
     go(s, s === "broken" ? (facts ?? undefined) : undefined);
     onPane(paneOf(s));
@@ -114,7 +130,7 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
   useEffect(() => { fit.current = onFit; }, [onFit]);
   useEffect(() => { if (ready) fit.current(); }, [ready, stage]);
 
-  const drawing = ready && stage === "connect";
+  const drawing = ready && isDraw(stage);
   useEffect(() => {
     if (!drawing || !board) return;
     board.arrowTool?.(true);
@@ -128,30 +144,38 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
     return () => board.showRead?.(false);
   }, [reading, board]);
 
-  // The right arrow is in: the missed tries go, and after the last one the read-back opens.
+  // A drawn arrow carries every request until it is told which are its own.
+  const bare = LINKS.some((l) => l.ops && graph.edges.some((e) => e.from === l.from && e.to === l.to && !e.ops));
+  useEffect(() => {
+    if (ready && bare && !pressing) board?.edit?.(carry);
+  }, [ready, bare, pressing, board]);
+
+  // The right arrow is in: the missed tries go, and after a chapter's last one it moves on.
   const was = useRef(at);
   useEffect(() => {
     if (!ready || pressing) return;
     const landed = was.current >= 0 && (at < 0 || at > was.current);
     was.current = at;
     if (landed && stage !== "broken") board?.edit?.(tidy);
-    if (saved === "connect" && at < 0) go("understood");
+    const then = DRAWN[saved];
+    if (then && at < 0) go(then);
   }, [ready, pressing, at, board, saved, stage, go]);
 
   // The board each stage runs, then the run. After a reload this is also how the numbers come back.
   useEffect(() => {
-    if (!ready || stage === "connect") return;
+    if (!ready || isDraw(stage)) return;
+    const read = READ[saved];
     if (saved === "broken" && cached) board?.edit?.((els) => disconnect(els, CACHE_LINK));
     else if (saved === "mend" && !cached) board?.edit?.((els) => connect(els, CACHE_LINK));
     else if (READS.has(saved) && !fresh && !busy && !error) onRun();
-    else if (saved === "run" && ran && !busy) go("p99");
+    else if (read && ran && !busy) go(read);
     else if (saved === "mend" && ran && held && !busy) {
       go("call");
       onCall();
     }
   }, [ready, saved, stage, cached, fresh, ran, held, busy, error, board, go, onRun, onCall]);
 
-  const targets = stage === "connect" ? [box(link.from), box(link.to)] : (TARGETS[stage] ?? []);
+  const targets = isDraw(stage) ? [box(link.from), box(link.to)] : (TARGETS[stage] ?? []);
   const inPane = paneOf(stage) === "runs" && ran ? targets[0] : undefined;
   useEffect(() => {
     if (!inPane) return;
@@ -161,6 +185,7 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
 
   const why = drawing && !pressing ? whyNot(elements, link) : null;
   const rps = cases[0]?.load.rps.toLocaleString("en-GB");
+  const rate = (op: string) => Math.round((cases[0]?.load.rps ?? 0) * (cases[0]?.load.operations.find((o) => o.name === op)?.share ?? 0)).toLocaleString("en-GB");
   const paths = pathPreview(graph, cases[0]?.load.operations ?? []);
   const redirect = paths.find((p) => p.kind === "read");
   const waiting = busy ? "Running…" : "Getting the board ready…";
@@ -170,19 +195,27 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
   let action: ReactNode = null;
   switch (stage) {
     case "parts":
-      text = "A short link service, set out but not connected: visitors, a load balancer, the link service, a cache and a database. You draw the arrows, then run it.";
+      text = "A whole short link service, set out but not connected. You build it in three parts: follow a click, make a link, then count the clicks. Each part ends with a real run.";
       action = next("Start connecting", "connect", !ready);
       break;
     case "connect":
+    case "write":
+    case "count":
       text = <>{link.why} Press inside <b>{NAME[link.from]}</b> and drag to <b>{NAME[link.to]}</b>.</>;
       action = <button type="button" onClick={() => board?.edit?.((els) => connect(tidy(els), link))} className="min-h-11 rounded-lg border border-accent bg-paper px-5 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-paper">Show me</button>;
       break;
     case "understood":
-      text = <>The board says back what it will run. A {redirect?.op ?? "request"} goes to the cache, and on to the database only when the cache misses. That is what your arrows mean.</>;
+      text = <>The board says back what it will run. A {redirect?.op ?? "request"} goes to the hot links in memory, and on to the database only when its link is not there. That is what your arrows mean.</>;
       action = next("That is right", "run");
       break;
     case "run":
       text = busy ? waiting : <>Press <b>Run <span className="max-sm:hidden">the </span>checks</b>. It sends {rps} requests a second through your arrows, in a real simulator in this browser.</>;
+      break;
+    case "runWrite":
+      text = busy ? waiting : <>Press <b>Run again</b>. The clicks come as before, with {rate("create")} new links a second beside them.</>;
+      break;
+    case "runCount":
+      text = busy ? waiting : <>Press <b>Run again</b>. This is the full problem: {rps} requests a second, one in eleven of them a message holding ten clicks.</>;
       break;
     case "break":
       text = "Your design holds. Now see what the cache was doing: take its arrow away and send the same load.";
@@ -198,14 +231,14 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
       break;
     default: {
       text = said?.text ?? waiting;
-      const after: Partial<Record<Stage, [string, Stage]>> = { p99: ["Next", "boxes"], boxes: ["Next", "cost"], cost: ["Next", "checks"], checks: ["Next", "break"], broken: ["Put it back", "mend"] };
+      const after: Partial<Record<Stage, [string, Stage]>> = { p99: ["Next", "follow"], follow: ["Next", "boxes"], boxes: ["Make a link", "write"], made: ["Count the clicks", "count"], lag: ["Next", "cost"], cost: ["Next", "checks"], checks: ["Next", "break"], broken: ["Put it back", "mend"] };
       const [label, s] = after[stage]!;
       action = next(label, s, !said);
     }
   }
 
   return (
-    <Coach targets={targets} beside={stage === "connect" && link.to === "db" ? [box("lb"), box("app")] : BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+    <Coach targets={targets} beside={BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
       <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">
@@ -229,7 +262,7 @@ export function Guide({ tour, graph, elements, board, cases, sims, fresh, held, 
         </div>
         {(action || error) && (
           <div className="mt-3 flex items-center justify-between gap-3">
-            {stage === "connect" ? <p className="t-caption">Arrow <span className="num">{Math.max(at, 0) + 1}</span> of <span className="num">{LINKS.length}</span></p> : <span />}
+            {isDraw(stage) ? <p className="t-caption">Arrow <span className="num">{Math.max(at, 0) + 1}</span> of <span className="num">{LINKS.length}</span></p> : <span />}
             {error ? <button type="button" onClick={onRun} disabled={busy} className={primary("md")}>Try again</button> : action}
           </div>
         )}

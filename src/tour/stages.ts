@@ -1,6 +1,7 @@
-// The guided first run (GH-108), without React: the stages, the four arrows the learner draws, what
+// The guided first run (GH-108), without React: the stages, the arrows the learner draws, what
 // is wrong with an arrow that is not one of them, and captions made from the numbers of their run.
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
+import type { RequestTrace } from "@/src/sim/des";
 import { leftOut } from "@/src/labs/design/leftOut";
 import { ms } from "@/src/scenario/runs";
 import { opLabel } from "@/src/slices/doc";
@@ -8,31 +9,81 @@ import { gbpMonth } from "@/src/slices/format";
 import { scene } from "@/src/whiteboard/read/suggest";
 import type { CanvasElement } from "@/src/whiteboard/types";
 
-export const STAGES = ["parts", "connect", "understood", "run", "p99", "boxes", "cost", "checks", "break", "broken", "mend", "call"] as const;
+// Three chapters, each ending in a run: follow a click, make a link, count the clicks. Then break it.
+export const STAGES = ["parts", "connect", "understood", "run", "p99", "follow", "boxes", "write", "runWrite", "made", "count", "runCount", "lag", "cost", "checks", "break", "broken", "mend", "call"] as const;
 export type Stage = (typeof STAGES)[number];
-// The seven steps the learner counts. Reading the output is one step with four stops.
-const STEP: Record<Stage, number> = { parts: 1, connect: 2, understood: 3, run: 4, p99: 5, boxes: 5, cost: 5, checks: 5, break: 6, broken: 6, mend: 6, call: 7 };
-export const STEPS = 7;
+// The steps the learner counts. Reading one run's output is one step, however many stops it has.
+const STEP: Record<Stage, number> = { parts: 1, connect: 2, understood: 2, run: 3, p99: 4, follow: 4, boxes: 4, write: 5, runWrite: 5, made: 5, count: 6, runCount: 6, lag: 6, cost: 6, checks: 6, break: 7, broken: 7, mend: 7, call: 8 };
+export const STEPS = 8;
 export const stepOf = (s: Stage) => STEP[s];
 
-export type Pane = "board" | "runs";
-// Phones show one pane at a time: where each stage's target is.
-export const paneOf = (s: Stage): Pane => (s === "p99" || s === "cost" || s === "checks" ? "runs" : "board");
-// A run that finishes during "run" is read in the results, so that pane opens for it.
-export const paneAfterRun = (s: Stage): Pane => (s === "run" ? "runs" : paneOf(s));
-export const canRun = (s: Stage) => STAGES.indexOf(s) >= STAGES.indexOf("run");
+export type Chapter = 1 | 2 | 3;
+export const chapterOf = (s: Stage): Chapter => (STAGES.indexOf(s) < STAGES.indexOf("write") ? 1 : STAGES.indexOf(s) < STAGES.indexOf("count") ? 2 : 3);
+// Each chapter's drawing stage, where it goes once every arrow is in, and what its run leads to.
+export const DRAW: Record<Chapter, Stage> = { 1: "connect", 2: "write", 3: "count" };
+export const DRAWN: Partial<Record<Stage, Stage>> = { connect: "understood", write: "runWrite", count: "runCount" };
+export const READ: Partial<Record<Stage, Stage>> = { run: "p99", runWrite: "made", runCount: "lag" };
+export const isDraw = (s: Stage) => s in DRAWN;
 
-export const NAME = { client: "Visitors", lb: "Load balancer", app: "Link service", cache: "Cache", db: "Database" } as const;
+export type Pane = "board" | "runs";
+const IN_RESULTS: ReadonlySet<Stage> = new Set(["p99", "made", "lag", "cost", "checks"]);
+// Phones show one pane at a time: where each stage's target is.
+export const paneOf = (s: Stage): Pane => (IN_RESULTS.has(s) ? "runs" : "board");
+// A run that finishes while the learner waits for it is read in the results, so that pane opens for it.
+export const paneAfterRun = (s: Stage): Pane => paneOf(READ[s] ?? s);
+export const canRun = (s: Stage) => STAGES.indexOf(s) >= STAGES.indexOf("run") && !isDraw(s);
+
+// The reference design's own boxes, under its own names.
+export const NAME = {
+  client: "Visitors", lb: "Load balancer", app: "Redirect service", cache: "Hot links", db: "Links",
+  gateway: "Gateway", writer: "Create service", codes: "Code counter",
+  queue: "Click queue", counter: "Click counter", clicks: "Click store",
+} as const;
 export type PartId = keyof typeof NAME;
-export type Link = { from: PartId; to: PartId; why: string };
+const ADDED: Record<Chapter, readonly PartId[]> = { 1: ["client", "lb", "app", "cache", "db"], 2: ["gateway", "writer", "codes"], 3: ["queue", "counter", "clicks"] };
+export const partsIn = (c: Chapter): PartId[] => ([1, 2, 3] as const).filter((n) => n <= c).flatMap((n) => [...ADDED[n]]);
+
+// `ops`: the requests an arrow carries, set for the learner when it lands, as a drawn arrow carries all.
+// `always`: a second call that is made whatever the first one said, though the first went to a cache.
+export type Link = { from: PartId; to: PartId; why: string; chapter: Chapter; ops?: readonly string[]; async?: boolean; always?: boolean };
 export const LINKS: readonly Link[] = [
-  { from: "client", to: "lb", why: "Every click starts with a visitor." },
-  { from: "lb", to: "app", why: "The load balancer shares the clicks between copies of the link service." },
-  { from: "app", to: "cache", why: "The link service looks in memory first." },
-  { from: "app", to: "db", why: "When the cache does not have the link, the service asks the database." },
+  { chapter: 1, from: "client", to: "lb", why: "Every click starts with a visitor." },
+  { chapter: 1, from: "lb", to: "app", ops: ["redirect", "click_event"], why: "The load balancer shares the clicks between copies of the redirect service." },
+  { chapter: 1, from: "app", to: "cache", ops: ["redirect"], why: "The redirect service looks in memory first, where the hot links are kept." },
+  { chapter: 1, from: "app", to: "db", ops: ["redirect"], why: "When a link is not in memory, the service asks the links database." },
+  { chapter: 2, from: "lb", to: "gateway", ops: ["create"], why: "Now someone makes a link. That goes another way, past a gateway that checks who is asking." },
+  { chapter: 2, from: "gateway", to: "writer", ops: ["create"], why: "Making links has a service of its own, so it can be changed and released without touching the clicks." },
+  { chapter: 2, from: "writer", to: "codes", ops: ["create"], why: "The counter hands out numbers to turn into codes, so no two links get the same one." },
+  { chapter: 2, from: "writer", to: "db", ops: ["create"], always: true, why: "Then the new link is saved, where redirects will look for it." },
+  { chapter: 3, from: "app", to: "queue", ops: ["click_event"], async: true, why: "Owners want to see their clicks. The redirect service drops a message here and does not wait." },
+  { chapter: 3, from: "queue", to: "counter", ops: ["click_event"], why: "Workers take the messages when they can." },
+  { chapter: 3, from: "counter", to: "clicks", ops: ["click_event"], why: "They add each batch to the counts, in a store built for writes." },
 ];
 export const CACHE_LINK = LINKS[2];
+export const linksIn = (c: Chapter) => LINKS.filter((l) => l.chapter <= c);
 const nameOf = (id: string) => NAME[id as PartId] ?? "another box";
+
+// What a chapter runs: the boxes it has reached, so one still waiting for its arrows costs nothing.
+export function boardIn(g: DesignGraph, c: Chapter): DesignGraph {
+  const later = new Set<string>((Object.keys(NAME) as PartId[]).filter((id) => !partsIn(c).includes(id)));
+  return later.size ? { ...g, nodes: g.nodes.filter((n) => !later.has(n.id)), edges: g.edges.filter((e) => !later.has(e.from) && !later.has(e.to)) } : g;
+}
+// And the requests it sends: each kind at its full rate, with the checks that are about them.
+const SENT: Record<Chapter, readonly string[]> = { 1: ["redirect"], 2: ["redirect", "create"], 3: ["redirect", "create", "click_event"] };
+export function casesIn(cases: readonly TestCase[], c: Chapter): TestCase[] {
+  if (c === 3) return [...cases];
+  // Nothing counts clicks yet, so a case about losing the counts waits for the last chapter.
+  return cases.filter((tc) => tc.failures.length === 0).map((tc) => {
+    const ops = tc.load.operations.filter((o) => SENT[c].includes(o.name));
+    const share = ops.reduce((t, o) => t + o.share, 0);
+    return {
+      ...tc,
+      label: c === 1 ? "Clicks alone, at the rate of a viral link" : "Clicks and new links together",
+      load: { ...tc.load, rps: Math.round(tc.load.rps * share), operations: ops.map((o) => ({ ...o, share: o.share / share })) },
+      invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below" && !(i.kind === "p99_below" && i.op && !SENT[c].includes(i.op))),
+    };
+  });
+}
 
 export const hasLink = (g: DesignGraph, l: Link) => g.edges.some((e) => e.from === l.from && e.to === l.to);
 // The arrow to draw next: the first the read graph does not have. They may be drawn out of order.
@@ -48,7 +99,7 @@ export function arrowsOf(elements: readonly CanvasElement[]): Arrow[] {
   return s.live.filter((e) => e.type === "arrow").map((a) => ({ id: a.id, from: part(a.startBinding), to: part(a.endBinding) }));
 }
 
-// Arrows that are not one of the four, the second copy of one included: each copy is another call.
+// Arrows that are not one of the tour's, the second copy of one included: each copy is another call.
 export function strays(elements: readonly CanvasElement[]): Arrow[] {
   const seen = new Set<string>();
   return arrowsOf(elements).filter((a) => {
@@ -72,14 +123,15 @@ export function whyNot(elements: readonly CanvasElement[], want: Link): string |
   const [from, to] = [nameOf(a.from), nameOf(a.to)];
   if (a.from === a.to) return `That arrow starts and ends on ${from}. Let go inside ${NAME[want.to]}.`;
   if (a.from === want.to && a.to === want.from) return `I read that as ${from} → ${to}, which is the wrong way round. ${NAME[want.from]} makes this call, so start there.`;
-  if (a.from === "cache" && a.to === "db") return "I read that as Cache → Database. Here the link service does the asking, so start at Link service.";
+  if (a.from === "cache" && a.to === "db") return "I read that as Hot links → Links. Here the redirect service does the asking, so start at Redirect service.";
   if (LINKS.some((l) => l.from === a.from && l.to === a.to)) return `${from} → ${to} is already there. This one goes from ${NAME[want.from]} to ${NAME[want.to]}.`;
   return `I read that as ${from} → ${to}. This one goes from ${NAME[want.from]} to ${NAME[want.to]}.`;
 }
 
 // ---- the run, in numbers -----------------------------------------------------------------------------
 
-export type Facts = { op: string; p99Ms: number; limitMs: number; sentRps: number; dbRps: number; dbBusy: number; costUsd: number; budgetUsd: number; met: number; total: number };
+type Timed = { ms: number; limitMs: number };
+export type Facts = { op: string; p99Ms: number; limitMs: number; sentRps: number; dbRps: number; dbBusy: number; create?: Timed; lag?: Timed; costUsd: number; budgetUsd: number; met: number; total: number };
 
 export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]): Facts | null {
   const [tc, sim] = [cases[0], sims[0]];
@@ -88,6 +140,8 @@ export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]):
   if (!sim || p99?.kind !== "p99_below" || !p99.op || budget?.kind !== "monthly_cost_below") return null;
   const node = (id: PartId) => sim.nodes.find((n) => n.id === id);
   const checks = sims.flatMap((s) => s.invariants);
+  const create = tc.invariants.find((i) => i.kind === "p99_below" && i.op === "create");
+  const lag = tc.invariants.find((i) => i.kind === "queue_lag_below");
   return {
     op: p99.op,
     p99Ms: sim.ops[p99.op]?.p99Ms ?? 0,
@@ -95,6 +149,8 @@ export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]):
     sentRps: node("client")?.throughputRps ?? 0,
     dbRps: node("db")?.throughputRps ?? 0,
     dbBusy: node("db")?.utilisation ?? 0,
+    ...(create?.kind === "p99_below" && { create: { ms: sim.ops.create?.p99Ms ?? 0, limitMs: create.ms } }),
+    ...(lag?.kind === "queue_lag_below" && { lag: { ms: sim.queueLagMs?.p99Ms ?? 0, limitMs: lag.ms } }),
     costUsd: sim.monthlyCostUsd,
     budgetUsd: budget.usd,
     met: checks.filter((c) => c.pass).length,
@@ -122,6 +178,16 @@ export function say(stage: Stage, f: Facts, base?: Facts): Said | null {
           : `The badge on each box is how busy it is. The database is under strain: ${Math.round(reach * 100)} in every 100 requests reached it.`,
       };
     }
+    case "made":
+      return f.create ? {
+        figure: ms(f.create.ms),
+        text: `Making a link took up to ${ms(f.create.ms)} for 99 in every 100, and the check allows ${ms(f.create.limitMs)}. It is slower than a click because the link has to be saved before we answer. Clicks still came back within ${ms(f.p99Ms)}.`,
+      } : null;
+    case "lag":
+      return f.lag ? {
+        figure: ms(f.lag.ms),
+        text: `Queue lag: how long a click message waited to be counted, at p99. The counts may run ${f.lag.limitMs / 1000} seconds behind. No visitor waits for them: redirect p99 is ${ms(f.p99Ms)}.`,
+      } : null;
     case "cost":
       return { figure: gbpMonth(f.costUsd), text: `What these boxes cost a month, against a budget of ${gbpMonth(f.budgetUsd)}. A design that is fast but ${f.costUsd < f.budgetUsd ? "over budget would still fail" : "over budget still fails"}.` };
     case "checks":
@@ -138,4 +204,19 @@ export function say(stage: Stage, f: Facts, base?: Facts): Said | null {
     default:
       return null;
   }
+}
+
+// ---- one click, followed -----------------------------------------------------------------------------
+
+const took = (n: number) => (n < 10 ? `${n.toFixed(1)} ms` : ms(n));
+const hopsOf = (t: RequestTrace) => t.hops.map((h) => `${nameOf(h.nodeId)} ${took(h.travelMs + h.waitMs + h.workMs)}`).join(", ");
+// Two clicks from the run just made: one in the middle, and one among the slowest.
+export function sayTrace(traces: readonly RequestTrace[]): Said | null {
+  const [mid, slow] = [traces.find((t) => t.kind === "median"), traces.find((t) => t.kind === "p99")];
+  if (!mid || !slow) return null;
+  const missed = slow.hops.some((h) => h.nodeId === "db") && !mid.hops.some((h) => h.nodeId === "db");
+  return {
+    figure: took(mid.totalMs),
+    text: `One click from the middle of that run: ${hopsOf(mid)}. One of the slowest took ${took(slow.totalMs)}: ${hopsOf(slow)}. ${missed ? "Its link was not in memory, so it had to ask the database." : "The extra time went on waiting in line."}`,
+  };
 }
