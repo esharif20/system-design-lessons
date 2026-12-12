@@ -11,6 +11,9 @@ import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCos
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 import { buildTimeline, nextScheduled, pickScheduled, windowFor } from "./schedule";
+import { newSpan, newTracer, type RequestTrace, type Span } from "./trace";
+
+export type { Hop, RequestTrace } from "./trace";
 
 // `down`: the call failed because a node on it was down (a failure window), not because it was
 // turned away or broke downstream. A cache-aside read treats that as a miss (see runSeq).
@@ -21,7 +24,8 @@ type Done = (ok: boolean, missed: boolean, down: boolean, ms: number) => void;
 type Job = { svc: number; done: Action };
 type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
 type Msg = { t0: number; op: Op; depth: number };
-type Op = { name: string; kind: "read" | "write"; share: number; index: number };
+// `span`: set only on a request being traced (opts.trace); each call then gets its own copy of the op.
+type Op = { name: string; kind: "read" | "write"; share: number; index: number; span?: Span };
 type NodeState = {
   n: ResolvedNode;
   units: Unit[];
@@ -47,10 +51,13 @@ type NodeState = {
 // Poisson arrivals pass, a sustained rate above the limit is turned away.
 const bucketOf = (n: ResolvedNode) => Math.max(5, n.limitRps * 0.1);
 
-export type SimulateOptions = { seed?: number; maxRequests?: number; series?: boolean };
+// `trace`: keep the paths of a few requests (GH-114). It draws no random numbers, so the rest of the
+// result is the same with it on or off.
+export type SimulateOptions = { seed?: number; maxRequests?: number; series?: boolean; trace?: boolean };
+export type TracedResult = SimResult & { trace?: RequestTrace[] };
 
 // The engine without the served-by rule: queueing tests on fixtures that end at an app server use it.
-export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
+export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): TracedResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const seed = opts.seed ?? tc.seed;
@@ -143,6 +150,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const callNode = (id: string, op: Op, depth: number, cb: Done) => {
     const s = state.get(id)!;
     const n = s.n;
+    const arrived = now;
     if (depth > MAX_DEPTH) {
       cycle = true;
       cb(false, false, false, 0);
@@ -216,7 +224,13 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       s.calls++;
     }
     if (ser) ser.work(nodeIndex.get(id)!, ci, now, svc / (cl.count * n.servers));
-    const after = () => afterService(s, op, depth, cb, svc);
+    const after = () => {
+      if (op.span) {
+        op.span.waitMs = Math.max(0, now - arrived - svc);
+        op.span.workMs = svc;
+      }
+      afterService(s, op, depth, cb, svc);
+    };
     if (u.busy < n.servers) start(u, svc, after);
     else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false, false, 0);
     else u.q.push({ svc, done: after });
@@ -226,12 +240,18 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const afterService = (s: NodeState, op: Op, depth: number, cb: Done, svc: number) => {
     const n = s.n;
     if (isCacheLike(n.type)) {
-      if (op.kind === "read" && s.hitRng() < n.hitRate) cb(true, false, false, svc);
+      const hit = op.kind === "read" && s.hitRng() < n.hitRate;
+      if (op.span) {
+        if (op.kind === "read") op.span.cache = hit ? "hit" : "miss";
+        if (!hit) op.span.travelMs += n.missPenaltyMs;
+      }
+      if (hit) cb(true, false, false, svc);
       else if (n.missPenaltyMs > 0) heap.push(now + n.missPenaltyMs, () => runSeq(n.id, op, depth, (ok, ms) => cb(ok, true, false, svc + n.missPenaltyMs + ms)));
       else runSeq(n.id, op, depth, (ok, ms) => cb(ok, true, false, svc + ms));
     } else if (n.type === "queue") {
       cb(true, false, false, svc); // replies on enqueue
-      s.backlog.push({ t0: now, op, depth });
+      // Consumers work outside the request, so its trace ends at the enqueue.
+      s.backlog.push({ t0: now, op: op.span ? { ...op, span: undefined } : op, depth });
       consume(s);
     } else {
       runSeq(n.id, op, depth, (ok, ms) => cb(ok, false, false, svc + ms));
@@ -277,8 +297,19 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       if (--pending === 0) cb(allOk, anyMiss, anyDown, e.rttMs + slowest);
     };
     for (let i = 0; i < e.fanout; i++) {
-      if (half > 0) heap.push(now + half, () => callNode(e.to, op, depth + 1, (ok, missed, down, ms) => heap.push(now + half, () => one(ok, missed, down, ms))));
-      else callNode(e.to, op, depth + 1, one);
+      let callOp = op;
+      let reply = one;
+      if (op.span) {
+        const span = newSpan(e);
+        op.span.children.push(span);
+        callOp = { ...op, span };
+        reply = (ok, missed, down, ms) => {
+          span.doneMs = now;
+          one(ok, missed, down, ms);
+        };
+      }
+      if (half > 0) heap.push(now + half, () => callNode(e.to, callOp, depth + 1, (ok, missed, down, ms) => heap.push(now + half, () => reply(ok, missed, down, ms))));
+      else callNode(e.to, callOp, depth + 1, reply);
     }
   };
 
@@ -315,7 +346,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       for (const e of group) {
         if (e.missOf && hits?.get(e.missOf) === true) continue; // cache-aside: the cache hit
         if (e.async) {
-          callEdge(e, op, depth, noop);
+          callEdge(e, op.span ? { ...op, span: undefined } : op, depth, noop);
           continue;
         }
         pending++;
@@ -336,6 +367,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const ops: Op[] = load.operations.map((o, index) => ({ ...o, index }));
   const latencies = ops.map(() => [] as number[]);
   const errors = ops.map(() => 0);
+  const tracer = opts.trace ? newTracer(ops.map((o) => Math.min(expected, maxRequests) * o.share)) : undefined;
   const arrivalRng = stream(seed, "arrivals");
   const mixRng = stream(seed, "mix");
   const baseRate = load.rps / 1000; // per ms
@@ -372,8 +404,10 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     const t0 = now;
     const measured = inWindow(t0);
     ser?.arrive(t0);
-    runSeq(client, op, 0, (ok) => {
+    const span = measured ? tracer?.sample(op.index) : undefined;
+    runSeq(client, span ? { ...op, span } : op, 0, (ok) => {
       ser?.done(t0, op.index, ok, now - t0);
+      if (span && ok) tracer!.keep(op.index, now - t0, span);
       if (!measured) return;
       if (ok) latencies[op.index].push(now - t0);
       else errors[op.index]++;
@@ -398,6 +432,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const windowS = windowMs / 1000;
 
   const opsOut: Record<string, OpMetrics> = {};
+  const fastMs: number[] = []; // per operation, for the trace's fast request
   for (const op of ops) {
     const xs = Float64Array.from(latencies[op.index]).sort();
     const count = xs.length + errors[op.index];
@@ -408,6 +443,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let sum = 0;
     for (let i = 0; i < xs.length; i++) sum += xs[i];
     const p99 = quantileSorted(xs, 0.99);
+    fastMs[op.index] = quantileSorted(xs, 0.05);
     opsOut[op.name] = {
       count,
       meanMs: round(xs.length ? sum / xs.length : 0),
@@ -456,14 +492,17 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
     ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), graph.nodes.some((n) => n.type === "queue")) } : {}),
     warnings,
+    ...(tracer ? { trace: tracer.pick(ops.map((o) => ({ name: o.name, fastMs: fastMs[o.index], medianMs: opsOut[o.name].p50Ms, p99Ms: opsOut[o.name].p99Ms }))) } : {}),
   };
 }
 
 const arrivalsInWindow = (lat: number[][], err: number[]) => lat.reduce((s, l) => s + l.length, 0) + err.reduce((s, e) => s + e, 0);
 
 // Every engine result goes through the no-route rule (src/sim/noroute.ts).
-export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): SimResult {
-  return failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), simulateRaw(graphIn, testCaseIn, opts, pick));
+export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): TracedResult {
+  const r: TracedResult = failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), simulateRaw(graphIn, testCaseIn, opts, pick));
+  // A request that reached nothing able to answer it has no path worth following.
+  return r.trace ? { ...r, trace: r.trace.filter((t) => r.ops[t.op].errorRate < 1) } : r;
 }
 
 // Per-window tallies for SimResult.series. Utilisation is each node's busiest unit class, as in the
