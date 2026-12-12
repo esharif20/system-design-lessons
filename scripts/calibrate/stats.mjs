@@ -84,6 +84,22 @@ export async function openLoop({ due, warmMs, conns, send, now = () => performan
   return { latency: summary(latency), held: summary(held), late: summary(late), sent: next, errors, firstError, unfinished: due.length - done };
 }
 
+// Closed loop, for the most a server can take: every connection sends again as soon as it is answered.
+// Says nothing about latency. An error stops the run.
+export async function flatOut({ conns, warmMs, ms, send, now = () => performance.now() }) {
+  const from = now() + warmMs;
+  const until = from + ms;
+  let done = 0;
+  await Promise.all(conns.map(async (c) => {
+    while (now() < until) {
+      await send(c);
+      const t = now();
+      if (t >= from && t < until) done++;
+    }
+  }));
+  return { perSecond: Math.round((done / ms) * 1000) };
+}
+
 // Why a full run should not start now, or null. Dry runs do not ask: their numbers mean nothing anyway.
 export function whyNotNow(containers, load) {
   if (containers.length) return `other containers are running (${containers.join(", ")})`;

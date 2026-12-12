@@ -5,6 +5,7 @@ import type { Measured } from "@/src/workings/measured";
 const PARTS = [
   { part: "service", title: "One operation on an idle server", line: "The catalogue's typical time, with its range, against what we measured. Each row says whose clock it was." },
   { part: "queueing", title: "One box under a rising load", line: "The same box given more and more requests. The simulator starts from the measured service time, so this tests how it handles waiting." },
+  { part: "rate", title: "The most it can take", line: "Senders that each wait for a reply before sending again, so this is a limit and not a usual load." },
 ] as const;
 
 // Which way the simulator misses: "40% over" means it says slower than the real thing.

@@ -10,7 +10,8 @@ export const Measured = z.object({
   rows: z
     .array(z.object({
       // "service": one operation on an idle server. "queueing": one box under a rising load.
-      part: z.enum(["service", "queueing"]),
+      // "rate": the most one part of it takes in a second.
+      part: z.enum(["service", "queueing", "rate"]),
       component: z.string(), // "Redis"
       profile: z.string().optional(), // the catalogue profile a service time belongs to: "cache/redis"
       metric: z.string(), // "GET", "point reads at 8,000 a second, p99"

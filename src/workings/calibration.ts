@@ -21,6 +21,7 @@ export type Raw = {
     ops: (Phase & { op: "read" | "write"; insideMs: number })[];
     noop: Phase;
     knee?: { serviceMs: number; conns: number; steps: Phase[] };
+    appends?: { conns: number; perRequest: number; perSecond: number }[]; // messages one partition took
   }[];
   failed?: { engine: string; why: string }[]; // engines that would not run: their rows are missing
 };
@@ -29,7 +30,6 @@ export type Raw = {
 const CLOCK = {
   cpu: "processor time",
   mean: "the engine's mean",
-  median: "the engine's median",
   client: "seen by the client",
 } as const;
 type Engine = { type: ComponentType; name: string; read?: string; write?: string; clock: keyof typeof CLOCK; how: string };
@@ -39,7 +39,7 @@ const ENGINE = {
   redis_token_bucket: { type: "rate_limiter", name: "Redis token bucket", write: "one check", clock: "client", how: "a whole round trip, because that is what the catalogue counts" },
   postgres: { type: "database", name: "Postgres", read: "read by primary key", write: "single-row insert", clock: "mean", how: "`pg_stat_statements`, plus the log's write and flush for an insert. It leaves out reading the request and sending the reply" },
   mysql: { type: "database", name: "MySQL", read: "read by primary key", write: "single-row insert", clock: "mean", how: "its statement summary, which includes the commit" },
-  cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "median", how: "`coordinator_read_latency` and `coordinator_write_latency`, which keep a median and no mean. They leave out reading the request and sending the reply" },
+  cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "mean", how: "its running totals for client requests. They leave out reading the request and sending the reply" },
   kafka: { type: "queue", name: "Kafka", write: "one message stored", clock: "client", how: "the round trip of a produce request less an empty one. There is one broker, so it never waits for a copy on another, which a real cluster does" },
   opensearch: { type: "search_index", name: "OpenSearch", read: "one-word search", write: "one document indexed", clock: "mean", how: "its search and indexing statistics. They leave out parsing the request and flushing the log" },
   nginx: { type: "load_balancer", name: "NGINX", read: "one request passed on", clock: "cpu", how: "its processor time, shared over the requests" },
@@ -92,6 +92,12 @@ export function compare(raw: Raw): Measured {
       rows.push({ part: "queueing", component: ENGINE[e.engine].name, metric: `${at}, p99`, unit: "ms", simulated: p.p99Ms, measured: s.latency.p99 });
     }
   }
+  for (const e of raw.engines) {
+    // The catalogue's own assumption is so many requests in flight, each carrying one message.
+    const p = getProfile(ENGINE[e.engine].type, e.engine);
+    for (const a of e.appends?.filter((x) => x.perRequest === 1 && x.conns === p.defaults.concurrency) ?? [])
+      rows.push({ part: "rate", component: ENGINE[e.engine].name, metric: `messages one partition takes, ${a.conns} senders`, unit: "a second", simulated: (a.conns / p.writeMs.typical) * 1000, measured: a.perSecond });
+  }
   return { measuredOn: raw.measuredOn, machine: raw.machine, rows };
 }
 
@@ -104,6 +110,8 @@ export function markdown(raw: Raw, measured: Measured): string {
   const queueing = measured.rows.filter((r) => r.part === "queueing");
   const dropped = raw.engines.flatMap((e) => e.knee?.steps.filter((s) => !usable(s)) ?? []);
   const worst = queueing.length ? queueing.reduce((a, b) => (Math.abs(Math.log(b.simulated / b.measured)) > Math.abs(Math.log(a.simulated / a.measured)) ? b : a)) : null;
+  const appends = raw.engines.find((e) => e.appends)?.appends;
+  const rate = measured.rows.find((r) => r.part === "rate");
   const images = Object.entries(raw.images).map(([k, v]) => `${k} \`${v}\``).join(", ");
   const knee = raw.engines.find((e) => e.knee)?.knee;
   return `# The simulator against real software
@@ -128,7 +136,13 @@ Seen from the client, network included. The empty round trip is the cheapest req
 ${table(["Operation", "p50", "p99", "Empty round trip, p50"], raw.engines.flatMap((e) => e.ops.map((o) => [`${ENGINE[e.engine].name}, ${opName(e.engine, o.op)}`, `${num(o.latency.p50)} ms`, `${num(o.latency.p99)} ms`, `${num(e.noop.latency.p50)} ms`])))}
 
 ${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n${misses.map((r) => `- ${r.component}, ${r.metric}: measured ${num(r.measured)} ms, range ${range(r.range!)} ms. The typical value is ${times(r.simulated, r.measured)}.`).join("\n")}` : "Every service time fell inside the catalogue's range."}
-${raw.failed?.length ? `\nNot measured, because it would not run: ${raw.failed.map((f) => `${f.engine} (${f.why})`).join("; ")}.\n` : ""}${knee ? `
+${raw.failed?.length ? `\nNot measured, because it would not run: ${raw.failed.map((f) => `${f.engine} (${f.why})`).join("; ")}.\n` : ""}${appends ? `
+## What one Kafka partition takes
+
+Every sender waits for its reply before it sends again. ${rate ? `The simulator gives a partition ${perSecond(rate.simulated)} messages a second; with the same number in flight, this one took ${perSecond(rate.measured)}. ` : ""}One broker on a laptop keeps no copies, so this is the most a partition here can take and not what a cluster with three copies would.
+
+${table(["Senders", "Messages a request", "Messages a second"], appends.map((a) => [String(a.conns), String(a.perRequest), perSecond(a.perSecond)]))}
+` : ""}${knee ? `
 ## One box under a rising load
 
 Postgres point reads over ${knee.conns} connections. The simulator was given the time a read held its connection at a light load, ${num(knee.serviceMs)} ms, and ${knee.conns} workers, so this tests the queueing and not the catalogue.

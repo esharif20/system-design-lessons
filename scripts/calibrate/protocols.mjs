@@ -55,14 +55,14 @@ export async function memcached(host) {
   return { close: c.close, run: (op, key) => c.ask(Buffer.from(op === "noop" ? "version\r\n" : op === "read" ? `get k:${key}\r\n` : `set k:${key} 0 0 ${VALUE.length}\r\n${VALUE}\r\n`)) };
 }
 
-// --- Kafka (Produce v7, one message per request, acks=all) ---
+// --- Kafka (Produce v7, acks=all, one message a request or a batch of 100) ---
 const CRC32C = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0x82f63b78 : n >>> 1; return n; });
 export const crc32c = (b) => { let c = -1; for (const x of b) c = CRC32C[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
 const varint = (n) => { const out = []; let z = ((n << 1) ^ (n >> 31)) >>> 0; for (; z > 127; z >>>= 7) out.push((z & 127) | 128); out.push(z); return Buffer.from(out); };
 const kStr = (s) => Buffer.concat([be(Buffer.byteLength(s), 2), Buffer.from(s)]);
-export function recordBatch(value, at) {
-  const record = Buffer.concat([Buffer.from([0]), varint(0), varint(0), varint(-1), varint(value.length), value, varint(0)]);
-  const body = Buffer.concat([be(0, 2), be(0, 4), be(at, 8), be(at, 8), be(-1, 8), be(-1, 2), be(-1, 4), be(1, 4), varint(record.length), record]);
+export function recordBatch(value, at, count = 1) {
+  const records = Array.from({ length: count }, (_, i) => { const r = Buffer.concat([Buffer.from([0]), varint(0), varint(i), varint(-1), varint(value.length), value, varint(0)]); return Buffer.concat([varint(r.length), r]); });
+  const body = Buffer.concat([be(0, 2), be(count - 1, 4), be(at, 8), be(at, 8), be(-1, 8), be(-1, 2), be(-1, 4), be(count, 4), ...records]);
   const crc = Buffer.alloc(4);
   crc.writeUInt32BE(crc32c(body));
   const rest = Buffer.concat([be(-1, 4), Buffer.from([2]), crc, body]);
@@ -79,10 +79,10 @@ export function takeProduced(b) {
 export async function kafka(host) {
   const c = await wire(host, 9092, takeSized);
   const request = (api, version, ...body) => { const b = Buffer.concat([be(api, 2), be(version, 2), be(1, 4), kStr("sdm"), ...body]); return Buffer.concat([be(b.length, 4), b]); };
-  const batch = recordBatch(Buffer.from(VALUE), Date.now());
   const noop = request(18, 0);
-  const produce = request(0, 7, be(-1, 2), be(-1, 2), be(30_000, 4), be(1, 4), kStr("entries"), be(1, 4), be(0, 4), be(batch.length, 4), batch);
-  return { close: c.close, run: (op) => (op === "noop" ? c.ask(noop) : c.ask(produce, takeProduced)) };
+  const produce = (count) => { const batch = recordBatch(Buffer.from(VALUE), Date.now(), count); return request(0, 7, be(-1, 2), be(-1, 2), be(30_000, 4), be(1, 4), kStr("entries"), be(1, 4), be(0, 4), be(batch.length, 4), batch); };
+  const one = produce(1), many = produce(100);
+  return { close: c.close, run: (op) => (op === "noop" ? c.ask(noop) : c.ask(op === "batch" ? many : one, takeProduced)) };
 }
 
 // --- HTTP/1.1, one connection kept open ---

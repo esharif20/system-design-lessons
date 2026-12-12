@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivals, openLoop, summary, whyNotNow } from "../../scripts/calibrate/stats.mjs";
+import { arrivals, flatOut, openLoop, summary, whyNotNow } from "../../scripts/calibrate/stats.mjs";
 import { takeCql, takePg, takeResp } from "../../scripts/calibrate/clients.mjs";
 import { crc32c, recordBatch, takeHttp, takeMem, takeMyResult, takeProduced } from "../../scripts/calibrate/protocols.mjs";
 import { allProfiles } from "@/src/sim/catalogue";
@@ -43,6 +43,14 @@ describe("the comparison", () => {
     expect(isMeasured(null, { type: "cache", id: "redis" })).toBe(false);
   });
 
+  it("sets what one Kafka partition took beside what the simulator gives it", () => {
+    const kafka: Raw = { ...raw, engines: [{ engine: "kafka", ops: [], noop: phase(200, 0.1), appends: [{ conns: 1, perRequest: 1, perSecond: 900 }, { conns: 8, perRequest: 1, perSecond: 5000 }, { conns: 8, perRequest: 100, perSecond: 200_000 }] }] };
+    const m = Measured.parse(compare(kafka));
+    expect(m.rows).toEqual([{ part: "rate", component: "Kafka", metric: "messages one partition takes, 8 senders", unit: "a second", simulated: 4000, measured: 5000 }]);
+    expect(markdown(kafka, m)).toContain("a partition 4,000 messages a second; with the same number in flight, this one took 5,000.");
+    expect(markdown(kafka, m)).toContain("| 8 | 100 | 200,000 |");
+  });
+
   it("names an engine that would not run", () => {
     expect(markdown({ ...raw, failed: [{ engine: "kong", why: "no disk" }] }, compare(raw))).toContain("Not measured, because it would not run: kong (no disk).");
   });
@@ -83,6 +91,12 @@ describe("the load generator", () => {
     expect(r).toMatchObject({ errors: 1, firstError: "no", latency: { n: 1 } });
   });
 
+  it("counts only what finishes after the warm-up when sending flat out", async () => {
+    let t = 0;
+    const r = await flatOut({ conns: [{}], warmMs: 100, ms: 1000, now: () => t, send: async () => { t += 10; } });
+    expect(r.perSecond).toBe(100);
+  });
+
   it("will not start a full run on a busy machine", () => {
     expect(whyNotNow([], 1.2)).toBeNull();
     expect(whyNotNow([], 27.6)).toMatch(/load average is 27.6/);
@@ -108,6 +122,8 @@ describe("the load generator", () => {
     const batch = recordBatch(Buffer.from("hi"), 1);
     expect(batch.readInt32BE(8)).toBe(batch.length - 12);
     expect(batch.readUInt32BE(17)).toBe(crc32c(batch.subarray(21)));
+    const three = recordBatch(Buffer.from("hi"), 1, 3);
+    expect([three.readInt32BE(23), three.readInt32BE(57)]).toEqual([2, 3]); // the last offset, and the count
     const produced = (code: number) => { const b = Buffer.alloc(49); b.writeInt32BE(45, 0); b.writeInt32BE(1, 8); b.writeInt16BE(1, 12); b[14] = 97; b.writeInt16BE(code, 23); return b; };
     expect(takeProduced(produced(0))).toBe(49);
     expect(() => takeProduced(produced(3))).toThrow("Kafka error 3");

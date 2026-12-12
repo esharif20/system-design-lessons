@@ -98,7 +98,7 @@ async function cassandra(host) {
   const ids = {
     read: await prepare("select v from sdm.kv where id = ?"),
     fill: await prepare("insert into sdm.kv (id, v) values (?, ?)"),
-    write: await prepare("insert into sdm.entries (id, v) values (?, ?)"),
+    write: await prepare("insert into sdm.items (id, v) values (?, ?)"),
   };
   const value = (b) => Buffer.concat([int32(b.length), b]);
   const exec = (id, ...values) => cqlFrame(0x0a, Buffer.concat([id, int16(1), Buffer.from([1]), int16(values.length), ...values.map(value)])); // consistency ONE

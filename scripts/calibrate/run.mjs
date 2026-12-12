@@ -65,6 +65,12 @@ const pgTables = (box) => {
   psql("vacuum analyze kv", box);
 };
 const cql = (text) => inBox("cassandra", "cqlsh", "-e", text);
+// Its running totals, in microseconds. Not system_views.coordinator_read_latency, whose figures in
+// 5.0.4 are a thousand times too small and rounded to nothing.
+const cqlStats = (op) => {
+  const total = (name) => Number(inBox("cassandra", "nodetool", "sjk", "mx", "-mg", "-f", "Count", "-b", `org.apache.cassandra.metrics:type=ClientRequest,scope=${op === "read" ? "Read" : "Write"},name=${name}`).trim().split("\n").at(-1));
+  return { n: total("Latency"), ms: total("TotalLatency") / 1000 };
+};
 const mysql = (sql) => inBox("mysql", "mysql", "-uroot", "-N", "-B", "sdm", "-e", sql).trim();
 const search = (method, at, body) => JSON.parse(inBox("opensearch", "curl", "-sf", "-X", method, "-H", "Content-Type: application/json", ...(body ? ["-d", body] : []), `http://127.0.0.1:9200/${at}`));
 const searchStats = (op) => {
@@ -74,7 +80,9 @@ const searchStats = (op) => {
 // A JVM, and Node, are slow until their hot paths are compiled: run everything before anything counts.
 const warmUp = (engine, ops, rate) => { for (const op of ops) load({ engine, op, ...(dry ? { rate: 100, seconds: 3 } : { rate, seconds: 20 }) }); };
 
-let searched; // OpenSearch only ever adds to its counters
+// For engines that only ever add to their counters: the mean since `reset`.
+let counted;
+const sinceReset = (now) => (now.ms - counted.ms) / (now.n - counted.n);
 const BOTH = ["read", "write"];
 
 // Each engine: what to start, how to set it up, the operations it has, and how long one takes inside it.
@@ -98,18 +106,20 @@ const ENGINES = {
     setup: () => {
       mysql(`create table kv (id int primary key, v text not null); create table entries (id bigint auto_increment primary key, v text not null); set cte_max_recursion_depth = ${KEYS}; insert into kv with recursive n (i) as (select 1 union all select i + 1 from n where i < ${KEYS}) select i, repeat('x', 100) from n; analyze table kv`);
     },
-    reset: () => mysql("truncate table performance_schema.events_statements_summary_by_digest"),
-    // Autocommit, so the statement's time includes its commit. The table keeps picoseconds.
-    inside: (engine, op) => Number(mysql(`select sum(sum_timer_wait) / sum(count_star) / 1e9 from performance_schema.events_statements_summary_by_digest where digest_text like '${op === "read" ? "SELECT `v` FROM `kv`" : "INSERT INTO `entries`"}%'`)),
+    reset: () => mysql("truncate table performance_schema.events_statements_summary_global_by_event_name"),
+    // Prepared statements are filed under one name whatever their text, and only one kind runs at a
+    // time here. Autocommit, so the time includes the commit. The table keeps picoseconds.
+    inside: () => Number(mysql("select sum_timer_wait / count_star / 1e9 from performance_schema.events_statements_summary_global_by_event_name where event_name = 'statement/com/Execute'")),
   },
   cassandra: {
     setup: () => {
-      cql("create keyspace sdm with replication = {'class': 'SimpleStrategy', 'replication_factor': 1}; create table sdm.kv (id int primary key, v text); create table sdm.entries (id int primary key, v text);");
+      cql("create keyspace sdm with replication = {'class': 'SimpleStrategy', 'replication_factor': 1}; create table sdm.kv (id int primary key, v text); create table sdm.items (id int primary key, v text);");
       load({ engine: "cassandra", op: "fill" });
+      inBox("cassandra", "nodetool", "flush", "sdm", "kv"); // so that reads go to a file, as they would
       warmUp("cassandra", BOTH, 2000);
     },
-    // A median, not a mean: its own tables keep percentiles only.
-    inside: (engine, op) => Number(cql(`select p50th_ms from system_views.coordinator_${op}_latency where keyspace_name = 'sdm' and table_name = '${op === "read" ? "kv" : "entries"}'`).split("\n").map((l) => l.trim()).find((l) => /^[\d.]+$/.test(l))),
+    reset: (op) => { counted = cqlStats(op); },
+    inside: (engine, op) => sinceReset(cqlStats(op)),
   },
   kafka: {
     ops: ["write"],
@@ -118,6 +128,9 @@ const ENGINES = {
       warmUp("kafka", ["write"], 2000);
     },
     inside: lessEmptyTrip,
+    // How many messages one partition takes in a second, each sender waiting for its reply. Eight
+    // senders with one message each is what the catalogue assumes of a partition.
+    appends: [[1, 1], [8, 1], [64, 1], [8, 100]],
   },
   opensearch: {
     setup: () => {
@@ -127,8 +140,8 @@ const ENGINES = {
       search("POST", "kv/_refresh");
       warmUp("opensearch", BOTH, 500);
     },
-    reset: (op) => { searched = searchStats(op); },
-    inside: (engine, op) => { const now = searchStats(op); return (now.ms - searched.ms) / (now.n - searched.n); },
+    reset: (op) => { counted = searchStats(op); },
+    inside: (engine, op) => sinceReset(searchStats(op)),
   },
   nginx: { ops: ["read"], inside: perRequest(boxCpuMs("nginx"), 10_000) },
   kong: { ops: ["read"], setup: () => warmUp("kong", ["read"], 2000), inside: perRequest(boxCpuMs("kong"), 3000) },
@@ -188,7 +201,12 @@ function measure(engine) {
       console.error(`  ${op}: p50 ${r.latency.p50} ms, p99 ${r.latency.p99} ms, one operation ${insideMs} ms`);
       return { op, insideMs, ...r };
     });
-    return { engine, ops, noop, ...(e.knee && !dry ? { knee: knee(engine) } : {}) };
+    const appends = e.appends?.map(([conns, perRequest]) => {
+      const r = load({ engine, op: perRequest > 1 ? "batch" : "write", flatOut: true, conns, ...(dry ? { seconds: 2, warmS: 1 } : { seconds: 15, warmS: 5 }) });
+      console.error(`  ${conns} senders, ${perRequest} a request: ${r.perSecond * perRequest} messages a second`);
+      return { conns, perRequest, perSecond: r.perSecond * perRequest };
+    });
+    return { engine, ops, noop, ...(appends && { appends }), ...(e.knee && !dry ? { knee: knee(engine) } : {}) };
   } finally {
     compose("down", "-v");
   }
