@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadScenario } from "@/src/content";
 import type { SimResult } from "@/src/contracts";
@@ -47,6 +47,18 @@ describe("compare view", () => {
     cleanup();
     view({ reference: publicReferences(s.referenceSolutions, s.reviewOnly)[0] });
     expect(screen.queryByText("Checked by the review, not the run")).toBeNull();
+  });
+
+  it("opens a reference too wide for half the page on its own, with your board a tab away (GH-120)", () => {
+    view();
+    expect(screen.getAllByRole("tab", { selected: true })[0].textContent).toBe("Reference");
+    const mine = screen.getByTestId("board-elements").parentElement!;
+    expect(mine.className).toContain("hidden");
+    fireEvent.click(screen.getAllByRole("tab", { name: "Your board" })[0]);
+    expect(mine.className).not.toContain("hidden");
+    expect(screen.getByTestId("board-graph").parentElement!.className).toContain("hidden");
+    fireEvent.click(screen.getAllByRole("tab", { name: "Side by side" })[0]);
+    expect(screen.getByTestId("board-graph").parentElement!.className).not.toContain("hidden");
   });
 
   it("reads both p99s at the learner's worst operation", () => {

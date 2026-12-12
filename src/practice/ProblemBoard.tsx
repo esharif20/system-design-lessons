@@ -385,7 +385,6 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
       />
       {compared && shown && (
         <SplitView
-          full
           mineElements={compared.elements}
           mineGraph={compared.graph}
           mineResult={compared.runs?.mine ?? null}

@@ -3,40 +3,21 @@ import type { DataModel, Domain } from "@/src/contracts/scenario";
 import type { SdmEntityData } from "./types";
 
 import { createComponent, createComponentGroup, mainId, TYPE_LABEL, type Skeleton } from "./kit";
+import { CELL, layout } from "./layout";
 import { GAP, outlineId } from "./outline";
 
 export { createComponent, createComponentGroup, type Skeleton };
 
-// Cell size for laying out reference solutions; the kit shapes are all smaller than this.
-const W = 184;
-const H = 112;
-const GAP_X = 96;
-const GAP_Y = 40;
-
-// Left-to-right layout by depth from the nodes nothing points at; for reference solutions.
+// Left-to-right layout for reference solutions (layout.ts), each shape centred in its cell.
 // Labels are bound text, which needs a browser to build; they are on for drawing and off for pure logic and tests.
 export function graphToElements(graph: DesignGraph, opts: { labels?: boolean } = {}): Skeleton[] {
-  const depth = new Map<string, number>();
-  const incoming = new Set(graph.edges.map((e) => e.to));
-  const roots = graph.nodes.filter((n) => !incoming.has(n.id)).map((n) => n.id);
-  const queue = roots.length ? roots : graph.nodes.slice(0, 1).map((n) => n.id);
-  queue.forEach((id) => depth.set(id, 0));
-  for (let i = 0; i < queue.length; i++) {
-    const id = queue[i];
-    for (const e of graph.edges) {
-      if (e.from === id && !depth.has(e.to)) {
-        depth.set(e.to, depth.get(id)! + 1);
-        queue.push(e.to);
-      }
-    }
-  }
-  const rowsUsed = new Map<number, number>();
+  const spots = layout(graph);
   const out: Skeleton[] = [];
   for (const n of graph.nodes) {
-    const d = depth.get(n.id) ?? 0;
-    const row = rowsUsed.get(d) ?? 0;
-    rowsUsed.set(d, row + 1);
-    const group = createComponentGroup(n.type, d * (W + GAP_X), row * (H + GAP_Y), n.id, opts.labels ? (n.label ?? TYPE_LABEL[n.type]) : null);
+    const { col, row } = spots.get(n.id)!;
+    // By its outline, where arrows land, so arrows along a row are level.
+    const ring = createComponentGroup(n.type, 0, 0, n.id, null)[0] as unknown as { x: number; y: number; width: number; height: number };
+    const group = createComponentGroup(n.type, col * (CELL.w + CELL.gapX) + (CELL.w - ring.width) / 2 - ring.x, row * (CELL.h + CELL.gapY) + (CELL.h - ring.height) / 2 - ring.y, n.id, opts.labels ? (n.label ?? TYPE_LABEL[n.type]) : null);
     // The reference's own profile, params and label replace the defaults on the outline.
     const m = group.find((g) => g.id === mainId(n.id))!;
     m.customData = { sdm: { id: n.id, type: n.type, profile: n.profile, params: n.params, ...(n.label ? { label: n.label } : {}) } };
@@ -102,14 +83,14 @@ export function modelToElements(graph: DesignGraph, model: DataModel, opts: { la
     const sdm = (s.customData as { sdm: Record<string, unknown> }).sdm;
     if (kind.has(String(sdm.id))) sdm.storeKind = kind.get(String(sdm.id));
   }
-  const bottom = Math.max(0, ...outlines.map((s) => (s.y as number) + H));
+  const bottom = Math.max(0, ...outlines.map((s) => (s.y as number) + CELL.h));
   const storeX = new Map(outlines.map((s) => [String((s.customData as { sdm: { id: string } }).sdm.id), s.x as number]));
   const used = new Map<string, number>();
   const storage = (entityId: string) => Object.fromEntries(model.relationships.filter((r) => r.from === entityId).map((r) => [r.id, r.storage]));
   for (const e of model.entities) {
     const k = used.get(e.store) ?? 0;
     used.set(e.store, k + 1);
-    out.push(createEntityCard(e, storeX.get(e.store) ?? 0, bottom + GAP_Y + k * (CARD.h + CARD_GAP), { store: e.store, storage: storage(e.id) }, opts));
+    out.push(createEntityCard(e, storeX.get(e.store) ?? 0, bottom + CELL.gapY + k * (CARD.h + CARD_GAP), { store: e.store, storage: storage(e.id) }, opts));
   }
   return out;
 }
