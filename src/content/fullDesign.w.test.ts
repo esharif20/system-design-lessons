@@ -28,6 +28,18 @@ const pushedTo = (g: DesignGraph, to: string, async: boolean): DesignGraph => {
   return { ...less, edges: [...less.edges, { ...e, to, async }] };
 };
 
+// Notifications with one of its queues gone: the service hands the work to that queue's worker itself.
+const handed = (g: DesignGraph, queue: string, worker: string, async: boolean): DesignGraph => {
+  const e = g.edges.find((x) => x.to === queue)!;
+  const less = dropped(g, queue);
+  return { ...less, edges: [...less.edges, { ...e, to: worker, async }] };
+};
+// Every request in one queue, and one database behind it: the smallest design that looks as if it works.
+const oneQueue = (g: DesignGraph): DesignGraph => {
+  const less = ["fast", "urgent", "optouts", "seen", "prefs"].reduce(dropped, g);
+  return { ...less, edges: less.edges.map((e) => ({ ...e, ops: undefined })) };
+};
+
 const ROWS: Row[] = [
   {
     product: "rate-limiter", slice: "runaway-client", size: [8, 12],
@@ -51,6 +63,29 @@ const ROWS: Row[] = [
       { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
       { label: "Rules service", what: "limits saved by the API servers", edit: (g) => merged(g, "rules", "app") },
       { label: "Rules", what: "rules kept in the main database", edit: (g) => merged(g, "rulesdb", "db") },
+    ],
+  },
+  {
+    product: "notifications", slice: "sale-email", size: [8, 12],
+    tested: ["Notification service", "Send queue", "Senders", "Preferences", "Notification log"],
+    needs: [
+      { what: "the service: a gateway cannot run the product's own code", edit: (g) => merged(g, "app", "gateway"), check: "errors" },
+      { what: "the send queue: waiting for the senders, the burst backs up to the caller", edit: (g) => handed(g, "bulk", "sender", false), check: "send_p99" },
+      { what: "the send queue: handed straight to the senders, a send is lost while the log is down", edit: (g) => handed(g, "bulk", "sender", true), check: "errors" },
+      { what: "a queue for urgent ones too: handed straight to their senders, they are lost", edit: (g) => handed(g, "fast", "urgent", true), check: "errors" },
+      { what: "a queue for urgent ones too: waiting for their senders, the caller gets an error", edit: (g) => handed(g, "fast", "urgent", false), check: "errors" },
+      { what: "senders: the queue cannot write to the log itself", edit: (g) => joined(g, "sender"), check: "errors" },
+      { what: "senders of their own: the service cannot deliver while callers wait", edit: (g) => merged(handed(g, "bulk", "sender", false), "sender", "app"), check: "send_p99" },
+      { what: "the opt-out list: read from Preferences, opt-outs tie people's settings to the sending path", edit: (g) => merged(g, "optouts", "prefs"), check: "errors" },
+      { what: "a database of their own for preferences: in the log they go down with it", edit: (g) => merged(g, "prefs", "log"), check: "errors" },
+      { what: "a direct path for settings: one queue for everything answers before it has read them", edit: oneQueue, check: "errors" },
+    ],
+    spare: [
+      { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
+      { label: "Urgent queue", what: "urgent ones in the send queue", edit: (g) => merged(g, "fast", "bulk") },
+      { label: "Urgent senders", what: "one pool of senders for both queues", edit: (g) => merged(g, "urgent", "sender") },
+      { label: "Opt-out list", what: "nobody checking opt-outs", edit: (g) => dropped(g, "optouts") },
+      { label: "Sent already", what: "sent ids kept beside the opt-outs", edit: (g) => merged(g, "seen", "optouts") },
     ],
   },
 ];
@@ -118,6 +153,26 @@ describe("the rate limiter's weaker designs, scaled up", () => {
     expect(big).not.toContain("normal_p99");
     expect(big).toContain("budget");
   }, 60_000);
+
+  it.each([1, 2, 3])("while the full design holds every case on every seed (variant %i)", (v) => {
+    const x = at(v);
+    for (const m of [4000, 5000, 50_000]) for (const seed of [1, 2, 3]) expect(failed(graphOf(x, "full-design"), x.testCases.map((tc) => ({ ...tc, seed })), m), `${m} requests, seed ${seed}`).toEqual([]);
+  }, 60_000);
+});
+
+describe("notifications' weaker designs, scaled up", () => {
+  const at = (v: number) => loadScenario(variantId(sliceId("notifications", "sale-email", "mid"), v));
+  const graphOf = (x: ReturnType<typeof at>, id: string) => x.referenceSolutions.find((r) => r.id === id)!.graph;
+
+  // No budget to stop them, and shards enough to take the burst: the caller still waits for the
+  // database, so whatever arrives while it is down is refused.
+  it.each([1, 2, 3])("refuse work while the log is down, however many servers and shards they have (variant %i)", (v) => {
+    const x = at(v);
+    const outage = x.testCases.filter((tc) => tc.id === "log-down").map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+    expect(outage).toHaveLength(1);
+    for (const weak of ["inline", "sharded"]) for (const instances of [8, 12, 16]) for (const shards of [1, 2, 4, 8]) for (const replicas of [1, 3])
+      for (const seed of [1, 2, 3]) expect(failed(set(set(graphOf(x, weak), "app", { instances }), "db", { shards, replicas }), outage.map((tc) => ({ ...tc, seed }))), `${weak}: ${instances} servers, ${shards} shards, ${replicas} replicas, seed ${seed}`).toContain("errors");
+  }, 120_000);
 
   it.each([1, 2, 3])("while the full design holds every case on every seed (variant %i)", (v) => {
     const x = at(v);

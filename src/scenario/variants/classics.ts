@@ -105,23 +105,23 @@ export const runawayClient = spec("From the looping client", RL_SIZES, (s) => wo
   },
 });
 
-// Sized in the cell's burst rate. 12,500 is left out: there three shards writing inline fit under any
-// budget the queue fits under, at the short runs practice grading uses.
+// Sized in the cell's burst rate. The largest has four partitions and six gateways, so the queue is
+// still the first box to run out when the sends grow.
 const SALE_SIZES = [
-  { rps: 10_000, app: 4, usd: 1100 },
-  { rps: 11_000, app: 4, usd: 1100 },
-  { rps: 15_000, app: 6, usd: 1450 },
+  { rps: 10_000, app: 4, usd: 1900 },
+  { rps: 11_000, app: 4, usd: 1900 },
+  { rps: 15_000, app: 6, usd: 2300 },
 ];
 export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => words(s.rps * 10), {
   pub(s, k) {
     const [was, now] = [SALE_SIZES[0], SALE_SIZES[k.size]];
     resizeCell(s, now, was);
     const say = (t: string) => swap(t, `${words(was.rps)} `, `${words(now.rps)} `);
-    s.testCases = s.testCases.map((tc) => ({ ...tc, label: say(tc.label), schedule: tc.schedule!.map((g) => ({ ...g, rps: now.rps })) }));
+    // Only the first case carries the burst; the outage comes on an ordinary day.
+    s.testCases = s.testCases.map((tc) => (tc.schedule ? { ...tc, label: say(tc.label), schedule: tc.schedule.map((g) => ({ ...g, rps: now.rps })) } : tc));
     s.simScale!.noteMd = say(s.simScale!.noteMd);
-    // Five partitions carry the largest burst.
     if (now.rps > 12_000) {
-      s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (n.type === "queue" ? { ...n, params: { ...n.params, partitions: 5 } } : n)) } }));
+      s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (n.id === "bulk" ? { ...n, params: { ...n.params, partitions: 4 } } : n.id === "gateway" ? { ...n, params: { ...n.params, instances: 6 } } : n)) } }));
       s.pairs = s.pairs.map((p) => ({ ...p, patch: p.patch.map((x) => (x.op === "add" && x.nodeType === "queue" ? { ...x, params: { ...x.params, partitions: 5 } } : x)) }));
     }
     return s;
