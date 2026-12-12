@@ -53,7 +53,8 @@
             "kind": "read",
             "servedBy": [
               "database"
-            ]
+            ],
+            "clients": 500
           },
           {
             "name": "noisy",
@@ -61,7 +62,8 @@
             "kind": "read",
             "servedBy": [
               "app_server"
-            ]
+            ],
+            "clients": 1
           },
           {
             "name": "change_limit",
@@ -114,7 +116,8 @@
             "kind": "read",
             "servedBy": [
               "database"
-            ]
+            ],
+            "clients": 500
           },
           {
             "name": "noisy",
@@ -122,7 +125,8 @@
             "kind": "read",
             "servedBy": [
               "app_server"
-            ]
+            ],
+            "clients": 1
           },
           {
             "name": "change_limit",
@@ -175,7 +179,8 @@
             "kind": "read",
             "servedBy": [
               "database"
-            ]
+            ],
+            "clients": 500
           },
           {
             "name": "change_limit",
@@ -486,23 +491,7 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false,
-            "ops": [
-              "noisy"
-            ]
-          },
-          {
-            "id": "e_lb_gw",
-            "from": "lb",
-            "to": "gateway",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false,
-            "ops": [
-              "normal",
-              "change_limit"
-            ]
+            "async": false
           },
           {
             "id": "e_count",
@@ -511,10 +500,7 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false,
-            "ops": [
-              "noisy"
-            ]
+            "async": false
           },
           {
             "id": "e_admit",
@@ -523,10 +509,7 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 1,
-            "async": false,
-            "ops": [
-              "noisy"
-            ]
+            "async": false
           },
           {
             "id": "e_gw_app",
@@ -617,7 +600,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The looping client is turned away at the door, where saying no is cheap, and everyone inside their own limit is untouched. Each API key has a bucket of tokens that refills at its limit, so a short burst passes and a steady flood does not. A refused request gets status 429 and the time to try again. The buckets live in shared memory, so every limiter sees the same count. Staff change a limit through a service of its own: the rule is saved, then a message goes onto a queue and a worker copies the new limit next to the counters. It takes effect within seconds, with no release. If the counters are down the message waits, so a change arrives late instead of being lost."
+      "whyMd": "The looping client is turned away at the door, where saying no is cheap, and everyone inside their own limit is untouched. Each API key has a bucket of tokens that refills at its limit, so a short burst passes and a steady flood does not. A refused request gets status 429 and the time to try again. Every request takes this path, because nobody knows in advance which client will misbehave. The buckets live in shared memory, so every limiter sees the same count; if that memory is down, each limiter goes on with a count of its own and nobody is refused by mistake. Staff change a limit through a service of its own: the rule is saved, then a message goes onto a queue and a worker copies the new limit next to the counters. It takes effect within seconds, with no release. If the counters are down the message waits, so a change arrives late instead of being lost."
     }
   ],
   "probes": [
@@ -654,7 +637,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket. Refused requests count as errors in the run, so the case that checks no limit change is lost leaves the looping client out. In a real system every client's requests pass the same check."
+    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The limiter counts each client apart: its limit is what one client may send. The normal traffic comes from 500 clients, and the loop is one client. Here every client has the same limit; in a real system it comes with the client's plan. Refused requests count as errors in the run, so the case that checks no limit change is lost leaves the looping client out."
   },
   "levels": {
     "mid": {
@@ -722,7 +705,7 @@
         "md": "One bucket in front of everything, set to what the servers can take. Nothing to key by, and one counter to run."
       },
       "flipFact": "f_fair",
-      "flipMd": "The run cannot tell these apart: it checks the normal clients' latency and the total answered, and it does not know who was refused. One shared bucket fills with the looping client's requests, so normal clients are turned away along with it. B is only enough when it does not matter whose request is refused.",
+      "flipMd": "The run only shows A: its limiter always counts each client apart. One shared bucket fills with the looping client's requests, so normal clients are turned away along with it. B is only enough when it does not matter whose request is refused.",
       "patch": []
     }
   ],
@@ -784,6 +767,11 @@
       "label": "Rules",
       "type": "database",
       "why": "At this rate the rules could sit in the main database and every check would still pass. Kept apart, a limit can still be read and lowered while the main database is struggling."
+    },
+    {
+      "label": "Limit pusher",
+      "type": "worker",
+      "why": "The API servers could take these messages off the queue as well, and every check would still pass. On its own, a new limit still gets through while the API is swamped, which is when staff are changing one."
     }
   ]
 }

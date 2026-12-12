@@ -149,10 +149,13 @@ export const ComponentParams = {
     })
     .strict(),
   // Rejects requests above a rate: they fail as errors (HTTP 429), so overload shows as errors, not
-  // latency. Requests under the limit pass on to the next arrows.
+  // latency. Requests under the limit pass on to the next arrows. Every request is checked, and a refused
+  // one takes as long to check as any other, so a big enough flood fills the limiter too: more instances
+  // make room. They share one count, so the limit stays the same.
   rate_limiter: z
     .object({
-      rps: z.number().positive().optional(), // the limit, requests a second across all operations
+      instances: positiveInt.optional(),
+      rps: z.number().positive().optional(), // the limit, requests a second: for each client where an operation says how many it has, else in all
       serviceMs: z.number().positive().optional(),
     })
     .strict(),
