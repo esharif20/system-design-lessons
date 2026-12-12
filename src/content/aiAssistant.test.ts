@@ -37,7 +37,7 @@ function fixes(g: Record<string, DesignGraph>): [string, DesignGraph][] {
     // The provider raises its limit: the line goes, the 4.5 s answers and the bill stay.
     ...[100, 200, 400].map((concurrency) => [`one model, ${concurrency} in flight`, tune(one, "big", { concurrency })] as [string, DesignGraph]),
     ["Haiku for everything", profile(one, "big", "claude_haiku")],
-    ["Haiku for simple, Sonnet for hard", profile(g.routed, "small", "claude_haiku")],
+    ["Haiku for simple, Sonnet for hard", profile(g["full-design"], "small", "claude_haiku")],
     ...[1, 2, 4].map((instances) => [`answer cache x${instances}`, tune(g["answer-cache"], "cache", { instances })] as [string, DesignGraph]),
     ["queue before the large model", queued],
   ];
@@ -50,7 +50,7 @@ describe("ai assistant, the model bill", () => {
     const [tc] = s.testCases;
     for (const budget of BUDGETS) {
       for (const seed of SEEDS) {
-        expect(failed(g.routed, tc, budget, seed), `routed, ${budget} requests, seed ${seed}`).toEqual([]);
+        expect(failed(g["full-design"], tc, budget, seed), `full design, ${budget} requests, seed ${seed}`).toEqual([]);
         expect(failed(g["one-model"], tc, budget, seed), `one model, ${budget}, seed ${seed}`).toContain("budget");
       }
     }
@@ -66,10 +66,10 @@ describe("ai assistant, the model bill", () => {
     const s = at(size);
     const g = graphs(s);
     const [tc] = s.testCases;
-    for (const budget of BUDGETS) expect(failed(profile(g.routed, "big", "gemini_flash_lite"), tc, budget), `${budget}`).toEqual(expect.arrayContaining(["hard_p99", "errors"]));
-    expect(failed(profile(g.routed, "big", "claude_haiku"), tc, 5000)).toContain("hard_p99");
-    expect(simulate(profile(g.routed, "big", "gemini_flash_lite"), tc, { maxRequests: 5000 }).warnings.some((w) => w.startsWith("unserved: hard stops at big"))).toBe(true);
-    expect(s.referenceSolutions.find((r) => r.id === "routed")!.whyMd).toMatch(/cannot judge/);
+    for (const budget of BUDGETS) expect(failed(profile(g["full-design"], "big", "gemini_flash_lite"), tc, budget), `${budget}`).toEqual(expect.arrayContaining(["hard_p99", "errors"]));
+    expect(failed(profile(g["full-design"], "big", "claude_haiku"), tc, 5000)).toContain("hard_p99");
+    expect(simulate(profile(g["full-design"], "big", "gemini_flash_lite"), tc, { maxRequests: 5000 }).warnings.some((w) => w.startsWith("unserved: hard stops at big"))).toBe(true);
+    expect(s.referenceSolutions.find((r) => r.id === "full-design")!.whyMd).toMatch(/cannot judge/);
     expect(s.pairs.map((p) => [p.id, p.flipFact])).toEqual([["route-or-small", "f_quality"]]);
     expect(loadHidden(sliceId("ai-assistant", "model-bill", "mid")).followUps.map((f) => f.id)).toContain("fu_quality");
   });
@@ -79,9 +79,10 @@ describe("ai assistant, the model bill", () => {
       const s = at(seed);
       const hidden = loadHidden(variantId(sliceId("ai-assistant", "model-bill", "staff"), seed));
       const tc = s.testCases[0];
-      expect(s.simScale!.noteMd).toContain(`${tc.load.rps} questions`);
-      expect(tc.label).toContain(`${tc.load.rps} questions`);
-      expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain(`${tc.load.rps} questions`);
+      const questions = tc.load.rps * tc.load.operations.filter((o) => o.name === "simple" || o.name === "hard").reduce((t, o) => t + o.share, 0);
+      expect(s.simScale!.noteMd).toContain(`${questions} questions`);
+      for (const c of s.testCases) expect(c.label).toContain(`${questions} questions`);
+      expect(hidden.facts.find((f) => f.id === "f_peak")!.answer).toContain(`${questions} questions`);
       const cost = tc.invariants.find((i) => i.kind === "monthly_cost_below")!;
       expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
     }

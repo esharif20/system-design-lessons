@@ -133,10 +133,10 @@ describe("breaking point past the short run (GH-113)", () => {
   }, 60_000);
   it("marks a break on the full load's backlog as that", async () => {
     const x = loadScenario("slice.ride-hailing.stadium-requests.mid");
-    const b = await breakingPoint(x.referenceSolutions.find((r) => r.id === "queued")!.graph, x.testCases, run);
+    const b = await breakingPoint(x.referenceSolutions.find((r) => r.id === "full-design")!.graph, x.testCases, run);
     expect(b.point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
   }, 60_000);
-  it.each([["ticketing.event-page", "waiting-room"], ["ride-hailing.stadium-requests", "queued"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
+  it.each([["ticketing.event-page", "full-design"], ["ride-hailing.stadium-requests", "full-design"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
     const x = loadScenario(`slice.${id}.mid`);
     const graph = x.referenceSolutions.find((r) => r.id === refId)!.graph;
     const found = [];

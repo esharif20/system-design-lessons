@@ -29,7 +29,7 @@ describe("ticketing: a waiting room against letting everyone through", () => {
     expect(d!.sweep!.now).toBeGreaterThan(flip.above);
   }, 60_000);
   it("is B already on the waiting-room board", async () => {
-    const { patched } = await duel(ref("waiting-room"), pair, s.testCases, run);
+    const { patched } = await duel(ref("full-design"), pair, s.testCases, run);
     expect(!patched.ok && patched.why).toMatch(/already has a rate limiter/);
   });
 });

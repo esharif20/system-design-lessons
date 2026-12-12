@@ -57,7 +57,8 @@
       "ops": [
         "view_page",
         "seat_map",
-        "hold_seat"
+        "hold_seat",
+        "confirm"
       ],
       "async": false,
       "elementIds": [

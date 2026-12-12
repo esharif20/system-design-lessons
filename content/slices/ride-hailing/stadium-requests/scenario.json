@@ -12,8 +12,8 @@
   },
   "title": "Everyone leaves the stadium at once",
   "timeLimitMin": 35,
-  "briefMd": "The concert ends and about 160,000 people leave the stadium, most of them opening our app to ask for a ride. Design how we take their requests, match them with drivers and tell them what is happening.",
-  "contextMd": "- The operations: **request a ride**, which has to end with a driver claimed for that rider, and **ride status**, read while the rider waits.\n- A driver can be claimed by one rider at a time.\n- A zone's drivers are in one table on one primary database.\n- Accounts, payment, maps and driver positions already exist.",
+  "briefMd": "The concert ends and about 160,000 people leave the stadium, most of them opening our app to ask for a ride. Design how we take their requests, keep track of where the drivers are, match the two and tell riders what is happening.",
+  "contextMd": "- The operations: **request a ride**, which has to end with a driver claimed for that rider, **ride status**, read while the rider waits, and **driver ping**, a driver's phone sending its position.\n- A driver can be claimed by one rider at a time.\n- A zone's drivers are in one table on one primary database. Their positions are only needed for a few seconds, so they can live in memory.\n- Accounts, payment and maps already exist.",
   "palette": [
     "client",
     "api_gateway",
@@ -41,15 +41,15 @@
   "testCases": [
     {
       "id": "final-whistle",
-      "label": "The final whistle: 12,000 requests a second in this zone",
+      "label": "The final whistle: 16,000 requests a second in this zone",
       "load": {
-        "rps": 12000,
+        "rps": 16000,
         "durationS": 10,
         "warmupS": 1,
         "operations": [
           {
             "name": "request_ride",
-            "share": 0.6667,
+            "share": 0.5,
             "kind": "write",
             "servedBy": [
               "database"
@@ -57,11 +57,19 @@
           },
           {
             "name": "ride_status",
-            "share": 0.3333,
+            "share": 0.25,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "driver_ping",
+            "share": 0.25,
+            "kind": "write",
+            "servedBy": [
+              "cache"
             ]
           }
         ]
@@ -81,6 +89,12 @@
           "ms": 200
         },
         {
+          "id": "ping_p99",
+          "kind": "p99_below",
+          "op": "driver_ping",
+          "ms": 200
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.05
@@ -97,13 +111,13 @@
       "id": "tap-again",
       "label": "Riders tap again: half as much again for 3 seconds",
       "load": {
-        "rps": 12000,
+        "rps": 16000,
         "durationS": 10,
         "warmupS": 1,
         "operations": [
           {
             "name": "request_ride",
-            "share": 0.6667,
+            "share": 0.5,
             "kind": "write",
             "servedBy": [
               "database"
@@ -111,11 +125,19 @@
           },
           {
             "name": "ride_status",
-            "share": 0.3333,
+            "share": 0.25,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "driver_ping",
+            "share": 0.25,
+            "kind": "write",
+            "servedBy": [
+              "cache"
             ]
           }
         ],
@@ -140,6 +162,12 @@
           "ms": 200
         },
         {
+          "id": "ping_p99",
+          "kind": "p99_below",
+          "op": "driver_ping",
+          "ms": 200
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.05
@@ -154,15 +182,15 @@
     },
     {
       "id": "slow-store",
-      "label": "The database slows to an eighth of its speed for 4 seconds of the surge",
+      "label": "The rides database slows to an eighth of its speed for 4 seconds of the surge",
       "load": {
-        "rps": 12000,
+        "rps": 16000,
         "durationS": 10,
         "warmupS": 1,
         "operations": [
           {
             "name": "request_ride",
-            "share": 0.6667,
+            "share": 0.5,
             "kind": "write",
             "servedBy": [
               "database"
@@ -170,19 +198,28 @@
           },
           {
             "name": "ride_status",
-            "share": 0.3333,
+            "share": 0.25,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "driver_ping",
+            "share": 0.25,
+            "kind": "write",
+            "servedBy": [
+              "cache"
             ]
           }
         ]
       },
       "failures": [
         {
-          "nodeId": "db",
+          "nodeId": "*",
           "nodeType": "database",
+          "op": "request_ride",
           "atS": 3,
           "durationS": 4,
           "kind": "slow",
@@ -203,6 +240,12 @@
           "ms": 200
         },
         {
+          "id": "ping_p99",
+          "kind": "p99_below",
+          "op": "driver_ping",
+          "ms": 200
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.05
@@ -214,6 +257,160 @@
         }
       ],
       "seed": 3
+    },
+    {
+      "id": "store-down",
+      "label": "The rides database goes down for 3 seconds of the surge",
+      "load": {
+        "rps": 16000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.5,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.25,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "driver_ping",
+            "share": 0.25,
+            "kind": "write",
+            "servedBy": [
+              "cache"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "request_ride",
+          "atS": 3,
+          "durationS": 3,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "ping_p99",
+          "kind": "p99_below",
+          "op": "driver_ping",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 4
+    },
+    {
+      "id": "status-cache-down",
+      "label": "The cache that answers ride status goes down for 5 seconds of the surge",
+      "load": {
+        "rps": 16000,
+        "durationS": 10,
+        "warmupS": 1,
+        "operations": [
+          {
+            "name": "request_ride",
+            "share": 0.5,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "ride_status",
+            "share": 0.25,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "driver_ping",
+            "share": 0.25,
+            "kind": "write",
+            "servedBy": [
+              "cache"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "cache",
+          "op": "ride_status",
+          "atS": 3,
+          "durationS": 5,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "request_p99",
+          "kind": "p99_below",
+          "op": "request_ride",
+          "ms": 200
+        },
+        {
+          "id": "status_p99",
+          "kind": "p99_below",
+          "op": "ride_status",
+          "ms": 200
+        },
+        {
+          "id": "ping_p99",
+          "kind": "p99_below",
+          "op": "driver_ping",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.05
+        },
+        {
+          "id": "match_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 5
     }
   ],
   "referenceSolutions": [
@@ -228,8 +425,7 @@
             "id": "client",
             "type": "client",
             "profile": "browser",
-            "params": {},
-            "label": "Riders' phones"
+            "params": {}
           },
           {
             "id": "gw",
@@ -238,7 +434,7 @@
             "params": {
               "instances": 16
             },
-            "label": "API gateway"
+            "label": "Gateway"
           },
           {
             "id": "app",
@@ -258,7 +454,7 @@
               "instances": 2,
               "hitRate": 0.95
             },
-            "label": "Ride status"
+            "label": "Status and positions"
           },
           {
             "id": "db",
@@ -308,7 +504,8 @@
             "order": 0,
             "async": false,
             "ops": [
-              "ride_status"
+              "ride_status",
+              "driver_ping"
             ]
           },
           {
@@ -327,7 +524,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The request is matched against the drivers before the reply goes back, so the rider learns the answer at once. It holds until the crowd arrives: one database claims about 4,000 drivers a second, 8,000 requests a second arrive in the zone, and every request behind the queue waits longer than the one before."
+      "whyMd": "The request is matched against the drivers before the reply goes back, so the rider learns the answer at once. It holds until the crowd arrives: one database claims about 4,000 drivers a second, 8,000 requests a second arrive in the zone, and every request behind the queue waits longer than the one before. Splitting the database would hide that until it goes down: then every request in hand is lost. Driver positions share the cache that holds ride status, so when it goes down the drivers vanish from the map as well."
     },
     {
       "id": "shed",
@@ -340,8 +537,7 @@
             "id": "client",
             "type": "client",
             "profile": "browser",
-            "params": {},
-            "label": "Riders' phones"
+            "params": {}
           },
           {
             "id": "gw",
@@ -350,7 +546,7 @@
             "params": {
               "instances": 16
             },
-            "label": "API gateway"
+            "label": "Gateway"
           },
           {
             "id": "limit",
@@ -359,7 +555,7 @@
             "params": {
               "rps": 3000
             },
-            "label": "Rate limit: 3,000 a second"
+            "label": "Rate limit"
           },
           {
             "id": "app",
@@ -379,7 +575,7 @@
               "instances": 2,
               "hitRate": 0.95
             },
-            "label": "Ride status"
+            "label": "Status and positions"
           },
           {
             "id": "db",
@@ -409,7 +605,10 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
           },
           {
             "id": "e_client_gw",
@@ -420,7 +619,8 @@
             "order": 0,
             "async": false,
             "ops": [
-              "ride_status"
+              "ride_status",
+              "driver_ping"
             ]
           },
           {
@@ -453,7 +653,8 @@
             "order": 0,
             "async": false,
             "ops": [
-              "ride_status"
+              "ride_status",
+              "driver_ping"
             ]
           },
           {
@@ -472,12 +673,12 @@
         ]
       },
       "ours": true,
-      "whyMd": "A limit in front keeps the database healthy, so the riders who get through are answered quickly. Everyone else gets an error: most of the stadium is told to try again, and they do. Dropping is allowed here, but not for most of the crowd."
+      "whyMd": "A limit in front keeps the database healthy, so the riders who get through are answered quickly. Everyone else gets an error: most of the stadium is told to try again, and they do. Dropping is allowed here, but not for most of the crowd. Driver positions share the cache that holds ride status, so when it goes down the drivers vanish from the map as well."
     },
     {
-      "id": "queued",
+      "id": "full-design",
       "rank": 3,
-      "title": "Queue the request, match behind it",
+      "title": "Queue the request, match behind it, and keep positions apart",
       "graph": {
         "version": 1,
         "nodes": [
@@ -485,8 +686,7 @@
             "id": "client",
             "type": "client",
             "profile": "browser",
-            "params": {},
-            "label": "Riders' phones"
+            "params": {}
           },
           {
             "id": "limit",
@@ -495,7 +695,7 @@
             "params": {
               "rps": 60000
             },
-            "label": "Retry limit: 60,000 a second"
+            "label": "Retry limit"
           },
           {
             "id": "gw",
@@ -504,7 +704,16 @@
             "params": {
               "instances": 16
             },
-            "label": "API gateway"
+            "label": "Gateway"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
           },
           {
             "id": "app",
@@ -517,6 +726,16 @@
             "label": "Ride service"
           },
           {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {
+              "instances": 2,
+              "hitRate": 0.95
+            },
+            "label": "Ride status"
+          },
+          {
             "id": "queue",
             "type": "queue",
             "profile": "kafka",
@@ -524,7 +743,7 @@
               "partitions": 48,
               "consumers": 32
             },
-            "label": "Ride requests, by pickup zone"
+            "label": "Ride requests"
           },
           {
             "id": "worker",
@@ -536,21 +755,28 @@
             "label": "Matchers"
           },
           {
-            "id": "cache",
-            "type": "cache",
-            "profile": "redis",
-            "params": {
-              "instances": 2,
-              "hitRate": 0.95
-            },
-            "label": "Ride status"
-          },
-          {
             "id": "db",
             "type": "database",
             "profile": "postgres",
             "params": {},
             "label": "Rides and drivers"
+          },
+          {
+            "id": "loc",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 1
+            },
+            "label": "Location service"
+          },
+          {
+            "id": "geo",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Driver positions"
           }
         ],
         "edges": [
@@ -567,18 +793,80 @@
             ]
           },
           {
+            "id": "e_client_gw",
+            "from": "client",
+            "to": "gw",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "ride_status",
+              "driver_ping"
+            ]
+          },
+          {
             "id": "e_limit_gw",
             "from": "limit",
             "to": "gw",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_gw_lb",
+            "from": "gw",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
             "async": false
           },
           {
-            "id": "e_client_gw",
-            "from": "client",
-            "to": "gw",
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride",
+              "ride_status"
+            ]
+          },
+          {
+            "id": "e_lb_loc",
+            "from": "lb",
+            "to": "loc",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "driver_ping"
+            ]
+          },
+          {
+            "id": "e_ping",
+            "from": "loc",
+            "to": "geo",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "driver_ping"
+            ]
+          },
+          {
+            "id": "e_status",
+            "from": "app",
+            "to": "cache",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
@@ -588,13 +876,17 @@
             ]
           },
           {
-            "id": "e_gw_app",
-            "from": "gw",
-            "to": "app",
+            "id": "e_status_miss",
+            "from": "app",
+            "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
-            "async": false
+            "order": 1,
+            "async": false,
+            "ops": [
+              "ride_status"
+            ],
+            "missOf": "e_status"
           },
           {
             "id": "e_enqueue",
@@ -615,7 +907,22 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
+          },
+          {
+            "id": "e_near",
+            "from": "worker",
+            "to": "geo",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "request_ride"
+            ]
           },
           {
             "id": "e_w_db",
@@ -623,38 +930,16 @@
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
-            "async": false
-          },
-          {
-            "id": "e_status",
-            "from": "app",
-            "to": "cache",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false,
-            "ops": [
-              "ride_status"
-            ]
-          },
-          {
-            "id": "e_status_miss",
-            "from": "app",
-            "to": "db",
-            "protocol": "http1_json",
-            "fanout": 1,
             "order": 1,
             "async": false,
             "ops": [
-              "ride_status"
-            ],
-            "missOf": "e_status"
+              "request_ride"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The request is written to a log and acknowledged, and matchers take requests from it at a pace the database can hold. A surge now shows as waiting time, not as errors: the rider sees 'finding your driver' for some seconds while the backlog drains. The costs are a second screen that polls for the answer, and a request that must not be matched twice if a matcher dies."
+      "whyMd": "The request is written to a log and acknowledged, and matchers take requests from it at a pace the database can hold. A surge now shows as waiting time, not as errors: the rider sees 'finding your driver' for some seconds while the backlog drains. The costs are a second screen that polls for the answer, and a request that must not be matched twice if a matcher dies. Drivers' positions go to a small store of their own in memory, where a matcher looks for the nearest driver before claiming one in the database. Losing a few seconds of positions does no harm, so they never touch the database."
     }
   ],
   "probes": [
@@ -691,14 +976,16 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.5,
-    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders sending 12,000 requests a second. Size your boxes for that zone. The cost counts the surge as if it lasted all month, so multiply and compare rather than read it as a bill."
+    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders and the drivers near them sending 16,000 requests a second. Size your boxes for that zone. The cost counts the surge as if it lasted all month, so multiply and compare rather than read it as a bill."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: request a ride, and show the rider what is happening.",
+      "scopeMd": "Four use cases, given: request a ride, match it to a free driver, show the rider what is happening, and keep track of where drivers are.",
       "useCases": [
         "Request a ride",
-        "Show ride status"
+        "Match it to a driver nobody else has",
+        "Show ride status",
+        "Keep track of where drivers are"
       ],
       "rungs": [
         "L0",
@@ -707,15 +994,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes, and you can say what each box does for a request and for a status read."
+      "passMd": "The run passes, and you can say what each box does for a request, a status read and a driver's position."
     },
     "senior": {
-      "scopeMd": "Choose three use cases from request, status, claiming a driver and cancelling, and say which one you will go deep on.",
+      "scopeMd": "The same four use cases. Choose one to go deep on, and say why that one.",
       "useCases": [
         "Request a ride",
-        "Claim one driver for one rider",
+        "Match it to a driver nobody else has",
         "Show ride status",
-        "Cancel while waiting"
+        "Keep track of where drivers are"
       ],
       "rungs": [
         "L0",
@@ -728,12 +1015,12 @@
       "passMd": "The run passes, and you name the alternative to your request path, what it costs, and why you chose yours."
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior, and the zone you run has a budget: say what you would not build, and what happens when one zone is far busier than the other.",
+      "scopeMd": "You lead. The same four use cases, and the zone you run has a budget: say what you would not build, and what happens when one zone is far busier than the other.",
       "useCases": [
         "Request a ride",
-        "Claim one driver for one rider",
+        "Match it to a driver nobody else has",
         "Show ride status",
-        "Cancel while waiting"
+        "Keep track of where drivers are"
       ],
       "rungs": [
         "L2",
@@ -798,5 +1085,32 @@
         "ms": 1
       }
     ]
-  }
+  },
+  "reviewOnly": [
+    {
+      "label": "Retry limit",
+      "type": "rate_limiter",
+      "why": "It sits above the whole surge, so it refuses nobody in the run and every check passes without it. The run cannot tell one rider tapping ten times from ten riders. The review asks how you would."
+    },
+    {
+      "label": "Gateway",
+      "type": "api_gateway",
+      "why": "It checks who a rider or a driver is. The run has nobody to check, so every check passes without it. The review asks what it refuses."
+    },
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer. The review asks what happens to requests in hand when a server dies."
+    },
+    {
+      "label": "Matchers",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run matches the requests whether or not this box is drawn. Drawing it makes plain who does the matching. The review asks how a request delivered twice gets one driver."
+    },
+    {
+      "label": "Location service",
+      "type": "app_server",
+      "why": "The ride service could take the drivers' positions too and every check would still pass. The split lets each grow with its own crowd: positions with the drivers at work, requests with the riders."
+    }
+  ]
 }

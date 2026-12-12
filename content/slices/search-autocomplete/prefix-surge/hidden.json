@@ -1,28 +1,28 @@
 {
   "id": "slice.search-autocomplete.prefix-surge",
   "_arithmetic": [
-    "300,000 suggestion requests a second at the peak, whole service.",
-    "Cell: a tenth of the peak = 30,000 requests a second.",
-    "A finished search takes about 10 keystrokes, and we log one finished search in 10: 1 log per 100 requests, so 99 in 100 requests are suggestions and 1 in 100 is a log.",
-    "300,000 / 100 = 3,000 searches logged a second at the peak.",
+    "At the peak, 300,000 requests a second reach the service. About nine in ten are suggestions: 270,000 a second.",
+    "A finished search takes about 10 keystrokes, so 270,000 / 10 = 27,000 finished searches a second.",
+    "Cell: a tenth of the peak = 30,000 requests a second: about 27,000 suggestions, 2,700 finished searches and 150 rebuild messages.",
+    "150 messages a second x 20 lists x 3,600 seconds = about 11 million lists an hour in the cell, 110 million in the whole service.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
     {
       "id": "f_peak",
-      "topic": "how many suggestion requests arrive at the peak",
-      "answer": "About 300,000 suggestion requests a second at the peak, across the whole service.",
+      "topic": "how many requests arrive at the peak",
+      "answer": "About 300,000 requests a second at the peak, across the whole service. Nine in ten are suggestions.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume about 300,000 suggestion requests a second at the peak."
+      "assume": "Assume about 300,000 requests a second at the peak, nine in ten of them suggestions."
     },
     {
       "id": "f_ratio",
-      "topic": "how many searches are logged compared with suggestion requests",
-      "answer": "About 100 suggestion requests for every search we log.",
+      "topic": "how many searches are finished compared with suggestion requests",
+      "answer": "About 10 suggestion requests for every search someone finishes.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume 100 suggestion requests for each logged search."
+      "assume": "Assume 10 suggestion requests for each finished search."
     },
     {
       "id": "f_speed",
@@ -57,6 +57,22 @@
       "assume": "Assume the browser asks after every keystroke."
     },
     {
+      "id": "f_count",
+      "topic": "whether every finished search must be counted",
+      "answer": "Yes. The ranking is built from the counts, so no finished search may be lost. The counts may run up to a second behind, or a minute while their store is down.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume every finished search is counted with none lost, and the counts may run a second behind, or a minute while their store is down."
+    },
+    {
+      "id": "f_rebuild",
+      "topic": "how the lists for each prefix are made",
+      "answer": "A job rebuilds them from the counts about once an hour, more than 100 million lists in all. While the index takes in new lists it answers several times slower.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume an hourly job rebuilds more than 100 million lists, and the index is several times slower while it takes them in."
+    },
+    {
       "id": "f_fresh",
       "topic": "how fresh a suggestion has to be",
       "answer": "An hour old is fine. A new trending query may take an hour to appear.",
@@ -64,24 +80,38 @@
       "tag": "nfr"
     },
     {
+      "id": "f_ban",
+      "topic": "whether a phrase can be banned",
+      "answer": "Yes. A banned phrase must stop being suggested within a minute, everywhere.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
+      "id": "f_log_speed",
+      "topic": "how fast a finished search must be taken in",
+      "answer": "The search page should hear back within 50 ms at p99.",
+      "matters": false,
+      "tag": "nfr"
+    },
+    {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,000 a month.",
+      "answer": "The cell you run must cost under $2,900 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,000 a month for the cell."
+      "assume": "Assume a budget of $2,900 a month for the cell."
     }
   ],
   "estimateBands": [
     {
       "id": "suggests_per_s",
-      "low": 240000,
-      "high": 360000
+      "low": 225000,
+      "high": 330000
     },
     {
       "id": "logs_per_s",
-      "low": 2400,
-      "high": 3600
+      "low": 21000,
+      "high": 33000
     }
   ],
   "rubric": [
@@ -112,11 +142,11 @@
     {
       "id": "r_b",
       "check": "Names Redis in front of the index as the other way to take the reads and says why it was not enough.",
-      "guide": "Every request still reaches the load balancer and the suggest service, and the index shards needed for the misses cost more than the edge.",
+      "guide": "Every request still reaches the load balancer and the suggest service, and one in ten reaches the index, so suggestions are late whenever the index is busy with new lists.",
       "signal": "compares_options",
       "bars": {
         "mid": "Redis in front of the index, with no edge cache, is named as another way to take the reads.",
-        "senior": "Redis in front of the index, with no edge cache, is named as an alternative, and you say why it falls short: every request still crosses the load balancer and the suggest service.",
+        "senior": "Redis in front of the index, with no edge cache, is named as an alternative, and you say why it falls short: every request still crosses our servers, and one in ten waits for the index when it is busy.",
         "staff": "Redis in front of the index, with no edge cache, is named as an alternative and compared on cost, and you say when it would win, such as lists that differ for each person."
       }
     },
@@ -134,12 +164,35 @@
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the request rate worked out from the facts.",
-      "guide": "About 300,000 requests a second at the peak, or the cell's 30,000, against what one index node can query.",
+      "guide": "About 300,000 requests a second at the peak, or the cell's 30,000, nine in ten of them suggestions, against what one index node can query.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Quotes a request rate from the facts and sets a box size against it.",
         "senior": "Quotes a request rate from the facts and shows the sum from the whole service to the cell to what one index node can query.",
         "staff": "Quotes a request rate from the facts, sizes against it, and says how far the load behind the edge moves if the share answered there is a little lower than hoped."
+      }
+    },
+    {
+      "id": "r_count",
+      "check": "Finished searches are counted behind a queue, so none is lost and nobody waits for a count.",
+      "guide": "The log service puts each finished search on a queue; workers add them to a store of counts.",
+      "component": "queue",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Finished searches go onto a queue and are counted by something behind it.",
+        "senior": "Finished searches go onto a queue and are counted by something behind it, and you say what happens to them while the store of counts is down.",
+        "staff": "Finished searches go onto a queue and are counted by something behind it, and you say what happens while the store is down, how a search delivered twice is handled, and why a small overcount may not matter to a ranking."
+      }
+    },
+    {
+      "id": "r_rebuild",
+      "check": "The lists are worked out ahead of time by a job that reads the counts, away from the path of a keystroke.",
+      "guide": "A job on a timer reads the counts, keeps the top few for each prefix and writes them to the index; the old lists serve until the new ones are in.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "A job apart from the suggest service rebuilds the lists from the counts.",
+        "senior": "A job apart from the suggest service rebuilds the lists from the counts, and you say what people see while a rebuild is running.",
+        "staff": "A job apart from the suggest service rebuilds the lists from the counts, with what people see while it runs, and you say how a bad rebuild is noticed and put back."
       }
     }
   ],
@@ -176,6 +229,17 @@
       "rung": "L1"
     },
     {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "Where is a finished search counted in your design, and what happens to it if that store is down?",
+      "good": "Counting moves behind a queue, which holds the searches until the store is back, so none is lost.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
       "id": "fu_slow",
       "trigger": {
         "kind": "p99",
@@ -204,7 +268,7 @@
         "kind": "always"
       },
       "question": "What if you put Redis in front of the index and no edge cache? When would you choose that?",
-      "good": "When the lists differ per person so the edge cannot share them; here Redis alone needs more shards than the budget allows.",
+      "good": "When the lists differ per person so the edge cannot share them; here one request in ten would wait for the index whenever it is busy with new lists.",
       "level": "senior",
       "rung": "L3"
     },
@@ -215,6 +279,16 @@
       },
       "question": "The ranking job rebuilds every list and the caches are emptied. What happens next?",
       "good": "A stampede onto the index; stagger the expiry, warm the short prefixes first, coalesce identical misses.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_twice",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A search counter dies after adding its batch to the counts but before saying so. What happens to the ranking?",
+      "good": "The batch is delivered again and counted twice. Either each batch has an id the store remembers, or you say why a small overcount barely moves a ranking.",
       "level": "senior",
       "rung": "L4"
     },
