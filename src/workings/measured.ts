@@ -9,10 +9,13 @@ export const Measured = z.object({
   machine: z.string(), // what it ran on, in plain words
   rows: z
     .array(z.object({
+      // "service": one operation on an idle server. "queueing": one box under a rising load.
+      part: z.enum(["service", "queueing"]),
       component: z.string(), // "Redis"
-      metric: z.string(), // "p99 read at 50,000 requests/s"
+      metric: z.string(), // "GET", "point reads at 8,000 a second, p99"
       unit: z.string(), // "ms"
       simulated: z.number(),
+      range: z.object({ low: z.number(), high: z.number() }).optional(), // the catalogue's, for a service time
       measured: z.number().positive(),
     }))
     .min(1),

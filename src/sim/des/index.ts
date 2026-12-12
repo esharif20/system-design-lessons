@@ -4,7 +4,7 @@
 // fire-and-forget, cache misses, missOf for cache-aside, queues replying after enqueue with
 // consumers draining later (queue lag), maxQueue rejections, rate limiters (a token bucket: requests
 // without a token fail at once), CDN misses paying the origin trip, bursts and failures.
-import { failUnrouted } from "../noroute";
+import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
@@ -57,7 +57,7 @@ export type SimulateOptions = { seed?: number; maxRequests?: number; series?: bo
 export type TracedResult = SimResult & { trace?: RequestTrace[] };
 
 // The engine without the served-by rule: queueing tests on fixtures that end at an app server use it.
-export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): TracedResult {
+export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical, unserved: readonly string[] = []): TracedResult {
   const graph = DesignGraph.parse(graphIn);
   const tc = TestCase.parse(testCaseIn);
   const seed = opts.seed ?? tc.seed;
@@ -492,7 +492,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
     ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), graph.nodes.some((n) => n.type === "queue")) } : {}),
     warnings,
-    ...(tracer ? { trace: tracer.pick(ops.map((o) => ({ name: o.name, fastMs: fastMs[o.index], medianMs: opsOut[o.name].p50Ms, p99Ms: opsOut[o.name].p99Ms }))) } : {}),
+    ...(tracer ? { trace: tracer.pick(unserved, ops.map((o) => ({ name: o.name, fastMs: fastMs[o.index], medianMs: opsOut[o.name].p50Ms, p99Ms: opsOut[o.name].p99Ms }))) } : {}),
   };
 }
 
@@ -500,9 +500,10 @@ const arrivalsInWindow = (lat: number[][], err: number[]) => lat.reduce((s, l) =
 
 // Every engine result goes through the no-route rule (src/sim/noroute.ts).
 export function simulate(graphIn: DesignGraph, testCaseIn: TestCase, opts: SimulateOptions = {}, pick: Pick = typical): TracedResult {
-  const r: TracedResult = failUnrouted(DesignGraph.parse(graphIn), TestCase.parse(testCaseIn), simulateRaw(graphIn, testCaseIn, opts, pick));
-  // A request that reached nothing able to answer it has no path worth following.
-  return r.trace ? { ...r, trace: r.trace.filter((t) => r.ops[t.op].errorRate < 1) } : r;
+  const graph = DesignGraph.parse(graphIn);
+  const tc = TestCase.parse(testCaseIn);
+  const unserved = opts.trace ? unservedOps(graph, tc).map((u) => u.op) : [];
+  return failUnrouted(graph, tc, simulateRaw(graph, tc, opts, pick, unserved));
 }
 
 // Per-window tallies for SimResult.series. Utilisation is each node's busiest unit class, as in the

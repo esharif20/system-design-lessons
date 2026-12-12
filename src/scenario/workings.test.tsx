@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GraphNode } from "@/src/contracts/graph";
+import { TestCase } from "@/src/contracts";
+import { DesignGraph, GraphNode } from "@/src/contracts/graph";
 import { NodePanel } from "@/src/practice/workspace/NodePanel";
-import { allProfiles, simulate } from "@/src/sim";
+import { allProfiles, monteCarlo, simulate } from "@/src/sim";
 import { load, readThrough } from "@/src/sim/__fixtures__/graphs";
-import { factsFor, machineFor, parseSource } from "@/src/workings/facts";
+import { factsFor, groupsOf, parseSource } from "@/src/workings/facts";
 import { dwell, progress } from "@/src/workings/playback";
+import { runOf, traceRun } from "@/src/workings/traceRun";
 import { Workings } from "@/src/workings/Workings";
 import { NodeInspector } from "./Inspector";
 
@@ -35,6 +37,14 @@ describe("the profile card", () => {
     expect(screen.queryByRole("region", { name: /What the run assumes/ })).toBeNull();
   });
 
+  it("prices writes as the run does where they cost more than reads", () => {
+    for (const [profile, read, write] of [["s3", "31p", "£3.83"], ["gcs", "31p", "£3.83"]]) {
+      render(<NodeInspector node={box("object_store", profile)} onProfile={vi.fn()} onParam={vi.fn()} onDrill={vi.fn()} />);
+      expect(screen.getByRole("region", { name: /What the run assumes/ }).textContent).toContain(`${read} per million reads, ${write} per million writes`);
+      cleanup();
+    }
+  });
+
   it("claims no source for a service time set on the box, and shows the sourced one beside it", () => {
     const f = factsFor(box("app_server", "node", { serviceMs: 7 }))!;
     expect(f.read).toMatchObject({ typical: 7, low: 7, high: 7 });
@@ -53,13 +63,58 @@ describe("the profile card", () => {
 
 describe("machines", () => {
   it("fill with use, stand for several slots in a big pool, and queue past 100%", () => {
+    const at = (node: GraphNode, utilisation: number) => groupsOf(DesignGraph.parse({ version: 1, nodes: [node], edges: [] }), load(1, 10, 0), { id: "n", utilisation, throughputRps: 1 });
     const db = box("database", "postgres"); // 8 slots
-    expect(machineFor(db, { utilisation: 0.5, throughputRps: 1 })).toMatchObject({ slots: 8, each: 1, shown: 8, busy: 4, waiting: 0 });
-    expect(machineFor(db, { utilisation: 1.5, throughputRps: 1 })).toMatchObject({ busy: 8, waiting: 4 });
-    expect(machineFor(db, { utilisation: 40, throughputRps: 1 })!.waiting).toBe(8);
-    expect(machineFor(box("cdn", "cloudfront"), { utilisation: 0, throughputRps: 1 })).toMatchObject({ slots: 10000, each: 625, shown: 16 });
+    expect(at(db, 0.5)).toMatchObject([{ slots: 8, each: 1, shown: 8, busy: 4, waiting: 0 }]);
+    expect(at(db, 1.5)).toMatchObject([{ busy: 8, waiting: 4 }]);
+    expect(at(db, 40)[0].waiting).toBe(8);
+    expect(at(box("cdn", "cloudfront"), 0)).toMatchObject([{ slots: 10000, each: 625, shown: 16 }]);
     // A queue that is full because its consumers are.
-    expect(machineFor(box("queue", "sqs", { consumers: 4 }), { utilisation: 0.9, throughputRps: 1 })).toMatchObject({ slots: 4, kind: "consumer" });
+    expect(at(box("queue", "sqs", { consumers: 4 }), 0.9)).toMatchObject([{ slots: 4, kind: "consumer" }]);
+    expect(at(box("client", "browser"), 0)).toEqual([]);
+  });
+});
+
+describe("a replicated database", () => {
+  const graph = DesignGraph.parse({
+    version: 1,
+    nodes: [{ id: "c", type: "client", profile: "browser" }, { id: "db", type: "database", profile: "postgres", params: { replicas: 3 } }],
+    edges: [{ id: "e", from: "c", to: "db", protocol: "inproc" }],
+  });
+  const tcOf = (kind: "read" | "write") => TestCase.parse({ id: "t", label: "t", seed: 1, load: { rps: 3600, durationS: 10, operations: [{ name: "op", share: 1, kind }] } });
+  const fills = (kind: "read" | "write") => {
+    const tc = tcOf(kind);
+    const { container } = render(<Workings graph={graph} testCase={tc} result={simulate(graph, tc)} maxRequests={5000} labelOf={(id) => id} />);
+    return [...container.querySelectorAll("[data-group]")].map((g) => ({ name: g.textContent, full: [...g.querySelectorAll<HTMLElement>("[data-slot] > span")].reduce((s, e) => s + Number(/scaleY\((.*)\)/.exec(e.style.transform)![1]), 0) }));
+  };
+
+  it("fills the leader's slots alone under writes", () => {
+    const [leader, followers] = fills("write");
+    expect(leader.name).toMatch(/^1 leader, \d+% busy: 8 slots/);
+    expect(leader.full).toBeGreaterThan(6);
+    expect(followers.name).toMatch(/^2 followers, 0% busy: 16 slots/);
+    expect(followers.full).toBe(0);
+  });
+
+  it("shares reads over every copy", () => {
+    const [leader, followers] = fills("read");
+    expect(leader.full).toBeGreaterThan(0);
+    expect(followers.full).toBeCloseTo(leader.full * 2, 5);
+  });
+});
+
+describe("the traced run", () => {
+  const graph = readThrough(0.9);
+  const tc = load(80, 100, 10);
+  it("is the run on screen: same seed, same request cap, so its p99 is the one shown", () => {
+    const shown = simulate(graph, tc, { seed: 7, maxRequests: 3000 });
+    expect(traceRun({ graph, testCase: tc, maxRequests: 3000, ...runOf(shown) })).toEqual({ trace: simulate(graph, tc, { seed: 7, maxRequests: 3000, trace: true }).trace });
+  });
+  it("is the run nearest the median when the results come from many", () => {
+    const shown = monteCarlo(graph, tc, { runs: 9, maxRequests: 2000 });
+    const r = traceRun({ graph, testCase: tc, maxRequests: 2000, ...runOf(shown) });
+    if ("error" in r) throw new Error(r.error);
+    expect(Math.abs(r.trace[2].totalMs / shown.ops.read.p99Ms - 1)).toBeLessThan(0.1);
   });
 });
 
@@ -69,7 +124,7 @@ describe("under the results", () => {
   const label = (id: string) => ({ app: "App server", cache: "Cache", db: "Database" })[id] ?? id;
 
   it("follows three requests through the boxes, and links to the accuracy page", async () => {
-    render(<Workings graph={graph} testCase={tc} nodes={simulate(graph, tc).nodes} labelOf={label} />);
+    render(<Workings graph={graph} testCase={tc} result={simulate(graph, tc)} maxRequests={5000} labelOf={label} />);
     expect(screen.getByRole("link", { name: /How accurate is this/ }).getAttribute("href")).toBe("/accuracy");
     expect(within(screen.getByRole("region", { name: "How busy each box is" })).getAllByRole("listitem")).toHaveLength(3);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Follow a request" })); });
