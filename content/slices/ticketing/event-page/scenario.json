@@ -778,7 +778,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 10
+              "instances": 14
             },
             "label": "Event service"
           },
