@@ -132,7 +132,7 @@
           {
             "name": "ask",
             "share": 1,
-            "kind": "read",
+            "kind": "write",
             "servedBy": [
               "llm_call"
             ]
@@ -166,7 +166,7 @@
           {
             "name": "ask",
             "share": 1,
-            "kind": "read",
+            "kind": "write",
             "servedBy": [
               "llm_call"
             ]

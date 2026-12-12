@@ -4,145 +4,163 @@
   "heldOut": false,
   "nodes": [
     {
-      "elementId": "j9uxcuLJT6jLvK3DmjDM8",
+      "elementId": "VuH_uMNJ1YtADCm_HTimP",
       "type": "client",
       "label": "web/app",
       "params": {}
     },
     {
-      "elementId": "EZQM76U_JxhPRo2kvM7n1",
+      "elementId": "I7p1CGgMPOi_fzDntdjeH",
       "type": "load_balancer",
       "label": "lb",
       "params": {}
     },
     {
-      "elementId": "_sX9B9YQXlbpiugTtfrq1",
+      "elementId": "lmpOCbWx0IjNVTO928VLv",
       "type": "app_server",
       "label": "api",
       "params": {
         "instances": 2
       },
       "copies": [
-        "Vbbl8z679xtZTaNbcMqdR"
+        "HJW3Y6wz6sBDi5042-4J3"
       ]
     },
     {
-      "elementId": "E__myNoFatoTffwEOguUr",
+      "elementId": "wnIsD5agYFYV0pjEG4M-s",
       "type": "cache",
       "label": "timelines",
       "params": {}
     },
     {
-      "elementId": "jCGyCrc5xkJeSYS0sBgr4",
+      "elementId": "PTlc9oxVzVJEQzPH9K_nL",
       "type": "database",
       "label": "tweets",
       "params": {}
     },
     {
-      "elementId": "b1qTtrAHA_e5uJcahRV1R",
+      "elementId": "xDCc1GpJ0VBesobqmX1Il",
       "type": "queue",
       "label": "fanout",
+      "params": {}
+    },
+    {
+      "elementId": "2OOLjmpFtD3Dtp_rwplX9",
+      "type": "worker",
+      "label": "pushers",
       "params": {}
     }
   ],
   "edges": [
     {
-      "from": "j9uxcuLJT6jLvK3DmjDM8",
-      "to": "EZQM76U_JxhPRo2kvM7n1",
+      "from": "VuH_uMNJ1YtADCm_HTimP",
+      "to": "I7p1CGgMPOi_fzDntdjeH",
       "ops": [],
       "async": false,
       "elementIds": [
-        "F0WBMnXw2C2AlmGCQYfEq"
+        "1dq7_ljCCEGyLn5WwdjLW"
       ]
     },
     {
-      "from": "EZQM76U_JxhPRo2kvM7n1",
-      "to": "_sX9B9YQXlbpiugTtfrq1",
+      "from": "I7p1CGgMPOi_fzDntdjeH",
+      "to": "lmpOCbWx0IjNVTO928VLv",
       "ops": [],
       "async": false,
       "elementIds": [
-        "-C10WjvcfQZGmsuvQGOv3"
+        "Y5b6OAhrtnBkaXDiG6N60"
       ]
     },
     {
-      "from": "_sX9B9YQXlbpiugTtfrq1",
-      "to": "E__myNoFatoTffwEOguUr",
+      "from": "lmpOCbWx0IjNVTO928VLv",
+      "to": "wnIsD5agYFYV0pjEG4M-s",
       "ops": [
         "home_timeline"
       ],
       "async": false,
       "fanout": 2,
       "elementIds": [
-        "ZPlkZW882aL2Cmq1Xv46p"
+        "pc0wEf-FOumjN92suL94Z"
       ]
     },
     {
-      "from": "_sX9B9YQXlbpiugTtfrq1",
-      "to": "jCGyCrc5xkJeSYS0sBgr4",
+      "from": "lmpOCbWx0IjNVTO928VLv",
+      "to": "PTlc9oxVzVJEQzPH9K_nL",
       "ops": [
         "home_timeline"
       ],
       "async": false,
-      "missOf": "E__myNoFatoTffwEOguUr",
+      "missOf": "wnIsD5agYFYV0pjEG4M-s",
       "elementIds": [
-        "uAiDiwa9ANtPFYv5o22RU"
+        "z6D42lV1aEba2DWJjkbUR"
       ]
     },
     {
-      "from": "_sX9B9YQXlbpiugTtfrq1",
-      "to": "jCGyCrc5xkJeSYS0sBgr4",
+      "from": "lmpOCbWx0IjNVTO928VLv",
+      "to": "PTlc9oxVzVJEQzPH9K_nL",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "Hq5_NHpn4Ggqk1PrCg8-z"
+        "AjTsRo2O-_NQgoQbu_CcK"
       ]
     },
     {
-      "from": "_sX9B9YQXlbpiugTtfrq1",
-      "to": "b1qTtrAHA_e5uJcahRV1R",
+      "from": "lmpOCbWx0IjNVTO928VLv",
+      "to": "xDCc1GpJ0VBesobqmX1Il",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "AfRgL680GaGiPQc8lTbGF"
+        "N1_epJMHgUXZ6fi-kpkT1"
       ]
     },
     {
-      "from": "b1qTtrAHA_e5uJcahRV1R",
-      "to": "E__myNoFatoTffwEOguUr",
+      "from": "xDCc1GpJ0VBesobqmX1Il",
+      "to": "2OOLjmpFtD3Dtp_rwplX9",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "hDnyMvwn4ah25Hzz2KM-X"
+      ]
+    },
+    {
+      "from": "2OOLjmpFtD3Dtp_rwplX9",
+      "to": "wnIsD5agYFYV0pjEG4M-s",
       "ops": [
         "post_tweet"
       ],
       "async": false,
       "fanout": 75,
       "elementIds": [
-        "plWaXwONTNar9fvfbBwDL"
+        "swmHyNV6h2X-PtNC4zCcH"
       ]
     },
     {
-      "from": "b1qTtrAHA_e5uJcahRV1R",
-      "to": "E__myNoFatoTffwEOguUr",
+      "from": "2OOLjmpFtD3Dtp_rwplX9",
+      "to": "wnIsD5agYFYV0pjEG4M-s",
       "ops": [
         "celebrity_post"
       ],
       "async": false,
       "fanout": 1,
       "elementIds": [
-        "rnZNX-FQ2BbIfb9dtRyp4"
+        "c_O3pwaOTiXHADFovotED"
       ]
     }
   ],
   "ignore": [
-    "0iM3YzES71aHtucW3fT7E",
-    "FTAacE-GodtQ80DRh5snS",
-    "ixKuzSJEdkKRfB1Jf83mq",
-    "8yieLkQrxxMpmj18tMj3H",
-    "xGVQNgYOp3go5JXts33ir"
+    "34RJDafkNflboheU8KGU4",
+    "e-2h9c2Nd9MXu9aZVq1LH",
+    "RSRTOVVpJrEF_mfpJEajN",
+    "52os1pS-0B0kPAE8rIP_H",
+    "GLSiYZwv-1HNUTsrjBBXg"
   ],
   "why": "Hybrid in shorthand: the push labelled with the average follower count (75), the miss read drawn as a line explained by a legend, a copied api box, a reply arrow."
 }

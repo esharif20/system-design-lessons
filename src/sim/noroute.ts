@@ -11,6 +11,8 @@
 // A queue holds messages and does no work, so whatever takes them is a box of its own: its arrows go to
 // a worker or an app server, and every operation that puts messages on it needs one (GH-116 reviews).
 // Otherwise the queue's own consumers did the work for free, and leaving the worker out paid.
+// A read also has to be served by a box the caller waits for. A queue replies before its messages are
+// handled and an async arrow is not waited for at all, so what is read behind either never gets back.
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
@@ -62,11 +64,12 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const out: Unserved[] = [];
   for (const o of tc.load.operations) {
     const mine = edges.filter((e) => !e.ops || e.ops.includes(o.name));
-    const next = (id: string) => mine.filter((e) => e.from === id);
-    const reachFrom = (starts: string[]) => {
+    const waited = mine.filter((e) => !e.async && type.get(e.from) !== "queue");
+    const next = (id: string, on = mine) => on.filter((e) => e.from === id);
+    const reachFrom = (starts: string[], on = mine) => {
       const seen = new Set<string>(starts);
       const order = [...starts];
-      for (let i = 0; i < order.length; i++) for (const e of next(order[i])) if (!seen.has(e.to)) { seen.add(e.to); order.push(e.to); }
+      for (let i = 0; i < order.length; i++) for (const e of next(order[i], on)) if (!seen.has(e.to)) { seen.add(e.to); order.push(e.to); }
       return order;
     };
     const firstHops = clients.flatMap((c) => next(c).map((e) => e.to));
@@ -79,9 +82,9 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
     const hasStore = (ids: string[]) => ids.some((id) => STORES.includes(type.get(id)!));
     // A cache is backed when a store sits behind it: on its own arrows, or on a cache-aside arrow
     // that runs when the call into this cache misses.
-    const backed = (cache: string) =>
-      hasStore(reachFrom([cache])) ||
-      mine.some((into) => into.to === cache && mine.some((e) => e.missOf === into.id && hasStore(reachFrom([e.to]))));
+    const backed = (cache: string, on: typeof mine) =>
+      hasStore(reachFrom([cache], on)) ||
+      on.some((into) => into.to === cache && on.some((e) => e.missOf === into.id && hasStore(reachFrom([e.to], on))));
     const reached = reachFrom(firstHops);
     // Read on this operation's own arrows: one operation's worker does not excuse another's queue.
     const queues = reached.filter((id) => type.get(id) === "queue");
@@ -90,13 +93,22 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
       out.push({ op: o.name, stoppedAt: direct.from, reason: `a queue only holds messages; draw the worker that takes them and ${takes(type.get(direct.to)!)}` });
       continue;
     }
-    const serves = (id: string) => {
+    const serves = (id: string, on = mine) => {
       const t = type.get(id)!;
       if (!servedBy.includes(t) || ROLE[t] === "forwarder") return false;
       if (o.profiles && !o.profiles.includes(profile.get(id)!)) return false;
-      return t !== "cache" || cacheIsSource || backed(id);
+      return t !== "cache" || cacheIsSource || backed(id, on);
     };
-    if (reached.some(serves)) {
+    const server = reached.find((id) => serves(id));
+    if (server) {
+      const inTime = reachFrom(clients.flatMap((c) => next(c, waited).map((e) => e.to)), waited);
+      if (o.kind === "read" && !inTime.some((id) => serves(id, waited))) {
+        const queue = inTime.find((id) => type.get(id) === "queue");
+        const left = reached.find((id) => next(id).some((e) => e.async)) ?? server;
+        const why = queue ? "a queue replies before anything is read" : "nobody waits for an async arrow";
+        out.push({ op: o.name, stoppedAt: queue ?? left, reason: `${why}, so ${o.name} comes back empty; read from the ${NAME[type.get(server)!]} on an arrow the caller waits for` });
+        continue;
+      }
       const untaken = queues.find((q) => next(q).length === 0);
       if (untaken) out.push({ op: o.name, stoppedAt: untaken, reason: `nothing takes ${o.name} messages off the queue; draw the worker that does` });
       continue;
