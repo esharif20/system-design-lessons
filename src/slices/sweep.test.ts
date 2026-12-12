@@ -3,8 +3,9 @@ import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
+import { oneBreak } from "./oneBreak";
 import { applyPatch } from "./patch";
-import { BREAK, breakingPoint, duel, flipPoint, points, steadyJudge, winner, type SweepPoint, sharedBottleneck } from "./sweep";
+import { BREAK, breakingPoint, breaksAt, duel, flipPoint, loadPoints, points, steadyJudge, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
 const ref = (id: string) => s.referenceSolutions.find((r) => r.id === id)!.graph;
@@ -143,18 +144,17 @@ describe("breaking point past the short run (GH-113)", () => {
     // With room in front: as drawn, the gateway fills in the same step, when everyone taps again.
     const full = x.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     const graph = { ...full, nodes: full.nodes.map((n) => (["gw", "app", "loc"].includes(n.id) ? { ...n, params: { ...n.params, instances: 32 } } : n)) } as DesignGraph;
-    const b = await breakingPoint(graph, x.testCases, run);
-    expect(b.point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
+    const { pointAt } = loadPoints(graph, x.testCases, run);
+    const point = await pointAt((await breaksAt(pointAt))!); // no chart: these runs are long
+    expect(point.failed).toMatchObject({ label: "Queue lag p99 under 60000 ms", backlog: true });
   }, 60_000);
   it.each([["ticketing.event-page", "full-design"], ["ride-hailing.stadium-requests", "full-design"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
     const x = loadScenario(`slice.${id}.mid`);
     const graph = x.referenceSolutions.find((r) => r.id === refId)!.graph;
-    const found = [];
-    for (const seed of [1, 2, 3]) found.push(await breakingPoint(graph, x.testCases.map((tc) => ({ ...tc, seed })), run));
-    const xs = found.map((b) => b.at!);
-    expect(xs.every((at) => at !== null && at > 1)).toBe(true);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
-    for (const b of found) expect(b.point.hottest!.utilisation).toBeGreaterThanOrEqual(1);
+    const b = await oneBreak(graph, x.testCases, run);
+    expect(b.strays).toEqual([]);
+    expect(b.at).toBeGreaterThan(1);
+    expect(b.point.hottest!.utilisation).toBeGreaterThanOrEqual(1);
   }, 60_000);
 });
 
@@ -167,9 +167,7 @@ describe("a burst the short run is too short to show", () => {
   const judge = (tc: TestCase) => steadyJudge(full, async (g, x) => analyse(g, x))(tc);
   const burst = (over: object): TestCase => ({ ...wave, load: { ...wave.load, burst: { ...wave.load.burst!, ...over } } });
   it("breaks ticketing at the same load on every seed", async () => {
-    const at: number[] = [];
-    for (const seed of [1, 2, 3]) at.push((await breakingPoint(full, t.testCases.map((tc) => ({ ...tc, seed })), run)).at!);
-    expect(Math.max(...at) - Math.min(...at), at.join()).toBeLessThanOrEqual(BREAK.step + 1e-9);
+    expect((await oneBreak(full, t.testCases, run)).strays).toEqual([]);
   }, 60_000);
   it("names the box a burst fills, in a burst or a schedule alike", async () => {
     expect(await judge(wave)).toBeNull();
