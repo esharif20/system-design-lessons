@@ -38,13 +38,18 @@ describe("flip point", () => {
 });
 
 describe("A against B on the learner's board", () => {
-  it("one database: B wins every case on the same seeds, and the pair has no sweep", async () => {
+  it("one database: B is ahead or level by day on the same seeds, and the pair has no sweep", async () => {
     runs = 0;
     models = 0;
     const { patched, duel: d } = await duel(ref("one-database"), pair, s.testCases, run);
     expect(patched.ok).toBe(true);
-    // At night there are few saves, so the two are level there.
-    expect(d!.cases.map((c) => c.winner)).toEqual(s.testCases.map((t) => (t.id === "upload-rush" ? expect.any(String) : "b")));
+    // The queue makes saves quick, but the one database behind it is still full, so its backlog grows past the
+    // lag limit. At nine that costs B as many checks as slow saves cost A. At night few saves come at all.
+    const by: Record<string, unknown> = { "nine-pm": "tie", "upload-rush": expect.any(String) };
+    expect(d!.cases.map((c) => c.winner)).toEqual(s.testCases.map((t) => by[t.id] ?? "b"));
+    if (!patched.ok) return;
+    const nine = simulate(patched.graph, s.testCases.find((t) => t.id === "nine-pm")!, { maxRequests: 5000 });
+    expect(nine.invariants.filter((i) => !i.pass).map((i) => i.id)).toEqual(["lag"]);
     expect(d!.sweep).toBeUndefined();
     expect(runs).toBe(s.testCases.length * 2); // event-simulator runs: A and B on each case
     expect(models).toBe(0);
