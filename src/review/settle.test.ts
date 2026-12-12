@@ -124,7 +124,7 @@ describe("settlers for the other slices (GH-112)", () => {
   it("fails a limiter with a way round it", () => {
     const s = open("rate-limiter.runaway-client");
     const g = s.graph("full-design");
-    const around = { ...g, edges: g.edges.map((e) => (e.from === "lb" ? { ...e, ops: undefined } : e)) };
+    const around = { ...g, edges: [...g.edges, { ...g.edges.find((e) => e.from === "lb")!, id: "around", to: "gateway" }] };
     expect(s.verdict(around, "r_limit")).toMatchObject({ pass: false });
   });
   it("fails a save that goes to the queue and waits for the store as well", () => {

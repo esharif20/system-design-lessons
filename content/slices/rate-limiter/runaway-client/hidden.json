@@ -31,10 +31,10 @@
     {
       "id": "f_normal",
       "topic": "how much traffic everyone else sends",
-      "answer": "About 5,000 requests a second in the cell it lands in.",
+      "answer": "About 5,000 requests a second in the cell it lands in, from about 500 clients.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume 5,000 normal requests a second in the cell."
+      "assume": "Assume 5,000 normal requests a second in the cell, from about 500 clients."
     },
     {
       "id": "f_speed",
@@ -259,7 +259,7 @@
         "kind": "always"
       },
       "question": "Pick one: a limit for each client, or one limit for the whole API. What does each do to a normal client while this one loops?",
-      "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too, although the run's numbers look the same.",
+      "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too.",
       "level": "senior",
       "rung": "L3"
     },

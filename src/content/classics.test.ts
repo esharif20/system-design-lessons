@@ -59,7 +59,7 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
 });
 
 describe("rate limiter", () => {
-  // The sim has no client key, so the slice asks this one as a pick instead of pretending to run it.
+  // The sim's limiter always counts each client apart here, so one limit for everyone is asked as a pick.
   it("asks per client against global as a pick, at senior and up", () => {
     const hidden = loadHidden(sliceId("rate-limiter", "runaway-client", "senior"));
     expect(hidden.followUps.map((f) => f.id)).toContain("fu_pick");

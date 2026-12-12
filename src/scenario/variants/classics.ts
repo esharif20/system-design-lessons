@@ -72,11 +72,12 @@ const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => wo
 export const redirectStorm = readStorm("Requests at the peak", URL_SIZES);
 export const launchNight = readStorm("Requests at the peak", LAUNCH_SIZES); // GH-106: the disguised twin
 
-// The loop is ten times the normal traffic of the cell; the bucket stays at 1,000 a second.
+// The loop is ten times the normal traffic of the cell; each client's bucket stays at 1,000 a second.
+// Every request is checked, so with the loop doubled the largest size keeps the one limiter 90% busy.
 const RL_SIZES = [
   { rps: 55_000, app: 2, usd: 1700 },
   { rps: 44_000, app: 2, usd: 1700 },
-  { rps: 68_750, app: 3, usd: 1700 },
+  { rps: 60_500, app: 2, usd: 1700 },
 ];
 const normal = (s: Size) => s.rps / 11;
 export const runawayClient = spec("From the looping client", RL_SIZES, (s) => words(normal(s) * 10), {
