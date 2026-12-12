@@ -13,7 +13,7 @@ import { ProfileCard } from "@/src/workings/ProfileCard";
 
 export function NodeSettings({ node, hit, onProfile, onParam }: { hit?: Hit; node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
   return (
-    <div className="space-y-4">
+    <div data-board-keys className="space-y-4">
       <div className="block text-sm">
         <span className="mb-1 block">Profile</span>
         <Listbox label="Profile" value={node.profile} onChange={onProfile} options={profilesFor(node.type).map((p) => ({ value: p, label: profileName(p) }))} />
@@ -47,7 +47,7 @@ export function EdgeInspector({
   onPatch: (patch: Record<string, unknown>) => void;
 }) {
   return (
-    <div className="space-y-4">
+    <div data-board-keys className="space-y-4">
       <div>
         <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
         <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
