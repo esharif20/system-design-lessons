@@ -808,6 +808,13 @@
       ]
     }
   ],
+  "shift": {
+    "id": "seat-map-x10",
+    "label": "Buyers' seat maps refresh ten times as often",
+    "op": "seat_map",
+    "factor": 10,
+    "referenceDiff": 1
+  },
   "sources": [
     {
       "label": "Hello Interview: Ticketmaster problem breakdown",
