@@ -18,8 +18,8 @@ const SHIFTS = [
   {
     id: "slice.search-autocomplete.prefix-surge.mid", best: "full-design", other: "suggest",
     breaks: /^Queue lag p99 under /,
-    // Twice the search counters, so the line behind the queue drains.
-    fix: (g: DesignGraph) => tune(g, "counter", { instances: 8 }),
+    // As many more search counters as there are searches, so the line behind the queue drains at every size.
+    fix: (g: DesignGraph) => tune(g, "counter", { instances: 10 }),
     // A wider queue hands the work over no faster: the counters are the busy box.
     wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8, consumers: 128 }),
     wrongBreaks: /^Queue lag p99 under /,
