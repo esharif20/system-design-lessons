@@ -1,8 +1,9 @@
 "use client";
 import type { PublicReference } from "@/src/content/public";
 import { useEffect, useRef, useState } from "react";
-import { SIM_LIMITS, type CompareResult, type DesignGraph, type GradeResponse, type SimResult } from "@/src/contracts";
+import type { CompareResult, DesignGraph, GradeResponse, SimResult } from "@/src/contracts";
 import type { ScenarioApi } from "./api";
+import { judgedRun } from "./judgedRun";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
 
@@ -38,14 +39,7 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         const tc = scenario.testCases[0];
         if (tc) {
           const so = { runs: 20, maxRequests: 4000 };
-          // The numbers are medians over runs with prices and speeds drawn from their ranges, which skew
-          // high, so a design that meets a check can miss it there. Whether it met its checks is read
-          // from the run the grade uses (src/review/codeGrade.ts).
-          const runOf = async (graph: DesignGraph): Promise<SimResult> => {
-            const judged = await sim.current!.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { seed: tc.seed, maxRequests: SIM_LIMITS.server.maxRequests } });
-            const spread = await sim.current!.run<SimResult>({ kind: "monte_carlo", graph, testCase: tc, opts: so });
-            return { ...spread, invariants: judged.invariants };
-          };
+          const runOf = (graph: DesignGraph) => judgedRun(sim.current!, graph, tc, so);
           const mine = await runOf(graphRef.current);
           const refResults: Record<string, SimResult> = {};
           for (const r of references) refResults[r.id] = await runOf(r.graph);
