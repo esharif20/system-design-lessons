@@ -137,11 +137,16 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     classes = units > 0 ? [{ first: 0, count: units, readShare: 1, writeShare: 1 }] : [];
   }
 
+  const servers = prm.concurrency ?? p.defaults.concurrency;
+  // More work at once in a database takes more cores, and a managed database's price doubles as its
+  // vCPUs do (the source beside usdPerInstanceMonth). The catalogue's price is for the smallest size.
+  const size = n.type === "database" ? Math.max(1, servers / p.defaults.concurrency) : 1;
+
   return {
     id: n.id,
     type: n.type,
     units,
-    servers: prm.concurrency ?? p.defaults.concurrency,
+    servers,
     classes,
     readMs,
     writeMs,
@@ -154,7 +159,7 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     pass: 1,
     ...(p.indexLagMs ? { indexLagMs: pick(p.indexLagMs, key("indexLagMs")) } : {}),
     usdPerMonth:
-      units * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
+      units * size * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
       (p.usdPerGbMonth ? (prm.storedGb ?? p.storedGb ?? 0) * pick(p.usdPerGbMonth, key("usdPerGb")) : 0),
     usdPerCall,
     usdPerWriteCall: p.usdPerWriteCall ? pick(p.usdPerWriteCall, key("usdPerWriteCall")) : usdPerCall,
