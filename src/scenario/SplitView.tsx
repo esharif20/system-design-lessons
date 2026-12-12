@@ -27,6 +27,21 @@ const p99At = (r: SimResult, key: string) => (r.samples?.[key] ? median(r.sample
 const costOf = (r: SimResult) => median(r.samples?.monthlyCostUsd ?? [r.monthlyCostUsd]);
 const errorsAt = (r: SimResult, key: string) => r.ops[key.replace(/\.p99Ms$/, "")]?.errorRate ?? 0;
 
+// A request that fails is quick, so the p99 of a board that did not serve its requests says nothing.
+// It did not if it failed its error check, or if every request of one operation failed (GH-51).
+const deadOp = (r: SimResult) => Object.keys(r.ops).find((op) => r.ops[op].errorRate >= 1);
+const errorCheck = (r: SimResult) => r.invariants.find((i) => !i.pass && /^error rate/.test(i.label));
+const served = (r: SimResult) => !errorCheck(r) && !deadOp(r);
+const worstErrors = (r: SimResult) => `${Object.entries(r.ops).sort((a, b) => b[1].errorRate - a[1].errorRate)[0]?.[0] ?? ""}.p99Ms`;
+// What the board failed, errors first, or null when it met every check.
+function failure(r: SimResult): string | null {
+  const errors = errorCheck(r);
+  if (errors) return `${ratePct(errors.actual)} errors`;
+  const dead = deadOp(r);
+  if (dead) return `100% errors on ${opOf(dead)}`;
+  return r.invariants.filter((i) => !i.pass).map((i) => i.label.replaceAll("_", " ")).join("; ") || null;
+}
+
 type Show = "reference" | "mine" | "both";
 const TABS: [Show, string][] = [["reference", "Reference"], ["mine", "Your board"], ["both", "Side by side"]];
 const READABLE = 0.62; // board text is 16px, so about 10px
@@ -62,13 +77,21 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
     return window.innerWidth >= 1024 && half / (cols * (CELL.w + CELL.gapX) - CELL.gapX) >= READABLE ? "both" : "reference";
   });
 
-  const key = mineResult ? worstKey(mineResult) : refResult ? worstKey(refResult) : "";
-  const share = compare && mineResult ? beatShare(compare, reference.id, "mine", key) : null;
+  const both = [mineResult, refResult].filter((r) => r !== null);
+  const judged = both.find(served) ?? both[0];
+  const key = judged ? worstKey(judged) : "";
+  const unserved = both.find((r) => !served(r));
+  const errorKey = unserved ? worstErrors(unserved) : key;
+  const failures = ([["Yours", mineResult], ["The reference", refResult]] as const).flatMap(([who, r]) => {
+    const what = r && failure(r);
+    return what ? [`${who} failed: ${what}.`] : [];
+  });
+  const share = compare && mineResult && !failures.length ? beatShare(compare, reference.id, "mine", key) : null;
   const sameLoad = mineResult && refResult && mineResult.testCaseId === refResult.testCaseId && mineResult.seed === refResult.seed;
-  const errors = [mineResult, refResult].some((r) => r && errorsAt(r, key) > 0);
+  const errors = [mineResult, refResult].some((r) => r && errorsAt(r, errorKey) > 0);
   const rows: [string, (r: SimResult) => string][] = [
-    [`p99 (${opOf(key)})`, (r) => ms(p99At(r, key))],
-    ...(errors ? [[`Errors (${opOf(key)})`, (r: SimResult) => ratePct(errorsAt(r, key))] as [string, (r: SimResult) => string]] : []),
+    [`p99 (${opOf(key)})`, (r) => (served(r) ? ms(p99At(r, key)) : "n/a")],
+    ...(errors ? [[`Errors (${opOf(errorKey)})`, (r: SimResult) => ratePct(errorsAt(r, errorKey))] as [string, (r: SimResult) => string]] : []),
     ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => formatGbp(costOf(r))] as [string, (r: SimResult) => string]] : []),
   ];
 
@@ -117,6 +140,7 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
             </table>
           ) : status && <p className="text-muted">{status}</p>}
           {sameLoad && testCaseLabel && <p className="t-caption mt-2">Same load for both: {testCaseLabel}</p>}
+          {failures.map((f) => <p key={f} className="mt-2 font-medium text-bad">{f}</p>)}
           {share !== null && <p className="mt-2">The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs.</p>}
         </section>
       </div>
