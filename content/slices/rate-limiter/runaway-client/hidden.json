@@ -7,16 +7,18 @@
     "API servers: 6,000 requests a second at 1 ms each is 6 busy workers; two servers have 8.",
     "Gateway: the same 6,000 at 1 ms each; four servers have 16 workers, enough for normal traffic to double.",
     "The run must answer at least the normal traffic and a little of the loop: 5,000 + 500 = 5,500.",
+    "Limit changes: about 55 a second, and a worker takes about 25 ms over each, so one worker with 8 at a time is under a quarter busy.",
+    "The loop doubled is 100,000 a second: the limiter still has room, and 16 API servers without one do not.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
     {
       "id": "f_noisy",
       "topic": "how much the looping client is sending",
-      "answer": "About 50,000 requests a second.",
+      "answer": "About 50,000 requests a second, and it may double before anyone reacts.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume about 50,000 requests a second from the looping client."
+      "assume": "Assume about 50,000 requests a second from the looping client, and that it may double."
     },
     {
       "id": "f_usual",
@@ -80,6 +82,14 @@
       "matters": true,
       "tag": "functional",
       "assume": "Assume staff can change a limit, saved within 50 ms at p99 and in force within seconds."
+    },
+    {
+      "id": "f_lost_change",
+      "topic": "what happens to a limit change while the counters are down",
+      "answer": "It may arrive late, up to a minute, but no change may be lost.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a limit change may be up to a minute late while the counters are down, and is never lost."
     },
     {
       "id": "f_burst",
@@ -180,12 +190,12 @@
     {
       "id": "r_rules",
       "check": "Says how a changed limit reaches the limiters without a release.",
-      "guide": "Limits are stored as data, and each change is pushed or re-read within seconds. Limiters go on using the last known limits if the rules cannot be read.",
+      "guide": "Limits are stored as data, and each change is pushed or re-read within seconds. A change made while the counters are down is kept and sent again. Limiters go on using the last known limits if the rules cannot be read.",
       "signal": "working_design",
       "bars": {
         "mid": "Limits are stored as data that staff can change, and the limiters read them from there.",
-        "senior": "Limits are stored as data that staff can change, and you say how soon a change takes effect and whether it is pushed or re-read.",
-        "staff": "Limits are stored as data that staff can change, with how soon a change takes effect, and you say what the limiters use when the rules cannot be read and how a bad rule is undone."
+        "senior": "Limits are stored as data that staff can change, and you say how soon a change takes effect, and what keeps a change that is made while the counters are down.",
+        "staff": "Limits are stored as data that staff can change, with how soon a change takes effect and what keeps one made while the counters are down, and you say what the limiters use when the rules cannot be read and how a bad rule is undone."
       }
     }
   ],
