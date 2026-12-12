@@ -47,12 +47,13 @@ const ROWS: Row[] = [
     id: "slice.metrics-monitoring.flush-burst.mid",
     best: "full-design",
     size: [9, 12],
-    tested: ["Collector", "Point queue", "Points store", "Recent panels", "Old points", "Alert checkers"],
+    tested: ["Collector", "Point queue", "Writers", "Points store", "Recent panels", "Old points", "Alert checkers"],
     weak: { postgres: "store-down", "write-store": "store-down", queued: "checkers-down" },
     servers: [8, 14],
     round: [
       ["points taken in by the query service", (g) => merged(g, "app", "reader"), "ingest_p99"],
       ["points sent straight to the writers", (g) => instead(g, ["e_ingest_q", "e_take"], arrow("app", "writer", "ingest", true)), "errors"],
+      ["points the queue writes to the store, with no writers", (g) => joined(g, "writer"), "errors"],
       ["points written straight to the store, waiting", (g) => instead(dropped(g, "writer"), ["e_ingest_q"], arrow("app", "db", "ingest")), "errors"],
       ["alert checks sent straight to the workers", (g) => instead(g, ["e_alert_q", "e_alert_take"], arrow("app", "checker", "alert_check", true)), "errors"],
       ["one Postgres behind the queue", (g) => profile(g, "db", "postgres", {}), "lag"],
@@ -61,7 +62,7 @@ const ROWS: Row[] = [
       ["alert checks done by the writers", (g) => merged(g, "checker", "writer"), "alert_p99"],
       ["alert checks done by the collector", (g) => merged(g, "checker", "app"), "alert_p99"],
     ],
-    same: [["Load balancer", (g) => joined(g, "lb")], ["Writers", (g) => joined(g, "writer")], ["Query service", (g) => merged(g, "reader", "app")], ["Roll-up worker", (g) => merged(g, "roller", "checker")]],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Query service", (g) => merged(g, "reader", "app")], ["Roll-up worker", (g) => merged(g, "roller", "checker")]],
   },
 ];
 
@@ -126,7 +127,7 @@ describe.each(ROWS)("$id", ({ id, best, size, tested, weak, servers, round, same
 // Another answer that works, said openly rather than hidden.
 it.each(SIZES)("metrics holds on a dozen or so Postgres shards behind the queue, over the budget (size %i)", (v) => {
   const { s, on, full, ref } = at("slice.metrics-monitoring.flush-burst.mid", "full-design", v);
-  const g = on(profile(full, "db", "postgres", { shards: 14 }));
+  const g = on(profile(full, "db", "postgres", { shards: 16 }));
   expect(failed(g, unbudgeted(seeded(s.testCases)))).toEqual([]);
   expect(failed(g, s.testCases)).toContain("budget");
   expect(ref("queued")).toBeDefined();

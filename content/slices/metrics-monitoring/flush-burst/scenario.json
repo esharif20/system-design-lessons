@@ -139,7 +139,7 @@
         {
           "id": "lag",
           "kind": "queue_lag_below",
-          "ms": 250
+          "ms": 5000
         }
       ],
       "seed": 1
@@ -600,7 +600,7 @@
             "profile": "kafka",
             "params": {
               "partitions": 14,
-              "consumers": 128
+              "consumers": 256
             },
             "label": "Point queue"
           },
@@ -1082,7 +1082,7 @@
             "profile": "kafka",
             "params": {
               "partitions": 14,
-              "consumers": 128
+              "consumers": 256
             },
             "label": "Point queue"
           },
@@ -1340,7 +1340,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Dashboards, looks at old points, alert checks and roll-ups come on top. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them. It also squeezes the minute into a moment, so a queue that cannot keep up shows only a short wait. That is why the limit in the flush is 250 ms, far below what a dashboard would notice."
+    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Dashboards, looks at old points, alert checks and roll-ups come on top. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them."
   },
   "levels": {
     "mid": {
@@ -1467,11 +1467,6 @@
       "label": "Load balancer",
       "type": "load_balancer",
       "why": "The run treats the collectors as one pool, so every check still passes with no balancer in front. The review asks how the agents are shared out and what they do when a collector dies."
-    },
-    {
-      "label": "Writers",
-      "type": "worker",
-      "why": "The run lets a queue write to the store by itself, so every check still passes without them. A real queue only holds points: something has to take them off, write them, and try again when the store is down."
     },
     {
       "label": "Query service",

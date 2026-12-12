@@ -13,6 +13,7 @@
     "With the store down, nine in ten queries are answered from memory. The other 300 a second fail for 40% of the time: 0.5% of all requests, under the 1% limit. Without the copy in memory it is 4.9%.",
     "Alert checks: 1,200 a second at 4 ms is 4.8 at once; three workers do 12 at once. Three times the checks is 14.4, so they need at least four.",
     "Kafka: 41,200 messages a second in the flush at 4,000 for each partition is 10.3, so 14 with room.",
+    "Queue consumers: a point takes about 3 ms to write, with the worker, the store and the network, so 41,200 a second keeps about 124 busy. 128 would only just keep up; 256 leaves room.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [

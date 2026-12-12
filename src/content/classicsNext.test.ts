@@ -3,7 +3,7 @@
 // grading). At each size the reference passes, the tempting design fails, and the previous rung's
 // fix fails however far it is turned up. The gate's numbers held at 200,000 requests only for
 // the queue designs (a short run never builds a backlog), so these cells run steady load that
-// outpaces the one database from the first second, and bound the queue's lag at 250 ms.
+// outpaces the one database from the first second, and bound the queue's lag.
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
