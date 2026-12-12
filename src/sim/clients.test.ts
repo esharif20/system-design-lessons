@@ -81,3 +81,30 @@ describe("a limiter's counters", () => {
     expect(unservedOps(written, change)).toEqual([]);
   });
 });
+
+describe("what a refusal costs the limiter", () => {
+  // 64 checks at once at half a millisecond each: 128,000 a second for one limiter, refused or not.
+  const flood = load([{ name: "normal", rps: 1000, clients: 50 }, { name: "noisy", rps: 100_000, clients: 1 }]);
+  const bigger = (instances: number) => { const g = graph(); return DesignGraph.parse({ ...g, nodes: g.nodes.map((n) => (n.id === "rl" ? { ...n, params: { ...n.params, instances } } : n)) }); };
+  const busy = (r: ReturnType<typeof simulate>) => r.nodes.find((n) => n.id === "rl")!.utilisation;
+  it("is a check like any other, in both engines", () => {
+    const steady = busy(analyse(graph(), flood));
+    expect(steady).toBeCloseTo(101_000 / 128_000, 2);
+    expect(Math.abs(busy(simulate(graph(), flood, { maxRequests: 50_000 })) / steady - 1)).toBeLessThan(0.05);
+  });
+  it("holds everyone up once the limiter is full, and more instances make room", () => {
+    const twice = load([{ name: "normal", rps: 1000, clients: 50 }, { name: "noisy", rps: 200_000, clients: 1 }]);
+    const one = simulate(graph(), twice, { maxRequests: 50_000 });
+    expect(busy(one)).toBeGreaterThan(1);
+    const two = simulate(bigger(2), twice, { maxRequests: 50_000 });
+    expect(busy(two)).toBeLessThan(0.85);
+    expect(one.ops.normal.p99Ms).toBeGreaterThan(5 * two.ops.normal.p99Ms);
+  });
+  it("keeps one count however many instances there are, and each is paid for", () => {
+    const r = simulate(bigger(4), both4);
+    expect(refused(r, "normal")).toBe(0);
+    expect(refused(r, "noisy")).toBeCloseTo(0.9, 1);
+    expect(r.monthlyCostUsd - simulate(graph(), both4).monthlyCostUsd).toBeCloseTo(3 * 115, 0);
+  });
+  const both4 = load([{ name: "normal", rps: 1000, clients: 50 }, { name: "noisy", rps: 1000, clients: 1 }]);
+});

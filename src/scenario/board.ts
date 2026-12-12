@@ -101,7 +101,7 @@ export const PARAM_FIELDS: Record<ComponentType, ParamField[]> = {
   search_index: [F.shards, F.concurrency, F.serviceMs],
   api_gateway: [F.instances, F.fastServiceMs],
   worker: [F.instances, F.concurrency, F.serviceMs, F.maxQueue],
-  rate_limiter: [F.rps, F.fastServiceMs],
+  rate_limiter: [F.rps, F.instances, F.fastServiceMs],
 };
 
 // What a person can set on one box. The work decides a cache's hit rate, and a named profile its own

@@ -3,8 +3,8 @@
 // src/contracts/graph.ts: order groups in sequence, parallel calls within a group, fanout, async
 // fire-and-forget (lost or late where no queue holds the work), cache misses, missOf for cache-aside,
 // queues replying after enqueue with consumers draining later (queue lag) and retrying what fails on a
-// box that is down, maxQueue rejections, rate limiters (a token bucket: requests without a token fail at
-// once), CDN misses paying the origin trip, bursts and failures.
+// box that is down, maxQueue rejections, rate limiters (a token bucket: requests without a token fail
+// once they have been checked), CDN misses paying the origin trip, bursts and failures.
 import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
@@ -183,6 +183,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         if (w.lost) lost = lost ? new Set([...lost, ...w.lost]) : w.lost;
       }
     }
+    let refused = false;
     if (Number.isFinite(n.limitRps)) {
       const key = op.clients === undefined ? "" : `${op.index}:${op.caller ?? 0}`;
       let b = s.buckets.get(key);
@@ -190,12 +191,10 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       b.tokens = Math.min(bucketOf(n), b.tokens + ((now - b.refilledAt) * n.limitRps) / 1000);
       b.refilledAt = now;
       if (inWindow(now)) s.offered++;
-      if (b.tokens < 1) {
-        if (inWindow(now)) s.rejected++;
-        cb(false, false, false, 0); // HTTP 429: fails at once, no service time
-        return;
-      }
-      b.tokens -= 1;
+      // HTTP 429. Saying no takes the same check as saying yes, so it waits its turn and is served below.
+      refused = b.tokens < 1;
+      if (!refused) b.tokens -= 1;
+      else if (inWindow(now)) s.rejected++;
     }
     if (n.type === "search_index" && op.kind === "write" && inWindow(now)) s.writes++;
     if (n.units === 0) {
@@ -248,7 +247,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         op.span.waitMs = Math.max(0, now - arrived - svc);
         op.span.workMs = svc;
       }
-      afterService(s, op, depth, cb, svc);
+      if (refused) cb(false, false, false, svc);
+      else afterService(s, op, depth, cb, svc);
     };
     if (u.busy < n.servers) start(u, svc, after);
     else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false, false, 0);

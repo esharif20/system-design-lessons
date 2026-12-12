@@ -142,7 +142,7 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
   let classes: UnitClass[] = [{ first: 0, count: units, readShare: 1, writeShare: 1 }];
   if (n.type === "client") units = 0;
   if (n.type === "queue") units = prm.partitions ?? p.defaults.instances;
-  if (n.type === "llm_call" || n.type === "cdn" || n.type === "object_store" || n.type === "rate_limiter") units = 1;
+  if (n.type === "llm_call" || n.type === "cdn" || n.type === "object_store") units = 1;
   if (n.type === "search_index") units = prm.shards ?? p.defaults.instances; // load spread over shards
   if (n.type === "database") {
     // Writes go to the leader of a shard; reads spread over every copy (leader included).
