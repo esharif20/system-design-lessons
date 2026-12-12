@@ -24,8 +24,9 @@ export type GraphNode = z.infer<typeof GraphNode>;
 // Request flow is from -> to. At a node, the request is served, then its matching outgoing edges
 // run: edges sharing an `order` run in parallel, groups run in ascending order, and the node
 // replies when every sync edge has replied. Async edges are fire-and-forget: the caller never waits.
-// Into a queue, the work is held. Into any other box nothing holds it, so if that box is down or full the
-// request counts as an error, and how late the work finishes is reported as queue lag.
+// Into a queue, the work is held once it lands; a queue that is down loses it. Into any other box nothing
+// holds it, so it is lost if that box is down or full, and how late it finishes is reported as queue lag.
+// A request whose async work is lost counts as an error.
 // Cache nodes take downstream edges only on a miss. Queue nodes reply after enqueueing; consumers
 // take downstream edges later and that time is reported as queue lag, not request latency. A message
 // whose call fails because a box is down stays on the queue and is tried again until it goes through.

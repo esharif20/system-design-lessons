@@ -90,4 +90,24 @@ describe("async work sent straight to a box", () => {
     const async = DesignGraph.parse({ ...g, edges: g.edges.map((e) => (e.to === "q" ? { ...e, async: true } : e)) });
     expect(simulate(async, tc(80, down("worker"))).ops.read.errorRate).toBe(0);
   });
+
+  // The send itself has to land: a queue that is down holds nothing.
+  it.each([false, true])("is lost when the queue it is sent to is down (traced: %s)", (trace) => {
+    const g = withQueue(8);
+    const async = DesignGraph.parse({ ...g, edges: g.edges.map((e) => (e.to === "q" ? { ...e, async: true } : e)) });
+    const up = simulate(async, tc(80), { trace });
+    const r = simulate(async, tc(80, down("q")), { trace, series: true });
+    expect(up.ops.read.errorRate).toBe(0);
+    expect(misses(r)).toEqual(["errors"]);
+    expect(r.ops.read.errorRate).toBeGreaterThan(0.3);
+    expect(r.ops.read.errorRate).toBeLessThan(0.42); // 20 of the 55 s measured
+    expect(r.ops.read.p99Ms).toBe(up.ops.read.p99Ms);
+    expect(r.series!.windows.find((w) => w.atS >= 28)!.ops.read.errorRate).toBe(1);
+  });
+
+  it("does not count the time to reach a queue as lag of its own", () => {
+    const g = withQueue(8);
+    const async = DesignGraph.parse({ ...g, edges: g.edges.map((e) => (e.to === "q" ? { ...e, async: true } : e)) });
+    expect(simulate(async, tc(80)).queueLagMs).toEqual(simulate(g, tc(80)).queueLagMs);
+  });
 });
