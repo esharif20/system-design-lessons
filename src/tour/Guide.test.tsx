@@ -12,6 +12,7 @@ import type { El } from "@/src/whiteboard/outline";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
 import { connect } from "./board";
 import { GUIDE_KEY } from "./progress";
+import { tourRound } from "./round";
 import { LINKS, type Link } from "./stages";
 import { TOUR_KEY } from "./storage";
 import { TourLauncher } from "./TourLauncher";
@@ -43,8 +44,8 @@ vi.mock("@/src/practice/lab/DesignRun", () => ({ DesignRunButton: () => null }))
 const { loadHidden } = await import("@/src/content/hidden");
 const { GuidedBuild } = await import("./GuidedBuild");
 
-const pub = loadScenario(TOUR_SLICE);
-const open = () => render(<GuidedBuild doc={buildDoc(pub, loadHidden(TOUR_SLICE))} scenario={{ ...toView(pub), id: `${TOUR_SLICE}:build` }} interviewHref="/x" />);
+const { pub, hidden } = tourRound(loadScenario(TOUR_SLICE), loadHidden(TOUR_SLICE));
+const open = () => render(<GuidedBuild doc={buildDoc(pub, hidden)} scenario={{ ...toView(pub), id: `${TOUR_SLICE}:build` }} interviewHref="/x" />);
 const coach = () => screen.getByRole("region", { name: "Guided first run" });
 const title = () => coach().querySelector("h2")!.textContent;
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));

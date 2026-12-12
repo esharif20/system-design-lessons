@@ -6,6 +6,7 @@ import { loadHidden } from "@/src/content/hidden";
 import { parseSliceId, sliceId } from "@/src/content/slices";
 import { TOUR_SLICE } from "@/src/home/loop";
 import { GuidedBuild } from "@/src/tour/GuidedBuild";
+import { tourRound } from "@/src/tour/round";
 import { ScenarioShell } from "@/src/scenario/ScenarioShell";
 import { variantId } from "@/src/scenario/variants";
 import { revealLineFor, toView } from "@/src/scenario/view";
@@ -40,8 +41,10 @@ async function Slice({ params, searchParams }: { params: Params; searchParams: S
   }
   if (q.mode === "interview") return <ScenarioShell key={view.id} scenario={view} />;
   // GH-108: the guided first run is build mode on the one slice whose parts the tour knows.
-  if (search.guided === "1" && q.mode === "build" && loaded.id === TOUR_SLICE)
-    return <GuidedBuild key={`${view.id}:guided`} doc={buildDoc(loaded, loadHidden(id))} scenario={{ ...view, id: `${view.id}:build` }} interviewHref={sliceHref(product, slice, { ...q, mode: "interview" })} />;
+  if (search.guided === "1" && q.mode === "build" && loaded.id === TOUR_SLICE) {
+    const tour = tourRound(loaded, loadHidden(id));
+    return <GuidedBuild key={`${view.id}:guided`} doc={buildDoc(tour.pub, tour.hidden)} scenario={{ ...toView(tour.pub), id: `${view.id}:build` }} interviewHref={sliceHref(product, slice, { ...q, mode: "interview" })} />;
+  }
   // Build mode hands every fact to the page on purpose: it is the open-book half. Its board is kept
   // apart from the interview's, so one mode never starts with the other's design.
   return <BuildMode key={view.id} doc={buildDoc(loaded, loadHidden(id))} scenario={{ ...view, id: `${view.id}:build` }} interviewHref={sliceHref(product, slice, { ...q, mode: "interview" })} />;

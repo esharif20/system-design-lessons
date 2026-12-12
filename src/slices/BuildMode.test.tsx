@@ -70,7 +70,7 @@ describe("Call it", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run the checks" }));
     await waitFor(() => expect(screen.getAllByRole("list", { name: "Versions" })[0].textContent).toMatch(/v1/));
     expect(screen.queryByRole("button", { name: "Call it" })).toBeNull();
-    act(() => setBoard(board("cache-aside")));
+    act(() => setBoard(board("full-design")));
     fireEvent.click(screen.getByRole("button", { name: "Run again" }));
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Call it" }).length).toBeGreaterThan(0));
     expect(screen.queryByRole("tab", { name: "Call" })).toBeNull();
@@ -99,7 +99,7 @@ describe("Call it", () => {
     expect(call.className).not.toMatch(/flex /);
     expect(doc.className).toMatch(/lg:flex/);
     expect(screen.queryByRole("tab", { name: "Call" })).toBeNull();
-    const base = board("cache-aside");
+    const base = board("full-design");
     act(() => setBoard({ ...base, nodes: base.nodes.map((n) => (n.id === "db" ? { ...n, params: { shards: 2 } } : n)) }));
     fireEvent.click(screen.getAllByRole("button", { name: "Call it" })[0]);
     expect(screen.getByText("db: shards default to 2")).toBeTruthy();

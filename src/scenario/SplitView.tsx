@@ -10,7 +10,7 @@ import { median, ms, opOf, pct, ratePct, worstP99 } from "./runs";
 import { ReadOnlyLoader } from "./ReadOnlyLoader";
 
 // No PDF pages in the browser (src/content/public.ts).
-type Ref = Pick<PublicReference, "id" | "title" | "graph" | "model"> & { whyMd?: string };
+type Ref = Pick<PublicReference, "id" | "title" | "graph" | "model" | "reviewOnly"> & { whyMd?: string };
 
 // "<reference> beats yours on p99 in N% of runs": from compareDesigns, where wins are a-better shares.
 export function beatShare(cmp: CompareResult, refId: string, mineId: string, key: string): number | null {
@@ -77,6 +77,14 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
           </ul>
           {lines.length === 0 && <p>Your design has the same parts and connections as the reference.</p>}
           {why ?? (reference.whyMd && <p className="mt-3">{reference.whyMd}</p>)}
+          {!!reference.reviewOnly?.length && (
+            <div className="mt-3">
+              <h3 className="font-medium">Checked by the review, not the run</h3>
+              <ul className="mt-1.5 grid gap-1.5">
+                {reference.reviewOnly.map((r) => <li key={r.label}><span className="font-medium">{r.label}.</span> {r.why}</li>)}
+              </ul>
+            </div>
+          )}
         </section>
         <section aria-label="Numbers">
           {mineResult || refResult ? (
