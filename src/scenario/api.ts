@@ -78,8 +78,9 @@ export function createScenarioApi(f: Fetch = (...a) => fetch(...a)) {
     grade: (sessionId: string) => call<GradeResponse>(f, "/api/grade", { sessionId }),
     // Names and explanations of the references. Signed out: no session. With one, the server checks it was submitted.
     reveal: (scenarioId: string, sessionId?: string) => {
-      const [book, chapter, slug] = scenarioId.split(".");
-      return call<{ references: PublicReference[] }>(f, `/books/${book}/${chapter}/${slug}/reveal`, { sessionId });
+      // A slice's id is "slice.<product>.<slice>.<level>[@seed]": the level and seed stay in the last part.
+      const [book, chapter, ...slug] = scenarioId.split(".");
+      return call<{ references: PublicReference[] }>(f, `/books/${book}/${chapter}/${slug.join(".")}/reveal`, { sessionId });
     },
   };
 }

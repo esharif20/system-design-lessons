@@ -11,6 +11,9 @@ export type RevealDeps = {
   submittedSession: (userId: string, sessionId: string) => Promise<{ scenarioId: string }>;
 };
 
+// The scenario id the path names: a chapter's is numbered ("ch01" or "1"), a slice has its product there.
+export const revealId = (book: string, chapter: string, scenario: string) => `${book}.${book === "slice" ? chapter : Number(chapter.replace(/^ch0*/, ""))}.${scenario}`;
+
 export async function reveal(deps: RevealDeps, rawId: string, sessionId?: string) {
   // A variant id ("…@3") may arrive percent-encoded from the path. A bad escape, an unknown slug or a
   // seed the scenario does not have is the same thing to the caller: no such scenario.
