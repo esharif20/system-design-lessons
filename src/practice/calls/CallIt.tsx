@@ -7,7 +7,7 @@ import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/sr
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
 import { opRate } from "@/src/slices/patch";
-import { BREAK, breakingPoint, canGoFirst, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
+import { BREAK, breakingPoint, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
 import { fixDiff, markFix, type FixVerdict, type Shift } from "./fix";
@@ -69,8 +69,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   const [locked, setLocked] = useState<{ times: number; first: string; hash: string; names: Record<string, string> } | null>(null);
   const [found, setFound] = useState<Break | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const lagJudged = cases.some((tc) => tc.invariants.some((i) => i.kind === "queue_lag_below"));
-  const parts = graph.nodes.filter((n) => canGoFirst(n.type, lagJudged)); // only parts that can be the answer
+  const parts = graph.nodes.filter((n) => n.type !== "client"); // a queue that never drains can go first too
   const n = Number(times);
   const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && parts.some((p) => p.id === first);
 
@@ -132,7 +131,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
           <>
             <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
-              <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}.`}</p>
+              <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}${found.point.failed.backlog ? ", judged over the full load" : ""}.`}</p>
               {hot && found.at !== null && (
                 <p className="t-ui">
                   <span className={`font-semibold ${right ? "text-good" : "text-bad"}`}>{right ? "Right part." : "Wrong part."}</span>{" "}

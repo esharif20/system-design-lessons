@@ -19,6 +19,7 @@ export function BreakChart({ found, predicted }: { found: Break; predicted: numb
   const end = at ?? BREAK.to;
   // Called on a box that cannot keep up, the break sits away from the p99 line, so the chart says why.
   const busy = at !== null && found.point.failed?.busy;
+  const backlog = at !== null && found.point.failed?.backlog;
   return (
     <figure>
       <figcaption className="t-caption">{limit?.op ? `${opLabel(limit.op)} p99` : "p99"} as load grows</figcaption>
@@ -30,15 +31,16 @@ export function BreakChart({ found, predicted }: { found: Break; predicted: numb
           <polyline points={shown.map((p) => `${px(p.x)},${py(p.p99Ms)}`).join(" ")} fill="none" className="stroke-ink" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <span className="t-label absolute top-0 bg-paper px-1 font-medium text-accent" style={tag(predicted)}>Your call <span className="num">{times(predicted)}</span></span>
-        <span className="t-label absolute top-6 bg-paper px-1 font-medium text-ink" style={tag(end)}>{at === null ? "Still held" : busy ? "Over 100% busy" : "Broke"} <span className="num">{times(end)}</span></span>
+        <span className="t-label absolute top-6 bg-paper px-1 font-medium text-ink" style={tag(end)}>{at === null ? "Still held" : busy ? "Over 100% busy" : backlog ? "Backlog too long" : "Broke"} <span className="num">{times(end)}</span></span>
         {limit && <span className="t-label absolute left-1 -translate-y-full text-bad" style={{ top: `${py(limit.ms)}%` }}>Limit <span className="num">{ms(limit.ms)}</span></span>}
       </div>
       <div className="t-caption num flex justify-between" aria-hidden><span>×1</span><span>{times(Number(right.toFixed(1)))}</span></div>
       {busy && <p className="t-caption">The p99 comes from a short run, which ends before the backlog shows. The break is where a part goes over 100% busy.</p>}
+      {backlog && <p className="t-caption">The p99 comes from a short run, which ends before the backlog shows. The break is where the queue falls too far behind over the full load.</p>}
       <table className="sr-only">
         <caption>p99 at each load tried</caption>
         <thead><tr><th>Load</th><th>p99</th><th>Checks</th></tr></thead>
-        <tbody>{shown.map((p) => <tr key={p.x}><td>{times(p.x)}</td><td>{ms(p.p99Ms)}</td><td>{p.failed?.busy ? "Over 100% busy" : p.failed ? "Failed" : "Held"}</td></tr>)}</tbody>
+        <tbody>{shown.map((p) => <tr key={p.x}><td>{times(p.x)}</td><td>{ms(p.p99Ms)}</td><td>{p.failed?.busy ? "Over 100% busy" : p.failed?.backlog ? "Backlog too long" : p.failed ? "Failed" : "Held"}</td></tr>)}</tbody>
       </table>
     </figure>
   );
