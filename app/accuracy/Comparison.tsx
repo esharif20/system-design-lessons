@@ -3,7 +3,7 @@ import { num, range } from "@/src/workings/facts";
 import type { Measured } from "@/src/workings/measured";
 
 const PARTS = [
-  { part: "service", title: "One operation on an idle server", line: "The catalogue's typical time, with its range, against the server's own clock." },
+  { part: "service", title: "One operation on an idle server", line: "The catalogue's typical time, with its range, against what the server itself reports." },
   { part: "queueing", title: "One box under a rising load", line: "The same box given more and more requests. The simulator starts from the measured service time, so this tests how it handles waiting." },
 ] as const;
 
