@@ -16,7 +16,9 @@ import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { placeBadges } from "./badges";
+import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
+import { connectionDot } from "./connectionDot";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
 import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
@@ -227,6 +229,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   useEffect(() => {
     if (apiRef.current) onHandle(handle());
   }, [handle, onHandle]);
+  useEffect(() => {
+    if (locked) return;
+    const onKey = boardKeys(wrap.current!);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [locked]);
   // Labels are measured again once the board's font has arrived, or they draw clipped (GH-77). From
   // the first change, as Excalidraw has no scene before then.
   const [started, setStarted] = useState(false);
@@ -269,11 +277,13 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
 
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
-  function startArrow(e: React.PointerEvent) {
+  // The press lands on the box's edge, where the arrow belongs, wherever in the dot it was.
+  function startArrow(e: React.PointerEvent, edge: { x: number; y: number }) {
     const canvas = wrap.current!.querySelector("canvas.interactive");
     if (!canvas || e.button !== 0) return;
     e.preventDefault();
-    const press = { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: 1, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true };
+    const rect = wrap.current!.getBoundingClientRect();
+    const press = { bubbles: true, cancelable: true, clientX: rect.left + edge.x, clientY: rect.top + edge.y, button: 0, buttons: 1, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true };
     let released = false;
     const up = () => (released = true);
     window.addEventListener("pointerup", up, { once: true });
@@ -294,7 +304,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         const rect = wrap.current!.getBoundingClientRect();
         const x = (e.clientX - rect.left) / view.zoom - view.scrollX;
         const y = (e.clientY - rect.top) / view.zoom - view.scrollY;
-        const near = 10 / view.zoom;
+        const near = 12 / view.zoom; // as far out as a dot reaches
         const hit = boxes.findLast(({ group: g }) => x >= g.x - near && x <= g.x + g.w + near && y >= g.y - near && y <= g.y + g.h + near);
         setHovered(hit?.sdmId ?? null);
       }}
@@ -354,18 +364,20 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
         {/* Where an arrow can start or end. Over the canvas while the arrow tool is on, so presses go through. */}
         {!locked && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ key, sdmId, group: g }) =>
-          DOTS.map(([fx, fy]) => (
-            <span
+          DOTS.map(([fx, fy]) => {
+            const corner = { x: (g.x + view.scrollX) * view.zoom, y: (g.y + view.scrollY) * view.zoom };
+            const dot = connectionDot(g, view.zoom, fx, fy);
+            return <span
               key={`dot-${key}-${fx}-${fy}`}
               data-connection-dot={sdmId}
               aria-hidden
-              onPointerDown={startArrow}
-              style={{ left: (g.x + g.w * fx + view.scrollX) * view.zoom, top: (g.y + g.h * fy + view.scrollY) * view.zoom }}
-              className={`absolute flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center ${drawing ? "" : "pointer-events-auto cursor-crosshair"}`}
+              onPointerDown={(e) => startArrow(e, { x: corner.x + g.w * fx * view.zoom, y: corner.y + g.h * fy * view.zoom })}
+              style={{ left: corner.x + dot.x, top: corner.y + dot.y, width: dot.size, height: dot.size }}
+              className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center ${drawing ? "" : "pointer-events-auto cursor-crosshair"}`}
             >
               <span className="size-2 rounded-full border border-paper bg-accent shadow-sm" />
-            </span>
-          )),
+            </span>;
+          }),
         )}
         {/* Where each box is on screen, for a host that points at one. */}
         {starter && boxes.map(({ key, sdmId, group: g }) => (

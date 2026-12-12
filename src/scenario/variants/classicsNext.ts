@@ -63,7 +63,7 @@ export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => wor
     scaleBands(h, ["writes_per_s"], now.rps / was.rps);
     const full = saves(now) / 4000;
     h.rubric = h.rubric.map((r) =>
-      r.id !== "r_count" ? r : { ...r, guide: `${words(saves(now))} saves a second in the cell over about 4,000 each is ${full.toFixed(1)}, so ${Math.ceil(full)} at full load and ${now.shards} with room.` },
+      r.id !== "r_count" ? r : { ...r, guide: `${words(saves(now))} saves a second in the cell over about 4,000 each is ${full.toFixed(1)}, so ${Math.ceil(full)} at full load and ${now.shards} with room. The 4,000 is for Postgres. A Cassandra node takes more small writes, so judge a Cassandra answer by its own stated figure.` },
     );
     return h;
   },

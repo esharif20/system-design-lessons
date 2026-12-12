@@ -9,6 +9,7 @@ import { simulate } from "@/src/sim/des";
 import { breakingPoint } from "@/src/slices/sweep";
 import { dropped, failed, joined, merged, set } from "./designEdits";
 import { loadScenario } from "./index";
+import { loadHidden } from "@/src/content/hidden";
 
 type Edit = (g: DesignGraph) => DesignGraph;
 type Row = {
@@ -31,18 +32,20 @@ const ROWS: Row[] = [
   {
     id: "slice.player-profiles.launch-night.mid",
     best: "full-design",
-    tested: ["Picture edge", "Picture store", "Profile service", "Hot profiles", "Profiles", "Login queue", "Streak store"],
+    tested: ["Picture edge", "Picture store", "Profile service", "Hot profiles", "Profiles", "Login queue", "Streak counter", "Streak store"],
     weak: ["every-read", "count-inline"],
     outage: "streak-store-down",
     round: [
       ["pictures straight from the file store", (g) => joined(g, "edge"), "picture_p99"],
       ["pictures kept in the profiles database", (g) => merged(g, "pictures", "db"), "errors"],
-      ["no cache", (g) => joined(g, "cache"), "lookup_p99"],
+      ["no cache and one database", (g) => joined(g, "cache"), "lookup_p99"],
       ["lookups in the registration service", (g) => merged(g, "app", "signup"), "lookup_p99"],
+      ["logins the queue writes to the store, with no worker", (g) => joined(g, "streaks"), "errors"],
+      ["logins written by the profile service", (g) => joined(joined(g, "streaks"), "queue"), "errors"],
       ["logins sent straight to the workers", direct("e_login", "streaks", "queue"), "errors"],
       ["streaks in the profiles database, scaled up", (g) => set(merged(g, "logins", "db"), "db", { shards: 2, replicas: 2 }), "errors"],
     ],
-    same: [["Load balancer", (g) => joined(g, "lb")], ["Registration service", (g) => merged(g, "signup", "app")], ["Streak counter", (g) => joined(g, "streaks")]],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Registration service", (g) => merged(g, "signup", "app")]],
   },
   {
     id: "slice.consistent-hashing.write-wall.mid",
@@ -64,17 +67,23 @@ const ROWS: Row[] = [
     id: "slice.video-streaming.play-position.mid",
     best: "cache-and-log",
     sizes: [1, 5, 9], // the first, the smallest and the largest
-    tested: ["Video edge", "Video store", "Position service", "Transcode queue", "Save log", "Position history"],
+    tested: ["Video edge", "Video store", "Position service", "Transcode queue", "Transcoders", "Save log", "Position history"],
     weak: ["one-database", "sharded-database"],
     outage: "store-down",
     round: [
       ["video straight from the file store", (g) => joined(g, "edge"), "play_p99"],
       ["video kept in the positions database", (g) => merged(g, "videos", "db"), "errors"],
-      ["transcode jobs sent straight to the workers", direct("e_job", "transcoder", "jobs"), "errors"],
+      ["uploads sent straight to the transcoders", direct("e_job", "transcoder", "jobs"), "errors"],
+      ["uploads that nothing transcodes", (g) => joined(g, "transcoder"), "errors"],
+      ["uploads written straight to the store, waiting", (g) => joined(joined(g, "transcoder"), "jobs"), "errors"],
+      ["uploads written straight to the store, not waiting", (g) => direct("e_job", "videos", "jobs")(joined(g, "transcoder")), "errors"],
+      ["uploads transcoded by the position writers", (g) => merged(g, "transcoder", "worker"), "errors"],
+      // The review's cheapest board: edge, store, one service, the log and the history.
+      ["the five-box design", (g) => merged(["lb", "cache", "worker", "transcoder", "jobs"].reduce(joined, g), "uploader", "app"), "errors"],
       ["saves sent straight to the writers", direct("e_save_q", "worker", "queue"), "errors"],
       ["saves that go to the cache and no further", (g) => dropped(g, "db"), "errors"],
     ],
-    same: [["Load balancer", (g) => joined(g, "lb")], ["Latest positions", (g) => joined(g, "cache")], ["Upload service", (g) => merged(g, "uploader", "app")], ["Transcoders", (g) => joined(g, "transcoder")], ["Writers", (g) => joined(g, "worker")]],
+    same: [["Load balancer", (g) => joined(g, "lb")], ["Latest positions", (g) => joined(g, "cache")], ["Upload service", (g) => merged(g, "uploader", "app")], ["Writers", (g) => joined(g, "worker")]],
   },
 ];
 
@@ -118,7 +127,7 @@ describe.each(ROWS)("$id", ({ id, best, sizes = SIZES, tested, weak, outage, rou
   }, 120_000);
   it.each(sizes)("every weaker design loses work in the outage, however it is scaled (size %i)", (v) => {
     const x = at(v);
-    for (const w of weak) for (const shards of [1, 2, 4, 8]) for (const replicas of [1, 2, 3]) for (const instances of [8, 14]) {
+    for (const w of weak) for (const shards of [1, 2, 4, 8]) for (const replicas of [1, 2, 3, 4]) for (const instances of [8, 14]) {
       const g = x.on(set(set(x.ref(w), "db", { shards, replicas }), "app", { instances }));
       expect(failed(g, unbudgeted(x.s.testCases.filter((t) => t.id === outage))), `${w}: ${shards} shards, ${replicas} replicas, ${instances} servers`).toContain("errors");
     }
@@ -133,6 +142,28 @@ describe.each(ROWS)("$id", ({ id, best, sizes = SIZES, tested, weak, outage, rou
     for (const seed of [1, 2, 3]) xs.push((await breakingPoint(x.on(x.full), x.s.testCases.map((tc) => ({ ...tc, seed })), async (d, tc, maxRequests) => simulate(d, tc, { maxRequests }))).at!);
     expect(Math.min(...xs)).toBeGreaterThan(1);
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(0.1 + 1e-9);
+  }, 120_000);
+});
+
+// Two other answers pass, and the text says so rather than hiding them (GH-116 review).
+describe("honest alternatives", () => {
+  it.each(SIZES)("player profiles holds with no cache and more replicas, and costs more (size %i)", (v) => {
+    const s = loadScenario(variantId("slice.player-profiles.launch-night.mid", v));
+    const full = s.referenceSolutions.find((r) => r.id === "full-design")!;
+    const on = (g: DesignGraph) => withWork(g, { work: s.work, cases: s.testCases });
+    const replicas = set(joined(full.graph, "cache"), "db", { replicas: 4 });
+    expect(failed(on(replicas), seeded(s.testCases))).toEqual([]);
+    const cost = (g: DesignGraph) => simulate(on(g), s.testCases[0], { maxRequests: 5000 }).monthlyCostUsd;
+    expect(cost(replicas)).toBeGreaterThan(1.1 * cost(full.graph));
+    expect(full.whyMd).toMatch(/replicas/);
+  }, 120_000);
+  it.each(SIZES)("the message store holds on Cassandra, which shards inside itself (size %i)", (v) => {
+    const s = loadScenario(variantId("slice.consistent-hashing.write-wall.mid", v));
+    const full = s.referenceSolutions.find((r) => r.id === "full-design")!;
+    const g: DesignGraph = { ...full.graph, nodes: full.graph.nodes.map((n) => (n.id === "db" ? { ...n, profile: "cassandra", params: { shards: 2 } } : n)) };
+    expect(failed(withWork(g, { work: s.work, cases: s.testCases }), seeded(s.testCases))).toEqual([]);
+    const h = loadHidden(s.id);
+    for (const text of [full.whyMd, h.facts.map((f) => f.answer).join(" "), h.rubric.find((r) => r.id === "r_shard")!.guide, h.rubric.find((r) => r.id === "r_count")!.guide]) expect(text).toMatch(/Cassandra/);
   }, 120_000);
 });
 

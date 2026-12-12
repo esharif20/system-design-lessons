@@ -1,4 +1,5 @@
 // GH-110: lane b's shifts. Each one breaks the best reference on every size, and a small fix mends it.
+import { joined } from "@/src/content/designEdits";
 import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
@@ -51,13 +52,13 @@ const SHIFTS = [
     wrongBreaks: /^(Save: p99 under 100 ms$|db can't keep up|Costs under )/,
   },
   {
-    id: "slice.video-streaming.play-position.staff", best: "cache-and-log", other: "resume",
-    breaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
-    // Twice the saves, twice the servers that take them; the log and its writers have room.
-    fix: (g: DesignGraph) => tune(g, "app", { instances: 2 * g.nodes.find((n) => n.id === "app")!.params.instances! }),
-    // The log was never the busy box.
-    wrong: (g: DesignGraph) => tune(g, "queue", { consumers: 256 }),
-    wrongBreaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
+    id: "slice.video-streaming.play-position.staff", best: "cache-and-log", other: "play",
+    breaks: /^(Queue lag p99 under 60000 ms$|transcoder can't keep up)/,
+    // Three times the pieces need three times the transcoders to be ready in time.
+    fix: (g: DesignGraph) => tune(g, "transcoder", { instances: 9 }),
+    // The queue hands pieces out faster than anyone can take them.
+    wrong: (g: DesignGraph) => tune(g, "jobs", { consumers: 256 }),
+    wrongBreaks: /^(Queue lag p99 under 60000 ms$|transcoder can't keep up)/,
   },
 ];
 
@@ -97,6 +98,27 @@ describe.each(SHIFTS)("$id", ({ id, best, other, breaks, fix, wrong, wrongBreaks
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
   }, 60_000);
 });
+
+// Video has two knobs, so nine sizes, and the smallest has the tightest budget.
+it.each([4, 5, 6, 7, 8, 9])("video: three times the transcoders is enough, and needed, at size %i", async (v) => {
+  const s = loadScenario(`slice.video-streaming.play-position.staff@${v}`);
+  const g = s.referenceSolutions.at(-1)!.graph;
+  expect(await markFix(g, g, s.testCases, s.shift!, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
+  for (const seed of [1, 2, 3]) expect(await markFix(g, tune(g, "transcoder", { instances: 9 }), seeded(s.testCases, seed), s.shift!, run, name, s.work)).toMatchObject({ ok: true, spare: [] });
+}, 60_000);
+
+// A box with no capacity limit drawn must not beat a slow one: deleting the worker is no fix (GH-116 review).
+it.each([["slice.player-profiles.launch-night.mid", "streaks"], ["slice.video-streaming.play-position.staff", "transcoder"]].flatMap(([id, box]) => ["", "@2", "@3"].map((v) => [id, box, v])))("%s: deleting the %s is not a fix%s", async (id, box, v) => {
+  const s = loadScenario(id + v);
+  const g = s.referenceSolutions.at(-1)!.graph;
+  expect(await markFix(g, joined(g, box), s.testCases, s.shift!, run, name, s.work)).toMatchObject({ ok: false });
+}, 60_000);
+it("takes Cassandra for the message store, and says the sharding is inside it", async () => {
+  const s = loadScenario("slice.consistent-hashing.write-wall.mid");
+  const g = s.referenceSolutions.at(-1)!.graph;
+  const swapped: DesignGraph = { ...g, nodes: g.nodes.map((n) => (n.id === "db" ? { ...n, profile: "cassandra", params: { shards: 2 } } : n)) };
+  expect(await markFix(g, swapped, s.testCases, s.shift!, run, name, s.work)).toMatchObject({ ok: true, price: expect.stringMatching(/consistent hashing/) });
+}, 60_000);
 
 // Hit rate and service time describe the work, so typing a better one is not a fix, and an added cache
 // answers only the share the problem states.

@@ -4,6 +4,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { connectionDot } from "./connectionDot";
+import { EdgeInspector } from "./Inspector";
+import { Palette } from "./Palette";
 import Whiteboard from "./Whiteboard";
 
 let onChange: (els: unknown[], app: unknown) => void;
@@ -19,7 +22,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
     initialData = props.initialData;
     const { excalidrawAPI } = props;
     useEffect(() => excalidrawAPI(excalidraw), [excalidrawAPI]);
-    return <div data-testid="canvas" tabIndex={0}><textarea aria-label="label editor" /></div>;
+    return <div data-testid="canvas" className="excalidraw" tabIndex={0}><textarea aria-label="label editor" /></div>;
   },
   convertToExcalidrawElements: (x: unknown) => x,
   viewportCoordsToSceneCoords: () => ({ x: 0, y: 0 }),
@@ -63,6 +66,72 @@ describe("opening a component's notes", () => {
     expect(onDrill).toHaveBeenCalledWith("n1");
     act(() => onChange([box], app(1, false)));
     expect(screen.queryByRole("button", { name: "Open notes" })).toBeNull();
+  });
+});
+
+describe("tool keys from beside the board", () => {
+  // Excalidraw hears keys only while it has focus, so this counts what reaches it.
+  function beside() {
+    const onPatch = vi.fn();
+    const edge = { id: "e1", from: "a", to: "b", protocol: "http1_json" as const, fanout: 1, order: 0, async: false };
+    render(<>
+      <Whiteboard initial={[]} utilisation={{}} bottleneckGlow={false} onGraph={() => {}} onSelect={() => {}} onDrill={() => {}} onHandle={() => {}} reducedMotion />
+      <EdgeInspector edge={edge} fromLabel="A" toLabel="B" onPatch={onPatch} />
+      <Palette palette={["cache"]} onAdd={() => {}} rail labelled />
+      <button type="button">Elsewhere</button>
+    </>);
+    const canvas = screen.getByTestId("canvas");
+    const heard: string[] = [];
+    canvas.addEventListener("keydown", (e) => heard.push((e as KeyboardEvent).key));
+    const press = (el: HTMLElement, key: string, init = {}) => { el.focus(); fireEvent.keyDown(el, { key, ...init }); };
+    return { canvas, heard, press, onPatch, field: screen.getByPlaceholderText(/all \(or/) as HTMLInputElement };
+  }
+  it("reach the board from a tick box or a slider in the panel, and from the component bar", () => {
+    const { canvas, heard, press } = beside();
+    for (const el of [screen.getByLabelText(/Fire and forget/), screen.getByRole("slider", { name: /Parallel calls/ }), screen.getByRole("button", { name: "Cache" })]) {
+      press(el, "5");
+      expect(document.activeElement).toBe(canvas);
+    }
+    expect(heard).toEqual(["5", "5", "5"]);
+  });
+  it("stay in a text field, which Enter or Escape leaves for the board with its text kept", () => {
+    for (const key of ["Enter", "Escape"]) {
+      const { canvas, heard, press, onPatch, field } = beside();
+      press(field, "5");
+      expect(document.activeElement).toBe(field);
+      fireEvent.change(field, { target: { value: "read" } });
+      press(field, key);
+      expect(document.activeElement).toBe(canvas);
+      expect(onPatch).toHaveBeenCalledWith({ ops: ["read"] });
+      expect(heard).toEqual([]);
+      cleanup();
+    }
+  });
+  it("leave every other key, shortcut and control alone", () => {
+    const { heard, press } = beside();
+    const tick = screen.getByLabelText(/Fire and forget/);
+    for (const key of ["Delete", "Backspace", "Enter", " ", "ArrowRight", "s"]) press(tick, key);
+    press(tick, "a", { metaKey: true });
+    press(screen.getByRole("button", { name: "Elsewhere" }), "5");
+    expect(heard).toEqual([]);
+  });
+});
+
+describe("the connection dots", () => {
+  const group = { x: 0, y: 0, w: 168, h: 94 };
+  const SIDES = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]] as const;
+  it("leave all of a small box free to drag", () => {
+    for (const zoom of [0.2, 0.4, 0.6]) for (const [fx, fy] of SIDES) {
+      const d = connectionDot(group, zoom, fx, fy);
+      const r = d.size / 2;
+      const outside = d.x + r <= 0 || d.x - r >= group.w * zoom || d.y + r <= 0 || d.y - r >= group.h * zoom;
+      expect(outside, `${zoom} ${fx},${fy}`).toBe(true);
+    }
+  });
+  it("sit on the edge of a box with room for them, and always start the arrow on the edge", () => {
+    for (const [fx, fy] of SIDES) {
+      expect(connectionDot(group, 1, fx, fy)).toEqual({ x: 168 * fx, y: 94 * fy, size: 16 });
+    }
   });
 });
 

@@ -407,6 +407,6 @@ Files:
 Research: .tsf/research/full-designs.md (depth spec for all 12, in progress)
 
 M18 status 12 Dec evening: GH-116 landed for b (ec57090) and c (e676980), reviews in .tsf/review/GH-116-b.md and GH-116-c.md, repair round 1 running.
-- w: lag-clock fix, then the queue-must-feed-a-worker rule (src/sim/noroute.ts), then the steady-model queue fix, then GH-116 for rate-limiter, notifications, unique-id-generator, metrics-monitoring.
+- w: lag-clock fix, then the queue-must-feed-a-worker rule (src/sim/noroute.ts), then the steady-model queue fix, then GH-116 for rate-limiter and notifications (unique-id-generator and metrics-monitoring moved to b).
 - b: repairs to video, player-profiles, message store.
 - c: ride-hailing variant fix, then search, assistant and ticketing repairs.
