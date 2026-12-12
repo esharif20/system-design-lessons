@@ -1,7 +1,7 @@
 // A queue's consumers are busy for the downstream service demand, not for downstream queueing waits:
 // a saturated worker behind a queue is the bottleneck, and the queue is not.
 import { describe, expect, it } from "vitest";
-import { DesignGraph } from "@/src/contracts";
+import { DesignGraph, TestCase } from "@/src/contracts";
 import { load } from "./__fixtures__/graphs";
 import { analyse, monteCarlo, simulate } from "./index";
 
@@ -79,5 +79,49 @@ describe("queue consumers behind a saturated worker (DES)", () => {
     expect(node(mc, "worker").bottleneck).toBe(true);
     expect(node(mc, "q").bottleneck).toBe(false);
     expect(node(mc, "q").utilisation).toBeLessThan(1);
+  });
+});
+
+// The steady model once averaged a queue's work over every operation in the design, and measured it on
+// steps as wide as the slowest box needs, so a busy queue of quick messages could read as idle.
+describe("a queue's load counts its own messages and nothing else", () => {
+  const tc = (shares: Record<string, number>, rps: number) =>
+    TestCase.parse({ id: "t", label: "t", seed: 1, load: { rps, durationS: 60, warmupS: 10, operations: Object.entries(shares).map(([name, share]) => ({ name, share, kind: name === "look" ? "read" : "write" })) }, failures: [], invariants: [] });
+  const arrow = (from: string, to: string, ops?: string[]) => ({ id: `${from}-${to}`, from, to, protocol: "inproc", ...(ops && { ops }) });
+  // Quick saves (0.5 ms + 0.5 ms) through one queue, and slow jobs (400 ms) through another.
+  const g = DesignGraph.parse({
+    version: 1,
+    nodes: [
+      { id: "client", type: "client", profile: "browser" },
+      { id: "app", type: "app_server", profile: "generic", params: { concurrency: 64, serviceMs: 0.1, instances: 4 } },
+      { id: "saves", type: "queue", profile: "generic", params: { serviceMs: 0.01, consumers: 16 } },
+      { id: "writer", type: "worker", profile: "generic", params: { concurrency: 64, serviceMs: 0.5 } },
+      { id: "jobs", type: "queue", profile: "generic", params: { serviceMs: 0.01, consumers: 64 } },
+      { id: "coder", type: "worker", profile: "generic", params: { concurrency: 64, serviceMs: 400 } },
+      { id: "db", type: "database", profile: "generic", params: { serviceMs: 0.5, concurrency: 64 } },
+    ],
+    edges: [arrow("client", "app"), arrow("app", "saves", ["save"]), arrow("saves", "writer"), arrow("writer", "db"), arrow("app", "jobs", ["job"]), arrow("jobs", "coder"), arrow("coder", "db"), arrow("app", "db", ["look"])],
+  });
+  const load1 = (shares: Record<string, number>, rps: number, id: string) => {
+    const c = tc(shares, rps);
+    return [analyse(g, c), simulate(g, c, { maxRequests: 50_000 })].map((r) => r.nodes.find((n) => n.id === id)!.utilisation);
+  };
+
+  it("is not diluted by traffic that never enters the queue", () => {
+    // 8,000 saves a second * 1 ms / 16 consumers = 50%, whether or not anyone is reading.
+    const [alone] = load1({ save: 1 }, 8000, "saves");
+    const [mixed, run] = load1({ save: 0.8, look: 0.2 }, 10_000, "saves");
+    expect(alone).toBeCloseTo(0.5, 2);
+    expect(mixed).toBeCloseTo(0.5, 2);
+    expect(Math.abs(run - mixed)).toBeLessThan(0.05);
+  });
+  it("keeps quick work beside a slow box", () => {
+    const [steady, run] = load1({ save: 0.999, job: 0.001 }, 8000, "saves");
+    expect(steady).toBeCloseTo(0.5, 2);
+    expect(Math.abs(run - steady)).toBeLessThan(0.05);
+  });
+  it("counts the slow work on the slow queue", () => {
+    // 80 jobs a second * 400.5 ms / 64 consumers = 50%.
+    expect(load1({ save: 0.99, job: 0.01 }, 8000, "jobs")[0]).toBeCloseTo(0.5, 2);
   });
 });

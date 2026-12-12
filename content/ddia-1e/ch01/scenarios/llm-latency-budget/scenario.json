@@ -12,6 +12,7 @@
     "app_server",
     "llm_call",
     "queue",
+    "worker",
     "cache"
   ],
   "estimates": [

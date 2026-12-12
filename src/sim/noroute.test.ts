@@ -93,7 +93,7 @@ describe("requests that stop before anything can serve them", () => {
   });
   it("a write may reach its store through a queue and a worker", () => {
     const g = graph([node("c", "client"), node("app", "app_server"), node("q", "queue"), node("w", "worker"), node("db", "database")], [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]]);
-    expect(unservedOps(g, tc)).toEqual([]);
+    expect(unservedOps(g, { ...tc, load: { ...tc.load, operations: tc.load.operations.filter((o) => o.kind === "write") } })).toEqual([]);
   });
   it("an app server serves an operation only when its servedBy names app_server", () => {
     const op = (servedBy?: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "next_id", share: 1, kind: "write", servedBy }] } });
@@ -233,5 +233,39 @@ describe("a queue's arrows go to what takes its messages", () => {
   it("leaves out a queue the operation never reaches", () => {
     const g = graph(base, [["c", "app"], ["app", "db"], ["app", "q", { ops: ["other"] }], ["q", "db", { ops: ["other"] }]]);
     expect(unservedOps(g, writes(["save"]))).toEqual([]);
+  });
+});
+
+// A queue replies before its messages are handled, and an async arrow is never waited for, so neither
+// can hand a caller what it asked to read. A write is only accepted there, and that is enough for one.
+describe("a read is served only by a box the caller waits for", () => {
+  const one = (kind: "read" | "write", servedBy?: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: [{ name: "look", share: 1, kind, ...(servedBy && { servedBy }) }] } });
+  const parts = [node("c", "client"), node("app", "app_server", "generic", big), node("q", "queue", "generic", { consumers: 64 }), node("w", "worker", "generic", big), node("db", "database", "postgres")];
+  const behind = graph(parts, [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]]);
+
+  it("fails a read whose only store is behind a queue, and says what to draw", () => {
+    expect(unservedOps(behind, one("read"))).toEqual([{ op: "look", stoppedAt: "q", reason: "a queue replies before anything is read, so look comes back empty; read from the database on an arrow the caller waits for" }]);
+    for (const r of [analyse(behind, one("read")), simulate(behind, one("read"), { maxRequests: 2000 })]) {
+      expect(r.ops.look.errorRate).toBe(1);
+      expect(r.invariants.find((i) => i.id === "err")!.pass).toBe(false);
+    }
+  });
+  it("accepts a write there", () => {
+    expect(unservedOps(behind, one("write"))).toEqual([]);
+  });
+  it("fails a read sent on an async arrow", () => {
+    const g = graph([parts[0], parts[1], parts[4]], [["c", "app"], ["app", "db", { async: true }]]);
+    expect(unservedOps(g, one("read"))).toEqual([{ op: "look", stoppedAt: "app", reason: "nobody waits for an async arrow, so look comes back empty; read from the database on an arrow the caller waits for" }]);
+    expect(unservedOps(g, one("write"))).toEqual([]);
+  });
+  it("serves a read that is answered on its own path and also queues something", () => {
+    const g = graph(parts, [["c", "app"], ["app", "db"], ["app", "q", { async: true }], ["q", "w"], ["w", "db"]]);
+    expect(unservedOps(g, one("read"))).toEqual([]);
+  });
+  it("serves a read from a cache filled in the background only if a miss can be answered too", () => {
+    const cache = node("k", "cache", "redis", { hitRate: 0.9 });
+    const filled = graph([...parts, cache], [["c", "app"], ["app", "k"], ["app", "q", { async: true }], ["q", "w"], ["w", "db"], ["w", "k"]]);
+    expect(unservedOps(filled, one("read")).map((u) => u.op)).toEqual(["look"]);
+    expect(unservedOps(filled, one("read", ["cache"]))).toEqual([]);
   });
 });

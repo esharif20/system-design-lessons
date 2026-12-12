@@ -61,9 +61,10 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   }
   const inDegree = new Map<string, number>();
   for (const list of model.out.values()) for (const e of list) inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
-  const gridFor = (waits: boolean): D.Grid => {
+  const gridFor = (waits: boolean, only?: Set<string>): D.Grid => {
     let tmax = rtts;
     for (const n of model.nodes.values()) {
+      if (only && !only.has(n.id)) continue;
       const st = stations.get(n.id)!;
       let worst = 0;
       for (const s of st) {
@@ -171,8 +172,25 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     return { seq, edgeCall };
   };
   const { seq, edgeCall } = traversal(grid, true);
-  const svcGrid = gridFor(false);
-  const { seq: seqService } = traversal(svcGrid, false);
+  // A queue consumer's service demand for one operation: the first two moments of the work behind it.
+  // The grid is sized by the boxes that operation reaches from this queue and no others, so a slow box
+  // elsewhere cannot make the steps wider than the work being measured.
+  const demand = (queueId: string, op: OpLoad): { mean: number; second: number } => {
+    const reached = new Set<string>();
+    const walk = (id: string, depth: number) => {
+      if (depth > MAX_DEPTH) return;
+      for (const e of groupsFor(model, id, op.name).flat()) {
+        if (e.async) continue;
+        const again = reached.has(e.to);
+        reached.add(e.to);
+        if (!again && model.nodes.get(e.to)!.type !== "queue") walk(e.to, depth + 1);
+      }
+    };
+    walk(queueId, 0);
+    const g = gridFor(false, reached);
+    const d = traversal(g, false).seq(queueId, op, 0);
+    return { mean: D.mean(g, d), second: D.secondMoment(g, d) };
+  };
 
   // Operations.
   const measuredS = Math.max(0, tc.load.durationS - tc.load.warmupS);
@@ -219,16 +237,17 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   const lagParts: { w: number; g: D.Grid; d: D.Dist }[] = [];
   for (const n of model.nodes.values()) {
     if (n.type !== "queue") continue;
-    const rate = flows.consumed.get(n.id) ?? 0;
+    const into = flows.consumed.get(n.id) ?? new Map<string, number>();
+    const rate = [...into.values()].reduce((s, r) => s + r, 0);
+    // Weighted by what each operation puts on this queue: one that never enters it adds nothing.
+    const mine = ops.filter((op) => (into.get(op.name) ?? 0) > 0).map((op) => ({ op, share: into.get(op.name)! / rate }));
     // A consumer's service is the downstream service demand (no downstream station waits), so a
     // saturated node downstream shows as its own utilisation, not the queue's. The lag still uses the
     // full downstream response, waits included.
-    const wsum = ops.reduce((s, op) => s + op.rate, 0);
-    const mixDown = (g: D.Grid, f: typeof seq) => (wsum > 0 ? D.mix(ops.map((op) => [op.rate / wsum, f(n.id, op, 0)] as [number, D.Dist])) : D.delta(g, 0));
-    const down = mixDown(grid, seq);
-    const svc = mixDown(svcGrid, seqService);
-    const m = D.mean(svcGrid, svc);
-    const cs2 = m > 0 ? D.secondMoment(svcGrid, svc) / (m * m) - 1 : 1;
+    const down = mine.length ? D.mix(mine.map(({ op, share }) => [share, seq(n.id, op, 0)] as [number, D.Dist])) : zero;
+    const work = mine.map(({ op, share }) => ({ share, ...demand(n.id, op) }));
+    const m = work.reduce((s, w) => s + w.share * w.mean, 0);
+    const cs2 = m > 0 ? work.reduce((s, w) => s + w.share * w.second, 0) / (m * m) - 1 : 1;
     const st = station({ lambdaPerS: rate, meanMs: m, cs2, servers: n.consumers, windowS });
     nodeRho.set(n.id, Math.max(nodeRho.get(n.id)!, st.rho));
     const extra = st.wait.kind === "uniform" ? st.wait.toMs : 0;

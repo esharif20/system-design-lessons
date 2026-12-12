@@ -137,11 +137,16 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     classes = units > 0 ? [{ first: 0, count: units, readShare: 1, writeShare: 1 }] : [];
   }
 
+  const servers = prm.concurrency ?? p.defaults.concurrency;
+  // More work at once in a database takes more cores, and a managed database's price doubles as its
+  // vCPUs do (the source beside usdPerInstanceMonth). The catalogue's price is for the smallest size.
+  const size = n.type === "database" ? Math.max(1, servers / p.defaults.concurrency) : 1;
+
   return {
     id: n.id,
     type: n.type,
     units,
-    servers: prm.concurrency ?? p.defaults.concurrency,
+    servers,
     classes,
     readMs,
     writeMs,
@@ -154,7 +159,7 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     pass: 1,
     ...(p.indexLagMs ? { indexLagMs: pick(p.indexLagMs, key("indexLagMs")) } : {}),
     usdPerMonth:
-      units * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
+      units * size * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
       (p.usdPerGbMonth ? (prm.storedGb ?? p.storedGb ?? 0) * pick(p.usdPerGbMonth, key("usdPerGb")) : 0),
     usdPerCall,
     usdPerWriteCall: p.usdPerWriteCall ? pick(p.usdPerWriteCall, key("usdPerWriteCall")) : usdPerCall,
@@ -202,7 +207,7 @@ export const isHandoff = (model: Model, e: ResolvedEdge): boolean => e.async && 
 
 export type Flows = {
   calls: Map<string, { read: number; write: number }>; // calls per second arriving at each node
-  consumed: Map<string, number>; // messages per second the consumers of each queue take
+  consumed: Map<string, Map<string, number>>; // messages per second the consumers of each queue take, per operation
   visited: Map<string, Set<string>>; // per operation, nodes its sync path touches
   handoffs: Handoff[];
   cycle: boolean;
@@ -233,7 +238,7 @@ export function computeFlows(model: Model, ops: OpLoad[]): Flows {
 
 function flowsOnce(model: Model, ops: OpLoad[]): Flows {
   const calls = new Map<string, { read: number; write: number }>();
-  const consumed = new Map<string, number>();
+  const consumed = new Map<string, Map<string, number>>();
   const visited = new Map<string, Set<string>>();
   const handoffs: Handoff[] = [];
   for (const id of model.nodes.keys()) calls.set(id, { read: 0, write: 0 });
@@ -265,7 +270,9 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     calls.get(nodeId)![op.kind] += rate;
     if (sync) vis.add(nodeId);
     if (n.type === "queue") {
-      consumed.set(nodeId, (consumed.get(nodeId) ?? 0) + rate);
+      const mine = consumed.get(nodeId) ?? new Map<string, number>();
+      mine.set(op.name, (mine.get(op.name) ?? 0) + rate);
+      consumed.set(nodeId, mine);
       seq(nodeId, op, rate, depth, false, vis); // consumers run later, outside the request
     } else if (isCacheLike(n.type)) {
       seq(nodeId, op, op.kind === "read" ? rate * (1 - n.hitRate) : rate, depth, sync, vis);

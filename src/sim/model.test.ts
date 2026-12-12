@@ -17,6 +17,18 @@ describe("model", () => {
     expect(n.servers).toBe(8);
     expect(n.usdPerMonth).toBe(6 * 250);
   });
+  it("prices a database by its size: twice the connections need twice the vCPUs, at twice the price", () => {
+    const usd = (profile: string, params: Record<string, number>) =>
+      buildModel(DesignGraph.parse({ version: 1, nodes: [{ id: "db", type: "database", profile, params }], edges: [] })).nodes.get("db")!.usdPerMonth;
+    expect(usd("postgres", {})).toBe(250);
+    expect(usd("postgres", { concurrency: 16 })).toBe(500);
+    expect(usd("mysql", { concurrency: 12 })).toBe(375);
+    expect(usd("cassandra", { concurrency: 16 })).toBe(300); // its own default
+    expect(usd("cassandra", { concurrency: 32 })).toBe(600);
+    expect(usd("postgres", { concurrency: 32, replicas: 2, shards: 3 })).toBe(6 * 1000); // every copy is that size
+    expect(usd("postgres", { concurrency: 2 })).toBe(250); // the catalogue's is the smallest size it prices
+    expect(usd("generic", { concurrency: 64 })).toBe(0);
+  });
   it("sends only misses past a cache, read-through or cache-aside", () => {
     for (const g of [readThrough(0.9), cacheAside(0.9)]) {
       const f = computeFlows(buildModel(g), reads);

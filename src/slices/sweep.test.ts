@@ -96,7 +96,9 @@ describe("breaking point", () => {
     if (!q.ok) throw new Error(q.why);
     const roomy = { ...q.graph, nodes: q.graph.nodes.map((n) => (n.id === "b_worker" ? { ...n, params: { instances: 70 } } : n)) }; // so only the queue can fall behind
     const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
-    const b = await breakingPoint(roomy, unlagged, run.simulate);
+    // With enough consumers it drains. One that never drains is a break of its own (GH-113, below).
+    const drained = { ...roomy, nodes: roomy.nodes.map((n) => (n.id === "b_queue" ? { ...n, params: { ...n.params, partitions: 32, consumers: 32 } } : n)) };
+    const b = await breakingPoint(drained, unlagged, run.simulate);
     expect(b.point.hottest!.nodeId).toBe("app");
     const lagged = u.testCases.map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, ms: 1 }] }));
     expect((await breakingPoint(roomy, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");

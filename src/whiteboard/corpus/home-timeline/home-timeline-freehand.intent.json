@@ -4,19 +4,19 @@
   "heldOut": false,
   "nodes": [
     {
-      "elementId": "7cF4kPtNMg2rD4w6AnSTI",
+      "elementId": "h5VRIx3_vWlIWmGbr_TxB",
       "type": "client",
       "label": "Users",
       "params": {}
     },
     {
-      "elementId": "IQHISngDcYbfmTXkHOeN5",
+      "elementId": "TZDWTRxB1V5hsGZPWW3h5",
       "type": "load_balancer",
       "label": "LB",
       "params": {}
     },
     {
-      "elementId": "0kAjRdvyXQoqgp4jHralH",
+      "elementId": "12wsSCo_relQTcHB9286g",
       "type": "app_server",
       "label": "App servers",
       "params": {
@@ -24,7 +24,7 @@
       }
     },
     {
-      "elementId": "HhB_6mqfRjiadVnk1LRVD",
+      "elementId": "AQi1z5_PHyh0xWIQuxDyV",
       "type": "cache",
       "label": "Timeline cache",
       "params": {
@@ -32,7 +32,7 @@
       }
     },
     {
-      "elementId": "pkuzkG5OzGvKfP9S_0gJu",
+      "elementId": "kJ-CeDG643o4tu9hZz7sa",
       "type": "database",
       "label": "Tweets DB",
       "params": {
@@ -40,101 +40,119 @@
       }
     },
     {
-      "elementId": "pcwKCX0HYaCcplNED9Ycq",
+      "elementId": "s0zzbaN8GiidvdecwJrKx",
       "type": "queue",
       "label": "Fan-out queue",
+      "params": {}
+    },
+    {
+      "elementId": "MooFhvMTzwlRpgb-c96KY",
+      "type": "worker",
+      "label": "Fan-out workers",
       "params": {}
     }
   ],
   "edges": [
     {
-      "from": "7cF4kPtNMg2rD4w6AnSTI",
-      "to": "IQHISngDcYbfmTXkHOeN5",
+      "from": "h5VRIx3_vWlIWmGbr_TxB",
+      "to": "TZDWTRxB1V5hsGZPWW3h5",
       "ops": [],
       "async": false,
       "elementIds": [
-        "Wl8aminGdUstgnJgCrmh8"
+        "z0TsxiHhIHIY-lz-mV3K3"
       ]
     },
     {
-      "from": "IQHISngDcYbfmTXkHOeN5",
-      "to": "0kAjRdvyXQoqgp4jHralH",
+      "from": "TZDWTRxB1V5hsGZPWW3h5",
+      "to": "12wsSCo_relQTcHB9286g",
       "ops": [],
       "async": false,
       "elementIds": [
-        "ahHOQIga2kjqs8EUgY2v_"
+        "Z7mq2Ds6WkcByPLXK7xY0"
       ]
     },
     {
-      "from": "0kAjRdvyXQoqgp4jHralH",
-      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "from": "12wsSCo_relQTcHB9286g",
+      "to": "AQi1z5_PHyh0xWIQuxDyV",
       "ops": [
         "home_timeline"
       ],
       "async": false,
       "fanout": 2,
       "elementIds": [
-        "uWBXqDUd6dnC6Ek3BJWVy"
+        "zERstOQdDeGKYqLHpgIxo"
       ]
     },
     {
-      "from": "0kAjRdvyXQoqgp4jHralH",
-      "to": "pkuzkG5OzGvKfP9S_0gJu",
+      "from": "12wsSCo_relQTcHB9286g",
+      "to": "kJ-CeDG643o4tu9hZz7sa",
       "ops": [
         "home_timeline"
       ],
       "async": false,
-      "missOf": "HhB_6mqfRjiadVnk1LRVD",
+      "missOf": "AQi1z5_PHyh0xWIQuxDyV",
       "elementIds": [
-        "MH8S5wMjUBVBCIkCAyvOO"
+        "goJyYpibSz60Mnf6rDZZC"
       ]
     },
     {
-      "from": "0kAjRdvyXQoqgp4jHralH",
-      "to": "pkuzkG5OzGvKfP9S_0gJu",
+      "from": "12wsSCo_relQTcHB9286g",
+      "to": "kJ-CeDG643o4tu9hZz7sa",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "B8BQctvq_3BxWk-281m5V"
+        "8WZ1yCJNqPoCKDtRUQ7cA"
       ]
     },
     {
-      "from": "0kAjRdvyXQoqgp4jHralH",
-      "to": "pcwKCX0HYaCcplNED9Ycq",
+      "from": "12wsSCo_relQTcHB9286g",
+      "to": "s0zzbaN8GiidvdecwJrKx",
       "ops": [
         "post_tweet",
         "celebrity_post"
       ],
       "async": false,
       "elementIds": [
-        "eogwjb1iD3mCdLGkWENOi"
+        "fn3W7gEXnH_89VWQGDDMJ"
       ]
     },
     {
-      "from": "pcwKCX0HYaCcplNED9Ycq",
-      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "from": "s0zzbaN8GiidvdecwJrKx",
+      "to": "MooFhvMTzwlRpgb-c96KY",
+      "ops": [
+        "post_tweet",
+        "celebrity_post"
+      ],
+      "async": false,
+      "elementIds": [
+        "01fuYMD6ne7nUZQg4oZ89"
+      ]
+    },
+    {
+      "from": "MooFhvMTzwlRpgb-c96KY",
+      "to": "AQi1z5_PHyh0xWIQuxDyV",
       "ops": [
         "post_tweet"
       ],
       "async": false,
       "fanout": 30,
       "elementIds": [
-        "vj1ISvRvfA5qd2v5VSW6D"
+        "4Kz_OE0jqESfsJ57kiV7d"
       ]
     },
     {
-      "from": "pcwKCX0HYaCcplNED9Ycq",
-      "to": "HhB_6mqfRjiadVnk1LRVD",
+      "from": "MooFhvMTzwlRpgb-c96KY",
+      "to": "AQi1z5_PHyh0xWIQuxDyV",
       "ops": [
         "celebrity_post"
       ],
       "async": false,
       "fanout": 1,
       "elementIds": [
-        "Ju2u1EdMUYMCHdxuXnRy0"
+        "EYtajgAN3ZcM5gempyKh6"
       ]
     }
   ],
