@@ -39,7 +39,8 @@ const PROBLEMS: Problem[] = [
     id: "slice.ride-hailing.stadium-requests",
     reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
-    // A larger primary to claim the drivers.
+    // A larger primary to claim the drivers. Provisional: the simulator does not price a database's
+    // concurrency yet, so this fix looks free. Check it against staff's budget once it does.
     fix: (g) => set(g, "db", { concurrency: 32 }),
     wrong: [
       { why: "more consumers in front of a full database", fix: (g) => set(g, "queue", { consumers: (g.nodes.find((n) => n.id === "queue")!.params as { consumers: number }).consumers + 16 }), verdict: { broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } } },

@@ -61,6 +61,20 @@ describe("compare view", () => {
     expect(screen.getByTestId("board-graph").parentElement!.className).not.toContain("hidden");
   });
 
+  it("says a bill above the budget is the spread, not a failed check", () => {
+    const budget = { id: "budget", label: "monthly cost under $8000", pass: true, actual: 7244 };
+    const over = { ...result({ "read.p99Ms": [20], monthlyCostUsd: [8600, 9300, 9350] }), invariants: [budget] } as SimResult;
+    view({ mineResult: over, refResult: over });
+    const numbers = screen.getByRole("region", { name: "Numbers" });
+    expect(numbers.textContent).toContain("they can read above a limit the design met");
+    expect(numbers.textContent).not.toContain("failed");
+    cleanup();
+    const { samples: _samples, ...single } = mineResult; // practice brings one run: no spread to explain
+    void _samples;
+    view({ mineResult: single as SimResult, refResult: null });
+    expect(screen.getByRole("region", { name: "Numbers" }).textContent).not.toContain("middle of many runs");
+  });
+
   it("reads both p99s at the learner's worst operation", () => {
     view();
     const row = screen.getByRole("row", { name: /p99/ });
