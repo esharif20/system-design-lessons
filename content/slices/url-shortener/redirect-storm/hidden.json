@@ -52,10 +52,10 @@
     {
       "id": "f_count",
       "topic": "whether clicks must be counted",
-      "answer": "Yes. Link owners see their click counts, so every click has to reach us. The counts may run up to two seconds behind.",
+      "answer": "Yes. Link owners see their click counts, so every click has to reach us. The counts may run up to two seconds behind, or a minute while their store is down, but no click may be lost.",
       "matters": true,
       "tag": "functional",
-      "assume": "Assume every click must be counted, and the counts may run two seconds behind."
+      "assume": "Assume every click must be counted, and the counts may run two seconds behind, or a minute while their store is down, with no click lost."
     },
     {
       "id": "f_alias",

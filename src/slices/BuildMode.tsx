@@ -4,7 +4,7 @@
 // ghost, and "Run for real" puts the board through the real engines. No session, no AI, no clock.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { graphHash, type DesignGraph, type SimResult } from "@/src/contracts";
+import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { DesignRunButton } from "@/src/practice/lab/DesignRun";
 import { CallIt } from "@/src/practice/calls/CallIt";
 import { LeanBoard } from "@/src/practice/workspace/parts";
@@ -70,7 +70,7 @@ function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: V
                     <tr key={inv.id} data-check={inv.kind} data-check-id={inv.id} className="border-t border-grid-fine">
                       <td className="py-1.5 pe-3"><span aria-hidden className={`me-2 inline-block size-2 rounded-full ${pass ? "bg-good" : "bg-bad"}`} /><span className="sr-only">{pass ? "Met: " : "Not met: "}</span>{checkLine(inv)}</td>
                       <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c, now.costUsd))}</td>
-                      <td className="num w-20 py-1.5 text-end text-faint">{g && before ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
+                      <td className="num w-20 py-1.5 text-end text-faint">{g && before && !(inv.kind === "p99_below" && inv.op && !(inv.op in g.p99Ms)) ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
                     </tr>
                   );
                 })}
@@ -128,6 +128,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   const [board, setBoard] = useState<BoardHandle | null>(null);
   const [elements, setElements] = useState<readonly BoardElement[]>([]);
   const [sims, setSims] = useState<SimResult[]>([]); // the latest run in full
+  const [ranCases, setRanCases] = useState<TestCase[]>([]); // and what it ran: the tour moves on to other cases
   const api = useMemo(() => createScenarioApi(), []);
   const [drawn, setDrawn] = useState<DesignGraph>(EMPTY);
   const graph = useMemo(() => boardIn(drawn, chapter), [drawn, chapter]);
@@ -186,6 +187,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
       for (const tc of cases) results.push(await sim.current.run<SimResult>({ kind: "simulate", graph, testCase: tc, opts: { maxRequests: MAX_REQUESTS } }));
       setVersions((list) => addVersion(list, makeVersion(0, graph, cases, results)));
       setSims(results);
+      setRanCases(cases);
       setTab(tour.on ? paneAfterRun(tour.stage) : "runs");
       showTray(true);
       setRuns((n) => n + 1);
@@ -235,7 +237,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
 
   // The case that pushed the board hardest is the one worth looking inside.
   const top = (r: SimResult) => Math.max(0, ...r.nodes.map((n) => n.utilisation));
-  const busiest = sims.map((sim, i) => ({ sim, tc: cases[i] })).sort((a, b) => top(b.sim) - top(a.sim))[0];
+  const busiest = sims.map((sim, i) => ({ sim, tc: ranCases[i] })).sort((a, b) => top(b.sim) - top(a.sim))[0];
   const runsPane = (at: "wide" | "phone") => (
     <div className="@container grid gap-6">
       {at === "phone" && callButton && (
@@ -247,7 +249,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
       {latest ? (
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
-          <div className="mt-3"><Results doc={{ ...doc, cases }} now={latest} before={before} /></div>
+          <div className="mt-3"><Results doc={{ ...doc, cases: ranCases }} now={latest} before={before} /></div>
           {busiest && <Workings graph={latest.graph} testCase={busiest.tc} result={busiest.sim} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
         </section>
       ) : null}

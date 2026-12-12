@@ -112,6 +112,7 @@ describe("the guided first run", () => {
     click("Make a link");
     expect(title()).toBe("Make a link");
     expect(coach().textContent).toContain("Arrow 5 of 11");
+    expect(document.querySelector('[data-check-id="create_p99"]')).toBeNull(); // the last run is judged by its own checks
     expect(screen.getByRole("button", { name: "Run again" })).toHaveProperty("disabled", true);
     for (let i = 0; i < 4; i++) click("Show me");
     await at("Run it again");
@@ -131,7 +132,7 @@ describe("the guided first run", () => {
     click("Next");
     expect(figure()).toBe(cell("budget"));
     click("Next");
-    expect(figure()).toBe("6 of 6");
+    expect(figure()).toBe("12 of 12");
     click("Next");
     const p99 = cell("redirect_p99");
     click("Remove the cache arrow");

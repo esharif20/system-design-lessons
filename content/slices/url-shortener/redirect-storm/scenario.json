@@ -101,6 +101,77 @@
         }
       ],
       "seed": 1
+    },
+    {
+      "id": "click-store-down",
+      "label": "The store that holds the counts goes down for 20 seconds, at 40,000 requests a second",
+      "load": {
+        "rps": 40000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "redirect",
+            "share": 0.9,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "create",
+            "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "click_event",
+            "share": 0.09,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "click_event",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "redirect_p99",
+          "kind": "p99_below",
+          "op": "redirect",
+          "ms": 20
+        },
+        {
+          "id": "create_p99",
+          "kind": "p99_below",
+          "op": "create",
+          "ms": 50
+        },
+        {
+          "id": "click_p99",
+          "kind": "p99_below",
+          "op": "click_event",
+          "ms": 15
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "click_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 1
     }
   ],
   "referenceSolutions": [

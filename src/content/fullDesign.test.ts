@@ -70,6 +70,38 @@ describe("the URL shortener's full design", () => {
     expect(b.at).toBe(1);
   });
 
+  // The cheapest ways round a box (GH-115 review): each of these passed every check once.
+  const SEEDS = [1, 2, 3];
+  const onSeeds = (cases: TestCase[]) => SEEDS.flatMap((seed) => cases.map((tc) => ({ ...tc, seed })));
+  const unbudgeted = (cases: TestCase[]) => cases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+  const size = (v: number) => loadScenario(variantId(sliceId("url-shortener", "redirect-storm", "mid"), v));
+  const refOf = (x: typeof s, id: string) => x.referenceSolutions.find((r) => r.id === id)!.graph;
+
+  it.each(SEEDS)("needs the queue even when the clicks are sent straight to the workers without waiting (variant %i)", (v) => {
+    const x = size(v);
+    const g = dropped(refOf(x, "full-design"), "queue");
+    const direct = { ...g, edges: [...g.edges, { ...full.edges.find((e) => e.id === "e_click")!, to: "counter" }] };
+    for (const tc of onSeeds(unbudgeted(x.testCases.filter((t) => t.id === "click-store-down")))) expect(failed(direct, [tc]), `seed ${tc.seed}`).not.toEqual([]);
+  });
+  it.each(SEEDS)("needs a store of its own for the counts, however the links table is scaled (variant %i)", (v) => {
+    const x = size(v);
+    for (const shards of [1, 2, 4]) for (const replicas of [1, 2, 3]) {
+      const g = set(merged(refOf(x, "full-design"), "clicks", "db"), "db", { shards, replicas });
+      expect(failed(g, unbudgeted(x.testCases)), `${shards} shards, ${replicas} replicas`).not.toEqual([]);
+    }
+  });
+  it.each(SEEDS)("no weaker reference passes when it is scaled up, with no budget to stop it (variant %i)", (v) => {
+    const x = size(v);
+    for (const weak of ["every-read", "count-inline"]) for (const shards of [1, 2, 4]) for (const replicas of [1, 2, 3]) for (const instances of [7, 12]) {
+      const g = set(set(refOf(x, weak), "db", { shards, replicas }), "app", { instances });
+      expect(failed(g, unbudgeted(x.testCases)), `${weak}: ${shards} shards, ${replicas} replicas, ${instances} servers`).not.toEqual([]);
+    }
+  }, 120_000);
+  it.each(SEEDS)("holds every case on every seed itself (variant %i)", (v) => {
+    const x = size(v);
+    for (const m of [4000, 5000, 50_000]) expect(failed(refOf(x, "full-design"), onSeeds(x.testCases), m), `${m} requests`).toEqual([]);
+  }, 60_000);
+
   // The other half of the promise: these really do make no difference to the run.
   it.each([["Load balancer", "lb"], ["Gateway", "gateway"], ["Code counter", "codes"]])("still passes every check without the %s, so it is marked as reviewed", (label, id) => {
     expect(review.has(label)).toBe(true);

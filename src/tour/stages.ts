@@ -72,7 +72,8 @@ export function boardIn(g: DesignGraph, c: Chapter): DesignGraph {
 const SENT: Record<Chapter, readonly string[]> = { 1: ["redirect"], 2: ["redirect", "create"], 3: ["redirect", "create", "click_event"] };
 export function casesIn(cases: readonly TestCase[], c: Chapter): TestCase[] {
   if (c === 3) return [...cases];
-  return cases.map((tc) => {
+  // Nothing counts clicks yet, so a case about losing the counts waits for the last chapter.
+  return cases.filter((tc) => tc.failures.length === 0).map((tc) => {
     const ops = tc.load.operations.filter((o) => SENT[c].includes(o.name));
     const share = ops.reduce((t, o) => t + o.share, 0);
     return {

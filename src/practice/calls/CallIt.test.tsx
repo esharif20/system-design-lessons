@@ -46,7 +46,7 @@ describe("breaking point", () => {
     expect(kept()).toEqual([]);
 
     await waitFor(() => expect(screen.getByText(/^It broke at/).textContent).toBe("It broke at ×1.3"));
-    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 38%\. Box app can't keep up: work arrives faster than it finishes\. Left running, the wait only grows\./);
+    expect(screen.getByText(/^You said/).textContent).toMatch(/You said ×2, which scores 38%\. Box app can't keep up: work arrives faster than it finishes, in “.+”\. Left running, the wait only grows\./);
     expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said Box db\./);
     expect(screen.getByText(/^Your call/, { selector: "span" }).textContent).toBe("Your call ×2");
     expect(screen.getByText(/^Over 100% busy/, { selector: "span" }).textContent).toBe("Over 100% busy ×1.3");
