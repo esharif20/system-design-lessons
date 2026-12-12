@@ -22,9 +22,11 @@
   - **Search index** (`search_index`): an inverted index for full-text queries. Writes become searchable only after an **index lag**, which the run reports as a warning.
   - **API gateway** (`api_gateway`): auth, routing and checks at the edge, with a small service time and a per-request price.
   - **Worker** (`worker`): a pool of queue consumers. It drains a queue's backlog at instances × concurrency jobs at a time.
-  - **Rate limiter** (`rate_limiter`): a token bucket. Requests over its rate fail at once and count as errors (HTTP 429), so overload shows in the error rate, not in latency.
+  - **Rate limiter** (`rate_limiter`): a token bucket. Requests over its limit are refused once checked and count as errors (HTTP 429), so overload shows in the error rate before it shows in latency.
 - **Call**: a claim a learner commits to before a run (breaking point, first to fail, smallest fix). It is scored against the run. `src/practice/calls/ledger.ts`.
 - **Calibration**: the mean score and bias of a learner's calls; bias is how far they over- or underestimate capacity.
 - **Breaking point**: the lowest load multiplier at which any check on a design fails.
 - **Smallest fix**: after a constraint shift, the fewest graph changes that pass both the new and the original case.
 - **Disguised twin**: a slice that teaches an existing lesson in an unfamiliar setting, with the pattern hidden until the reveal.
+- **Per-client limit**: a rate limiter's limit counted for each client apart, so one client in a loop does not use up the others' allowance. It applies to an operation that says how many clients share its traffic (`Operation.clients`); the rest share one limit.
+- **reviewOnly**: the boxes in a reference design that the run cannot test, each with the reason it is there. The reveal marks them "checked by the review". A field of the scenario, in `src/contracts/scenario.ts`.
