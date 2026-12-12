@@ -7,6 +7,7 @@ import type { GraphNode } from "@/src/contracts/graph";
 import { PARAM_FIELDS, profilesFor, type ParamField } from "@/src/scenario/board";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { Segmented } from "./Segmented";
+import { ProfileCard } from "@/src/workings/ProfileCard";
 
 export { profileName } from "@/src/scenario/componentMeta";
 import { profileName } from "@/src/scenario/componentMeta";
@@ -65,6 +66,7 @@ export function NodePanel({ node, label, util, onProfile, onParam }: { node: Gra
       ) : (
         <p className="t-caption">Nothing to tune here: the client is the source of the load.</p>
       )}
+      <ProfileCard node={node} />
     </div>
   );
 }
