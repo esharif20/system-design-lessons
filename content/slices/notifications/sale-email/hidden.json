@@ -3,7 +3,9 @@
   "_arithmetic": [
     "The burst is 100,000 sends a second for 10 seconds across the service: 1,000,000 notifications.",
     "Cell: a tenth = 10,000 a second for 10 seconds, on top of 200 a second.",
-    "One default database commits about 4,000 writes a second, so in the burst a queue grows by about 6,000 a second and drains in well under 2 minutes.",
+    "The log takes one write for each notification. One default database commits about 4,000 a second, so in the burst the queue grows by about 6,000 a second and drains in well under 2 minutes.",
+    "Outage: the log is down for 20 seconds at about 160 notifications a second, so about 3,200 wait and clear within seconds.",
+    "Why $1,900: the five-box design cost under $1,100, but it lost people's settings with the log. A second database, two fast lists, a gateway and urgent delivery bring the cell to about $1,780.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -34,10 +36,10 @@
     {
       "id": "f_late",
       "topic": "how late a notification may arrive",
-      "answer": "Within 2 minutes is fine.",
+      "answer": "Within 2 minutes is fine for a sale. A login code should go out in seconds.",
       "matters": true,
       "tag": "nfr",
-      "assume": "Assume delivery within 2 minutes is fine."
+      "assume": "Assume delivery within 2 minutes is fine for a sale, and within seconds for a login code."
     },
     {
       "id": "f_loss",
@@ -46,6 +48,22 @@
       "matters": true,
       "tag": "constraint",
       "assume": "Assume no accepted notification may be lost and none refused."
+    },
+    {
+      "id": "f_outage",
+      "topic": "what must keep working while the notification log is down",
+      "answer": "Everything a caller or a customer sees. Sends are still accepted, and people can still open and change their settings.",
+      "matters": true,
+      "tag": "constraint",
+      "assume": "Assume sends are still accepted and settings still work while the notification log is down."
+    },
+    {
+      "id": "f_optout",
+      "topic": "how soon an opt-out takes effect",
+      "answer": "Before the next marketing email goes out. Login codes and security alerts are always sent.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume an opt-out from marketing counts as soon as we say it is saved, and login codes are always sent."
     },
     {
       "id": "f_channels",
@@ -57,17 +75,17 @@
     {
       "id": "f_twice",
       "topic": "whether a notification may arrive twice",
-      "answer": "Rarely is tolerable, but we should try not to.",
+      "answer": "Rarely is tolerable for a sale, but we should try not to. A login code sent twice does no harm.",
       "matters": false,
       "tag": "functional"
     },
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,100 a month.",
+      "answer": "The cell you run must cost under $1,900 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,100 a month for the cell."
+      "assume": "Assume a budget of $1,900 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -98,7 +116,7 @@
     {
       "id": "r_once",
       "check": "Says how a retried delivery avoids sending the same notification twice.",
-      "guide": "An id per notification checked before sending.",
+      "guide": "An id per notification, checked in a fast store before sending and recorded after.",
       "signal": "failure_thinking",
       "bars": {
         "mid": "Each notification has an id, and a worker checks it before sending.",
@@ -137,6 +155,28 @@
         "mid": "Says that a message a dead worker was holding is given to another worker.",
         "senior": "Says that a message a dead worker was holding is given to another worker because it was never acknowledged, and that some messages may therefore be handled twice.",
         "staff": "Says that an unacknowledged message is given to another worker, what happens to one that fails every time, and which measure would warn the team that the workers are falling behind."
+      }
+    },
+    {
+      "id": "r_settings",
+      "check": "Keeps customers' choices apart from the sending, and checks them before each marketing delivery.",
+      "guide": "Preferences in a database of their own, with a fast copy of the opt-outs that the senders read.",
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Opt-outs are checked before a marketing email goes out, and you say where they are kept.",
+        "senior": "Opt-outs are checked at delivery and not only when the send is accepted, and settings still open while the notification log is down.",
+        "staff": "Opt-outs are checked at delivery from a fast copy, settings do not depend on the sending path, and you say what the senders do when that copy is missing or out of date."
+      }
+    },
+    {
+      "id": "r_urgent",
+      "check": "Says how long a login code waits during the burst, and keeps it out of the sale's way.",
+      "guide": "A queue and senders of their own for urgent ones, so a code never waits behind the sale.",
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Urgent notifications do not wait behind the sale emails, and you say what keeps them apart.",
+        "senior": "Urgent notifications have a queue and senders of their own, and you say how long a code would wait if it shared the sale's queue.",
+        "staff": "Urgent notifications have a queue and senders of their own, you compare the two waits with numbers, and you say what they still share and what happens when that is slow."
       }
     }
   ],
@@ -201,6 +241,16 @@
       },
       "question": "The email provider fails for five minutes. What happens to those notifications?",
       "good": "Retry with backoff, then a dead letter queue; other channels are not blocked.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_team",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "One team's script sends the same announcement in a loop. What stops it from using up the service for everyone else?",
+      "good": "A quota for each calling team at the gateway; requests over it are refused before they reach the queue.",
       "level": "senior",
       "rung": "L4"
     },
