@@ -85,6 +85,11 @@ describe("the URL shortener's shift", () => {
       expect(await markFix(g, set(g, box, params), x.testCases, shift, run, name, s.work), box).toMatchObject({ ok: false, broke: "shifted" });
     }
   });
+  it("takes Cassandra too, and says what it costs to keep a code unique there", async () => {
+    const appends = { ...cached, nodes: cached.nodes.map((n) => (n.id === "db" ? { ...n, profile: "cassandra" } : n)) };
+    expect(await markFix(cached, appends, s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, price: expect.stringContaining("IF NOT EXISTS") });
+    expect(await markFix(cached, sharded(cached), s.testCases, shift, run, name, s.work)).not.toHaveProperty("price");
+  });
   it("names an extra box, added or removed, beside the reference fix", async () => {
     expect(await markFix(cached, secondCache(sharded(cached)), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: true, spare: ["cache2 added"] });
     const a = sharded(cached);

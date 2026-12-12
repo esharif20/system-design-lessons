@@ -51,7 +51,7 @@ export function fmt(kind: string, v: number): string {
 // This run's numbers against each check, with the version before as a faint ghost beside them.
 function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: Version }) {
   return (
-    <div className="grid gap-4 @3xl:grid-cols-2">
+    <div data-results className="grid gap-4 @3xl:grid-cols-2">
       {doc.cases.map((tc, i) => {
         const c = now.cases[i];
         const g = before?.cases.find((x) => x.caseId === tc.id);
