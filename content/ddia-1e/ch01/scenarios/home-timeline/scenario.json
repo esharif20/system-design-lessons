@@ -14,7 +14,8 @@
     "app_server",
     "cache",
     "database",
-    "queue"
+    "queue",
+    "worker"
   ],
   "estimates": [
     {
@@ -519,6 +520,17 @@
               "serviceMs": 0.05
             },
             "label": "Fan-out queue"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Fan-out workers"
           }
         ],
         "edges": [
@@ -592,8 +604,21 @@
             ]
           },
           {
-            "id": "e_fan",
+            "id": "e_take",
             "from": "queue",
+            "to": "worker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "worker",
             "to": "cache",
             "protocol": "http1_json",
             "fanout": 75,
@@ -605,7 +630,7 @@
           },
           {
             "id": "e_celeb",
-            "from": "queue",
+            "from": "worker",
             "to": "cache",
             "protocol": "http1_json",
             "fanout": 20000,
@@ -693,6 +718,17 @@
               "serviceMs": 0.05
             },
             "label": "Fan-out queue"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "generic",
+            "params": {
+              "instances": 4,
+              "concurrency": 16,
+              "serviceMs": 1
+            },
+            "label": "Fan-out workers"
           }
         ],
         "edges": [
@@ -766,8 +802,21 @@
             ]
           },
           {
-            "id": "e_fan",
+            "id": "e_take",
             "from": "queue",
+            "to": "worker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "post_tweet",
+              "celebrity_post"
+            ]
+          },
+          {
+            "id": "e_fan",
+            "from": "worker",
             "to": "cache",
             "protocol": "http1_json",
             "fanout": 30,
@@ -779,7 +828,7 @@
           },
           {
             "id": "e_celeb",
-            "from": "queue",
+            "from": "worker",
             "to": "cache",
             "protocol": "http1_json",
             "fanout": 1,

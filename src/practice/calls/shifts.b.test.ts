@@ -108,7 +108,7 @@ it.each([4, 5, 6, 7, 8, 9])("video: three times the transcoders is enough, and n
 }, 60_000);
 
 // A box with no capacity limit drawn must not beat a slow one: deleting the worker is no fix (GH-116 review).
-it.each([["slice.player-profiles.launch-night.mid", "streaks"], ["slice.video-streaming.play-position.staff", "transcoder"]].flatMap(([id, box]) => ["", "@2", "@3"].map((v) => [id, box, v])))("%s: deleting the %s is not a fix%s", async (id, box, v) => {
+it.each([["slice.player-profiles.launch-night.mid", "streaks"], ["slice.search-autocomplete.prefix-surge.mid", "counter"], ["slice.video-streaming.play-position.staff", "transcoder"]].flatMap(([id, box]) => ["", "@2", "@3"].map((v) => [id, box, v])))("%s: deleting the %s is not a fix%s", async (id, box, v) => {
   const s = loadScenario(id + v);
   const g = s.referenceSolutions.at(-1)!.graph;
   expect(await markFix(g, joined(g, box), s.testCases, s.shift!, run, name, s.work)).toMatchObject({ ok: false });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DesignGraph } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
+import { unservedOps } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch, opRate, scaleOp } from "./patch";
 
@@ -20,6 +21,16 @@ describe("applying B to a board", () => {
     expect(path("save_position")).toEqual(["app_server>queue", "client>load_balancer", "load_balancer>app_server", "queue>worker", "worker>database"]);
     expect(p.added).toHaveLength(2);
     expect(s.testCases.every((tc) => simulate(p.graph, tc, { maxRequests: 2000 }).warnings.every((w) => !/unconnected|no route/i.test(w)))).toBe(true);
+  });
+  it("brings a worker when a queue would feed a store itself, since a queue does no work", () => {
+    const p = applyPatch(ref("sharded-database"), [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["save_position"], profile: "kafka", params: {} }], s.testCases);
+    if (!p.ok) throw new Error(p.why);
+    const typeOf = (id: string) => p.graph.nodes.find((n) => n.id === id)!.type;
+    expect(p.graph.edges.filter((e) => e.from === "b_queue").map((e) => [typeOf(e.to), e.ops])).toEqual([["worker", ["save_position"]]]);
+    expect(p.graph.edges.filter((e) => e.from === "b_worker").map((e) => [typeOf(e.to), e.ops])).toEqual([["database", ["save_position"]]]);
+    expect(p.added.map(typeOf)).toEqual(["queue", "worker"]);
+    expect(p.notes.at(-1)).toBe("Worker added to take the queue's messages");
+    for (const tc of s.testCases) expect(unservedOps(p.graph, tc)).toEqual([]);
   });
   it("says why when the board is B already, and points at the box", () => {
     const g = ref("cache-and-log");

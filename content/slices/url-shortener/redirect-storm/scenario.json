@@ -744,11 +744,6 @@
       "label": "Code counter",
       "type": "cache",
       "why": "It hands each create server a range of numbers, so two links never get the same code. The run does not look at codes, so it cannot see a clash."
-    },
-    {
-      "label": "Click counter",
-      "type": "worker",
-      "why": "A queue's consumers are the workers, so the run counts the clicks whether or not this box is drawn. Drawing it makes plain who does the counting. The review asks how a message delivered twice is counted once."
     }
   ],
   "work": {

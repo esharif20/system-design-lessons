@@ -44,6 +44,7 @@ const ROWS: Row[] = [
       { what: "the queue: sent to the counters without waiting, a change is lost while they are down", edit: (g) => pushedTo(dropped(g, "pusher"), "counts", true), check: "errors" },
       { what: "the queue: waiting for the counters, staff get an error while they are down", edit: (g) => pushedTo(dropped(g, "pusher"), "counts", false), check: "errors" },
       { what: "the queue: handed straight to the worker, a change is still lost", edit: (g) => pushedTo(g, "pusher", true), check: "errors" },
+      { what: "a worker: the queue cannot write to the counters itself", edit: (g) => joined(g, "pusher"), check: "errors" },
     ],
     spare: [
       { label: "Edge load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
