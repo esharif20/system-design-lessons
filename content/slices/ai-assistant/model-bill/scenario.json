@@ -202,7 +202,9 @@
             "id": "cache",
             "type": "cache",
             "profile": "redis",
-            "params": {},
+            "params": {
+              "hitRate": 0.1
+            },
             "label": "Answer cache"
           },
           {
@@ -450,8 +452,7 @@
     "label": "Parcels are running late: three times as many simple questions",
     "op": "simple",
     "factor": 3,
-    "referenceDiff": 1,
-    "addedHitRate": 0.1
+    "referenceDiff": 1
   },
   "sources": [
     {
@@ -470,5 +471,25 @@
       "label": "Anthropic: API rate limits",
       "url": "https://docs.anthropic.com/en/api/rate-limits"
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "simple": {
+        "why": "Most questions are about the customer's own order, so few repeat",
+        "cache": 0.1
+      },
+      "hard": {
+        "why": "Every hard question is about one customer's account",
+        "cache": 0.02,
+        "again": 0.02
+      }
+    },
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 1
+      }
+    ]
+  }
 }

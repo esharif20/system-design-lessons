@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { ComponentType } from "./components";
 import { DesignGraph } from "./graph";
-import { COUNT_METRICS, DataModel, Domain, domainGaps, PageRef, Probe, Workload } from "./scenario";
+import { COUNT_METRICS, DataModel, Domain, domainGaps, PageRef, Probe, Work, Workload } from "./scenario";
 import { TestCase } from "./sim";
 
 export const PATTERN_IDS = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15"] as const;
@@ -220,6 +220,7 @@ export const Problem = z
     params: z.record(z.string(), ParamSpec).default({}),
     start: DesignGraph.optional(), // fix, add and failure formats begin from this design
     palette: z.array(ComponentType).min(1),
+    work: Work.optional(), // GH-119: hit rates and service times the work sets, as on a scenario
     testCases: z.array(TestCase).default([]), // sim problems: the main one first; invariants are the pass bar
     // Two or more of each, except a spot question with no fix step (its options are the mistakes).
     approaches: z.array(Approach).default([]),

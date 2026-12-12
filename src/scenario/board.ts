@@ -1,10 +1,11 @@
 // Pure helpers between the Excalidraw scene and the design graph. No Excalidraw import, so they run
 // under plain vitest. The scene is the source of truth; the graph is derived from it on every change.
 import { ComponentParams, PROFILES, type ComponentType } from "@/src/contracts/components";
-import type { DesignGraph } from "@/src/contracts/graph";
+import type { DesignGraph, GraphNode } from "@/src/contracts/graph";
 import { boxOf, type Box, type El } from "@/src/whiteboard/outline";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
 import { canvasToModel, entityOf } from "@/src/whiteboard/toModel";
+import { serviceLocked } from "./work";
 import type { DataModelKind, Domain } from "@/src/contracts/scenario";
 import type { SdmEntityData } from "@/src/whiteboard/types";
 import type { CanvasElement } from "@/src/whiteboard/types";
@@ -102,6 +103,10 @@ export const PARAM_FIELDS: Record<ComponentType, ParamField[]> = {
   worker: [F.instances, F.concurrency, F.serviceMs, F.maxQueue],
   rate_limiter: [F.rps, F.fastServiceMs],
 };
+
+// What a person can set on one box. The work decides a cache's hit rate, and a named profile its own
+// service time, so those are shown and not typed (GH-119, work.ts).
+export const editableFields = (n: Pick<GraphNode, "type" | "profile">): ParamField[] => PARAM_FIELDS[n.type].filter((f) => f.key !== "hitRate" && !(f.key === "serviceMs" && serviceLocked(n)));
 
 export const profilesFor = (t: ComponentType): readonly string[] => PROFILES[t];
 export const paramKeysFor = (t: ComponentType) => Object.keys(ComponentParams[t].shape);

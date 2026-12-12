@@ -25,6 +25,7 @@ import { boardToModel, inferredCacheAside, nodeLabels, patchEntity, patchParams,
 import { TYPE_LABEL } from "./componentMeta";
 import { DrillPanel } from "./DrillPanel";
 import { EdgeInspector, NodeInspector } from "./Inspector";
+import { hitsOf, withWork } from "./work";
 import { Palette } from "./Palette";
 import { EntityInspector, StoreKind } from "./ModelInspector";
 import { ModelRun } from "./ModelRun";
@@ -134,7 +135,8 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const needsClient = useRef(compact && initial.length === 0 && !port.starter);
   const boardRef = useRef<HTMLDivElement>(null);
   const onGraph = useCallback(
-    (g: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+    (drawn: DesignGraph, warnings: string[], els: readonly BoardElement[]) => {
+      const g = withWork(drawn, { work: scenario.work, cases: scenario.testCases });
       // A hidden board (build mode's other phone tabs) has no size, and would place it off screen.
       if (needsClient.current && handle.current && boardRef.current?.clientWidth) {
         needsClient.current = false;
@@ -148,7 +150,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
       pending.current = () => save(window.localStorage, scenario.id, { elements: els.filter((e) => !e.isDeleted) });
       timer.current = setTimeout(() => { pending.current?.(); pending.current = null; }, 400);
     },
-    [scenario.id],
+    [scenario.id, scenario.work, scenario.testCases],
   );
   // Leaving the board saves at once rather than leaving a timer to fire after the page has gone.
   useEffect(() => () => {
@@ -232,6 +234,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const node = (id: string | null) => graph.nodes.find((n) => n.id === id);
   const drillNode = node(drill);
   const selNode = selection?.kind === "node" ? node(selection.sdmId) : undefined;
+  const hits = useMemo(() => hitsOf(graph, { work: scenario.work, cases: scenario.testCases }), [graph, scenario.work, scenario.testCases]);
   const selEdge = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
   // The names the person sees on the board, so warnings say "Load balancer", never an id.
   const label = useMemo(() => nodeLabels(elements, (id) => { const n = graph.nodes.find((x) => x.id === id); return n ? TYPE_LABEL[n.type] : id; }), [elements, graph]);
@@ -292,11 +295,11 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
         {entityEl && domain && entityOf(entityEl) ? (
           <EntityInspector entityId={entity!.entityId} domain={domain} card={entityOf(entityEl)!} stores={storesOnBoard(elements, label)} onPatch={(p) => handle.current?.patch(entityEl.id, (e) => patchEntity(e, p))} />
         ) : drillNode ? (
-          <DrillPanel node={drillNode} note={notes[drillNode.id] ?? ""} onNote={(t) => setNote(drillNode.id, t)} onProfile={onNodeProfile(drillNode.id)} onParam={onNodeParam(drillNode.id)} onBack={endDrill} />
+          <DrillPanel node={drillNode} hit={hits.get(drillNode.id)} note={notes[drillNode.id] ?? ""} onNote={(t) => setNote(drillNode.id, t)} onProfile={onNodeProfile(drillNode.id)} onParam={onNodeParam(drillNode.id)} onBack={endDrill} />
         ) : selNode ? (
           <>
             {domain && selNode.type === "database" && selEl && <div className="mb-4"><StoreKind kind={storeKindOf(selEl)} onKind={(k) => handle.current?.patch(selEl.id, (e) => patchStoreKind(e, k))} /></div>}
-            <NodeInspector node={selNode} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
+            <NodeInspector node={selNode} hit={hits.get(selNode.id)} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
           </>
         ) : selEdge && selection ? (
           <EdgeInspector

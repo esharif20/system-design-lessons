@@ -441,8 +441,7 @@
     "label": "New links arrive eight times as fast",
     "op": "create",
     "factor": 8,
-    "referenceDiff": 1,
-    "addedHitRate": 0.1
+    "referenceDiff": 1
   },
   "sources": [
     {
@@ -453,5 +452,21 @@
       "label": "Hello Interview: what is expected at each level",
       "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "redirect": {
+        "why": "A few hot links take most clicks",
+        "cache": 0.9,
+        "cdn": 0.9
+      }
+    },
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 0.5
+      }
+    ]
+  }
 }

@@ -882,5 +882,13 @@
       "keyspace": 20000,
       "skew": 1
     }
+  },
+  "work": {
+    "hits": {
+      "view_product": {
+        "why": "A few products take most views",
+        "cache": 0.9
+      }
+    }
   }
 }

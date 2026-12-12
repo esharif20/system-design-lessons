@@ -113,12 +113,12 @@ describe("settings that describe the work are not a fix", () => {
   it.each(CASES.flatMap((c) => ["", "@2", "@3"].map((v) => ({ ...c, v }))))("$id$v: $what", async ({ id, v, best, fix }) => {
     const s = loadScenario(id + v);
     const g = s.referenceSolutions.find((r) => r.id === best)!.graph;
-    expect(await markFix(g, fix(g), s.testCases, s.shift!, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(g, fix(g), s.testCases, s.shift!, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   }, 60_000);
   it("would pass with the added cache at its default rate, so the stated rate is what stops it", async () => {
     const s = loadScenario(assistant.id);
     const g = s.referenceSolutions.find((r) => r.id === assistant.best)!.graph;
-    expect(await markFix(g, cacheBefore("small")(g), s.testCases, { ...s.shift!, addedHitRate: undefined }, run, name)).toMatchObject({ ok: true });
+    expect(await markFix(g, cacheBefore("small")(g), s.testCases, s.shift!, run, name)).toMatchObject({ ok: true });
   }, 60_000);
 });
 

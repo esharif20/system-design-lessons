@@ -199,6 +199,26 @@ export type Pair = z.infer<typeof Pair>;
 // Public non-book sources, linked and never quoted.
 export const Source = z.object({ label: z.string().min(1), url: z.url() });
 
+// GH-119: what the work decides, so the learner cannot type it. `hits`: for each read op, the share a
+// cache or a CDN answers when it is the first one the read meets, and why in plain words (the page adds
+// "about 90% of reads hit"). A cache or CDN behind another sees only what that one missed: `behindCdn`
+// where a cache behind an edge still earns its own rate, else `again`. No `cdn` means the edge can
+// answer none of it. `service`: how long this work takes on a named profile, where that is not the
+// catalogue's figure. src/scenario/work.ts puts both on the learner's board before any run.
+const HitShare = z.number().min(0).max(1);
+export const OpHits = z.object({
+  why: z.string().min(1), // "A few hot links take most clicks"
+  cache: HitShare,
+  cdn: HitShare.optional(),
+  behindCdn: HitShare.optional(),
+  again: HitShare.default(0.1),
+});
+export const Work = z.object({
+  hits: z.record(z.string(), OpHits).default({}),
+  service: z.array(z.object({ type: ComponentType, profile: z.string(), ms: z.number().positive() })).default([]),
+});
+export type Work = z.infer<typeof Work>;
+
 export const ScenarioPublic = z
   .object({
   id: z.string(),
@@ -246,9 +266,8 @@ export const ScenarioPublic = z
   pairs: z.array(Pair).default([]),
   sources: z.array(Source).default([]),
   // GH-104: a constraint shift for the smallest-fix call: scale one op, and the fewest graph changes a fix needs.
-  // addedHitRate (GH-110): the share a cache or CDN added in the fix answers, whatever its box says. The
-  // work decides that: how often requests repeat, and what the caches already there have taken.
-  shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive(), addedHitRate: z.number().min(0).max(1).optional() }).optional(),
+  shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive() }).optional(),
+  work: Work.optional(), // GH-119: hit rates and service times the work sets
   // GH-106: a disguised twin teaches this slice's lesson under another story; the reveal names it.
   disguise: z.object({ revealsAs: z.string() }).optional(),
   // GH-115: reference boxes the run cannot test, each with the reason in plain words.
