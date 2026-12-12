@@ -367,3 +367,21 @@ lane h: GH-107 (owns app/page.tsx, src/home/**, src/tour/**). Seat: Sonnet; skil
 review: GH-104 GH-105
 Contract file src/contracts/scenario.ts: one optional field per lane, written by the Lead as a scaffold before the lanes start.
 lane g: GH-108 (done, released ddc1175 on 12 Dec 2026) (owned src/tour/**, src/home/**, app/page.tsx, guided additions in src/slices/BuildMode.tsx and app/practice/slices/**). Seat: Opus
+
+## M17 Call it on every problem (issues/M17), owner "roll it out to the other problems" 12 Dec 2026
+lane a: GH-109
+lane b: GH-110
+lane c: GH-111 GH-112
+review: none (no money, security or deletion; Lead checks each lane's shift tests at landing)
+skills a: none
+skills b: none
+skills c: none
+Seats: Opus (lane-builder) for all three; the shift tuning is subtle sim logic (see the GH-104 review).
+Files:
+- lane a: content/slices/{rate-limiter,notifications,consistent-hashing,unique-id-generator}/**, src/practice/calls/shifts.a.test.ts
+- lane b: content/slices/{metrics-monitoring,search-autocomplete,ai-assistant,player-profiles}/**, src/practice/calls/shifts.b.test.ts
+- lane c: content/slices/{ticketing,video-streaming,ride-hailing}/**, src/practice/calls/shifts.c.test.ts, src/review/settle.ts, src/review/settle.test.ts
+- Nobody: src/sim/**, src/contracts/**, src/practice/calls/{fix,CallIt,ledger}.ts* (report blocked instead)
+Contract: ScenarioPublic.shift and rubric bars in src/contracts/scenario.ts (M16). markFix/shiftCases in src/practice/calls/fix.ts:83-107; sweep in src/slices/sweep.ts; loadScenario(id) src/content/index.ts:23 takes "slice.<p>.<s>.<level>@<variant>".
+structure: content edits are JSON only; each lane's tests live in its own shifts.<l>.test.ts.
+prose: UK spelling, plain words, each bar standalone; no book or outside rubric text.
