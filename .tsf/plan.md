@@ -366,4 +366,4 @@ lane t: GH-105 GH-106 (owns src/review/**, content/slices/url-shortener/**/hidde
 lane h: GH-107 (owns app/page.tsx, src/home/**, src/tour/**). Seat: Sonnet; skills h: frontend
 review: GH-104 GH-105
 Contract file src/contracts/scenario.ts: one optional field per lane, written by the Lead as a scaffold before the lanes start.
-lane g: GH-108 (done, landed 3684989; awaiting owner release yes) (owned src/tour/**, src/home/**, app/page.tsx, guided additions in src/slices/BuildMode.tsx and app/practice/slices/**). Seat: Opus
+lane g: GH-108 (done, released ddc1175 on 12 Dec 2026) (owned src/tour/**, src/home/**, app/page.tsx, guided additions in src/slices/BuildMode.tsx and app/practice/slices/**). Seat: Opus
