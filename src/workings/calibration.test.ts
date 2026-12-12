@@ -24,7 +24,7 @@ describe("the comparison", () => {
 
   it("says in words what misses its range and which step was dropped", () => {
     const md = markdown(raw, compare(raw));
-    expect(md).toContain("- Redis, GET (mean): measured 0.001 ms, range 0.005–0.05 ms. The typical value is 10 times the real figure.");
+    expect(md).toContain("- Redis, GET (mean): measured 0.001 ms, range 0.005–0.05 ms. The typical value is 10 times what was measured.");
     expect(md).not.toContain("- Redis, SET");
     expect(md).toMatch(/Left out.*5,000 a second/);
     expect(md).not.toContain("dry run");
