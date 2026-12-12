@@ -355,7 +355,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The cache takes nearly every read, which is right. But each click message is still a write to the links database, and the caller waits for it. Those writes fill the database, so the few redirects that miss the cache queue behind them."
+      "whyMd": "The cache takes nearly every read, which is right. But each click message is still a write to the links database, and nothing else holds it. On one database those writes also slow the redirects that miss the cache. Sharding cures that, but not this: when the database goes down, every click sent in that time is lost, and the counts can never be put right."
     },
     {
       "id": "full-design",
@@ -744,6 +744,11 @@
       "label": "Code counter",
       "type": "cache",
       "why": "It hands each create server a range of numbers, so two links never get the same code. The run does not look at codes, so it cannot see a clash."
+    },
+    {
+      "label": "Click counter",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run counts the clicks whether or not this box is drawn. Drawing it makes plain who does the counting. The review asks how a message delivered twice is counted once."
     }
   ],
   "work": {

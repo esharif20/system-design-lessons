@@ -25,7 +25,7 @@ describe("the URL shortener's full design", () => {
       expect(boxes.find((n) => n.label === r.label)?.type).toBe(r.type);
       expect(r.why.length).toBeGreaterThan(40);
     }
-    expect(tested.map(([l]) => l)).toEqual(["Redirect service", "Hot links", "Links", "Click queue", "Click counter", "Click store"]);
+    expect(tested.map(([l]) => l)).toEqual(["Redirect service", "Hot links", "Links", "Click queue", "Click store"]);
   });
 
   it.each(tested)("fails a check without the %s", (_label, id) => {
@@ -55,6 +55,7 @@ describe("the URL shortener's full design", () => {
   const SEEDS = [1, 2, 3];
   const onSeeds = (cases: TestCase[]) => SEEDS.flatMap((seed) => cases.map((tc) => ({ ...tc, seed })));
   const unbudgeted = (cases: TestCase[]) => cases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+  const outage = (x: { testCases: TestCase[] }) => unbudgeted(x.testCases.filter((t) => t.id === "click-store-down"));
   const size = (v: number) => loadScenario(variantId(sliceId("url-shortener", "redirect-storm", "mid"), v));
   const refOf = (x: typeof s, id: string) => x.referenceSolutions.find((r) => r.id === id)!.graph;
 
@@ -62,20 +63,20 @@ describe("the URL shortener's full design", () => {
     const x = size(v);
     const g = dropped(refOf(x, "full-design"), "queue");
     const direct = { ...g, edges: [...g.edges, { ...full.edges.find((e) => e.id === "e_click")!, to: "counter" }] };
-    for (const tc of onSeeds(unbudgeted(x.testCases.filter((t) => t.id === "click-store-down")))) expect(failed(direct, [tc]), `seed ${tc.seed}`).toContain("errors"); // clicks lost, not late: a short run shrinks the outage, so lag may not show it
+    for (const tc of onSeeds(outage(x))) expect(failed(direct, [tc]), `seed ${tc.seed}`).toContain("errors"); // clicks lost, not late: a short run shrinks the outage, so lag may not show it
   });
-  it.each(SEEDS)("needs a store of its own for the counts, however the links table is scaled (variant %i)", (v) => {
+  it.each(SEEDS)("loses clicks in the click store's outage when the links table holds the counts, however it is scaled (variant %i)", (v) => {
     const x = size(v);
     for (const shards of [1, 2, 4]) for (const replicas of [1, 2, 3]) {
       const g = set(merged(refOf(x, "full-design"), "clicks", "db"), "db", { shards, replicas });
-      expect(failed(g, unbudgeted(x.testCases)), `${shards} shards, ${replicas} replicas`).not.toEqual([]);
+      expect(failed(g, outage(x)), `${shards} shards, ${replicas} replicas`).toContain("errors");
     }
   });
-  it.each(SEEDS)("no weaker reference passes when it is scaled up, with no budget to stop it (variant %i)", (v) => {
+  it.each(SEEDS)("every weaker reference loses clicks in the click store's outage, however it is scaled, with no budget to stop it (variant %i)", (v) => {
     const x = size(v);
     for (const weak of ["every-read", "count-inline"]) for (const shards of [1, 2, 4]) for (const replicas of [1, 2, 3]) for (const instances of [7, 12]) {
       const g = set(set(refOf(x, weak), "db", { shards, replicas }), "app", { instances });
-      expect(failed(g, unbudgeted(x.testCases)), `${weak}: ${shards} shards, ${replicas} replicas, ${instances} servers`).not.toEqual([]);
+      expect(failed(g, outage(x)), `${weak}: ${shards} shards, ${replicas} replicas, ${instances} servers`).toContain("errors");
     }
   }, 120_000);
   it.each(SEEDS)("holds every case on every seed itself (variant %i)", (v) => {
@@ -91,6 +92,18 @@ describe("the URL shortener's full design", () => {
   it("still passes with creates in the redirect service, so the split is marked as reviewed", () => {
     expect(review.has("Create service")).toBe(true);
     expect(failed(merged(full, "writer", "app"), s.testCases)).toEqual([]);
+  });
+  // The run gives a queue its own consumers, and those do the counting whether or not they are drawn.
+  it.each(SEEDS)("still passes with the queue's consumers writing to the click store, so the counter is marked as reviewed (variant %i)", (v) => {
+    const x = size(v);
+    expect(review.has("Click counter")).toBe(true);
+    for (const m of [5000, 50_000]) expect(failed(joined(refOf(x, "full-design"), "counter"), onSeeds(x.testCases), m)).toEqual([]);
+  }, 60_000);
+  it("says what really stops counting in the links database: the outage, not the load", () => {
+    const g = set(refOf(s, "count-inline"), "db", { shards: 2 });
+    expect(failed(g, s.testCases.filter((t) => t.id === "click-storm"), 50_000)).toEqual([]);
+    expect(failed(g, outage(s), 50_000)).toEqual(["errors"]);
+    expect(s.referenceSolutions.find((r) => r.id === "count-inline")!.whyMd).toMatch(/goes down.*lost/);
   });
   it("claims no more for the split than is true: a flood of creates slows clicks through the links table either way", async () => {
     const flood = shiftCases(s.testCases, s.shift!);
