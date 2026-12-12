@@ -1,6 +1,8 @@
 # The engines GH-118 measures, one at a time. No ports are published: the load generator joins the
 # same network, because Docker Desktop's port forwarding on a Mac adds more time than Redis takes.
-# The engine and the generator are pinned to different cores so neither steals time from the other.
+# The engine and the generator are pinned to different cores so neither steals time from the other, and
+# so is whatever an engine needs behind it (a server to pass requests on to, a database).
+# Health checks run inside the container and cost it processor time, so they stop once it is up.
 name: sdm-calibrate
 services:
   redis:
@@ -8,21 +10,98 @@ services:
     command: redis-server --save "" --appendonly no
     cpuset: "0,1"
     mem_limit: 256m
-    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s, retries: 30 }
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], start_period: 60s, start_interval: 1s, interval: 1h }
   postgres:
     image: postgres:17.5-alpine
-    command: postgres -c shared_preload_libraries=pg_stat_statements -c shared_buffers=128MB
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c shared_buffers=128MB -c track_wal_io_timing=on
     environment: { POSTGRES_HOST_AUTH_METHOD: trust } # reachable only from this network
     cpuset: "0,1"
     mem_limit: 512m
     # Over TCP: the image's first-boot server listens on a socket only, and is not the one to measure.
-    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 1s, retries: 60 }
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], start_period: 60s, start_interval: 1s, interval: 1h }
   cassandra:
     image: cassandra:5.0.4
     environment: { MAX_HEAP_SIZE: 1G, HEAP_NEWSIZE: 200M }
     cpuset: "0-3"
     mem_limit: 2g
-    healthcheck: { test: ["CMD", "cqlsh", "-e", "describe cluster"], interval: 5s, timeout: 10s, retries: 60 }
+    healthcheck: { test: ["CMD", "cqlsh", "-e", "describe cluster"], start_period: 300s, start_interval: 5s, timeout: 10s, interval: 1h }
+  mysql:
+    image: mysql:8.4.5
+    command: mysqld --innodb-buffer-pool-size=128M --mysqlx=OFF
+    environment: { MYSQL_ALLOW_EMPTY_PASSWORD: "1", MYSQL_DATABASE: sdm } # reachable only from this network
+    cpuset: "0,1"
+    mem_limit: 1g
+    healthcheck: { test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"], start_period: 120s, start_interval: 2s, interval: 1h }
+  memcached:
+    image: memcached:1.6.38-alpine
+    command: memcached -m 128 # its usual four threads
+    cpuset: "0,1"
+    mem_limit: 256m
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "11211"], start_period: 30s, start_interval: 1s, interval: 1h }
+  kafka:
+    image: apache/kafka:4.0.0
+    environment: { KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m" }
+    cpuset: "0-3"
+    mem_limit: 1g
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "9092"], start_period: 120s, start_interval: 2s, interval: 1h }
+  opensearch:
+    image: opensearchproject/opensearch:3.1.0
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true" # reachable only from this network
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      cluster.routing.allocation.disk.threshold_enabled: "false" # a full laptop disk would make it read-only
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    cpuset: "0-3"
+    mem_limit: 2g
+    healthcheck: { test: ["CMD", "curl", "-sf", "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow"], start_period: 300s, start_interval: 5s, timeout: 10s, interval: 1h }
+  origin:
+    image: nginx:1.28.0-alpine
+    volumes: ["./proxy/origin.conf:/etc/nginx/nginx.conf:ro"]
+    cpuset: "6,7"
+    mem_limit: 128m
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "8080"], start_period: 30s, start_interval: 1s, interval: 1h }
+  nginx:
+    image: nginx:1.28.0-alpine
+    volumes: ["./proxy/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    cpuset: "0,1"
+    mem_limit: 128m
+    depends_on: { origin: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "8080"], start_period: 30s, start_interval: 1s, interval: 1h }
+  kong:
+    image: kong:3.9.1
+    volumes: ["./proxy/kong.yml:/kong.yml:ro"]
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong.yml
+      KONG_NGINX_WORKER_PROCESSES: "2"
+      KONG_PROXY_ACCESS_LOG: "off"
+      KONG_NGINX_HTTP_KEEPALIVE_REQUESTS: "100000000" # the default closes a connection after 1,000
+      KONG_UPSTREAM_KEEPALIVE_MAX_REQUESTS: "0"
+    cpuset: "0,1"
+    mem_limit: 1g
+    depends_on: { origin: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "kong", "health"], start_period: 120s, start_interval: 2s, timeout: 10s, interval: 1h }
+  # The database behind the two app servers: small, and on cores of its own.
+  appdb:
+    extends: { service: postgres }
+    cpuset: "2,3"
+  # CALIBRATE_BUILD is where run.mjs puts the Node packages and the Go program.
+  node:
+    image: node:22.17.0-alpine
+    volumes: ["${CALIBRATE_BUILD:-./apps}/node:/app:ro"]
+    command: node /app/server.mjs
+    cpuset: "0,1"
+    mem_limit: 512m
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "8080"], start_period: 60s, start_interval: 1s, interval: 1h }
+  go:
+    image: alpine:3.22.1
+    volumes: ["${CALIBRATE_BUILD:-./apps}/go:/app:ro"]
+    command: /app/server
+    environment: { GOMAXPROCS: "2" }
+    cpuset: "0,1"
+    mem_limit: 512m
+    healthcheck: { test: ["CMD", "nc", "-z", "127.0.0.1", "8080"], start_period: 60s, start_interval: 1s, interval: 1h }
   load:
     image: node:22.17.0-alpine
     profiles: [load]

@@ -8,7 +8,7 @@ const pool = await Promise.all(Array.from({ length: conns }, () => open[engine](
 
 if (op === "fill") {
   let next = 0;
-  await Promise.all(pool.map(async (c) => { while (next < keys) await c.run(engine === "redis" ? "write" : "fill", next++); }));
+  await Promise.all(pool.map(async (c) => { while (next < keys) await c.run(engine === "redis" || engine === "memcached" ? "write" : "fill", next++); }));
   console.log(JSON.stringify({ filled: keys }));
 } else {
   const pickKey = mulberry32(seed + 1);

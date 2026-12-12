@@ -1,6 +1,6 @@
 // The comparison behind docs/accuracy.*: scripts/calibrate/run.mjs times real engines, and this puts
 // the simulator's numbers beside them.
-import { DesignGraph, TestCase } from "@/src/contracts";
+import { DesignGraph, TestCase, type ComponentType } from "@/src/contracts";
 import { getProfile, type Range } from "@/src/sim/catalogue";
 import { simulate } from "@/src/sim/des";
 import { num, range } from "./facts";
@@ -17,18 +17,38 @@ export type Raw = {
   docker: string;
   images: Record<string, string>;
   engines: {
-    engine: "redis" | "postgres" | "cassandra";
+    engine: keyof typeof ENGINE;
     ops: (Phase & { op: "read" | "write"; insideMs: number })[];
     noop: Phase;
     knee?: { serviceMs: number; conns: number; steps: Phase[] };
   }[];
+  failed?: { engine: string; why: string }[]; // engines that would not run: their rows are missing
 };
 
-const ENGINE = {
-  redis: { type: "cache", name: "Redis", read: "GET", write: "SET", clock: "mean" },
-  postgres: { type: "database", name: "Postgres", read: "read by primary key", write: "single-row insert", clock: "mean" },
-  cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "median" },
+// Where each time comes from. They are not the same thing, so every row names its own.
+const CLOCK = {
+  cpu: "processor time",
+  mean: "the engine's mean",
+  median: "the engine's median",
+  client: "seen by the client",
 } as const;
+type Engine = { type: ComponentType; name: string; read?: string; write?: string; clock: keyof typeof CLOCK; how: string };
+const ENGINE = {
+  redis: { type: "cache", name: "Redis", read: "GET", write: "SET", clock: "cpu", how: "the main thread's processor time, shared over the requests" },
+  memcached: { type: "cache", name: "Memcached", read: "get", write: "set", clock: "cpu", how: "its processor time, shared over the requests" },
+  redis_token_bucket: { type: "rate_limiter", name: "Redis token bucket", write: "one check", clock: "client", how: "a whole round trip, because that is what the catalogue counts" },
+  postgres: { type: "database", name: "Postgres", read: "read by primary key", write: "single-row insert", clock: "mean", how: "`pg_stat_statements`, plus the log's write and flush for an insert. It leaves out reading the request and sending the reply" },
+  mysql: { type: "database", name: "MySQL", read: "read by primary key", write: "single-row insert", clock: "mean", how: "its statement summary, which includes the commit" },
+  cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "median", how: "`coordinator_read_latency` and `coordinator_write_latency`, which keep a median and no mean. They leave out reading the request and sending the reply" },
+  kafka: { type: "queue", name: "Kafka", write: "one message stored", clock: "client", how: "the round trip of a produce request less an empty one. There is one broker, so it never waits for a copy on another, which a real cluster does" },
+  opensearch: { type: "search_index", name: "OpenSearch", read: "one-word search", write: "one document indexed", clock: "mean", how: "its search and indexing statistics. They leave out parsing the request and flushing the log" },
+  nginx: { type: "load_balancer", name: "NGINX", read: "one request passed on", clock: "cpu", how: "its processor time, shared over the requests" },
+  kong: { type: "api_gateway", name: "Kong", read: "one request passed on, with a key check and a rate limit", clock: "cpu", how: "its processor time, shared over the requests" },
+  node: { type: "app_server", name: "Node", read: "one query, JSON out", write: "a read, an update, JSON out", clock: "cpu", how: "its processor time, shared over the requests. The service does nothing but the query, so a real one takes longer" },
+  go: { type: "app_server", name: "Go", read: "one query, JSON out", write: "a read, an update, JSON out", clock: "cpu", how: "the same service and the same clock as Node" },
+} as const satisfies Record<string, Engine>;
+export const MEASURABLE: string[] = Object.entries(ENGINE).map(([id, e]) => `${e.type}/${id}`);
+const opName = (engine: keyof typeof ENGINE, op: "read" | "write") => (ENGINE[engine] as Engine)[op] ?? op;
 
 const profileRange = (engine: keyof typeof ENGINE, op: "read" | "write"): Range => getProfile(ENGINE[engine].type, engine)[op === "read" ? "readMs" : "writeMs"];
 
@@ -61,7 +81,7 @@ export function compare(raw: Raw): Measured {
     const names = ENGINE[e.engine];
     for (const o of e.ops) {
       const r = profileRange(e.engine, o.op);
-      rows.push({ part: "service", component: names.name, metric: `${names[o.op]} (${names.clock})`, unit: "ms", simulated: r.typical, range: { low: r.low, high: r.high }, measured: o.insideMs });
+      rows.push({ part: "service", component: names.name, profile: `${names.type}/${e.engine}`, metric: `${opName(e.engine, o.op)} (${CLOCK[names.clock]})`, unit: "ms", simulated: r.typical, range: { low: r.low, high: r.high }, measured: o.insideMs });
     }
   }
   for (const e of raw.engines) {
@@ -95,19 +115,20 @@ To repeat it: \`node scripts/calibrate/run.mjs --full\`.
 
 - One engine ran at a time, on its own processor cores. The load came from a second container on the same network.
 - The load is open loop. Every request has a time it is due, set in advance, and its latency counts from then, so a slow reply cannot hide the requests queued behind it.
-- A service time here is what the engine itself reports for the operation: processor time per request in Redis, \`pg_stat_statements\` in Postgres, \`coordinator_read_latency\` and \`coordinator_write_latency\` in Cassandra, which gives a median rather than a mean. The Postgres and Cassandra clocks leave out reading the request and sending the reply, which the catalogue counts, so for those two a figure a little below the range is not proof that the range is wrong.
+- One operation's time comes from the clock nearest to what the catalogue counts. Where a clock leaves part of the work out, a figure a little below the range is not proof that the range is wrong:
+${raw.engines.map((e) => `  - ${ENGINE[e.engine].name}: ${ENGINE[e.engine].how}.`).join("\n")}
 - This is a laptop, in a virtual machine. Disk flushes in particular are not those of a cloud server.
 
 ## Service time at a light load
 
-${table(["Operation", "Catalogue (low–high)", "Reported by the engine", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
+${table(["Operation", "Catalogue (low–high)", "Measured", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
 
 Seen from the client, network included. The empty round trip is the cheapest request the engine accepts, so it shows how much of each figure is not the operation.
 
-${table(["Operation", "p50", "p99", "Empty round trip, p50"], raw.engines.flatMap((e) => e.ops.map((o) => [`${ENGINE[e.engine].name}, ${ENGINE[e.engine][o.op]}`, `${num(o.latency.p50)} ms`, `${num(o.latency.p99)} ms`, `${num(e.noop.latency.p50)} ms`])))}
+${table(["Operation", "p50", "p99", "Empty round trip, p50"], raw.engines.flatMap((e) => e.ops.map((o) => [`${ENGINE[e.engine].name}, ${opName(e.engine, o.op)}`, `${num(o.latency.p50)} ms`, `${num(o.latency.p99)} ms`, `${num(e.noop.latency.p50)} ms`])))}
 
 ${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n${misses.map((r) => `- ${r.component}, ${r.metric}: measured ${num(r.measured)} ms, range ${range(r.range!)} ms. The typical value is ${times(r.simulated, r.measured)}.`).join("\n")}` : "Every service time fell inside the catalogue's range."}
-${knee ? `
+${raw.failed?.length ? `\nNot measured, because it would not run: ${raw.failed.map((f) => `${f.engine} (${f.why})`).join("; ")}.\n` : ""}${knee ? `
 ## One box under a rising load
 
 Postgres point reads over ${knee.conns} connections. The simulator was given the time a read held its connection at a light load, ${num(knee.serviceMs)} ms, and ${knee.conns} workers, so this tests the queueing and not the catalogue.

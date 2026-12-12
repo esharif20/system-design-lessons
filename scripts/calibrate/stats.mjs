@@ -83,3 +83,9 @@ export async function openLoop({ due, warmMs, conns, send, now = () => performan
   });
   return { latency: summary(latency), held: summary(held), late: summary(late), sent: next, errors, firstError, unfinished: due.length - done };
 }
+
+// Why a full run should not start now, or null. Dry runs do not ask: their numbers mean nothing anyway.
+export function whyNotNow(containers, load) {
+  if (containers.length) return `other containers are running (${containers.join(", ")})`;
+  return load > 3 ? `the load average is ${load.toFixed(1)}, and an idle machine is under 3` : null;
+}

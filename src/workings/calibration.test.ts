@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { arrivals, openLoop, summary } from "../../scripts/calibrate/stats.mjs";
+import { arrivals, openLoop, summary, whyNotNow } from "../../scripts/calibrate/stats.mjs";
 import { takeCql, takePg, takeResp } from "../../scripts/calibrate/clients.mjs";
+import { crc32c, recordBatch, takeHttp, takeMem, takeMyResult, takeProduced } from "../../scripts/calibrate/protocols.mjs";
+import { allProfiles } from "@/src/sim/catalogue";
 import { mmcResponseQuantile } from "@/src/sim/queueing";
-import { compare, markdown, predict, usable, type Phase, type Raw } from "./calibration";
-import { Measured } from "./measured";
+import { compare, markdown, MEASURABLE, predict, usable, type Phase, type Raw } from "./calibration";
+import { isMeasured, Measured, PUBLISHED_ONLY } from "./measured";
 
 const s = (v: number) => ({ n: 100, mean: v, p50: v, p99: v * 3, cv: 1 });
 const phase = (rate: number, ms: number, over: Partial<Phase> = {}): Phase => ({ rate, seconds: 20, warmS: 5, conns: 4, latency: s(ms), held: s(ms), late: s(0.001), unfinished: 0, ...over });
@@ -18,16 +20,31 @@ const raw: Raw = {
 describe("the comparison", () => {
   it("fits the page's schema, and puts the catalogue and the simulator beside what was measured", () => {
     const m = Measured.parse(compare(raw));
-    expect(m.rows[0]).toEqual({ part: "service", component: "Redis", metric: "GET (mean)", unit: "ms", simulated: 0.01, range: { low: 0.005, high: 0.05 }, measured: 0.001 });
+    expect(m.rows[0]).toEqual({ part: "service", component: "Redis", profile: "cache/redis", metric: "GET (processor time)", unit: "ms", simulated: 0.01, range: { low: 0.005, high: 0.05 }, measured: 0.001 });
     expect(m.rows.filter((r) => r.part === "queueing")).toHaveLength(4); // the unfinished step is left out
   });
 
   it("says in words what misses its range and which step was dropped", () => {
     const md = markdown(raw, compare(raw));
-    expect(md).toContain("- Redis, GET (mean): measured 0.001 ms, range 0.005–0.05 ms. The typical value is 10 times what was measured.");
+    expect(md).toContain("- Redis, GET (processor time): measured 0.001 ms, range 0.005–0.05 ms. The typical value is 10 times what was measured.");
     expect(md).not.toContain("- Redis, SET");
     expect(md).toMatch(/Left out.*5,000 a second/);
     expect(md).not.toContain("dry run");
+  });
+
+  it("puts every product in the catalogue on one side: measured here, or published figures only", () => {
+    const real = allProfiles().filter((p) => p.type !== "client" && p.type !== "worker" && p.id !== "generic").map((p) => `${p.type}/${p.id}`);
+    expect([...MEASURABLE, ...Object.keys(PUBLISHED_ONLY)].sort()).toEqual(real.sort());
+    const m = compare(raw);
+    expect(isMeasured(m, { type: "cache", id: "redis" })).toBe(true);
+    expect(isMeasured(m, { type: "object_store", id: "s3" })).toBe(false);
+    const go = compare({ ...raw, engines: [{ engine: "go", ops: [{ op: "read", insideMs: 0.1, ...phase(200, 0.3) }], noop: phase(200, 0.1) }] });
+    expect(isMeasured(go, { type: "worker", id: "go" })).toBe(true);
+    expect(isMeasured(null, { type: "cache", id: "redis" })).toBe(false);
+  });
+
+  it("names an engine that would not run", () => {
+    expect(markdown({ ...raw, failed: [{ engine: "kong", why: "no disk" }] }, compare(raw))).toContain("Not measured, because it would not run: kong (no disk).");
   });
 
   it("predicts one box as queueing theory does, and a growing line past saturation", () => {
@@ -64,6 +81,44 @@ describe("the load generator", () => {
     let n = 0;
     const r = await openLoop({ due: Float64Array.from([0, 1, 2, 3]), warmMs: 2, conns: [{}], send: () => (n++ === 2 ? Promise.reject(new Error("no")) : Promise.resolve()) });
     expect(r).toMatchObject({ errors: 1, firstError: "no", latency: { n: 1 } });
+  });
+
+  it("will not start a full run on a busy machine", () => {
+    expect(whyNotNow([], 1.2)).toBeNull();
+    expect(whyNotNow([], 27.6)).toMatch(/load average is 27.6/);
+    expect(whyNotNow(["shop-db"], 1)).toMatch(/shop-db/);
+  });
+
+  it("reads MySQL, Memcached, Kafka and HTTP replies whole or not at all", () => {
+    const my = (...p: number[]) => Buffer.from([p.length, 0, 0, 1, ...p]);
+    const eof = my(0xfe, 0, 0, 2, 0);
+    const rows = Buffer.concat([my(1), my(3, 1), eof, my(0, 0, 1, 65), eof]);
+    expect(takeMyResult(my(0, 1, 0, 2, 0, 0, 0))).toBe(11);
+    expect(takeMyResult(rows)).toBe(rows.length);
+    expect(takeMyResult(rows.subarray(0, rows.length - 9))).toBe(0);
+    expect(() => takeMyResult(Buffer.concat([Buffer.from([11, 0, 0, 1, 0xff, 1, 4]), Buffer.from("#42000no")]))).toThrow("no");
+
+    expect(takeMem(Buffer.from("STORED\r\n"))).toBe(8);
+    expect(takeMem(Buffer.from("VALUE k 0 2\r\nab\r\n"))).toBe(0);
+    expect(takeMem(Buffer.from("VALUE k 0 2\r\nab\r\nEND\r\n"))).toBe(22);
+    expect(() => takeMem(Buffer.from("ERROR\r\n"))).toThrow("ERROR");
+
+    // CRC-32C's published check value, then a batch whose checksum covers everything after it.
+    expect(crc32c(Buffer.from("123456789"))).toBe(0xe3069283);
+    const batch = recordBatch(Buffer.from("hi"), 1);
+    expect(batch.readInt32BE(8)).toBe(batch.length - 12);
+    expect(batch.readUInt32BE(17)).toBe(crc32c(batch.subarray(21)));
+    const produced = (code: number) => { const b = Buffer.alloc(49); b.writeInt32BE(45, 0); b.writeInt32BE(1, 8); b.writeInt16BE(1, 12); b[14] = 97; b.writeInt16BE(code, 23); return b; };
+    expect(takeProduced(produced(0))).toBe(49);
+    expect(() => takeProduced(produced(3))).toThrow("Kafka error 3");
+
+    const ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+    expect(takeHttp(Buffer.from(ok))).toBe(ok.length);
+    expect(takeHttp(Buffer.from(ok.slice(0, -1)))).toBe(0);
+    const chunked = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n";
+    expect(takeHttp(Buffer.from(chunked))).toBe(chunked.length);
+    expect(takeHttp(Buffer.from(chunked.slice(0, -4)))).toBe(0);
+    expect(() => takeHttp(Buffer.from("HTTP/1.1 500 No\r\nContent-Length: 0\r\n\r\n"))).toThrow("HTTP 500");
   });
 
   it("knows when each protocol's reply is whole", () => {
