@@ -68,11 +68,11 @@ describe("a queue through an outage behind it", () => {
     expect(r.queueLagMs!.p99Ms).toBeLessThan(1000);
   });
 
-  it("shrinks its waits with a shortened run, as the outage does", () => {
+  it("shrinks its waits with a shortened run, as the outage does, and still reports the whole wait", () => {
     const r = simulate(graph, tc([down("store")]), { maxRequests: 480 }); // a tenth of the run
     expect(r.scaledDurationS).toBeCloseTo(6, 1);
-    expect(r.queueLagMs!.p99Ms).toBeGreaterThan(800);
-    expect(r.queueLagMs!.p99Ms).toBeLessThan(1700);
+    expect(r.queueLagMs!.p99Ms).toBeGreaterThan(8_000);
+    expect(r.queueLagMs!.p99Ms).toBeLessThan(16_000);
   });
 
   it("takes a long backlog through an outage that fails every call at once", () => {
