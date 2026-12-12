@@ -388,17 +388,17 @@ structure: content edits are JSON only; each lane's tests live in its own shifts
 prose: UK spelling, plain words, each bar standalone; no book or outside rubric text.
 
 ## M18 interview-level designs and show the workings (issues/M18), owner yes to all three 12 Dec 2026
-lane w: GH-114 (done) GH-118 harness (done, full run waits for idle builders) GH-116 f2 share: rate-limiter, notifications, unique-id-generator, metrics-monitoring
-lane b: GH-115 (done, 15df7ae) GH-117 part 1 then GH-116: player-profiles, video-streaming, consistent-hashing
+lane w: GH-114 (done) GH-118 harness (done, full run waits for idle builders); NOW src/sim async-loss for the GH-115 repair; GH-116 f2 share (held until the template is repaired): rate-limiter, notifications, unique-id-generator, metrics-monitoring
+lane b: GH-115 (landed 15df7ae; repair round 1 from .tsf/review/GH-115.md) GH-117 part 1 (paused) then GH-116: player-profiles, video-streaming, consistent-hashing
 lane c: GH-119 (done, landed 69ec57c) GH-117 part 2: board at 1100 px and 390 px (worktree .tsf/lanes/c)
-lane c after board fixes: GH-116 f3 share: search-autocomplete, ai-assistant, ticketing, ride-hailing
+lane c after board fixes: GH-120 readable reference, then GH-116 f3 share: search-autocomplete, ai-assistant, ticketing, ride-hailing
 review: GH-114 GH-115
 skills w: frontend
 skills f: none
 skills t: frontend
 Seats: Opus for w and f; Sonnet for t.
 Files:
-- lane w: src/sim/des/** (trace option only), the details panel and run view in src/scenario/BoardScreen.tsx and src/practice/workspace/ResultsDrawer.tsx, new src/workings/**, app/accuracy/**, later scripts/calibrate/** and docs/accuracy.*
+- lane w: src/sim/** for the async-loss rule (hidden gate), src/sim/des/** (trace), the details panel and run view in src/scenario/BoardScreen.tsx and src/practice/workspace/ResultsDrawer.tsx, new src/workings/**, app/accuracy/**, later scripts/calibrate/** and docs/accuracy.*
 - lane f: content/slices/url-shortener/**, the URL entries in src/scenario/variants/classics.ts, src/practice/cards/art/drawings*.tsx for its problems, src/practice/calls/fix.test.ts
 - lane b (M18) also: src/practice/calls/{fix,CallIt}.test.ts* pilot expectations; for GH-117 src/tour/**, src/home/**, guided parts of src/slices/BuildMode.tsx, Whiteboard fitting
 - lane c (M18, GH-117 part 2): board layout in src/scenario/BoardScreen.tsx and Whiteboard fitting, badge placement; lane b keeps src/tour/**
