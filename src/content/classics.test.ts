@@ -23,7 +23,7 @@ const trimmed = (g: DesignGraph, apps: number[]) => apps.map((instances) => tune
 const CLASSICS = [
   { product: "url-shortener", slice: "redirect-storm", lesson: "redirect_p99", reference: "full-design", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
   // GH-106: the disguised twin must carry the same proof, under the same seeds and sizes.
-  { product: "player-profiles", slice: "launch-night", lesson: "lookup_p99", reference: "hot-first", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
+  { product: "player-profiles", slice: "launch-night", lesson: "lookup_p99", reference: "full-design", tempting: "every-read", fixes: (g: DesignGraph) => trimmed(g, [4, 5, 6, 7]).flatMap((x) => [2, 3, 4].map((replicas) => tune(x, "db", { replicas }))) },
   { product: "rate-limiter", slice: "runaway-client", lesson: "normal_p99", reference: "full-design", tempting: "no-limit", fixes: (g: DesignGraph) => trimmed(g, [4, 6, 8, 10, 14, 22]).flatMap((x) => [x, tune(x, "db", { replicas: 4 })]) },
   { product: "notifications", slice: "sale-email", lesson: "send_p99", reference: "queued", tempting: "inline", fixes: (g: DesignGraph) => trimmed(g, [2, 3, 4, 5]).flatMap((x) => [2, 3, 4, 5].map((shards) => tune(x, "db", { shards }))) },
 ] as const;
@@ -40,10 +40,11 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
       expect(failed(graph(tempting), tc, budget), `tempting, ${budget}`).toContain(lesson);
     }
     // The short runs are where a fix would slip through; the server's agrees on the authored seed.
+    // Every case counts: replicas can take the lookups, and still lose the logins in an outage (GH-116).
     for (const g of fixes(graph(tempting))) {
-      for (const budget of [4000, 5000]) expect(failed(g, tc, budget), `${JSON.stringify(g.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
+      for (const budget of [4000, 5000]) expect(s.testCases.flatMap((c) => failed(g, c, budget)), `${JSON.stringify(g.nodes.map((n) => n.params))}, ${budget}`).not.toEqual([]);
     }
-    expect(failed(graph(s.referenceSolutions.find((r) => r.rank === 2)!.id), tc, 50_000)).not.toEqual([]);
+    expect(s.testCases.flatMap((c) => failed(graph(s.referenceSolutions.find((r) => r.rank === 2)!.id), c, 50_000))).not.toEqual([]);
   }, 120_000);
 
   it("keeps each size's numbers in step in what the learner reads", () => {

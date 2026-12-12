@@ -2,10 +2,13 @@
 // the player saves; everything else follows from them in code (figures ours, for practice):
 //   saves a second      = viewers / interval              20 million / 10 s = 2 million
 //   resumes a second    = viewers / 2,400 s                one start per viewer about every 40 minutes
+//   pieces played       = viewers / 10 s                  each piece is ten seconds of video
+//   pieces uploaded     = the same at every size          studios do not follow the viewers
 //   the cell that runs  = 1/200 of the service             100,000 viewers, 10,000 saves a second
 //   save on pause only  = viewers / 1,200 s                a pause or stop about every 20 minutes,
 //                                                          so B's write rate is interval / 1,200 of A's
 // Losing up to one interval of position is the tolerance, so the loss fact moves with the interval.
+import type { DesignGraph } from "@/src/contracts";
 import type { VariantSpec } from "./core";
 import { round2, scaleBand, swap, words } from "./core";
 
@@ -15,6 +18,13 @@ const PAUSE_S = 1200;
 
 export const cellSaves = (viewers: number, interval: number) => Math.round(viewers / CELL / interval / 100) * 100;
 const cellResumes = (viewers: number) => viewers / CELL / START_S;
+const PIECE_S = 10;
+const cellPieces = (viewers: number) => Math.round(viewers / CELL / PIECE_S);
+// One position server takes about 2,500 saves a second with room to spare.
+const servers = (saves: number) => Math.ceil(saves / 2500);
+// The staff budget follows the size, with room for twice the position servers (the shift's fix).
+const budget = (viewers: number, saves: number) => Math.ceil((3400 + viewers / 16_000 + saves * 0.115) / 500) * 500;
+const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 
 export const playPosition: VariantSpec = {
   knobs: [
@@ -23,17 +33,24 @@ export const playPosition: VariantSpec = {
   ],
   pub(s, k, d) {
     const saves = cellSaves(k.viewers, k.interval);
-    const resumeShare = Number((cellResumes(k.viewers) / (saves + cellResumes(k.viewers))).toFixed(4));
+    const rates = (tc: (typeof s.testCases)[number]): Record<string, number> => {
+      const same = (op: string) => tc.load.operations.find((o) => o.name === op)!.share * tc.load.rps;
+      return { save_position: saves, resume: cellResumes(k.viewers), play: cellPieces(k.viewers), upload: same("upload"), transcode: same("transcode") };
+    };
+    const at = (tc: (typeof s.testCases)[number]) => {
+      const r = rates(tc);
+      const rps = Object.values(r).reduce((a, b) => a + b, 0);
+      return { ...tc.load, rps, operations: tc.load.operations.map((o) => ({ ...o, share: r[o.name] / rps })) };
+    };
     const was = words(cellSaves(d.viewers, d.interval));
+    const usd = budget(k.viewers, saves);
+    if (s.levels?.staff.costCapUsd) s.levels.staff.costCapUsd = usd;
     s.briefMd = swap(s.briefMd, `about ${words(d.viewers)} people`, `about ${words(k.viewers)} people`);
     s.testCases = s.testCases.map((tc) => ({
       ...tc,
+      invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd } : i)),
       label: tc.label.includes(`${was} saves`) ? swap(tc.label, `${was} saves`, `${words(saves)} saves`) : tc.label,
-      load: {
-        ...tc.load,
-        rps: saves,
-        operations: tc.load.operations.map((o) => ({ ...o, share: o.name === "resume" ? resumeShare : 1 - resumeShare })),
-      },
+      load: tc.id === "upload-rush" ? tc.load : at(tc), // a studio at night, whoever is watching
       // The 21:00 ramp scales with the case: saves with the save rate, starts with the viewers.
       ...(tc.schedule && { schedule: tc.schedule.map((g) => {
         const f = g.op === "resume" ? k.viewers / d.viewers : saves / cellSaves(d.viewers, d.interval);
@@ -50,8 +67,10 @@ export const playPosition: VariantSpec = {
       },
       patch: p.patch.map((x) => (x.op === "load" ? { ...x, factor: Number((k.interval / PAUSE_S).toFixed(4)) } : x)),
     }));
+    const size = (n: DesignGraph["nodes"][number]) => (n.id === "app" ? { ...n, params: { ...n.params, instances: servers(saves) } } : n.id === "worker" ? { ...n, params: { ...n.params, instances: Math.max(2, servers(saves)) } } : n);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({
       ...r,
+      graph: { ...r.graph, nodes: r.graph.nodes.map(size) },
       whyMd: [[`${was} saves`, `${words(saves)} saves`], [`${d.interval} seconds of position`, `${k.interval} seconds of position`]].reduce((t, [a, b]) => (t.includes(a) ? swap(t, a, b) : t), r.whyMd),
     }));
     return s;
@@ -63,6 +82,7 @@ export const playPosition: VariantSpec = {
       f.answer = swap(f.answer, from, to);
       if (f.assume) f.assume = swap(f.assume, from, to);
     };
+    edit("f_cost", money(budget(d.viewers, cellSaves(d.viewers, d.interval))), money(budget(k.viewers, cellSaves(k.viewers, k.interval))));
     edit("f_viewers", words(d.viewers), words(k.viewers));
     edit("f_interval", `every ${d.interval} seconds`, `every ${k.interval} seconds`);
     edit("f_loss", `last ${d.interval} seconds`, `last ${k.interval} seconds`);

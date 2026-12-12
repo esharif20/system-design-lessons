@@ -12,8 +12,8 @@
   },
   "title": "Launch night",
   "timeLimitMin": 35,
-  "briefMd": "A new game opens to millions of players at once, and each one's profile is fetched as they log in, far faster than anything we have served before. Design how we register players and look their profiles up, so that lookups stay fast.",
-  "contextMd": "- The operations: **lookup** a player's profile by their id, and **register** a new player.\n- Accounts and the analytics pipeline already exist.",
+  "briefMd": "A new game opens to millions of players at once. Each login fetches the player's own profile and their friends', with a picture for each, far faster than anything we have served before. Design how players register and edit a profile, how profiles and pictures are fetched, and how logins are counted, so that lookups stay fast.",
+  "contextMd": "- The operations: **lookup** a profile by player id, fetch a profile **picture**, **register** a new player, **update** a profile, and **login_event**, which tells us a player logged in, for their streak.\n- The profile service makes the login events itself. The run has every operation start at the game, so it sends them in through the front door.\n- Pictures are files and are already uploaded. Accounts and the analytics pipeline already exist.",
   "palette": [
     "client",
     "cdn",
@@ -22,6 +22,7 @@
     "app_server",
     "cache",
     "database",
+    "object_store",
     "queue",
     "worker"
   ],
@@ -49,7 +50,7 @@
         "operations": [
           {
             "name": "lookup",
-            "share": 0.99,
+            "share": 0.75,
             "kind": "read",
             "servedBy": [
               "cache",
@@ -57,8 +58,27 @@
             ]
           },
           {
+            "name": "picture",
+            "share": 0.15,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
             "name": "register",
             "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "update",
+            "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "login_event",
+            "share": 0.08,
             "kind": "write"
           }
         ]
@@ -72,9 +92,135 @@
           "ms": 20
         },
         {
+          "id": "picture_p99",
+          "kind": "p99_below",
+          "op": "picture",
+          "ms": 350
+        },
+        {
+          "id": "register_p99",
+          "kind": "p99_below",
+          "op": "register",
+          "ms": 50
+        },
+        {
+          "id": "update_p99",
+          "kind": "p99_below",
+          "op": "update",
+          "ms": 50
+        },
+        {
+          "id": "login_p99",
+          "kind": "p99_below",
+          "op": "login_event",
+          "ms": 15
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "login_lag",
+          "kind": "queue_lag_below",
+          "ms": 2000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "streak-store-down",
+      "label": "The store that holds the streaks goes down for 20 seconds, at 40,000 requests a second",
+      "load": {
+        "rps": 40000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "lookup",
+            "share": 0.75,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "picture",
+            "share": 0.15,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "register",
+            "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "update",
+            "share": 0.01,
+            "kind": "write"
+          },
+          {
+            "name": "login_event",
+            "share": 0.08,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "login_event",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "lookup_p99",
+          "kind": "p99_below",
+          "op": "lookup",
+          "ms": 20
+        },
+        {
+          "id": "picture_p99",
+          "kind": "p99_below",
+          "op": "picture",
+          "ms": 350
+        },
+        {
+          "id": "register_p99",
+          "kind": "p99_below",
+          "op": "register",
+          "ms": 50
+        },
+        {
+          "id": "update_p99",
+          "kind": "p99_below",
+          "op": "update",
+          "ms": 50
+        },
+        {
+          "id": "login_p99",
+          "kind": "p99_below",
+          "op": "login_event",
+          "ms": 15
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "login_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -93,6 +239,20 @@
             "type": "client",
             "profile": "browser",
             "params": {}
+          },
+          {
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Picture edge"
+          },
+          {
+            "id": "pictures",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Picture store"
           },
           {
             "id": "lb",
@@ -123,13 +283,43 @@
         ],
         "edges": [
           {
+            "id": "e_picture",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
+          {
+            "id": "e_picture_miss",
+            "from": "edge",
+            "to": "pictures",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "lookup",
+              "register",
+              "update",
+              "login_event"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -152,12 +342,12 @@
         ]
       },
       "ours": true,
-      "whyMd": "Simple and correct, until launch night. One primary cannot answer every login, so lookups queue behind each other and time out."
+      "whyMd": "Simple and correct, until launch night. One primary cannot answer every lookup and count every login as well, so lookups queue behind each other and time out. Read replicas would take the lookups, but every login still waits on the one database that writes."
     },
     {
-      "id": "replicas",
+      "id": "count-inline",
       "rank": 2,
-      "title": "Add read replicas",
+      "title": "Keep the hot profiles close, count logins in the same database",
       "graph": {
         "version": 1,
         "nodes": [
@@ -168,79 +358,18 @@
             "params": {}
           },
           {
-            "id": "lb",
-            "type": "load_balancer",
-            "profile": "nginx",
-            "params": {
-              "instances": 2
-            },
-            "label": "Load balancer"
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Picture edge"
           },
           {
-            "id": "app",
-            "type": "app_server",
-            "profile": "go",
-            "params": {
-              "instances": 6,
-              "serviceMs": 0.5
-            },
-            "label": "Profile service"
-          },
-          {
-            "id": "db",
-            "type": "database",
-            "profile": "postgres",
-            "params": {
-              "replicas": 2
-            },
-            "label": "Profiles"
-          }
-        ],
-        "edges": [
-          {
-            "id": "e_client_lb",
-            "from": "client",
-            "to": "lb",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false
-          },
-          {
-            "id": "e_lb_app",
-            "from": "lb",
-            "to": "app",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false
-          },
-          {
-            "id": "e_app_db",
-            "from": "app",
-            "to": "db",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false
-          }
-        ]
-      },
-      "ours": true,
-      "whyMd": "Replicas are the usual fix for a read-heavy store. Here you need so many to keep the queue short that they cost more than the budget, to serve the same few profiles again and again."
-    },
-    {
-      "id": "hot-first",
-      "rank": 3,
-      "title": "Keep the hot profiles close",
-      "graph": {
-        "version": 1,
-        "nodes": [
-          {
-            "id": "client",
-            "type": "client",
-            "profile": "browser",
-            "params": {}
+            "id": "pictures",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Picture store"
           },
           {
             "id": "lb",
@@ -273,10 +402,34 @@
             "type": "database",
             "profile": "postgres",
             "params": {},
-            "label": "Profiles"
+            "label": "Profiles and streaks"
           }
         ],
         "edges": [
+          {
+            "id": "e_picture",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
+          {
+            "id": "e_picture_miss",
+            "from": "edge",
+            "to": "pictures",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
           {
             "id": "e_client_lb",
             "from": "client",
@@ -284,7 +437,13 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "lookup",
+              "register",
+              "update",
+              "login_event"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -321,8 +480,228 @@
             "missOf": "e_lookup"
           },
           {
-            "id": "e_create",
+            "id": "e_write",
             "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "register",
+              "update",
+              "login_event"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The cache takes nearly every lookup, which is right. But each login is still a write to the profiles database, and the login waits for it. When that database has a bad twenty seconds, the logins in them are lost and streaks are broken."
+    },
+    {
+      "id": "full-design",
+      "rank": 3,
+      "title": "Keep the hot profiles close, and count logins behind a queue",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Picture edge"
+          },
+          {
+            "id": "pictures",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Picture store"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 6,
+              "serviceMs": 0.5
+            },
+            "label": "Profile service"
+          },
+          {
+            "id": "cache",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Hot profiles"
+          },
+          {
+            "id": "signup",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 0.5
+            },
+            "label": "Registration service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Profiles"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 4,
+              "consumers": 64
+            },
+            "label": "Login queue"
+          },
+          {
+            "id": "streaks",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 3
+            },
+            "label": "Streak counter"
+          },
+          {
+            "id": "logins",
+            "type": "database",
+            "profile": "cassandra",
+            "params": {},
+            "label": "Streak store"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_picture",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
+          {
+            "id": "e_picture_miss",
+            "from": "edge",
+            "to": "pictures",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "picture"
+            ]
+          },
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "lookup",
+              "register",
+              "update",
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "lookup",
+              "update",
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_lookup",
+            "from": "app",
+            "to": "cache",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "lookup"
+            ]
+          },
+          {
+            "id": "e_miss",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "lookup"
+            ],
+            "missOf": "e_lookup"
+          },
+          {
+            "id": "e_update",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "update"
+            ]
+          },
+          {
+            "id": "e_lb_signup",
+            "from": "lb",
+            "to": "signup",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "register"
+            ]
+          },
+          {
+            "id": "e_register",
+            "from": "signup",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
@@ -331,11 +710,47 @@
             "ops": [
               "register"
             ]
+          },
+          {
+            "id": "e_login",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_take",
+            "from": "queue",
+            "to": "streaks",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "login_event"
+            ]
+          },
+          {
+            "id": "e_streak",
+            "from": "streaks",
+            "to": "logins",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "login_event"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "A profile changes rarely, and a few profiles take most lookups, so a fast in-memory store answers nearly every lookup. The database sees registrations and the occasional miss."
+      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door."
     }
   ],
   "probes": [
@@ -351,20 +766,21 @@
           "kind": "down"
         }
       ],
-      "lessonMd": "With that tier gone every request lands on the database at once. Say how you would bring it back, and what you would refuse so the database survives meanwhile."
+      "lessonMd": "With that tier gone every lookup lands on the database at once. Say how you would bring it back, and what you would refuse so the database survives meanwhile."
     }
   ],
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Three in four look up a profile. The rest fetch pictures, report logins, register players and save edits. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: look up a profile, and register a player.",
+      "scopeMd": "Three use cases, given: register and edit a profile, look profiles up with their pictures, and count logins.",
       "useCases": [
-        "Look up a profile",
-        "Register a player"
+        "Register with a display name nobody else has, and edit your profile",
+        "Look up a profile and its picture",
+        "Count each login towards a streak"
       ],
       "rungs": [
         "L0",
@@ -373,16 +789,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say what each box does for a lookup and for a registration.",
-      "costCapUsd": 1300
+      "passMd": "The run passes inside the budget, and you can say what each box does for a lookup, a registration and a login.",
+      "costCapUsd": 3250
     },
     "senior": {
-      "scopeMd": "Choose three use cases from lookup, registration, display names and login counts, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: names nobody shares, lookups that stay fast and fresh, or streaks you can trust.",
       "useCases": [
-        "Look up a profile",
-        "Register a player",
-        "Choose a display name",
-        "Count the logins"
+        "Register with a display name nobody else has, and edit your profile",
+        "Look up a profile and its picture",
+        "Count each login towards a streak"
       ],
       "rungs": [
         "L0",
@@ -393,15 +808,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
-      "costCapUsd": 1300
+      "costCapUsd": 3250
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
-        "Look up a profile",
-        "Register a player",
-        "Choose a display name",
-        "Count the logins"
+        "Register with a display name nobody else has, and edit your profile",
+        "Look up a profile and its picture",
+        "Count each login towards a streak"
       ],
       "rungs": [
         "L2",
@@ -411,15 +825,30 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 1300
+      "costCapUsd": 3250
     }
   },
-  "pairs": [],
+  "pairs": [
+    {
+      "id": "clear-or-write",
+      "a": {
+        "title": "An edit clears the fast copy",
+        "md": "The service saves the edit, then deletes the copy kept in memory. The next lookup reads the database and fills it again."
+      },
+      "b": {
+        "title": "An edit writes both copies",
+        "md": "The service saves the edit and writes the new profile into memory in the same request. No lookup has to wait, but two edits at once can land in a different order in each place."
+      },
+      "flipFact": "f_same",
+      "flipMd": "Edits are rare and may take a moment to show, so one extra database read after each is nothing, and A cannot leave the two copies disagreeing for long. B earns its place when the same record is edited and read all the time.",
+      "patch": []
+    }
+  ],
   "shift": {
-    "id": "registers-x8",
-    "label": "The game goes free: eight times as many new players register",
-    "op": "register",
-    "factor": 8,
+    "id": "logins-x2",
+    "label": "The servers restart and players come back at once: logins double",
+    "op": "login_event",
+    "factor": 2,
     "referenceDiff": 1
   },
   "sources": [
@@ -441,6 +870,11 @@
         "why": "A few well-known players take most lookups",
         "cache": 0.9,
         "cdn": 0.9
+      },
+      "picture": {
+        "why": "Players see the same faces, but pictures are large, so only an edge has room for most of them",
+        "cache": 0.3,
+        "cdn": 0.95
       }
     },
     "service": [
@@ -448,7 +882,29 @@
         "type": "app_server",
         "profile": "go",
         "ms": 0.5
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 3
       }
     ]
-  }
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the profile servers as one pool, so every check still passes with no balancer in front. The review asks how logins are shared out and what happens when a server dies."
+    },
+    {
+      "label": "Registration service",
+      "type": "app_server",
+      "why": "The profile service could register players too and every check would still pass. The split lets you change the rules for names and sign-up, and release them, without touching the code every login runs through."
+    },
+    {
+      "label": "Streak counter",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run counts the logins whether or not this box is drawn. Drawing it makes plain who does the counting. The review asks how a login delivered twice is counted once."
+    }
+  ]
 }

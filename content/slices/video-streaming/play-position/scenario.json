@@ -8,18 +8,20 @@
   },
   "slice": {
     "id": "play-position",
-    "title": "Play position"
+    "title": "Play and resume"
   },
-  "title": "Play position at the evening peak",
+  "title": "Play and resume at the evening peak",
   "timeLimitMin": 35,
-  "briefMd": "Sunday, 21:00, our evening peak: about 20 million people are watching. Someone pauses a film on their phone and opens the TV, and the film should carry on where they stopped. Design how we save and serve the play position.",
-  "contextMd": "- The operations: **save the play position**, sent by the player while a title plays, and **resume**, read when a title starts.\n- A position is a profile id, a title id, a time in seconds and when the player sent it.\n- Accounts, profiles, billing and the video files themselves already exist.",
+  "briefMd": "Sunday, 21:00, our evening peak: about 20 million people are watching. Someone pauses a film on their phone and opens the TV, and the film should carry on where they stopped. Design how a new video is uploaded and made ready, how it plays without stopping, and how we save and serve the play position.",
+  "contextMd": "- The operations: **play** one ten-second piece of a video, **save_position**, sent by the player while a title plays, **resume**, read when a title starts, **upload** one ten-second piece of a new video, and **transcode**, the message that a piece has landed and must be made ready in every quality.\n- The upload service makes the transcode messages itself. The run has every operation start at the player, so it sends them in through the front door.\n- The phone sends each uploaded piece straight to the file store, with an address the upload service signs.\n- A position is a profile id, a title id, a time in seconds and when the player sent it.\n- Accounts, profiles and billing already exist.",
   "palette": [
     "client",
+    "cdn",
     "load_balancer",
     "app_server",
     "cache",
     "database",
+    "object_store",
     "queue",
     "worker"
   ],
@@ -41,13 +43,13 @@
       "id": "evening-peak",
       "label": "Evening peak: 10,000 saves a second in this cell",
       "load": {
-        "rps": 10000,
+        "rps": 20060,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.996,
+            "share": 0.498504,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -56,11 +58,36 @@
           },
           {
             "name": "resume",
-            "share": 0.004,
+            "share": 0.001994,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "play",
+            "share": 0.498504,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "upload",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "transcode",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
             ]
           }
         ]
@@ -80,9 +107,26 @@
           "ms": 100
         },
         {
+          "id": "play_p99",
+          "kind": "p99_below",
+          "op": "play",
+          "ms": 350
+        },
+        {
+          "id": "upload_p99",
+          "kind": "p99_below",
+          "op": "upload",
+          "ms": 2000
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 10000
         }
       ],
       "seed": 1
@@ -91,13 +135,13 @@
       "id": "nine-pm",
       "label": "21:00 in one minute: saves climb to the peak, and starts jump tenfold when a new episode drops",
       "load": {
-        "rps": 10000,
+        "rps": 20060,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.996,
+            "share": 0.498504,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -106,11 +150,36 @@
           },
           {
             "name": "resume",
-            "share": 0.004,
+            "share": 0.001994,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "play",
+            "share": 0.498504,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "upload",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "transcode",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
             ]
           }
         ]
@@ -157,24 +226,41 @@
           "ms": 100
         },
         {
+          "id": "play_p99",
+          "kind": "p99_below",
+          "op": "play",
+          "ms": 350
+        },
+        {
+          "id": "upload_p99",
+          "kind": "p99_below",
+          "op": "upload",
+          "ms": 2000
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 10000
         }
       ],
       "seed": 3
     },
     {
-      "id": "slow-store",
-      "label": "The position store slows to a third of its speed for 20 seconds",
+      "id": "store-down",
+      "label": "The position store goes down for 20 seconds at the peak",
       "load": {
-        "rps": 10000,
+        "rps": 20060,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save_position",
-            "share": 0.996,
+            "share": 0.498504,
             "kind": "write",
             "servedBy": [
               "cache",
@@ -183,23 +269,48 @@
           },
           {
             "name": "resume",
-            "share": 0.004,
+            "share": 0.001994,
             "kind": "read",
             "servedBy": [
               "cache",
               "database"
+            ]
+          },
+          {
+            "name": "play",
+            "share": 0.498504,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "upload",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "transcode",
+            "share": 0.000499,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
             ]
           }
         ]
       },
       "failures": [
         {
-          "nodeId": "db",
+          "nodeId": "*",
           "nodeType": "database",
+          "op": "save_position",
           "atS": 25,
           "durationS": 20,
-          "kind": "slow",
-          "factor": 3
+          "kind": "down"
         }
       ],
       "invariants": [
@@ -216,12 +327,130 @@
           "ms": 100
         },
         {
+          "id": "play_p99",
+          "kind": "p99_below",
+          "op": "play",
+          "ms": 350
+        },
+        {
+          "id": "upload_p99",
+          "kind": "p99_below",
+          "op": "upload",
+          "ms": 2000
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 2
+    },
+    {
+      "id": "upload-rush",
+      "label": "03:00: a studio sends a whole season, and the transcoders go down for 20 seconds",
+      "load": {
+        "rps": 261,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save_position",
+            "share": 0.383141,
+            "kind": "write",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "resume",
+            "share": 0.003831,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "play",
+            "share": 0.383142,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "upload",
+            "share": 0.114943,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          },
+          {
+            "name": "transcode",
+            "share": 0.114943,
+            "kind": "write",
+            "servedBy": [
+              "object_store"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "worker",
+          "op": "transcode",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "resume_p99",
+          "kind": "p99_below",
+          "op": "resume",
+          "ms": 200
+        },
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save_position",
+          "ms": 100
+        },
+        {
+          "id": "play_p99",
+          "kind": "p99_below",
+          "op": "play",
+          "ms": 350
+        },
+        {
+          "id": "upload_p99",
+          "kind": "p99_below",
+          "op": "upload",
+          "ms": 2000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 300000
+        }
+      ],
+      "seed": 1
     }
   ],
   "referenceSolutions": [
@@ -240,6 +469,20 @@
             "label": "Phones, TVs and browsers"
           },
           {
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Video edge"
+          },
+          {
+            "id": "videos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Video store"
+          },
+          {
             "id": "lb",
             "type": "load_balancer",
             "profile": "nginx",
@@ -253,10 +496,39 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 4,
               "serviceMs": 1
             },
             "label": "Position service"
+          },
+          {
+            "id": "uploader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Upload service"
+          },
+          {
+            "id": "jobs",
+            "type": "queue",
+            "profile": "sqs",
+            "params": {
+              "consumers": 64
+            },
+            "label": "Transcode queue"
+          },
+          {
+            "id": "transcoder",
+            "type": "worker",
+            "profile": "node",
+            "params": {
+              "instances": 10,
+              "serviceMs": 400
+            },
+            "label": "Transcoders"
           },
           {
             "id": "db",
@@ -268,13 +540,55 @@
         ],
         "edges": [
           {
+            "id": "e_play",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
+            "id": "e_play_miss",
+            "from": "edge",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume",
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_put",
+            "from": "client",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "upload"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -283,21 +597,78 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume"
+            ]
           },
           {
-            "id": "e_db",
+            "id": "e_lb_up",
+            "from": "lb",
+            "to": "uploader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job",
+            "from": "uploader",
+            "to": "jobs",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job_take",
+            "from": "jobs",
+            "to": "transcoder",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_ready",
+            "from": "transcoder",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_app_db",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Every save is a committed write, and one database waits on its log for each one. At 10,000 saves a second in the cell it is past what it can commit, so saves and resumes queue behind each other and both miss their targets. It is the design most people draw first because the data is tiny; the rate, not the size, is the problem."
+      "whyMd": "The video half is the same in every design here: an edge plays it, and a queue feeds the transcoders. Every save is a committed write, and one database waits on its log for each one. At 10,000 saves a second in the cell it is past what it can commit, or close to it, and when it goes down every save goes with it. It is the design most people draw first because the data is tiny; the rate, not the size, is the problem."
     },
     {
       "id": "sharded-database",
@@ -314,6 +685,20 @@
             "label": "Phones, TVs and browsers"
           },
           {
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Video edge"
+          },
+          {
+            "id": "videos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Video store"
+          },
+          {
             "id": "lb",
             "type": "load_balancer",
             "profile": "nginx",
@@ -327,10 +712,39 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 4,
               "serviceMs": 1
             },
             "label": "Position service"
+          },
+          {
+            "id": "uploader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Upload service"
+          },
+          {
+            "id": "jobs",
+            "type": "queue",
+            "profile": "sqs",
+            "params": {
+              "consumers": 64
+            },
+            "label": "Transcode queue"
+          },
+          {
+            "id": "transcoder",
+            "type": "worker",
+            "profile": "node",
+            "params": {
+              "instances": 10,
+              "serviceMs": 400
+            },
+            "label": "Transcoders"
           },
           {
             "id": "db",
@@ -344,13 +758,55 @@
         ],
         "edges": [
           {
+            "id": "e_play",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
+            "id": "e_play_miss",
+            "from": "edge",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume",
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_put",
+            "from": "client",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "upload"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -359,21 +815,78 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume"
+            ]
           },
           {
-            "id": "e_db",
+            "id": "e_lb_up",
+            "from": "lb",
+            "to": "uploader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job",
+            "from": "uploader",
+            "to": "jobs",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job_take",
+            "from": "jobs",
+            "to": "transcoder",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_ready",
+            "from": "transcoder",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_app_db",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Eight shards spread the saves, so the evening peak passes. Every save still waits for a commit, though: when the store slows, the player's save waits with it, and at the busiest variants the slow spell pushes save latency past its target. It works, at the price of tying every save to the store's worst moment."
+      "whyMd": "The video half is the same in every design here: an edge plays it, and a queue feeds the transcoders. Eight shards spread the saves, so the evening peak passes. Every save still waits for a commit, though, and nothing else holds it. When the store goes down for 20 seconds, the saves sent in that time are lost, which is more progress than we may lose."
     },
     {
       "id": "cache-and-log",
@@ -390,6 +903,20 @@
             "label": "Phones, TVs and browsers"
           },
           {
+            "id": "edge",
+            "type": "cdn",
+            "profile": "cloudflare",
+            "params": {},
+            "label": "Video edge"
+          },
+          {
+            "id": "videos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Video store"
+          },
+          {
             "id": "lb",
             "type": "load_balancer",
             "profile": "nginx",
@@ -403,7 +930,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 10,
+              "instances": 4,
               "serviceMs": 1
             },
             "label": "Position service"
@@ -413,10 +940,38 @@
             "type": "cache",
             "profile": "redis",
             "params": {
-              "instances": 4,
-              "hitRate": 0.97
+              "instances": 4
             },
-            "label": "Latest position per profile and title"
+            "label": "Latest positions"
+          },
+          {
+            "id": "uploader",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Upload service"
+          },
+          {
+            "id": "jobs",
+            "type": "queue",
+            "profile": "sqs",
+            "params": {
+              "consumers": 64
+            },
+            "label": "Transcode queue"
+          },
+          {
+            "id": "transcoder",
+            "type": "worker",
+            "profile": "node",
+            "params": {
+              "instances": 10,
+              "serviceMs": 400
+            },
+            "label": "Transcoders"
           },
           {
             "id": "queue",
@@ -424,7 +979,7 @@
             "profile": "kafka",
             "params": {
               "partitions": 24,
-              "consumers": 32
+              "consumers": 128
             },
             "label": "Save log"
           },
@@ -450,13 +1005,55 @@
         ],
         "edges": [
           {
+            "id": "e_play",
+            "from": "client",
+            "to": "edge",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
+            "id": "e_play_miss",
+            "from": "edge",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "play"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume",
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_put",
+            "from": "client",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "upload"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -465,7 +1062,60 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position",
+              "resume"
+            ]
+          },
+          {
+            "id": "e_lb_up",
+            "from": "lb",
+            "to": "uploader",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "upload",
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job",
+            "from": "uploader",
+            "to": "jobs",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_job_take",
+            "from": "jobs",
+            "to": "transcoder",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
+          },
+          {
+            "id": "e_ready",
+            "from": "transcoder",
+            "to": "videos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "transcode"
+            ]
           },
           {
             "id": "e_save_cache",
@@ -492,7 +1142,7 @@
             ]
           },
           {
-            "id": "e_resume",
+            "id": "e_resume_cache",
             "from": "app",
             "to": "cache",
             "protocol": "http1_json",
@@ -504,7 +1154,7 @@
             ]
           },
           {
-            "id": "e_resume_miss",
+            "id": "e_resume_db",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
@@ -514,30 +1164,36 @@
             "ops": [
               "resume"
             ],
-            "missOf": "e_resume"
+            "missOf": "e_resume_cache"
           },
           {
-            "id": "e_q_w",
+            "id": "e_q_worker",
             "from": "queue",
             "to": "worker",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position"
+            ]
           },
           {
-            "id": "e_w_db",
+            "id": "e_worker_db",
             "from": "worker",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save_position"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "A save writes the latest position to an in-memory store and appends to a log; writers drain the log into the history store at their own pace. Resume reads the in-memory copy and falls back to the store on a miss. A slow store now shows up as queue lag, not as a slow save, which is what losing up to 10 seconds of position allows. The cost is a second copy to keep right: a stale save arriving late must not overwrite a newer one."
+      "whyMd": "A save writes the latest position to an in-memory store and appends to a log; writers drain the log into the history store at their own pace. A store that goes down now shows up as a longer log, not as lost saves. The cost is a second copy to keep right: a stale save arriving late must not overwrite a newer one. Video takes another road. A phone sends each piece of a new video straight to the file store, a queue hands the piece to a transcoder, and the edge serves the finished pieces, so a busy evening never reaches the store. The player picks the quality of each piece as it goes, from a list kept beside them."
     }
   ],
   "probes": [
@@ -559,14 +1215,15 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.005,
-    "noteMd": "The run is one cell, 1/200 of the service: 100,000 viewers sending 10,000 saves a second. Size your boxes for that cell. The full service is 200 such cells, so multiply the cost by 200."
+    "noteMd": "The run is one cell, 1/200 of the service: 100,000 viewers sending 10,000 saves a second, each fetching a piece of video every ten seconds. Size your boxes for that cell. The full service is 200 such cells, so multiply the cost by 200. The run counts requests, not bytes, so the price of sending video is not in it."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: save the position while a title plays, and resume it on another device.",
+      "scopeMd": "Three use cases, given: upload a video, play it, and resume it on another device.",
       "useCases": [
-        "Save the position while a title plays",
-        "Resume on another device"
+        "Upload a video and make it ready to play",
+        "Play it without stopping",
+        "Save the play position and resume on another device"
       ],
       "rungs": [
         "L0",
@@ -575,15 +1232,14 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes, and you can say what each box does for a save and for a resume."
+      "passMd": "The run passes, and you can say what each box does for an upload, a play and a resume."
     },
     "senior": {
-      "scopeMd": "Choose three use cases from save, resume, two devices at once and the Continue watching row, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: making a video ready fast, playing on a weak connection, or a position that is right on every device.",
       "useCases": [
-        "Save the position while a title plays",
-        "Resume on another device",
-        "Two devices on one title at once",
-        "The Continue watching row"
+        "Upload a video and make it ready to play",
+        "Play it without stopping",
+        "Save the play position and resume on another device"
       ],
       "rungs": [
         "L0",
@@ -596,12 +1252,11 @@
       "passMd": "The run passes, and you name the alternative to your save path, what it costs, and why you chose yours."
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior, and the cell you run has a budget: say what you would not build to stay inside it.",
+      "scopeMd": "You lead. The same three use cases, and the cell you run has a budget: say what you would not build to stay inside it.",
       "useCases": [
-        "Save the position while a title plays",
-        "Resume on another device",
-        "Two devices on one title at once",
-        "The Continue watching row"
+        "Upload a video and make it ready to play",
+        "Play it without stopping",
+        "Save the play position and resume on another device"
       ],
       "rungs": [
         "L2",
@@ -611,7 +1266,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 4000
+      "costCapUsd": 6000
     }
   },
   "pairs": [
@@ -693,7 +1348,13 @@
     "hits": {
       "resume": {
         "why": "People mostly resume what they watched lately",
-        "cache": 0.97
+        "cache": 0.97,
+        "cdn": 0
+      },
+      "play": {
+        "why": "Most people watch the same few new titles, and an edge has room for them",
+        "cache": 0.3,
+        "cdn": 0.95
       }
     },
     "service": [
@@ -706,7 +1367,46 @@
         "type": "worker",
         "profile": "go",
         "ms": 0.5
+      },
+      {
+        "type": "worker",
+        "profile": "node",
+        "ms": 400
       }
     ]
-  }
+  },
+  "shift": {
+    "id": "saves-x2",
+    "label": "A new player app saves twice as often",
+    "op": "save_position",
+    "factor": 2,
+    "referenceDiff": 1
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the position servers as one pool, so every check still passes with no balancer in front. The review asks how saves are shared out and what happens when a server dies."
+    },
+    {
+      "label": "Latest positions",
+      "type": "cache",
+      "why": "The history store could answer a resume in time. This copy holds the newest position while the log is still being written, so another device sees it at once. The run does not compare positions, so it cannot see a stale one."
+    },
+    {
+      "label": "Upload service",
+      "type": "app_server",
+      "why": "It checks who is uploading and signs the address a piece is sent to. The run has no accounts, so the position service could do it and every check would still pass."
+    },
+    {
+      "label": "Transcoders",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run finishes each piece whether or not this box is drawn. Drawing it makes plain who does the heavy work. The review asks what happens when one dies halfway through a piece."
+    },
+    {
+      "label": "Writers",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run stores the positions whether or not this box is drawn. Drawing it makes plain who does the writing. The review asks how a late, older save is kept from winning."
+    }
+  ]
 }

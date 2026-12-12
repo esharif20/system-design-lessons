@@ -6,6 +6,8 @@
     "Cell: 1/200 of the service = 100,000 viewers = 10,000 saves a second and about 42 resumes a second, so resume is 0.4% of requests.",
     "The 21:00 case squeezes 20:45 to 21:15 into a minute: saves climb from 40% of the peak (4,000 a second in the cell) to the peak, and when a new episode drops, starts jump tenfold for 10 seconds (about 400 resumes a second in the cell).",
     "Save on pause only: about one pause or stop per viewer every 20 minutes (1,200 s) = about 16,700 a second, 0.0083 of 2,000,000.",
+    "Play: 20 million viewers, one ten-second piece every ten seconds = 2 million pieces a second, 10,000 in the cell. An edge that has 95 in 100 of them leaves the store 500.",
+    "Uploads: 10 pieces a second in the cell in the evening and 30 in the rush at night. Each takes about 0.4 s of a transcoder, so the rush needs about 12 at work at once.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -83,12 +85,36 @@
       ]
     },
     {
+      "id": "f_play",
+      "topic": "how fast a piece of video must arrive",
+      "answer": "Within 350 ms at p99, wherever the viewer is. A player keeps a few pieces ahead, so one late piece is not a stop.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a piece of video arrives within 350 ms at p99, anywhere."
+    },
+    {
+      "id": "f_ready",
+      "topic": "how soon an uploaded video must be ready",
+      "answer": "A piece should be ready in every quality within five minutes, and no uploaded piece may be lost. Sending one piece should take under two seconds.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume an uploaded piece is ready within five minutes, and none is lost."
+    },
+    {
+      "id": "f_quality",
+      "topic": "what happens on a weak connection",
+      "answer": "The player drops to a lower quality and keeps playing.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume the player may change quality at any piece."
+    },
+    {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $4,000 a month.",
+      "answer": "The cell you run must cost under $6,000 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $4,000 a month for the cell.",
+      "assume": "Assume a budget of $6,000 a month for the cell.",
       "levels": [
         "staff"
       ]
@@ -163,6 +189,40 @@
         "senior": "Works the save rate out from viewers and the save interval, takes it down to the cell, and sizes the store and the writers against it.",
         "staff": "Works the save rate out from viewers and the save interval, sizes the cell against it, and says which box runs out first as it grows and what a longer interval would save."
       }
+    },
+    {
+      "id": "r_edge",
+      "check": "Video is played from an edge with a file store behind it, not through the app servers.",
+      "guide": "A CDN in front of object storage; popular titles almost never reach the store.",
+      "component": "cdn",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Pieces of video come from an edge, with a file store behind it.",
+        "senior": "Pieces of video come from an edge, with a file store behind it, and you say why most viewers' pieces are already there at the peak.",
+        "staff": "Pieces of video come from an edge, with a file store behind it, and you say what one point of hit rate is worth and how a new title reaches the edges before its viewers do."
+      }
+    },
+    {
+      "id": "r_transcode",
+      "check": "An uploaded video is made ready behind a queue, piece by piece.",
+      "guide": "Pieces go to a queue and are transcoded in parallel; a piece whose worker dies is done again.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Uploaded video is put on a queue and transcoded after the upload has been accepted.",
+        "senior": "Uploaded video is put on a queue and transcoded in pieces at the same time, and you say what happens to a piece whose worker dies.",
+        "staff": "Uploaded video is put on a queue and transcoded in pieces at the same time, and you say when a title counts as ready and how a rush from one studio is kept from holding up everyone else."
+      }
+    },
+    {
+      "id": "r_quality",
+      "check": "Says how the player keeps going on a weak connection.",
+      "guide": "Each piece exists in several qualities, with a list of them; the player chooses piece by piece.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "The video exists in several qualities and the player can change between them.",
+        "senior": "The video is cut into short pieces in several qualities, and the player picks the quality of the next piece from how fast the last one came.",
+        "staff": "The video is cut into short pieces in several qualities chosen piece by piece, and you say what shorter pieces gain and what they cost in files and requests."
+      }
     }
   ],
   "followUps": [
@@ -200,6 +260,16 @@
       "rung": "L1"
     },
     {
+      "id": "fu_upload",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A phone loses its connection nine tenths of the way through an upload. What has to be sent again?",
+      "good": "Only the pieces that had not arrived: each piece is stored on its own, and the upload service knows which are in.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
       "id": "fu_busy",
       "trigger": {
         "kind": "utilisation",
@@ -232,13 +302,23 @@
       "rung": "L4"
     },
     {
-      "id": "fu_store_slow",
+      "id": "fu_store_down",
       "trigger": {
         "kind": "lacks_node",
         "nodeType": "queue"
       },
-      "question": "The store slows to a third of its speed for 20 seconds. What happens to saves while it does?",
-      "good": "Every save waits on it; a log in between turns a slow store into lag the viewer never sees.",
+      "question": "The position store goes down for 20 seconds. What happens to the saves sent while it is down?",
+      "good": "They are lost, or every save waits; a log in between keeps them, and the viewer never notices.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_half_piece",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A transcoder dies halfway through a piece. What does the viewer ever see of that?",
+      "good": "Nothing: the queue hands the piece out again, the half-made file is never listed, and doing a piece twice gives the same file.",
       "level": "senior",
       "rung": "L4"
     },

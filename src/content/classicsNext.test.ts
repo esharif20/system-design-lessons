@@ -26,7 +26,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i)
 type Graphs = Record<string, DesignGraph>;
 const CLASSICS = [
   {
-    product: "consistent-hashing", slice: "write-wall", lesson: "save_p99", reference: "sharded", tempting: "replicas", previous: "queued",
+    product: "consistent-hashing", slice: "write-wall", lesson: "save_p99", reference: "full-design", tempting: "replicas", previous: "queued",
     // More replicas; the queue turned up to more consumers and writers; one shared cache is not drawn (the saves are writes).
     fixes: (g: Graphs) => [
       ...trimmed(g.replicas, [4, 6, 8]).flatMap((x) => range(2, 10).map((replicas) => tune(x, "db", { replicas }))),
