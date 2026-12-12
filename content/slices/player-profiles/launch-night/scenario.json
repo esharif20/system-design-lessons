@@ -415,6 +415,13 @@
     }
   },
   "pairs": [],
+  "shift": {
+    "id": "registers-x8",
+    "label": "The game goes free: eight times as many new players register",
+    "op": "register",
+    "factor": 8,
+    "referenceDiff": 1
+  },
   "sources": [
     {
       "label": "Hello Interview: problem breakdowns",

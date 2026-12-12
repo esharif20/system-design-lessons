@@ -538,6 +538,13 @@
       ]
     }
   ],
+  "shift": {
+    "id": "suggests-x3",
+    "label": "Three times as many people are typing",
+    "op": "suggest",
+    "factor": 3,
+    "referenceDiff": 2
+  },
   "sources": [
     {
       "label": "Hello Interview: problem breakdowns",

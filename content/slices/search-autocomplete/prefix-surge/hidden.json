@@ -90,32 +90,57 @@
       "check": "Popular prefixes are answered at the edge, before they reach our servers.",
       "guide": "An edge cache keyed by prefix, with a time to live of about the ranking's rebuild time.",
       "component": "cdn",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Suggestions for popular prefixes are answered by an edge cache, before the request reaches our servers.",
+        "senior": "Suggestions for popular prefixes are answered by an edge cache, and you say why they can be shared: everyone who types the same letters gets the same list.",
+        "staff": "Suggestions for popular prefixes are answered by an edge cache, and you say how much traffic still gets through and what the servers behind it must carry if the edge is lost."
+      }
     },
     {
       "id": "r_origin",
       "check": "Says what answers the misses and how a prefix's list is built.",
       "guide": "A cache and the search index behind it; the list is precomputed by the ranking job, not worked out per request.",
       "component": "search_index",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "A prefix the edge does not hold is answered by the search index, or by a cache in front of it.",
+        "senior": "A prefix the edge does not hold is answered from behind it, and you say the list was built ahead of time by the ranking job rather than worked out for each request.",
+        "staff": "A prefix the edge does not hold is answered from a list built ahead of time, and you say how the index is kept up when a rebuild makes many prefixes miss at once."
+      }
     },
     {
       "id": "r_b",
       "check": "Names Redis in front of the index as the other way to take the reads and says why it was not enough.",
       "guide": "Every request still reaches the load balancer and the suggest service, and the index shards needed for the misses cost more than the edge.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Redis in front of the index, with no edge cache, is named as another way to take the reads.",
+        "senior": "Redis in front of the index, with no edge cache, is named as an alternative, and you say why it falls short: every request still crosses the load balancer and the suggest service.",
+        "staff": "Redis in front of the index, with no edge cache, is named as an alternative and compared on cost, and you say when it would win, such as lists that differ for each person."
+      }
     },
     {
       "id": "r_stale",
       "check": "Says how stale a list may be and what sets the time to live.",
       "guide": "About an hour, from the ranking rebuild; a purge for a banned phrase.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Gives a time to live for a cached list.",
+        "senior": "Gives a time to live for a cached list and ties it to the ranking job, which rebuilds the lists about once an hour.",
+        "staff": "Gives a time to live tied to the hourly rebuild, and says how a banned phrase is removed sooner than that from every copy."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the request rate worked out from the facts.",
       "guide": "About 300,000 requests a second at the peak, or the cell's 30,000, against what one index node can query.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes a request rate from the facts and sets a box size against it.",
+        "senior": "Quotes a request rate from the facts and shows the sum from the whole service to the cell to what one index node can query.",
+        "staff": "Quotes a request rate from the facts, sizes against it, and says how far the load behind the edge moves if the share answered there is a little lower than hoped."
+      }
     }
   ],
   "followUps": [
