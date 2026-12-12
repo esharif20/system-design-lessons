@@ -15,6 +15,7 @@ import { SIZE } from "@/src/whiteboard/kit";
 import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
+import { placeBadges } from "./badges";
 import { starterCards } from "./cards";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
@@ -47,6 +48,8 @@ const KEY_HINT = " Press A for the arrow tool, again to switch type.";
 // The middle of each edge of a component's box, as fractions of its width and height.
 const DOTS = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]] as const;
 const typeOf = (e: BoardElement & { elbowed?: boolean; roundness?: unknown }): ArrowType => (e.elbowed ? "elbow" : e.roundness ? "round" : "sharp");
+
+const busyText = (u: number) => (u * 100 > 999 ? "999%+" : `${Math.round(u * 100)}%`);
 
 export type WhiteboardProps = {
   initial: unknown[];
@@ -248,6 +251,17 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
   }, [onGraph, refresh, locked]);
 
+  const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
+  // An idle component has no load to show.
+  const spots = placeBadges(
+    boxes.flatMap((b) => {
+      const u = utilisation[b.sdmId];
+      return u && u.u > 0 ? [{ key: b.key, group: b.group, chars: busyText(u.u).length, warn: isRed(u), busy: u.u }] : [];
+    }),
+    boxes.map((b) => b.group),
+    view.zoom,
+  );
+
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
   function startArrow(e: React.PointerEvent) {
@@ -366,29 +380,33 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];
-          if (!u || u.u <= 0) return null; // an idle component has no load to show
-          const left = (b.x + view.scrollX) * view.zoom;
-          const top = (b.y + view.scrollY) * view.zoom;
-          const over = u.u > 1;
-          const hot = u.u >= 0.85;
-          const red = over || (bottleneckGlow && u.bottleneck);
-          const tone = red ? "#c2410c" : hot ? "#9a6700" : "#004add";
+          const spot = spots.get(b.key);
+          if (!u || !spot) return null;
+          const red = isRed(u);
+          const tone = red ? "#c2410c" : u.u >= 0.85 ? "#9a6700" : "#004add";
+          const at = { left: view.scrollX * view.zoom + spot.x, top: view.scrollY * view.zoom + spot.y };
+          const words = <>{busyText(u.u)}<span className="sr-only"> busy{red ? ", over capacity" : ""}</span></>;
           return (
-            <div key={b.key} style={{ left, top, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute">
-              {bottleneckGlow && u.bottleneck && <div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" />}
-              {/* A pill with a small gauge sits on the bottom edge: readable at a glance, not a corner box. */}
-              <span
-                data-badge={b.sdmId}
-                className="absolute right-0 top-0 flex -translate-y-[calc(100%+6px)] items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2 py-0.5 text-xs font-medium tabular-nums"
-                style={{ borderColor: tone, color: tone }}
-                title="Utilisation at the busiest test case"
-              >
-                <span className="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
-                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
+            <div key={b.key}>
+              {bottleneckGlow && u.bottleneck && <div style={{ left: (b.x + view.scrollX) * view.zoom, top: (b.y + view.scrollY) * view.zoom, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute"><div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" /></div>}
+              {spot.kind === "ring" ? (
+                <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className="absolute rounded-[3px] outline-2 outline-offset-1"><span className="sr-only">{words}</span></span>
+              ) : (
+                <span
+                  data-badge={b.sdmId}
+                  className={`absolute flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border bg-white font-medium tabular-nums ${spot.kind === "full" ? "text-xs" : "text-[10px] leading-none"}`}
+                  style={{ ...at, width: spot.w, height: spot.h, borderColor: tone, color: tone }}
+                  title="Utilisation at the busiest test case"
+                >
+                  {spot.kind === "full" && (
+                    <span className="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
+                      <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
+                    </span>
+                  )}
+                  {spot.kind === "full" && red && <span aria-hidden>⚠</span>}
+                  <span>{words}</span>
                 </span>
-                {red && <span aria-hidden>⚠</span>}
-                {u.u * 100 > 999 ? "999%+" : `${Math.round(u.u * 100)}%`}<span className="sr-only"> busy{red ? ", over capacity" : ""}</span>
-              </span>
+              )}
             </div>
           );
         })}

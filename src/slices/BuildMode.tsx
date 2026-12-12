@@ -31,7 +31,7 @@ import { addVersion, boardDiff, checkValue, makeVersion, type Version } from "./
 
 const EDGE = "px-[clamp(16px,2.5vw,40px)]";
 // The column beside the board: the doc, or the call in its place. A whole pane on phones.
-const SIDE = "min-h-0 w-full shrink-0 flex-col overflow-y-auto border-e border-grid-major bg-paper p-5 lg:w-[24rem] xl:w-[26rem]";
+const SIDE = "min-h-0 w-full shrink-0 flex-col overflow-y-auto border-e border-grid-major bg-paper p-5 lg:w-[clamp(18.75rem,calc(100vw-45.5rem),24rem)] xl:w-[26rem]"; // between lg and xl it gives way, so the board keeps 600px (GH-117)
 const noop = () => () => {};
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // The same request budget as interview mode's pass mark (src/progress/recordCapstone.ts).

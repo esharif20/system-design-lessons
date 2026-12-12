@@ -30,7 +30,7 @@ import { Palette } from "./Palette";
 import { EntityInspector, StoreKind } from "./ModelInspector";
 import { ModelRun } from "./ModelRun";
 import { LiveCounts } from "./ModelResults";
-import { loadPanels, savePanels, type Panels } from "./panels";
+import { fitPanels, loadPanels, savePanels, type Panels } from "./panels";
 import { load, save } from "./persist";
 import { ReasonPanel } from "./ReasonPanel";
 import { FollowUps } from "./InterviewerAsks";
@@ -98,9 +98,24 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const [selection, setSelection] = useState<Selection>(null);
   const [entity, setEntity] = useState<EntitySelection>(null);
   const [panels, setPanels] = useState<Panels>(() => (compact ? { palette: true, inspector: true } : loadPanels(window.localStorage)));
+  // GH-117: what the side panels and the board share, so the board keeps its least width.
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState<{ width: number; left: number; rem: number } | null>(null);
+  useEffect(() => {
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(([e]) => {
+      const width = Math.round(e.contentRect.width);
+      if (width) setRoom({ width, left: Math.round(row.getBoundingClientRect().left), rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 });
+    });
+    seen.observe(row);
+    return () => seen.disconnect();
+  }, [row]);
+  const fitted = fitPanels(room?.width ?? null, panels, compact, room?.rem, room?.left);
   const toggle = (k: keyof Panels) => {
-    const next = { ...panels, [k]: !panels[k] };
-    setPanels(next);
+    const shown = k === "palette" ? fitted.palette !== "rail" : fitted.inspector !== "hidden";
+    const next = { ...panels, [k]: shown };
+    // With no room for both, opening the component bar puts the details away.
+    setPanels(k === "palette" && !shown && !fitted.bothFit ? { ...next, inspector: true } : next);
     if (!compact) savePanels(window.localStorage, next);
   };
   // The host (build mode) bumps `foldDetails` when it needs the width, such as to show results.
@@ -180,6 +195,24 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   }, [desktop]);
   const fitRef = useRef(fit);
   useEffect(() => { fitRef.current = fit; }, [fit]);
+  // A saved board is fitted once it is both loaded and on screen: on a phone it starts behind another tab.
+  const opening = useRef({ loaded: false, done: initial.length === 0 });
+  const openOnce = useCallback(() => {
+    if (opening.current.done || !opening.current.loaded || !boardRef.current?.clientWidth) return;
+    opening.current.done = true;
+    fitRef.current();
+  }, []);
+  useEffect(() => {
+    if (boardRef.current === null || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(openOnce);
+    seen.observe(boardRef.current);
+    return () => seen.disconnect();
+  }, [openOnce, layout]);
+  useEffect(() => {
+    if (elements.length === 0) return;
+    opening.current.loaded = true;
+    openOnce();
+  }, [elements, openOnce]);
   // The host bumps `refit` when it changes the board's size.
   useEffect(() => (refit ? fitRef.current() : undefined), [refit]);
   useEffect(() => {
@@ -191,11 +224,12 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   }, [compact]);
   // Picking a box opens the details panel beside a compact board, which can push that box off the edge.
   const picked = selection?.kind === "node" ? selection.elementId : null;
+  const coveredPx = fitted.inspector === "over" ? fitted.detailsPx : 0;
   useEffect(() => {
-    if (!compact || !desktop || !picked) return;
-    const t = setTimeout(() => handle.current?.keepClear?.(picked, 0), 150);
+    if (!(compact || coveredPx) || !desktop || !picked) return;
+    const t = setTimeout(() => handle.current?.keepClear?.(picked, coveredPx), 150);
     return () => clearTimeout(t);
-  }, [compact, desktop, picked]);
+  }, [compact, desktop, picked, coveredPx]);
   const giveBoard = port.onBoard;
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; giveBoard?.(h); }, [giveBoard]);
 
@@ -363,14 +397,22 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   // Wide: palette / board / inspector, the side widths in rem so they grow on large screens. Narrower: the board is full-bleed and both side panels are bottom sheets.
   if (desktop) {
     return (
-      <div className="flex min-h-0 flex-1">
+      <div ref={setRow} className="relative flex min-h-0 flex-1">
         <div id="component-bar" className="flex shrink-0">
-          <Palette rail={panels.palette} labelled={compact} palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+          <Palette rail={fitted.palette !== "beside"} labelled={compact} palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+          {(fitted.palette === "over" || fitted.palette === "left") && (
+            <div className={`absolute inset-y-0 z-30 flex shadow-[0_0_24px_rgba(20,24,31,0.14)] ${fitted.palette === "left" ? "end-full" : compact ? "start-[6.25rem]" : "start-[4.9375rem]"}`}>
+              <Palette palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />
+            </div>
+          )}
         </div>
-        <PanelHandle side="start" collapsed={panels.palette} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
+        <PanelHandle side="start" collapsed={fitted.palette === "rail"} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
         {board}
-        <PanelHandle side="end" collapsed={panels.inspector} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />
-        <aside id="inspector" hidden={panels.inspector} className="w-[21.25rem] shrink-0 overflow-y-auto bg-paper p-4" aria-label="Inspector">{inspector}</aside>
+        <PanelHandle side="end" collapsed={fitted.inspector === "hidden"} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />
+        <aside id="inspector" hidden={fitted.inspector === "hidden"} style={{ width: fitted.detailsPx }} className={`overflow-y-auto bg-paper p-4 ${fitted.inspector === "beside" || fitted.inspector === "hidden" ? "shrink-0" : `absolute inset-y-0 z-30 border-grid-major shadow-[0_0_24px_rgba(20,24,31,0.14)] ${fitted.inspector === "left" ? "end-full border-e" : "end-6 border-s"}`}`} aria-label="Inspector">
+          {/* Its handle is across the board, so it closes from here too. */}
+          {fitted.inspector === "left" && <div className="-mt-2 mb-1 flex justify-end"><button type="button" onClick={() => toggle("inspector")} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>}
+          {inspector}</aside>
       </div>
     );
   }
