@@ -125,13 +125,19 @@
           "id": "lag",
           "kind": "queue_lag_below",
           "ms": 120000
+        },
+        {
+          "id": "urgent_lag",
+          "kind": "queue_lag_below",
+          "op": "urgent",
+          "ms": 5000
         }
       ],
       "seed": 1
     },
     {
       "id": "log-down",
-      "label": "The databases that sends use go down for 20 seconds on an ordinary day",
+      "label": "The notification log goes down for 20 seconds on an ordinary day",
       "load": {
         "rps": 200,
         "durationS": 90,
@@ -176,6 +182,7 @@
           "nodeId": "*",
           "nodeType": "database",
           "op": "send",
+          "notOp": "set_preference",
           "atS": 30,
           "durationS": 20,
           "kind": "down"
@@ -215,6 +222,102 @@
           "id": "lag",
           "kind": "queue_lag_below",
           "ms": 120000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "senders-down",
+      "label": "A bad sale email crashes the workers that send the sale for 20 seconds",
+      "load": {
+        "rps": 200,
+        "durationS": 90,
+        "warmupS": 0,
+        "operations": [
+          {
+            "name": "send",
+            "share": 0.65,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "urgent",
+            "share": 0.15,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "set_preference",
+            "share": 0.1,
+            "kind": "write",
+            "servedBy": [
+              "app_server"
+            ]
+          },
+          {
+            "name": "open_settings",
+            "share": 0.1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "worker",
+          "op": "send",
+          "atS": 30,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "send_p99",
+          "kind": "p99_below",
+          "op": "send",
+          "ms": 50
+        },
+        {
+          "id": "urgent_p99",
+          "kind": "p99_below",
+          "op": "urgent",
+          "ms": 50
+        },
+        {
+          "id": "preference_p99",
+          "kind": "p99_below",
+          "op": "set_preference",
+          "ms": 100
+        },
+        {
+          "id": "settings_p99",
+          "kind": "p99_below",
+          "op": "open_settings",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 120000
+        },
+        {
+          "id": "urgent_lag",
+          "kind": "queue_lag_below",
+          "op": "urgent",
+          "ms": 5000
         }
       ],
       "seed": 1
@@ -613,7 +716,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails. Before each sale email a worker checks two fast lists: has this customer opted out, and has this one been sent already. Login codes skip both, because nobody can opt out of them and a repeat does no harm. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
+      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails, and a bad sale email that crashes the sale's workers does not stop them. Before each sale email a worker checks two fast lists: has this customer opted out, and has this one been sent already. Login codes skip both, because nobody can opt out of them and a repeat does no harm. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
     }
   ],
   "probes": [
@@ -787,19 +890,9 @@
       "why": "It checks which team is calling and holds each to its quota. The run has no teams, so it only sees an extra hop. The review asks what stops one team from using up the service."
     },
     {
-      "label": "Urgent queue",
-      "type": "queue",
-      "why": "The run measures one delay for all queued work, so it cannot see a login code waiting behind the sale, and every check would pass with one queue. The review asks how long a code waits during the burst."
-    },
-    {
-      "label": "Urgent senders",
-      "type": "worker",
-      "why": "The other senders could empty both queues and every check would still pass. Workers of their own mean a login code never waits for a sender that is busy with the sale."
-    },
-    {
       "label": "Opt-out list",
       "type": "cache",
-      "why": "It tells the senders who has opted out. The run cannot see an email that should not have gone, so it passes without the check. The review asks where opt-outs are checked, and what happens to settings if senders read them from Preferences."
+      "why": "It tells the senders who has opted out. They could ask Preferences instead and every check would still pass. A fast copy keeps the sale's reads off the database that people's settings need. The run cannot see an email that should not have gone, so the review asks where opt-outs are checked."
     },
     {
       "label": "Sent already",
