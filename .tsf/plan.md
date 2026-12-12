@@ -385,3 +385,18 @@ Files:
 Contract: ScenarioPublic.shift and rubric bars in src/contracts/scenario.ts (M16). markFix/shiftCases in src/practice/calls/fix.ts:83-107; sweep in src/slices/sweep.ts; loadScenario(id) src/content/index.ts:23 takes "slice.<p>.<s>.<level>@<variant>".
 structure: content edits are JSON only; each lane's tests live in its own shifts.<l>.test.ts.
 prose: UK spelling, plain words, each bar standalone; no book or outside rubric text.
+
+## M18 interview-level designs and show the workings (issues/M18), owner yes to all three 12 Dec 2026
+lane w: GH-114 GH-118 (GH-118 alone at the end, Docker is heavy)
+lane f: GH-115 then its share of GH-116
+lane t: GH-117 (after GH-115 lands)
+review: GH-114 GH-115
+skills w: frontend
+skills f: none
+skills t: frontend
+Seats: Opus for w and f; Sonnet for t.
+Files:
+- lane w: src/sim/des/** (trace option only), the details panel and run view in src/scenario/BoardScreen.tsx and src/practice/workspace/ResultsDrawer.tsx, new src/workings/**, app/accuracy/**, later scripts/calibrate/** and docs/accuracy.*
+- lane f: content/slices/url-shortener/**, the URL entries in src/scenario/variants/classics.ts, src/practice/cards/art/drawings*.tsx for its problems, src/practice/calls/fix.test.ts
+- lane t: src/tour/**, src/home/**, guided parts of src/slices/BuildMode.tsx, Whiteboard fitting
+Research: .tsf/research/full-designs.md (depth spec for all 12, in progress)
