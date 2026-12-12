@@ -3,11 +3,9 @@
   "_arithmetic": [
     "The service sends 200,000 points a second on an ordinary second and 400,000 during the flush, twice as many: the cell's 20,000 and 40,000 times 10 cells.",
     "One default Postgres commits about 4,000 writes a second (8 connections at 2 ms a commit), so the cell's 40,000 a second needs 40,000 / 4,000 = 10 of them.",
-    "One Cassandra node writes at 0.5 ms with 16 at a time, 16 / 0.0005 = 32,000 a second, so two nodes (64,000) take the flush at about 62% busy.",
+    "One Cassandra node writes at 0.5 ms with 16 at a time, 16 / 0.0005 = 32,000 a second, so written to directly it takes two nodes (64,000), about 62% busy in the flush.",
+    "Behind the queue a point may be 5 seconds late, so 10 seconds of flush has 15 seconds to be written: 40,000 x 10 / 15 = 26,700 a second, which one node does. At 46,000 it is 30,700, still one; at 52,000 it is 34,700, so two.",
     "A queue into one Postgres grows by 40,000 - 4,000 = 36,000 points a second; ten seconds of flush is 360,000 points, which at 4,000 a second take 90 seconds to drain.",
-    "With the store down, nine in ten queries are answered from memory. The other 300 a second fail for 40% of the time: 0.5% of all requests, under the 1% limit. Without the copy in memory it is 4.9%.",
-    "With the store down, nine in ten queries are answered from memory. The other 300 a second fail for 40% of the time: 0.5% of all requests, under the 1% limit. Without the copy in memory it is 4.9%.",
-    "With the store down, nine in ten queries are answered from memory. The other 300 a second fail for 40% of the time: 0.5% of all requests, under the 1% limit. Without the copy in memory it is 4.9%.",
     "The other work in the cell: 3,000 dashboard queries, 98 old queries, 1,200 alert checks and 2 roll-ups a second, so 24,300 requests a second in all.",
     "The outages last 20 of 50 measured seconds, 40%. Points sent straight to the store are 82% of requests, so a third of everything is lost. Alert checks are 4.9%, so losing them is 2.0%.",
     "With the store down, nine in ten queries are answered from memory. The other 300 a second fail for 40% of the time: 0.5% of all requests, under the 1% limit. Without the copy in memory it is 4.9%.",
@@ -121,7 +119,7 @@
     {
       "id": "r_store",
       "check": "Picks a store built for a stream of small writes.",
-      "guide": "An append-first store such as Cassandra or a time-series store, not a row-by-row commit.",
+      "guide": "An append-first store such as Cassandra or a time-series store, not a row-by-row commit. Postgres over about ten shards behind a queue also passes every check but the budget, so price is the reason to turn it down; do not say it cannot work.",
       "component": "database",
       "signal": "working_design",
       "bars": {
@@ -133,7 +131,7 @@
     {
       "id": "r_why",
       "check": "Says why one Postgres cannot take the flush.",
-      "guide": "About 4,000 commits a second against 40,000 in the cell.",
+      "guide": "About 4,000 commits a second against 40,000 in the cell. This is about one Postgres: enough shards would keep up, at a price over the budget.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Says that one Postgres commits fewer points a second than the flush brings.",
@@ -143,13 +141,13 @@
     },
     {
       "id": "r_count",
-      "check": "Works out how many nodes the flush needs.",
-      "guide": "40,000 a second over about 32,000 a node is 1.3, so two with room to spare.",
+      "check": "Works out how many store nodes the flush needs.",
+      "guide": "Behind a queue a point may be 5 seconds late, so 10 seconds of flush at 40,000 a second has 15 seconds to be written: about 26,700 a second. A node writes about 32,000, so one node. Written to directly, the store meets the whole 40,000, so two nodes. Accept more nodes if they say what the room is for, such as losing one; the run does not ask for it.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Gives a number of store nodes and the flush rate it is meant to carry.",
-        "senior": "Gives a number of store nodes and shows the sum: the cell's flush rate divided by what one node writes, rounded up with room to spare.",
-        "staff": "Gives a number of store nodes from the flush rate, and says what happens to that room when a node is lost or the number of hosts grows."
+        "senior": "Gives a number of store nodes and shows the sum: the rate the store has to write at, which a queue brings below the flush itself, divided by what one node writes, rounded up.",
+        "staff": "Gives a number of store nodes from the flush rate, and says what happens when a node is lost or the number of hosts grows, and what a second node would be for."
       }
     },
     {
@@ -259,7 +257,7 @@
         "kind": "always"
       },
       "question": "Why not split Postgres over enough shards instead?",
-      "good": "It keeps up at about ten, and costs far more than two append-first nodes. A point still needs somewhere to wait when the store is down.",
+      "good": "It would work: behind the queue about ten shards keep up and lose nothing. The reason not to is the price, which is over the budget, where one or two append-first nodes do the same job.",
       "level": "senior",
       "rung": "L3"
     },

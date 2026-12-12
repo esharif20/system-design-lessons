@@ -69,12 +69,13 @@ export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => wor
   },
 });
 
-// Metrics. The flush is twice the usual rate; Cassandra nodes write 32,000 a second each. The queue and
+// Metrics. The flush is twice the usual rate; Cassandra nodes write 32,000 a second each. Behind the queue
+// 10 seconds of flush has 15 to be written, as a point may be 5 late, so `nodes` covers 10/15 of it. The queue and
 // its writers grow with the flush; dashboards, alert checks and roll-ups stay as they are.
 type FlushSize = Size & { base: number; nodes: number; partitions: number; writers: number };
 const FLUSH_SIZES: FlushSize[] = [
-  { rps: 40_000, base: 20_000, nodes: 2, partitions: 14, writers: 10, usd: 3900 },
-  { rps: 46_000, base: 23_000, nodes: 2, partitions: 16, writers: 12, usd: 4200 },
+  { rps: 40_000, base: 20_000, nodes: 1, partitions: 14, writers: 10, usd: 3900 },
+  { rps: 46_000, base: 23_000, nodes: 1, partitions: 16, writers: 12, usd: 4200 },
   { rps: 52_000, base: 26_000, nodes: 2, partitions: 18, writers: 13, usd: 4500 },
 ];
 export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((s) => words(s.rps * 10)), {
@@ -106,9 +107,10 @@ export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((
     edit(h, "f_usual", words(was.base * 10), words(now.base * 10));
     budgetFact(h, was.usd, now.usd);
     scaleBands(h, ["flush_per_s"], now.rps / was.rps);
-    const pg = Math.ceil(now.rps / 4000);
+    const owed = Math.round(now.rps / 150) * 100; // a second, over the 15 seconds
+    const some = (n: number) => (n === 1 ? "one node" : `${["two", "three"][n - 2]} nodes`);
     h.rubric = h.rubric.map((r) =>
-      r.id !== "r_count" ? r : { ...r, guide: `${words(now.rps)} a second over about 32,000 a node is ${(now.rps / 32000).toFixed(1)}, so ${now.nodes} nodes with room. Postgres at about 4,000 each would need ${pg}.` },
+      r.id !== "r_count" ? r : { ...r, guide: `Behind a queue a point may be 5 seconds late, so 10 seconds of flush at ${words(now.rps)} a second has 15 seconds to be written: about ${words(owed)} a second. A node writes about 32,000, so ${some(now.nodes)}. Written to directly, the store meets the whole ${words(now.rps)}, so ${some(Math.ceil(now.rps / 32000))}. Accept more nodes if they say what the room is for, such as losing one; the run does not ask for it.` },
     );
     return h;
   },
