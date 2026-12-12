@@ -79,10 +79,7 @@
           {
             "name": "login_event",
             "share": 0.08,
-            "kind": "write",
-            "servedBy": [
-              "worker"
-            ]
+            "kind": "write"
           },
           {
             "name": "streak",
@@ -185,10 +182,7 @@
           {
             "name": "login_event",
             "share": 0.08,
-            "kind": "write",
-            "servedBy": [
-              "worker"
-            ]
+            "kind": "write"
           },
           {
             "name": "streak",

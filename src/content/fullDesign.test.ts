@@ -25,7 +25,7 @@ describe("the URL shortener's full design", () => {
       expect(boxes.find((n) => n.label === r.label)?.type).toBe(r.type);
       expect(r.why.length).toBeGreaterThan(40);
     }
-    expect(tested.map(([l]) => l)).toEqual(["Redirect service", "Hot links", "Links", "Click queue", "Click store"]);
+    expect(tested.map(([l]) => l)).toEqual(["Redirect service", "Hot links", "Links", "Click queue", "Click counter", "Click store"]);
   });
 
   it.each(tested)("fails a check without the %s", (_label, id) => {
@@ -93,11 +93,9 @@ describe("the URL shortener's full design", () => {
     expect(review.has("Create service")).toBe(true);
     expect(failed(merged(full, "writer", "app"), s.testCases)).toEqual([]);
   });
-  // The run gives a queue its own consumers, and those do the counting whether or not they are drawn.
-  it.each(SEEDS)("still passes with the queue's consumers writing to the click store, so the counter is marked as reviewed (variant %i)", (v) => {
+  it.each(SEEDS)("needs the click counter: a queue cannot write to the click store itself (variant %i)", (v) => {
     const x = size(v);
-    expect(review.has("Click counter")).toBe(true);
-    for (const m of [5000, 50_000]) expect(failed(joined(refOf(x, "full-design"), "counter"), onSeeds(x.testCases), m)).toEqual([]);
+    for (const tc of onSeeds(unbudgeted(x.testCases))) expect(failed(joined(refOf(x, "full-design"), "counter"), [tc]), `${tc.id}, seed ${tc.seed}`).toContain("errors");
   }, 60_000);
   it("says what really stops counting in the links database: the outage, not the load", () => {
     const g = set(refOf(s, "count-inline"), "db", { shards: 2 });

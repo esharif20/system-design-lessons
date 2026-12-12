@@ -85,9 +85,10 @@ export const runawayClient = spec("From the looping client", RL_SIZES, (s) => wo
     resizeCell(s, now, was);
     s.testCases = s.testCases.map((tc) => ({
       ...tc,
-      label: swap(tc.label, `${words(was.rps)} requests`, `${words(now.rps)} requests`),
-      load: { ...tc.load, rps: now.rps },
-      invariants: tc.invariants.map((i) => (i.kind === "throughput_at_least" ? { ...i, rps: normal(now) + 500 } : i)),
+      label: tc.label.replace(`${words(tc.load.rps)} requests`, `${words((tc.load.rps * now.rps) / was.rps)} requests`),
+      load: { ...tc.load, rps: (tc.load.rps * now.rps) / was.rps },
+      // The normal traffic, and in the first case a little of the loop as well.
+      invariants: tc.invariants.map((i) => (i.kind === "throughput_at_least" ? { ...i, rps: normal(now) + (i.rps - normal(was)) } : i)),
     }));
     s.simScale!.noteMd = swap(s.simScale!.noteMd, `${words(was.rps)} requests`, `${words(now.rps)} requests`);
     return s;

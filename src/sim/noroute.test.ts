@@ -193,3 +193,45 @@ describe("chapter 1 reference solutions", () => {
       }
   });
 });
+
+// A queue holds messages and does no work. Its consumers are a box on the board, or a missing worker
+// costs nothing while a drawn one limits (GH-116 reviews).
+describe("a queue's arrows go to what takes its messages", () => {
+  const writes = (names: string[]) => TestCase.parse({ ...tc, load: { ...tc.load, operations: names.map((name) => ({ name, share: 1 / names.length, kind: "write" })) } });
+  const base = [node("c", "client"), node("app", "app_server", "generic", big), node("q", "queue", "generic", { consumers: 64 }), node("db", "database", "postgres")];
+  const to = (type: string, extra: object[] = []) => graph([...base, node("x", type), ...extra], [["c", "app"], ["app", "db"], ["app", "q"], ["q", "x"]]);
+
+  it.each(["database", "cache", "object_store", "search_index", "llm_call", "queue", "load_balancer"])("fails the operation when a queue feeds a %s itself, and says what to draw", (type) => {
+    const g = to(type);
+    const one = writes(["save"]);
+    const [u, ...rest] = unservedOps(g, one);
+    expect(rest).toEqual([]);
+    expect(u).toMatchObject({ op: "save", stoppedAt: "q" });
+    expect(u.reason).toMatch(/^a queue only holds messages; draw the worker that takes them and /);
+    for (const r of [analyse(g, one), simulate(g, one, { maxRequests: 2000 })]) {
+      expect(r.ops.save.errorRate).toBe(1);
+      expect(r.invariants.find((i) => i.id === "err")!.pass).toBe(false);
+      expect(r.warnings).toContain(`unserved: save stops at q: ${u.reason}`);
+    }
+  });
+  it("says it in plain words", () => {
+    expect(unservedOps(to("database"), writes(["save"]))[0].reason).toBe("a queue only holds messages; draw the worker that takes them and writes to the database");
+    expect(unservedOps(to("llm_call"), writes(["save"]))[0].reason).toBe("a queue only holds messages; draw the worker that takes them and calls the LLM call");
+  });
+  it.each(["worker", "app_server"])("lets a %s take the messages", (type) => {
+    expect(unservedOps(to(type), writes(["save"]))).toEqual([]);
+  });
+  it("fails an operation whose messages nothing takes, even when its own answer is served", () => {
+    const g = graph(base, [["c", "app"], ["app", "db"], ["app", "q", { async: true }]]);
+    expect(unservedOps(g, writes(["save"]))).toEqual([{ op: "save", stoppedAt: "q", reason: "nothing takes save messages off the queue; draw the worker that does" }]);
+    expect(simulate(g, writes(["save"]), { maxRequests: 2000 }).ops.save.errorRate).toBe(1);
+  });
+  it("judges each operation on its own arrows", () => {
+    const g = graph([...base, node("w", "worker")], [["c", "app"], ["app", "db"], ["app", "q"], ["q", "w", { ops: ["good"] }], ["q", "db", { ops: ["direct"] }]]);
+    expect(unservedOps(g, writes(["good", "direct", "left"])).map((u) => [u.op, u.reason.split(";")[0]])).toEqual([["direct", "a queue only holds messages"], ["left", "nothing takes left messages off the queue"]]);
+  });
+  it("leaves out a queue the operation never reaches", () => {
+    const g = graph(base, [["c", "app"], ["app", "db"], ["app", "q", { ops: ["other"] }], ["q", "db", { ops: ["other"] }]]);
+    expect(unservedOps(g, writes(["save"]))).toEqual([]);
+  });
+});

@@ -21,19 +21,33 @@ type Row = {
   spare: (Smaller & { label: string })[];
 };
 
+// The rate limiter with its queue gone: the rules service sends a change somewhere itself.
+const pushedTo = (g: DesignGraph, to: string, async: boolean): DesignGraph => {
+  const e = g.edges.find((x) => x.id === "e_changed")!;
+  const less = dropped(g, "changes");
+  return { ...less, edges: [...less.edges, { ...e, to, async }] };
+};
+
 const ROWS: Row[] = [
   {
     product: "rate-limiter", slice: "runaway-client", size: [8, 12],
-    tested: ["Per-client limit", "API servers", "Data"],
+    tested: ["Per-client limit", "Client counters", "API servers", "Data", "Limit changes", "Limit pusher"],
     needs: [
       { what: "the limiter: without it the loop reaches the gateway", edit: (g) => joined(g, "rl"), check: "normal_p99" },
       { what: "a limit the API can carry: at 20,000 a second the loop still swamps it", edit: (g) => set(g, "rl", { rps: 20_000 }), check: "normal_p99" },
       { what: "the API servers' own pool: the rules service cannot take their work too", edit: (g) => merged(g, "app", "rules"), check: "normal_p99" },
+      // An operation is served by any one of the boxes it names, so the two between them name both: the
+      // loop's admitted requests need an API server, and the normal ones the database.
+      { what: "the API servers: a gateway cannot run the product's own code", edit: (g) => merged(g, "app", "gateway"), check: "answered" },
       { what: "a path for changing limits: without the rules service nothing saves one", edit: (g) => dropped(g, "rules"), check: "change_p99" },
+      { what: "the new limit beside the counters: saved and never copied, it changes nothing", edit: (g) => dropped(dropped(g, "changes"), "pusher"), check: "errors" },
+      { what: "the queue: sent to the counters without waiting, a change is lost while they are down", edit: (g) => pushedTo(dropped(g, "pusher"), "counts", true), check: "errors" },
+      { what: "the queue: waiting for the counters, staff get an error while they are down", edit: (g) => pushedTo(dropped(g, "pusher"), "counts", false), check: "errors" },
+      { what: "the queue: handed straight to the worker, a change is still lost", edit: (g) => pushedTo(g, "pusher", true), check: "errors" },
+      { what: "a worker: the queue cannot write to the counters itself", edit: (g) => joined(g, "pusher"), check: "errors" },
     ],
     spare: [
       { label: "Edge load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
-      { label: "Client counters", what: "no counters", edit: (g) => dropped(g, "counts") },
       { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
       { label: "Rules service", what: "limits saved by the API servers", edit: (g) => merged(g, "rules", "app") },
       { label: "Rules", what: "rules kept in the main database", edit: (g) => merged(g, "rulesdb", "db") },
@@ -79,5 +93,34 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, size, test
     for (const seed of [1, 2, 3]) found.push((await breakingPoint(best(x), x.testCases.map((tc) => ({ ...tc, seed })), async (g, tc, maxRequests) => simulate(g, tc, { maxRequests }))).at!);
     expect(Math.min(...found)).toBeGreaterThan(1);
     expect(Math.max(...found) - Math.min(...found), found.join()).toBeLessThanOrEqual(0.1 + 1e-9);
+  }, 60_000);
+});
+
+describe("the rate limiter's weaker designs, scaled up", () => {
+  const at = (v: number) => loadScenario(variantId(sliceId("rate-limiter", "runaway-client", "mid"), v));
+  const graphOf = (x: ReturnType<typeof at>, id: string) => x.referenceSolutions.find((r) => r.id === id)!.graph;
+  const grown = (g: DesignGraph, instances: number, shards: number, replicas: number) => set(set(g, "app", { instances }), "db", { shards, replicas });
+
+  // Up to 16 API servers, eight times the full design's two, with no budget to stop them: the loop
+  // doubled still swamps every one, and it is the normal clients' own check that says so.
+  it.each([1, 2, 3])("still keep normal clients waiting with up to 16 API servers (variant %i)", (v) => {
+    const x = at(v);
+    const loop = x.testCases.filter((tc) => tc.id === "loop-doubles");
+    for (const weak of ["no-limit", "scale-out"]) for (const instances of [8, 12, 16]) for (const shards of [1, 2, 4]) for (const replicas of [1, 2, 3])
+      expect(failed(grown(graphOf(x, weak), instances, shards, replicas), loop), `${weak}: ${instances} servers, ${shards} shards, ${replicas} replicas`).toContain("normal_p99");
+  }, 120_000);
+
+  // Past that, enough hardware really can serve the loop, and only the bill says no. That is fair here
+  // and not a trick: the point of a limiter is not to pay for serving a client that is out of control.
+  it.each([1, 2, 3])("serve the loop with 24 servers or more, and only the budget turns them down (variant %i)", (v) => {
+    const x = at(v);
+    const big = failed(grown(graphOf(x, "no-limit"), 32, 4, 3), x.testCases.filter((tc) => tc.id !== "counters-down"));
+    expect(big).not.toContain("normal_p99");
+    expect(big).toContain("budget");
+  }, 60_000);
+
+  it.each([1, 2, 3])("while the full design holds every case on every seed (variant %i)", (v) => {
+    const x = at(v);
+    for (const m of [4000, 5000, 50_000]) for (const seed of [1, 2, 3]) expect(failed(graphOf(x, "full-design"), x.testCases.map((tc) => ({ ...tc, seed })), m), `${m} requests, seed ${seed}`).toEqual([]);
   }, 60_000);
 });

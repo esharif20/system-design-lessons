@@ -107,6 +107,29 @@ function applyStep(g: DesignGraph, step: Step, allOps: readonly string[]): Desig
   }
 }
 
+// A queue does no work, so one a patch puts straight in front of a store brings the worker that takes its
+// messages (src/sim/noroute.ts). Patches that add their own worker are left as they are.
+function withTakers(g: DesignGraph, queues: readonly string[]): { graph: DesignGraph; added: string[] } {
+  const typeOf = new Map(g.nodes.map((n) => [n.id, n.type]));
+  const added: string[] = [];
+  for (const q of queues) {
+    const direct = g.edges.filter((e) => e.from === q && typeOf.get(e.to) !== "worker" && typeOf.get(e.to) !== "app_server");
+    if (!direct.length) continue;
+    const id = freshId(g, "b_worker");
+    const ops = direct.some((e) => !e.ops) ? undefined : [...new Set(direct.flatMap((e) => e.ops!))];
+    g = {
+      ...g,
+      nodes: [...g.nodes, { id, type: "worker", profile: "generic", label: `${TYPE_LABEL.worker} (B)`, params: {} }],
+      edges: [
+        ...g.edges.map((e) => (direct.includes(e) ? { ...e, from: id } : e)),
+        { id: freshId(g, "b_take"), from: q, to: id, protocol: direct[0].protocol, fanout: 1, order: 0, async: false, ...(ops && { ops }) },
+      ],
+    };
+    added.push(id);
+  }
+  return { graph: g, added };
+}
+
 export function applyPatch(graph: DesignGraph, patch: Pair["patch"], cases: readonly TestCase[]): Patched {
   const allOps = [...new Set(cases.flatMap((tc) => tc.load.operations.map((o) => o.name)))];
   let g: DesignGraph = structuredClone(graph);
@@ -126,5 +149,7 @@ export function applyPatch(graph: DesignGraph, patch: Pair["patch"], cases: read
     g = next;
     notes.push(step.op === "add" ? `${TYPE_LABEL[step.nodeType]} added between ${name(step.between[0])} and ${name(step.between[1])}` : step.op === "remove" ? `${TYPE_LABEL[step.nodeType]} taken out` : `${TYPE_LABEL[step.nodeType]} changed`);
   }
-  return { ok: true, graph: g, cases: cs, notes, added };
+  const taken = withTakers(g, added.filter((id) => g.nodes.find((n) => n.id === id)?.type === "queue"));
+  if (taken.added.length) notes.push(`${TYPE_LABEL.worker} added to take the queue's messages`);
+  return { ok: true, graph: taken.graph, cases: cs, notes, added: [...added, ...taken.added] };
 }
