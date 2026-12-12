@@ -3,7 +3,7 @@
 // p99 across (log scale) and monthly cost up, all from the same seeded run of the main test case.
 import { useEffect, useState } from "react";
 import type { Problem } from "@/src/contracts";
-import { formatGbp } from "@/src/contracts/money";
+import { gbpMonth } from "@/src/contracts/money";
 import { ms } from "@/src/scenario/runs";
 import { place, type RacePoint } from "./racePoints";
 import type { RaceRequest, RaceResponse } from "./race.worker";
@@ -41,7 +41,7 @@ export function Race({ problem, values, mine, limitMs, costed, race = workerRace
 
   return (
     <figure className="grid gap-2">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Approach race: ${points.map((p) => `${p.mine ? "your design" : p.label}, p99 ${ms(p.p99Ms)}${flat ? "" : `, ${formatGbp(p.costUsd)} a month`}`).join("; ")}`} className="w-full">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Approach race: ${points.map((p) => `${p.mine ? "your design" : p.label}, p99 ${ms(p.p99Ms)}${flat ? "" : `, ${gbpMonth(p.costUsd)} a month`}`).join("; ")}`} className="w-full">
         <line x1={L} x2={W - R} y1={T + ph} y2={T + ph} stroke="var(--grid-major)" />
         {!flat && <line x1={L} x2={L} y1={T} y2={T + ph} stroke="var(--grid-major)" />}
         {ticks.map((t) => {
@@ -61,7 +61,7 @@ export function Race({ problem, values, mine, limitMs, costed, race = workerRace
         )}
         {!flat && (
           <>
-            <text x={L - 6} y={T + 4} textAnchor="end" className="fill-muted font-mono text-[10px]">{formatGbp(maxCost)}</text>
+            <text x={L - 6} y={T + 4} textAnchor="end" className="fill-muted font-mono text-[10px]">{gbpMonth(maxCost)}</text>
             <text x={L - 6} y={T + ph} textAnchor="end" className="fill-muted font-mono text-[10px]">0</text>
           </>
         )}
@@ -78,7 +78,7 @@ export function Race({ problem, values, mine, limitMs, costed, race = workerRace
             <span aria-hidden className={`inline-block size-2.5 shrink-0 translate-y-px rounded-full border border-ink ${p.mine ? "bg-accent" : "bg-paper"}`} />
             <span className={`min-w-0 flex-1 ${p.mine ? "font-medium text-ink" : ""}`}>{p.mine ? "Your design" : p.label}</span>
             <span className="num text-ink">{ms(p.p99Ms)}</span>
-            {!flat && <span className="num w-14 text-end text-ink">{formatGbp(p.costUsd)}</span>}
+            {!flat && <span className="num w-14 text-end text-ink">{gbpMonth(p.costUsd)}</span>}
           </li>
         ))}
       </ul>

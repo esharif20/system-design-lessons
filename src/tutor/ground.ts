@@ -1,6 +1,7 @@
 // What the tutor may say, worked out before any model call: the learner's own feedback (tags, results,
 // probe numbers) for simulator problems, counts and checks for count problems, the matched and best
 // approaches, and the facts the leak checker allows. Pure given the simulator.
+import { usdToGbp } from "@/src/contracts/money";
 import { type ComponentType, type DesignGraph, type Problem, type SimEngine } from "@/src/contracts";
 import { problemFeedback, type ProblemFeedback } from "@/src/problems/feedback";
 import { modelFeedback, type ModelFeedback } from "@/src/problems/model";
@@ -49,7 +50,7 @@ const bestOf = (p: Problem) => [...p.approaches].sort((a, b) => b.rank - a.rank)
 function common(problem: Problem) {
   const fromText = [problem.briefMd, ...problem.testCases.map((t) => t.label), ...problem.checks.map((c) => c.label)].flatMap(numbersIn);
   const thresholds = problem.testCases.flatMap((t) =>
-    t.invariants.flatMap((i) => (i.kind === "p99_below" ? [i.ms] : i.kind === "error_rate_below" ? [i.max, i.max * 100] : i.kind === "throughput_at_least" ? [i.rps] : i.kind === "queue_lag_below" ? [i.ms] : [i.usd])),
+    t.invariants.flatMap((i) => (i.kind === "p99_below" ? [i.ms] : i.kind === "error_rate_below" ? [i.max, i.max * 100] : i.kind === "throughput_at_least" ? [i.rps] : i.kind === "queue_lag_below" ? [i.ms] : [i.usd, Math.round(usdToGbp(i.usd))])),
   );
   return [...fromText, ...thresholds, ...problem.checks.map((c) => c.max), ...Object.values(problem.params).map((s) => s.default)];
 }

@@ -115,7 +115,7 @@ describe("compare view", () => {
 
     it("names the check when the requests were served but another check failed", () => {
       view({ compare, refResult: good, mineResult: withOps([5, 4], [0, 0], [check("e", true, 0, "error rate below 1%"), check("c", false, 9000, "monthly cost below $5000")]) });
-      expect(numbers().textContent).toContain("Yours failed: monthly cost below $5000.");
+      expect(numbers().textContent).toContain("Yours failed: monthly cost below £3,831.");
       expect(numbers().textContent).not.toContain("beats yours");
       expect(cells(/p99/)).toEqual(["p99 (read)", "5 ms", "20 ms"]);
     });
