@@ -91,7 +91,7 @@ describe("settlers for the other slices (GH-112)", () => {
     ["video-streaming.play-position", "r_resume", "cache-and-log", "cache", ["one-database", "sharded-database"]],
     ["ticketing.event-page", "r_room", "waiting-room", "rate_limiter", ["replicas", "cached"]],
     ["ticketing.event-page", "r_edge", "waiting-room", "cdn", ["replicas"]],
-    ["rate-limiter.runaway-client", "r_limit", "per-client", "rate_limiter", ["no-limit", "scale-out"]],
+    ["rate-limiter.runaway-client", "r_limit", "full-design", "rate_limiter", ["no-limit", "scale-out"]],
     ["search-autocomplete.prefix-surge", "r_edge", "edge-cache", "cdn", ["every-keystroke", "redis-in-front"]],
     ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
     ["unique-id-generator.order-ids", "r_local", "snowflake", "app_server", ["sequence", "sharded-sequence"]],
@@ -123,8 +123,8 @@ describe("settlers for the other slices (GH-112)", () => {
   });
   it("fails a limiter with a way round it", () => {
     const s = open("rate-limiter.runaway-client");
-    const g = s.graph("per-client");
-    const around = { ...g, edges: g.edges.map((e) => (e.from === "client" ? { ...e, ops: undefined } : e)) };
+    const g = s.graph("full-design");
+    const around = { ...g, edges: g.edges.map((e) => (e.from === "lb" ? { ...e, ops: undefined } : e)) };
     expect(s.verdict(around, "r_limit")).toMatchObject({ pass: false });
   });
   it("fails a save that goes to the queue and waits for the store as well", () => {

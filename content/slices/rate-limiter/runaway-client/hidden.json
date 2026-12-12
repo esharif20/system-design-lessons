@@ -2,8 +2,10 @@
   "id": "slice.rate-limiter.runaway-client",
   "_arithmetic": [
     "The looping client usually sends 500 requests a second and now sends 50,000: 100 times as much.",
-    "Cell: 5,000 normal requests a second + 50,000 from the loop = 55,000.",
+    "Cell: about 5,000 normal requests a second + about 50,000 from the loop + a few dozen limit changes = 55,000.",
     "Its bucket admits 1,000 a second, so the database serves about 6,000, under what one primary can read.",
+    "API servers: 6,000 requests a second at 1 ms each is 6 busy workers; two servers have 8.",
+    "Gateway: the same 6,000 at 1 ms each; four servers have 16 workers, enough for normal traffic to double.",
     "The run must answer at least the normal traffic and a little of the loop: 5,000 + 500 = 5,500.",
     "All figures are ours, for practice; none is a company figure."
   ],
@@ -52,8 +54,9 @@
       "id": "f_reply",
       "topic": "what a refused client should be told",
       "answer": "That it is over its limit, and when it may try again.",
-      "matters": false,
-      "tag": "functional"
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a refused client is told it is over its limit and when to try again."
     },
     {
       "id": "f_allow",
@@ -63,12 +66,35 @@
       "tag": "functional"
     },
     {
+      "id": "f_plans",
+      "topic": "whether every client has the same limit",
+      "answer": "No. The limit comes with the client's plan, and we can set a different one for a single client.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume each client's limit comes from its plan and can be set for one client."
+    },
+    {
+      "id": "f_change",
+      "topic": "how a limit is changed",
+      "answer": "Our staff change it, a few dozen times a second at the busiest. It should be saved within 50 ms at p99 and take effect within seconds, with no release.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume staff can change a limit, saved within 50 ms at p99 and in force within seconds."
+    },
+    {
+      "id": "f_burst",
+      "topic": "whether a client may briefly go over its limit",
+      "answer": "Yes. A short burst is fine as long as the average stays inside the limit.",
+      "matters": false,
+      "tag": "functional"
+    },
+    {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,200 a month.",
+      "answer": "The cell you run must cost under $1,700 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,200 a month for the cell."
+      "assume": "Assume a budget of $1,700 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -139,6 +165,28 @@
         "senior": "Sets a limit as a number and shows the sum: normal traffic plus what the limit lets through, against what the database can read.",
         "staff": "Sets a limit as a number that fits inside what the database can read, and says when it would have to change: normal traffic grows, or the database slows down."
       }
+    },
+    {
+      "id": "r_count",
+      "check": "Says how a request is counted so that two limiters never let the same token be spent twice.",
+      "guide": "A token bucket per client: refill, check and take one in a single step inside the shared store, not a read followed by a write.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "One way to count is named, such as a bucket of tokens that refills at the limit.",
+        "senior": "One way to count is named, and the refill, check and take happen as one step in the shared store, so two limiters cannot both spend the last token.",
+        "staff": "One way to count is named, done as one step in the shared store, and you say what happens when a single client's counter is the busiest key, and how much accuracy you would give up to relieve it."
+      }
+    },
+    {
+      "id": "r_rules",
+      "check": "Says how a changed limit reaches the limiters without a release.",
+      "guide": "Limits are stored as data, and each change is pushed or re-read within seconds. Limiters go on using the last known limits if the rules cannot be read.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Limits are stored as data that staff can change, and the limiters read them from there.",
+        "senior": "Limits are stored as data that staff can change, and you say how soon a change takes effect and whether it is pushed or re-read.",
+        "staff": "Limits are stored as data that staff can change, with how soon a change takes effect, and you say what the limiters use when the rules cannot be read and how a bad rule is undone."
+      }
     }
   ],
   "followUps": [
@@ -159,6 +207,16 @@
       },
       "question": "How does a token bucket decide whether to let this request through?",
       "good": "Tokens refill at the limit up to a burst size; a request takes one or is refused.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_rule",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Support lowers this client's limit right now. Follow that change: where is it saved, and when does the next request feel it?",
+      "good": "Saved as a rule, then copied to where the limiters look; the next check after the copy uses it, within seconds and with no release.",
       "level": "mid",
       "rung": "L1"
     },
@@ -192,6 +250,16 @@
       },
       "question": "Pick one: a limit for each client, or one limit for the whole API. What does each do to a normal client while this one loops?",
       "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too, although the run's numbers look the same.",
+      "level": "senior",
+      "rung": "L3"
+    },
+    {
+      "id": "fu_race",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Two limiters read the same bucket at the same instant and it has one token left. What happens?",
+      "good": "Both let a request through unless reading, refilling and taking are one step in the shared store.",
       "level": "senior",
       "rung": "L3"
     },
