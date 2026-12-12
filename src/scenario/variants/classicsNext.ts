@@ -39,16 +39,16 @@ const scaleBands = (h: ScenarioHidden, ids: string[], f: number) => {
   h.estimateBands = h.estimateBands.map((b) => (ids.includes(b.id) ? { ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) } : b));
 };
 
-// Sharding. Nine in ten requests are saves and one database commits 4,000 a second; the shards are
+// Sharding. Eight in ten requests are saves and one database commits 4,000 a second; the shards are
 // the count that runs at about three quarters busy, the way the first size's six do.
 type ShardSize = Size & { shards: number };
 const SHARD_SIZES: ShardSize[] = [
-  { rps: 20_000, shards: 6, usd: 2500 },
-  { rps: 24_000, shards: 7, usd: 2900 },
-  { rps: 30_000, shards: 9, usd: 3500 },
+  { rps: 22_500, shards: 6, usd: 5100 },
+  { rps: 27_000, shards: 7, usd: 6000 },
+  { rps: 33_750, shards: 9, usd: 7400 },
 ];
-const saves = (s: Size) => s.rps * 0.9;
-export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => words(s.rps * 10)), {
+const saves = (s: Size) => s.rps * 0.8;
+export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => words(saves(s) * 10)), {
   pub(s, k) {
     const [was, now] = [SHARD_SIZES[0], SHARD_SIZES[k.size]];
     resize(s, now, was, { id: "db", param: "shards", was: was.shards, now: now.shards });

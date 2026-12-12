@@ -34,6 +34,12 @@ describe("structureStars", () => {
     expect(structureStars({ ...code, references: [{ id: "best", youBeatShare: 0.8 }, { id: "worst", youBeatShare: 1 }] }, "best").gold).toBe(true);
     expect(structureStars({ ...code, references: [{ id: "best", youBeatShare: 0.3 }] }, "best").gold).toBe(false);
   });
+  it("gives no gold star to a design that fails a check, however fast its p99", () => {
+    const fast = { ...code, references: [{ id: "best", youBeatShare: 1 }] };
+    expect(structureStars({ ...fast, invariantsPassed: 0, invariantsTotal: 4 }, "best").gold).toBe(false);
+    expect(structureStars({ ...fast, invariantsPassed: 3, invariantsTotal: 4 }, "best").gold).toBe(false);
+    expect(structureStars({ ...fast, invariantsPassed: 4, invariantsTotal: 4 }, "best").gold).toBe(true);
+  });
   it("scales down", () => {
     expect(structureStars({ ...code, estimates: [{ id: "a", pass: false }, { id: "b", pass: false }], invariantsPassed: 0, factsAsked: 0 }).stars).toBe(0);
   });

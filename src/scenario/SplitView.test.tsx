@@ -75,6 +75,51 @@ describe("compare view", () => {
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Errors (read)", "2%", "1%"]);
   });
 
+  describe("a board that fails its checks never wins on p99", () => {
+    const check = (id: string, pass: boolean, actual: number, label: string) => ({ id, pass, actual, threshold: 0.01, label });
+    const op = (errorRate: number, p99Ms: number) => ({ errorRate, p99Ms, count: 10 });
+    const withOps = (p99: [number, number], errors: [number, number], invariants: SimResult["invariants"]): SimResult => ({ ...result({ "read.p99Ms": [p99[0]], "write.p99Ms": [p99[1]] }), invariants, ops: { read: op(errors[0], p99[0]), write: op(errors[1], p99[1]) } as unknown as SimResult["ops"] });
+    const good = withOps([20, 8], [0, 0], [check("e", true, 0, "error rate below 1%")]);
+    const compare = { results: {}, wins: ["read", "write"].map((o) => ({ a: "mine", b: reference.id, metric: `${o}.p99Ms`, aBetterShare: 1 })) };
+    const numbers = () => screen.getByRole("region", { name: "Numbers" });
+    const cells = (name: RegExp) => within(screen.getByRole("row", { name })).getAllByRole("cell").map((c) => c.textContent);
+
+    it("says the errors, and compares no p99, when your requests failed", () => {
+      view({ compare, refResult: good, mineResult: withOps([1, 2], [1, 1], [check("e", false, 1, "error rate below 1%")]) });
+      expect(numbers().textContent).toContain("Yours failed: 100% errors.");
+      expect(numbers().textContent).not.toContain("beats yours");
+      expect(cells(/p99/)).toEqual(["p99 (read)", "n/a", "20 ms"]);
+      expect(cells(/Errors/).slice(1)).toEqual(["100%", "0%"]);
+    });
+
+    it("names an operation that got nowhere, though the errors overall are few", () => {
+      view({ compare, refResult: good, mineResult: withOps([20, 1], [0, 1], [check("e", true, 0.005, "error rate below 1%")]) });
+      expect(numbers().textContent).toContain("Yours failed: 100% errors on write.");
+      expect(numbers().textContent).not.toContain("beats yours");
+      expect(cells(/Errors/)).toEqual(["Errors (write)", "100%", "0%"]);
+    });
+
+    it("names the check when the requests were served but another check failed", () => {
+      view({ compare, refResult: good, mineResult: withOps([5, 4], [0, 0], [check("e", true, 0, "error rate below 1%"), check("c", false, 9000, "monthly cost below $5000")]) });
+      expect(numbers().textContent).toContain("Yours failed: monthly cost below $5000.");
+      expect(numbers().textContent).not.toContain("beats yours");
+      expect(cells(/p99/)).toEqual(["p99 (read)", "5 ms", "20 ms"]);
+    });
+
+    it("says it of a reference that fails too", () => {
+      view({ compare, mineResult: good, refResult: withOps([1, 1], [0.4, 0.4], [check("e", false, 0.4, "error rate below 1%")]) });
+      expect(numbers().textContent).toContain("The reference failed: 40% errors.");
+      expect(numbers().textContent).not.toContain("beats yours");
+      expect(cells(/p99/)).toEqual(["p99 (read)", "20 ms", "n/a"]);
+    });
+
+    it("still gives the share when both boards meet every check", () => {
+      view({ compare, refResult: good, mineResult: good });
+      expect(numbers().textContent).toContain("The reference beats yours on p99 in 0% of runs.");
+      expect(numbers().textContent).not.toContain("failed");
+    });
+  });
+
   it("does not claim the same load for runs on different seeds", () => {
     view({ refResult: { ...refResult, seed: 8 } });
     expect(screen.queryByText(/Same load for both/)).toBeNull();

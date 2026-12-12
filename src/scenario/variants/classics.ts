@@ -40,16 +40,16 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
   if (f.assume) f.assume = swap(f.assume, from, to);
 };
 
-// The URL shortener's full design costs more than its twin's, so each has its own budgets (GH-115).
+// Each full design has its own budgets: the twin also serves pictures (GH-115, GH-116).
 const URL_SIZES = [
   { rps: 40_000, app: 6, usd: 2700 },
   { rps: 45_000, app: 7, usd: 2800 },
   { rps: 50_000, app: 7, usd: 2800 },
 ];
 const LAUNCH_SIZES = [
-  { rps: 40_000, app: 6, usd: 1300 },
-  { rps: 45_000, app: 7, usd: 1300 },
-  { rps: 50_000, app: 7, usd: 1400 },
+  { rps: 40_000, app: 6, usd: 3250 },
+  { rps: 45_000, app: 7, usd: 3450 },
+  { rps: 50_000, app: 7, usd: 3550 },
 ];
 const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => words(s.rps * 10), {
   pub(s, k) {
@@ -70,7 +70,7 @@ const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => wo
   },
 });
 export const redirectStorm = readStorm("Requests at the peak", URL_SIZES);
-export const launchNight = readStorm("Lookups at the peak", LAUNCH_SIZES); // GH-106: the disguised twin
+export const launchNight = readStorm("Requests at the peak", LAUNCH_SIZES); // GH-106: the disguised twin
 
 // The loop is ten times the normal traffic of the cell; the bucket stays at 1,000 a second.
 const RL_SIZES = [

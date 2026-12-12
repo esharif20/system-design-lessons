@@ -162,15 +162,20 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         const app = api().getAppState();
         const x0 = Math.min(...live.map((e) => e.x)), y0 = Math.min(...live.map((e) => e.y));
         const bw = Math.max(...live.map((e) => e.x + e.width)) - x0, bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
-        const fit = Math.min(app.width / bw, app.height / bh) * 0.85;
+        // Clear of the drawing tools along the top, with a busy badge's height above the boxes, and of the
+        // bar a narrow board has along the bottom.
+        const clear = { top: 92, bottom: app.width < 730 ? 72 : 28, left: 0, right: 0 };
+        const tall = Math.max(app.height - clear.top - clear.bottom, 120);
+        const fit = Math.min((app.width / bw) * 0.9, tall / bh);
         if (!minZoom || fit >= minZoom) {
-          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: 0.85, animate: !reducedMotion, duration: 400 });
+          const factor = fit / Math.min(app.width / bw, tall / bh);
+          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: factor, canvasOffsets: clear, animate: !reducedMotion, duration: 400 });
           return;
         }
         // Too small to read once it all fits: keep the zoom readable and start from the design's left
         // edge, so the first parts show and the rest is a pan away.
         const z = Math.min(minZoom, 1);
-        api().updateScene({ appState: { zoom: { value: z as never }, scrollX: 16 / z - x0, scrollY: Math.max(16 / z, (app.height / z - bh) / 2) - y0 } });
+        api().updateScene({ appState: { zoom: { value: z as never }, scrollX: 16 / z - x0, scrollY: (clear.top + Math.max(0, (tall - bh * z) / 2)) / z - y0 } });
       },
       keepClear(id, rightPx) {
         const el = api().getSceneElements().find((e) => e.id === id);

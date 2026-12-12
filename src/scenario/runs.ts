@@ -42,8 +42,9 @@ export function ms(v: number): string {
 }
 
 // Structure stars from the code grade: three parts of equal weight (estimates in band, invariants
-// passed, facts that matter asked), 0 to 3 stars. A gold star is separate: it needs a
-// reference comparison and beating the best reference in most runs.
+// passed, facts that matter asked), 0 to 3 stars. A gold star is separate: it needs every
+// check passed in every test case, and a p99 that beats the best reference's in most runs. The p99
+// alone is not enough: requests that fail are quick.
 export function structureStars(code: GradeResponse["code"], bestReferenceId?: string): { stars: 0 | 1 | 2 | 3; gold: boolean; parts: { label: string; got: number; of: number }[] } {
   const parts = [
     { label: "Estimates in range", got: code.estimates.filter((e) => e.pass).length, of: code.estimates.length },
@@ -56,7 +57,7 @@ export function structureStars(code: GradeResponse["code"], bestReferenceId?: st
   const share = parts.map((p) => (p.of === 0 ? 1 : Math.min(1, p.got / p.of)));
   const stars = Math.round((share.reduce((a, b) => a + b, 0) / share.length) * 3) as 0 | 1 | 2 | 3;
   const best = bestReferenceId ? code.references?.find((r) => r.id === bestReferenceId) : undefined;
-  return { stars, gold: !!best && best.youBeatShare > 0.5, parts };
+  return { stars, gold: !!best && best.youBeatShare > 0.5 && code.invariantsPassed === code.invariantsTotal, parts };
 }
 
 export const pct = (share: number) => `${Math.round(share * 100)}%`;

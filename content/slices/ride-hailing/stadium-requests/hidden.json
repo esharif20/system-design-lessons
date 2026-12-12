@@ -3,7 +3,8 @@
   "_arithmetic": [
     "160,000 riders asking within 10 seconds = 16,000 ride requests a second.",
     "While they wait, each rider's app reads the status about every 20 seconds: 160,000 / 20 = 8,000 reads a second.",
-    "Zone: one of two = 80,000 riders = 8,000 requests + 4,000 status reads = 12,000 a second.",
+    "Zone: one of two = 80,000 riders = 8,000 requests + 4,000 status reads + 4,000 driver positions = 16,000 a second.",
+    "16,000 drivers near the zone, each sending a position every 4 s = 4,000 a second.",
     "One default database commits about 4,000 writes a second (8 connections / 2 ms), half what the zone asks, so matching on the request path falls behind.",
     "With a queue, the backlog grows by about 4,000 a second for 10 seconds, about 40,000 requests, and drains in about 10 more.",
     "All figures are ours, for practice; none is a company figure."
@@ -30,6 +31,21 @@
       "answer": "A waiting rider's app reads the status about every 20 seconds.",
       "matters": false,
       "tag": "scale"
+    },
+    {
+      "id": "f_ping",
+      "topic": "how often drivers send their position",
+      "answer": "About 16,000 drivers are near each zone, and each phone sends its position every 4 seconds. Losing a few seconds of positions does no harm.",
+      "matters": true,
+      "tag": "scale",
+      "assume": "Assume 4,000 driver positions a second in the zone, and that a few seconds of them may be lost."
+    },
+    {
+      "id": "f_near",
+      "topic": "how a driver is chosen",
+      "answer": "The nearest free driver. A position up to 10 seconds old is good enough to choose by.",
+      "matters": false,
+      "tag": "functional"
     },
     {
       "id": "f_wait",
@@ -139,6 +155,18 @@
       }
     },
     {
+      "id": "r_positions",
+      "check": "Driver positions are kept in memory, apart from the rides.",
+      "guide": "A location service writes each position over the last one in an in-memory store indexed by place; matchers ask it who is near, and the claim is still made in the database.",
+      "component": "cache",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Driver positions go to a store in memory, not to the database that holds the rides.",
+        "senior": "Driver positions go to a store in memory, not to the rides database, and you say why losing a few seconds of them is safe while losing a ride request is not.",
+        "staff": "Driver positions go to a store in memory, with why losing some is safe, and you say how nearby drivers are found and what matching does while that store is empty after a restart."
+      }
+    },
+    {
       "id": "r_once",
       "check": "A driver cannot be claimed twice, and a redelivered request is not matched twice.",
       "guide": "The claim is a conditional write keyed by driver, and the request carries an id the matcher checks.",
@@ -208,6 +236,27 @@
       "rung": "L1"
     },
     {
+      "id": "fu_pings",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "Every driver's phone sends its position every four seconds. Where does that go, and what would it do to the rides database?",
+      "good": "To a store in memory, each position written over the last; 4,000 more writes a second would fill the database that claims drivers.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "Your rides database goes down for three seconds in the surge. What happens to the requests that arrive then?",
+      "good": "They go onto a queue, which holds them until the database is back, so riders wait a little longer and nobody is lost.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
       "id": "fu_busy",
       "trigger": {
         "kind": "utilisation",
@@ -246,6 +295,16 @@
       },
       "question": "A matcher dies after claiming a driver and before telling the rider. What happens next?",
       "good": "The request is redelivered; the matcher finds the claim by the request id and does not claim a second driver.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_stale_driver",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The store of positions restarts empty in the middle of the surge. What do the matchers do?",
+      "good": "Positions fill again within one round of pings, about 4 seconds; matchers leave requests on the queue until then.",
       "level": "senior",
       "rung": "L4"
     },

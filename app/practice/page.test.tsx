@@ -101,7 +101,7 @@ describe("/practice", () => {
     const row = screen.getByRole("region", { name: "Real systems" });
     const card = (path: string) => within(row).getByRole("link", { name: new RegExp(path) });
     const ticket = card("Event page under a rush");
-    const play = card("Play position");
+    const play = card("Play and resume");
     expect(ticket.getAttribute("href")).toBe("/practice/slices/ticketing/event-page");
     expect(ticket.textContent).toContain("Ticketing");
     expect(ticket.textContent).toContain("Solved");

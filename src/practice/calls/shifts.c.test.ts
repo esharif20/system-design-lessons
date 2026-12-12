@@ -23,17 +23,17 @@ type Problem = {
 const PROBLEMS: Problem[] = [
   {
     id: "slice.ticketing.event-page",
-    reference: "waiting-room",
+    reference: "full-design",
     breaks: "app can't keep up: work arrives faster than it finishes",
     // The cache answers the map, but every read still passes through the service.
-    fix: (g) => set(g, "app", { instances: 32 }),
+    fix: (g) => set(g, "app", { instances: 28 }),
     wrong: [
       { why: "a bigger cache", fix: (g) => set(g, "cache", { instances: 4 }), verdict: { broke: "shifted", check: { busy: { nodeId: "app" } } } },
     ],
   },
   {
     id: "slice.ride-hailing.stadium-requests",
-    reference: "queued",
+    reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
     // More requests taken off the queue at once, and a larger primary to claim the drivers.
     fix: (g) => set(set(g, "queue", { consumers: 64 }), "db", { concurrency: 16 }),
@@ -86,7 +86,7 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
   }, 60_000);
 });
 
-// Play position has its bars here; its shift waits for the interview-level design.
+// Play position has its bars here; its shift is lane b's (shifts.b.test.ts).
 it.each([...PROBLEMS.map((p) => p.id), "slice.video-streaming.play-position"])("has a bar of its own at every level for every check: %s", (id) => {
   for (const r of loadHidden(`${id}.mid`).rubric) {
     expect(Object.keys(r.bars ?? {}).sort()).toEqual(["mid", "senior", "staff"]);

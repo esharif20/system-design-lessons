@@ -95,11 +95,12 @@ describe("the 21:00 ramp", () => {
     const at = (seed: number) => loadScenario(variantId(sliceId("video-streaming", "play-position", "mid"), seed)).testCases.find((t) => t.id === "nine-pm")!;
     const base = at(1);
     const save = (tc: typeof base) => tc.schedule!.filter((g) => g.op === "save_position");
-    expect(save(base).at(-1)!.rps).toBe(base.load.rps);
+    const rate = (tc: typeof base) => tc.load.rps * tc.load.operations.find((o) => o.name === "save_position")!.share;
+    expect(save(base).at(-1)!.rps).toBeCloseTo(rate(base), 0);
     const r = simulate(loadScenario(sliceId("video-streaming", "play-position", "mid")).referenceSolutions.find((x) => x.id === "cache-and-log")!.graph, base, { maxRequests: 5000 });
     expect(r.series).toBeDefined();
     const busy = at(9); // 30 million, every 6 seconds
-    expect(save(busy).at(-1)!.rps).toBe(busy.load.rps);
+    expect(save(busy).at(-1)!.rps).toBeCloseTo(rate(busy), 0);
     expect(busy.schedule!.find((g) => g.op === "resume")!.rps).toBe(600);
   });
 });
@@ -116,7 +117,7 @@ describe("ticketing, event page under a rush", () => {
 
   it("a waiting room that shuts the door does not pass", () => {
     const s = at(1);
-    const shut = structuredClone(graph(s, "waiting-room"));
+    const shut = structuredClone(graph(s, "full-design"));
     shut.nodes.find((n) => n.type === "rate_limiter")!.params = { rps: 1 };
     expect(passes(shut, s.testCases)).toBe(false);
   }, 60_000);
@@ -161,10 +162,10 @@ describe("ride requests at a stadium", () => {
     const s = at(1);
     const tc = s.testCases[0];
     const lag = (g: DesignGraph) => simulate(g, tc, { maxRequests: 50_000 }).queueLagMs!.p99Ms;
-    const slow = structuredClone(graph(s, "queued"));
+    const slow = structuredClone(graph(s, "full-design"));
     slow.nodes.find((n) => n.type === "queue")!.params = { partitions: 48, consumers: 1 };
-    expect(lag(graph(s, "queued"))).toBeLessThan(60_000);
-    expect(lag(slow)).toBeGreaterThan(2 * lag(graph(s, "queued")));
+    expect(lag(graph(s, "full-design"))).toBeLessThan(60_000);
+    expect(lag(slow)).toBeGreaterThan(2 * lag(graph(s, "full-design")));
   }, 60_000);
 
   it("every seed's numbers reach the learner's text and the hidden file loads", () => {

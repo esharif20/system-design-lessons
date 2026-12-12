@@ -58,7 +58,8 @@ function applyStep(g: DesignGraph, step: Step, allOps: readonly string[]): Desig
       const moves = (e: GraphEdge) => typeOf(e.from) === from && typeOf(e.to) === to && (!only || carried(e, allOps).some((o) => only.includes(o)));
       const hits = g.edges.filter(moves);
       if (!hits.length) {
-        const have = g.nodes.filter((n) => n.type === step.nodeType).map((n) => n.id);
+        // Only a box these operations reach: another queue on the board is not B.
+        const have = g.nodes.filter((n) => n.type === step.nodeType && g.edges.some((e) => e.to === n.id && (!only || carried(e, allOps).some((o) => only.includes(o))))).map((n) => n.id);
         if (have.length) return { why: `your board already has ${article(step.nodeType)} ${name(step.nodeType)} on that path, so it is B already`, nodeIds: have };
         return { why: `there is no arrow from ${article(from)} ${name(from)} to ${article(to)} ${name(to)}${only ? ` carrying ${only.join(", ").replace(/_/g, " ")}` : ""} to put ${article(step.nodeType)} ${name(step.nodeType)} on`, nodeIds: g.nodes.filter((n) => n.type === from || n.type === to).map((n) => n.id) };
       }

@@ -4,7 +4,7 @@
   "kind": "classic",
   "product": {
     "id": "consistent-hashing",
-    "title": "Consistent hashing"
+    "title": "Message store"
   },
   "slice": {
     "id": "write-wall",
@@ -12,15 +12,18 @@
   },
   "title": "The writes outgrow the one database",
   "timeLimitMin": 35,
-  "briefMd": "People send messages faster every month, and every message must be stored. The one database that holds them can no longer commit as fast as they arrive. Design how we store them so a send stays fast.",
-  "contextMd": "- The operations: **save** a message, which must be committed to the database, and **load** a conversation's history.\n- Messages are looked up by conversation, and a conversation never moves.",
+  "briefMd": "People send messages faster every month, and every message must be stored. The one database that holds them can no longer commit as fast as they arrive. Design how we store them, load a conversation, show its photos and let people search their messages, so that a send stays fast.",
+  "contextMd": "- The operations: **save** a message, which must be committed to the database, **load** a conversation's history, **search** your own messages by word, fetch a **photo**, and **index_batch**, which holds ten saved messages for the search index.\n- The message service makes the index batches itself. The run has every operation start at the phone, so it sends them in through the front door.\n- Messages are looked up by conversation, and a conversation never moves. Photos are files and are already uploaded. Delivery to other phones already exists.",
   "palette": [
     "client",
+    "cdn",
     "load_balancer",
     "rate_limiter",
     "app_server",
     "cache",
     "database",
+    "object_store",
+    "search_index",
     "queue",
     "worker"
   ],
@@ -40,21 +43,50 @@
   "testCases": [
     {
       "id": "write-wall",
-      "label": "Messages at the peak: 20,000 requests a second in this cell",
+      "label": "Messages at the peak: 22,500 requests a second in this cell",
       "load": {
-        "rps": 20000,
+        "rps": 22500,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "save",
-            "share": 0.9,
+            "share": 0.8,
             "kind": "write"
           },
           {
             "name": "load",
-            "share": 0.1,
-            "kind": "read"
+            "share": 0.09,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "index_batch",
+            "share": 0.08,
+            "kind": "write",
+            "servedBy": [
+              "search_index"
+            ]
+          },
+          {
+            "name": "photo",
+            "share": 0.02,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "search",
+            "share": 0.01,
+            "kind": "read",
+            "servedBy": [
+              "search_index"
+            ]
           }
         ]
       },
@@ -67,6 +99,24 @@
           "ms": 100
         },
         {
+          "id": "load_p99",
+          "kind": "p99_below",
+          "op": "load",
+          "ms": 100
+        },
+        {
+          "id": "search_p99",
+          "kind": "p99_below",
+          "op": "search",
+          "ms": 300
+        },
+        {
+          "id": "photo_p99",
+          "kind": "p99_below",
+          "op": "photo",
+          "ms": 700
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
@@ -75,6 +125,102 @@
           "id": "lag",
           "kind": "queue_lag_below",
           "ms": 250
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "index-down",
+      "label": "The search index goes down for 20 seconds, at 22,500 requests a second",
+      "load": {
+        "rps": 22500,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "save",
+            "share": 0.8,
+            "kind": "write"
+          },
+          {
+            "name": "load",
+            "share": 0.09,
+            "kind": "read",
+            "servedBy": [
+              "cache",
+              "database"
+            ]
+          },
+          {
+            "name": "index_batch",
+            "share": 0.08,
+            "kind": "write",
+            "servedBy": [
+              "search_index"
+            ]
+          },
+          {
+            "name": "photo",
+            "share": 0.02,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "object_store"
+            ]
+          },
+          {
+            "name": "search",
+            "share": 0.01,
+            "kind": "read",
+            "servedBy": [
+              "search_index"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "search_index",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "save_p99",
+          "kind": "p99_below",
+          "op": "save",
+          "ms": 100
+        },
+        {
+          "id": "load_p99",
+          "kind": "p99_below",
+          "op": "load",
+          "ms": 100
+        },
+        {
+          "id": "search_p99",
+          "kind": "p99_below",
+          "op": "search",
+          "ms": 300
+        },
+        {
+          "id": "photo_p99",
+          "kind": "p99_below",
+          "op": "photo",
+          "ms": 700
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -95,6 +241,13 @@
             "params": {}
           },
           {
+            "id": "photos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Photo store"
+          },
+          {
             "id": "lb",
             "type": "load_balancer",
             "profile": "nginx",
@@ -108,10 +261,19 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 6,
+              "instances": 10,
               "serviceMs": 1
             },
             "label": "Message service"
+          },
+          {
+            "id": "index",
+            "type": "search_index",
+            "profile": "elasticsearch",
+            "params": {
+              "shards": 4
+            },
+            "label": "Search index"
           },
           {
             "id": "db",
@@ -125,13 +287,31 @@
         ],
         "edges": [
           {
+            "id": "e_photo",
+            "from": "client",
+            "to": "photos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "photo"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save",
+              "load",
+              "index_batch",
+              "search"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -143,18 +323,35 @@
             "async": false
           },
           {
+            "id": "e_index",
+            "from": "app",
+            "to": "index",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "index_batch",
+              "search"
+            ]
+          },
+          {
             "id": "e_app_db",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save",
+              "load"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Replicas copy every write, so they take the reads and none of the writes. Nine in ten requests are writes, and they all still land on the one primary."
+      "whyMd": "Replicas copy every write, so they take the reads and none of the writes. Nine messages are saved for every conversation loaded, and those saves all still land on the one primary."
     },
     {
       "id": "queued",
@@ -170,6 +367,13 @@
             "params": {}
           },
           {
+            "id": "photos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Photo store"
+          },
+          {
             "id": "lb",
             "type": "load_balancer",
             "profile": "nginx",
@@ -183,10 +387,19 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 6,
+              "instances": 10,
               "serviceMs": 1
             },
             "label": "Message service"
+          },
+          {
+            "id": "index",
+            "type": "search_index",
+            "profile": "elasticsearch",
+            "params": {
+              "shards": 4
+            },
+            "label": "Search index"
           },
           {
             "id": "q",
@@ -218,13 +431,31 @@
         ],
         "edges": [
           {
+            "id": "e_photo",
+            "from": "client",
+            "to": "photos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "photo"
+            ]
+          },
+          {
             "id": "e_client_lb",
             "from": "client",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save",
+              "load",
+              "index_batch",
+              "search"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -236,13 +467,41 @@
             "async": false
           },
           {
+            "id": "e_index",
+            "from": "app",
+            "to": "index",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "index_batch",
+              "search"
+            ]
+          },
+          {
+            "id": "e_load",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "load"
+            ]
+          },
+          {
             "id": "e_app_q",
             "from": "app",
             "to": "q",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save"
+            ]
           },
           {
             "id": "e_q_wk",
@@ -251,7 +510,10 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save"
+            ]
           },
           {
             "id": "e_wk_db",
@@ -260,7 +522,10 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save"
+            ]
           }
         ]
       },
@@ -270,7 +535,7 @@
     {
       "id": "sharded",
       "rank": 3,
-      "title": "Split the messages over shards",
+      "title": "Split the messages over shards, and index them as they arrive",
       "graph": {
         "version": 1,
         "nodes": [
@@ -279,6 +544,13 @@
             "type": "client",
             "profile": "browser",
             "params": {}
+          },
+          {
+            "id": "photos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Photo store"
           },
           {
             "id": "lb",
@@ -294,10 +566,19 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 6,
+              "instances": 10,
               "serviceMs": 1
             },
             "label": "Message service"
+          },
+          {
+            "id": "index",
+            "type": "search_index",
+            "profile": "elasticsearch",
+            "params": {
+              "shards": 4
+            },
+            "label": "Search index"
           },
           {
             "id": "db",
@@ -306,10 +587,22 @@
             "params": {
               "shards": 6
             },
-            "label": "Message store"
+            "label": "Messages by conversation"
           }
         ],
         "edges": [
+          {
+            "id": "e_photo",
+            "from": "client",
+            "to": "photos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "photo"
+            ]
+          },
           {
             "id": "e_client_lb",
             "from": "client",
@@ -317,7 +610,13 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save",
+              "load",
+              "index_batch",
+              "search"
+            ]
           },
           {
             "id": "e_lb_app",
@@ -329,18 +628,263 @@
             "async": false
           },
           {
+            "id": "e_index",
+            "from": "app",
+            "to": "index",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "index_batch",
+              "search"
+            ]
+          },
+          {
             "id": "e_app_db",
             "from": "app",
             "to": "db",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "save",
+              "load"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Each conversation lives on one shard, and each shard takes its share of the writes. Enough shards commit the peak with room to spare, and the cost is one more database for each."
+      "whyMd": "Each conversation lives on one shard, and each shard takes its share of the writes, so the peak commits with room to spare. Indexing is the weak spot. The service writes each batch straight to the search index, so when the index is down those batches are gone and the messages in them can never be found."
+    },
+    {
+      "id": "full-design",
+      "rank": 4,
+      "title": "Split the messages over shards, and index them behind a queue",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "client",
+            "type": "client",
+            "profile": "browser",
+            "params": {}
+          },
+          {
+            "id": "photos",
+            "type": "object_store",
+            "profile": "s3",
+            "params": {},
+            "label": "Photo store"
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "nginx",
+            "params": {
+              "instances": 2
+            },
+            "label": "Load balancer"
+          },
+          {
+            "id": "app",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 10,
+              "serviceMs": 1
+            },
+            "label": "Message service"
+          },
+          {
+            "id": "map",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Shard map"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {
+              "shards": 6
+            },
+            "label": "Messages by conversation"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 2,
+              "consumers": 32
+            },
+            "label": "Index queue"
+          },
+          {
+            "id": "indexer",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 2,
+              "serviceMs": 1
+            },
+            "label": "Indexer"
+          },
+          {
+            "id": "finder",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Search service"
+          },
+          {
+            "id": "index",
+            "type": "search_index",
+            "profile": "elasticsearch",
+            "params": {
+              "shards": 4
+            },
+            "label": "Search index"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_photo",
+            "from": "client",
+            "to": "photos",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "photo"
+            ]
+          },
+          {
+            "id": "e_client_lb",
+            "from": "client",
+            "to": "lb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "save",
+              "load",
+              "index_batch",
+              "search"
+            ]
+          },
+          {
+            "id": "e_lb_app",
+            "from": "lb",
+            "to": "app",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "save",
+              "load",
+              "index_batch"
+            ]
+          },
+          {
+            "id": "e_map",
+            "from": "app",
+            "to": "map",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "save",
+              "load"
+            ]
+          },
+          {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "save",
+              "load"
+            ]
+          },
+          {
+            "id": "e_index_q",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": true,
+            "ops": [
+              "index_batch"
+            ]
+          },
+          {
+            "id": "e_take",
+            "from": "queue",
+            "to": "indexer",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "index_batch"
+            ]
+          },
+          {
+            "id": "e_index",
+            "from": "indexer",
+            "to": "index",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "index_batch"
+            ]
+          },
+          {
+            "id": "e_lb_finder",
+            "from": "lb",
+            "to": "finder",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "search"
+            ]
+          },
+          {
+            "id": "e_search",
+            "from": "finder",
+            "to": "index",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "search"
+            ]
+          }
+        ]
+      },
+      "ours": true,
+      "whyMd": "The conversation id, hashed onto a ring, picks the shard, so a whole conversation loads from one place and each shard takes its share of the writes. The shard map says who holds which part of the ring. Adding a shard hands it a slice from its neighbours, and everything else stays put. A message counts as sent once its shard commits it. Search is a second copy, built from a queue, so a broken index costs a delay in finding new messages and never a message. Photos stay out of the database: a message holds only the address of the file."
     }
   ],
   "probes": [
@@ -362,14 +906,15 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 20,000 requests a second, nine in ten of them saves. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run spreads load evenly over shards, so it cannot show one busy conversation landing on one shard."
+    "noteMd": "The run is one cell, a tenth of the service: 22,500 requests a second, eight in ten of them saves. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run spreads load evenly over shards, so it cannot show one busy conversation landing on one shard."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: save a message, and load a conversation.",
+      "scopeMd": "Three use cases, given: save messages and load a conversation, search by word, and show photos.",
       "useCases": [
-        "Save a message",
-        "Load a conversation"
+        "Save a message and load its conversation",
+        "Search your own messages by word",
+        "Show the photos in a conversation"
       ],
       "rungs": [
         "L0",
@@ -379,15 +924,14 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say which box each message passes through and where it is stored.",
-      "costCapUsd": 2500
+      "costCapUsd": 5100
     },
     "senior": {
-      "scopeMd": "Choose three use cases from saving, loading, searching by word and deleting a conversation, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: splitting the writes, adding a shard while people send, or a search index that never misses a message.",
       "useCases": [
-        "Save a message",
-        "Load a conversation",
-        "Search messages",
-        "Delete a conversation"
+        "Save a message and load its conversation",
+        "Search your own messages by word",
+        "Show the photos in a conversation"
       ],
       "rungs": [
         "L0",
@@ -398,15 +942,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your way of splitting the data, what it costs, and why you chose yours.",
-      "costCapUsd": 2500
+      "costCapUsd": 5100
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
-        "Save a message",
-        "Load a conversation",
-        "Search messages",
-        "Delete a conversation"
+        "Save a message and load its conversation",
+        "Search your own messages by word",
+        "Show the photos in a conversation"
       ],
       "rungs": [
         "L2",
@@ -416,7 +959,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: writes a database commits, shards bought, and what you chose not to build.",
-      "costCapUsd": 2500
+      "costCapUsd": 5100
     }
   },
   "pairs": [
@@ -449,7 +992,18 @@
     "hits": {
       "load": {
         "why": "People mostly reopen the conversations they were just in",
-        "cache": 0.9
+        "cache": 0.9,
+        "cdn": 0
+      },
+      "photo": {
+        "why": "People look at new photos, and each is seen by the few in one conversation",
+        "cache": 0.3,
+        "cdn": 0.5
+      },
+      "search": {
+        "why": "Everyone searches for their own words in their own messages",
+        "cache": 0.05,
+        "cdn": 0
       }
     },
     "service": [
@@ -464,5 +1018,34 @@
         "ms": 1
       }
     ]
-  }
+  },
+  "shift": {
+    "id": "saves-x1-5",
+    "label": "A busy season: half as many messages again",
+    "op": "save",
+    "factor": 1.5,
+    "referenceDiff": 1
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the message servers as one pool, so every check still passes with no balancer in front. The review asks how sends are shared out and what happens when a server dies."
+    },
+    {
+      "label": "Shard map",
+      "type": "cache",
+      "why": "It says which shard holds each part of the ring, and it is what changes when a shard is added. The run spreads messages evenly whatever the map says, so it only sees an extra hop."
+    },
+    {
+      "label": "Search service",
+      "type": "app_server",
+      "why": "The message service could ask the index itself and every check would still pass. The split lets you change how search ranks and filters without touching the code every send runs through."
+    },
+    {
+      "label": "Indexer",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run fills the index whether or not this box is drawn. Drawing it makes plain who does the work. The review asks how the whole index would be built again."
+    }
+  ]
 }

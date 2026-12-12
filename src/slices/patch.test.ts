@@ -13,7 +13,7 @@ describe("applying B to a board", () => {
     const p = applyPatch(ref("sharded-database"), pair("log-or-direct").patch, s.testCases);
     if (!p.ok) throw new Error(p.why);
     const types = (g: DesignGraph) => g.nodes.map((n) => n.type).sort();
-    expect(types(p.graph)).toEqual(["app_server", "client", "database", "load_balancer", "queue", "worker"]);
+    expect(types(p.graph)).toEqual([...types(ref("sharded-database")), "queue", "worker"].sort());
     const typeOf = (id: string) => p.graph.nodes.find((n) => n.id === id)!.type;
     const path = (op: string) => p.graph.edges.filter((e) => !e.ops || e.ops.includes(op)).map((e) => `${typeOf(e.from)}>${typeOf(e.to)}`).sort();
     expect(path("resume")).toEqual(["app_server>database", "client>load_balancer", "load_balancer>app_server"]);
@@ -50,7 +50,7 @@ describe("applying B to a board", () => {
     expect(half.schedule!.find((g) => g.op === "resume")).toEqual(ramp.schedule!.find((g) => g.op === "resume"));
   });
   it("scales a schedule step with no op by that operation's part of it", () => {
-    const flush = { ...s.testCases[0], load: { ...s.testCases[0].load, rps: 1000, operations: s.testCases[0].load.operations.map((o, i) => ({ ...o, share: [0.9, 0.1][i] })) }, schedule: [{ atS: 10, durationS: 5, rps: 2000, toRps: 4000 }] };
+    const flush = { ...s.testCases[0], load: { ...s.testCases[0].load, rps: 1000, operations: s.testCases[0].load.operations.slice(0, 2).map((o, i) => ({ ...o, share: [0.9, 0.1][i] })) }, schedule: [{ atS: 10, durationS: 5, rps: 2000, toRps: 4000 }] };
     const op = flush.load.operations[0].name;
     const x3 = scaleOp(flush, op, 3);
     const [g] = x3.schedule!;

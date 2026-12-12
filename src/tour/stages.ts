@@ -131,7 +131,7 @@ export function whyNot(elements: readonly CanvasElement[], want: Link): string |
 // ---- the run, in numbers -----------------------------------------------------------------------------
 
 type Timed = { ms: number; limitMs: number };
-export type Facts = { op: string; p99Ms: number; limitMs: number; sentRps: number; dbRps: number; dbBusy: number; create?: Timed; lag?: Timed; costUsd: number; budgetUsd: number; met: number; total: number };
+export type Facts = { op: string; p99Ms: number; limitMs: number; sentRps: number; dbRps: number; dbBusy: number; create?: Timed; lag?: Timed; costUsd: number; budgetUsd: number; met: number; total: number; outage?: string };
 
 export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]): Facts | null {
   const [tc, sim] = [cases[0], sims[0]];
@@ -142,6 +142,7 @@ export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]):
   const checks = sims.flatMap((s) => s.invariants);
   const create = tc.invariants.find((i) => i.kind === "p99_below" && i.op === "create");
   const lag = tc.invariants.find((i) => i.kind === "queue_lag_below");
+  const outage = cases.flatMap((c) => c.failures).find((x) => x.op === "click_event" && x.kind === "down");
   return {
     op: p99.op,
     p99Ms: sim.ops[p99.op]?.p99Ms ?? 0,
@@ -155,6 +156,7 @@ export function factsOf(cases: readonly TestCase[], sims: readonly SimResult[]):
     budgetUsd: budget.usd,
     met: checks.filter((c) => c.pass).length,
     total: checks.length,
+    ...(outage && { outage: `${outage.durationS} seconds` }),
   };
 }
 
@@ -191,7 +193,7 @@ export function say(stage: Stage, f: Facts, base?: Facts): Said | null {
     case "cost":
       return { figure: gbpMonth(f.costUsd), text: `What these boxes cost a month, against a budget of ${gbpMonth(f.budgetUsd)}. A design that is fast but ${f.costUsd < f.budgetUsd ? "over budget would still fail" : "over budget still fails"}.` };
     case "checks":
-      return { figure: `${f.met} of ${f.total}`, text: f.met === f.total ? "Speed, errors and cost each have a check. A design holds only when every one is met, and yours does." : "Speed, errors and cost each have a check. A design holds only when every one is met, and a red dot marks one that is not." };
+      return { figure: `${f.met} of ${f.total}`, text: f.met === f.total ? `Speed, errors and cost each have a check, and yours meets every one.${f.outage ? ` The second list is the same load with the click store down for ${f.outage}. The queue held those clicks until it came back, so none were lost.` : ""}` : "Speed, errors and cost each have a check. A design holds only when every one is met, and a red dot marks one that is not." };
     case "broken": {
       const climb = base ? `went from ${ms(base.p99Ms)} to ${ms(f.p99Ms)}` : `is now ${ms(f.p99Ms)}`;
       return {

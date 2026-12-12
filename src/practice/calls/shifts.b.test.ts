@@ -15,16 +15,16 @@ const tune = (g: DesignGraph, id: string, params: Record<string, number>): Desig
 
 const SHIFTS = [
   {
-    id: "slice.search-autocomplete.prefix-surge.mid", best: "edge-cache", other: "log_query",
-    breaks: /^idx can't keep up/,
-    // A second index shard takes the misses; giving up an idle suggest server keeps it in budget.
-    fix: (g: DesignGraph) => tune(tune(g, "idx", { shards: 2 }), "app", { instances: 2 }),
-    // The suggest service was never the busy box.
-    wrong: (g: DesignGraph) => tune(g, "app", { instances: 4 }),
-    wrongBreaks: /^idx can't keep up/,
+    id: "slice.search-autocomplete.prefix-surge.mid", best: "full-design", other: "suggest",
+    breaks: /^Queue lag p99 under /,
+    // Twice the search counters, so the line behind the queue drains.
+    fix: (g: DesignGraph) => tune(g, "counter", { instances: 8 }),
+    // A wider queue hands the work over no faster: the counters are the busy box.
+    wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8, consumers: 128 }),
+    wrongBreaks: /^Queue lag p99 under /,
   },
   {
-    id: "slice.ai-assistant.model-bill.mid", best: "routed", other: "hard",
+    id: "slice.ai-assistant.model-bill.mid", best: "full-design", other: "hard",
     breaks: /^Simple: p99 under 3000 ms$/,
     // Shorter simple answers free the small model's calls in flight sooner, and cost less.
     fix: (g: DesignGraph) => tune(g, "small", { outputTokens: 50 }),
@@ -33,13 +33,31 @@ const SHIFTS = [
     wrongBreaks: /^Costs under /,
   },
   {
-    id: "slice.player-profiles.launch-night.mid", best: "hot-first", other: "lookup",
-    breaks: /^(Lookup: p99 under 20 ms$|db can't keep up)/,
-    // A store that appends takes the registrations that a commit to disk cannot.
-    fix: (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === "db" ? { ...n, profile: "cassandra" } : n)) }),
-    // Another store that flushes to disk on every commit is no faster.
-    wrong: (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === "db" ? { ...n, profile: "mysql" } : n)) }),
-    wrongBreaks: /^(Lookup: p99 under 20 ms$|db can't keep up)/,
+    id: "slice.player-profiles.launch-night.mid", best: "full-design", other: "lookup",
+    breaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
+    // The queue keeps the logins safe, but only more workers count them any faster.
+    fix: (g: DesignGraph) => tune(g, "streaks", { instances: 8 }),
+    // More partitions hold more logins and count no more of them.
+    wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8 }),
+    wrongBreaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
+  },
+  {
+    id: "slice.consistent-hashing.write-wall.mid", best: "full-design", other: "load",
+    breaks: /^(Save: p99 under 100 ms$|db can't keep up)/,
+    // Half as many shards again for half as many saves again.
+    fix: (g: DesignGraph) => tune(g, "db", { shards: Math.ceil(1.5 * g.nodes.find((n) => n.id === "db")!.params.shards!) }),
+    // Copies repeat every save, so they free the primaries of the few loads and nothing else.
+    wrong: (g: DesignGraph) => tune(g, "db", { replicas: 1 }),
+    wrongBreaks: /^(Save: p99 under 100 ms$|db can't keep up|Costs under )/,
+  },
+  {
+    id: "slice.video-streaming.play-position.staff", best: "cache-and-log", other: "resume",
+    breaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
+    // Twice the saves, twice the servers that take them; the log and its writers have room.
+    fix: (g: DesignGraph) => tune(g, "app", { instances: 2 * g.nodes.find((n) => n.id === "app")!.params.instances! }),
+    // The log was never the busy box.
+    wrong: (g: DesignGraph) => tune(g, "queue", { consumers: 256 }),
+    wrongBreaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
   },
 ];
 
@@ -80,12 +98,6 @@ describe.each(SHIFTS)("$id", ({ id, best, other, breaks, fix, wrong, wrongBreaks
   }, 60_000);
 });
 
-it("search needs both halves of its fix: the second shard alone is over budget", async () => {
-  const s = loadScenario(SHIFTS[0].id);
-  const g = s.referenceSolutions.find((r) => r.id === SHIFTS[0].best)!.graph;
-  expect(await markFix(g, tune(g, "idx", { shards: 2 }), s.testCases, s.shift!, run, name)).toMatchObject({ ok: false, broke: "original", check: { label: expect.stringMatching(/^Costs under /) } });
-});
-
 // Hit rate and service time describe the work, so typing a better one is not a fix, and an added cache
 // answers only the share the problem states.
 describe("settings that describe the work are not a fix", () => {
@@ -104,7 +116,7 @@ describe("settings that describe the work are not a fix", () => {
   const CASES = [
     typed("the edge's hit rate", search.id, search.best, "cdn", { hitRate: 0.99 }),
     typed("Redis's hit rate", search.id, search.best, "cache", { hitRate: 0.99 }),
-    typed("the index's service time", search.id, search.best, "idx", { serviceMs: 2 }),
+    typed("the counters' service time", search.id, search.best, "counter", { serviceMs: 1 }),
     typed("the cache's hit rate", profiles.id, profiles.best, "cache", { hitRate: 0.99 }),
     typed("the database's service time", profiles.id, profiles.best, "db", { serviceMs: 1 }),
     typed("the small model's service time", assistant.id, assistant.best, "small", { serviceMs: 500 }),

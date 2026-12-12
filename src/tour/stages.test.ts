@@ -118,6 +118,8 @@ describe("captions", () => {
     expect(say("p99", { ...base, p99Ms: 31 })!).toMatchObject({ figure: "31 ms", text: expect.stringContaining("so it fails") });
     expect(say("boxes", base)!.text).toMatch(/calm.*only \d+ in every 100/);
     expect(say("checks", { ...base, met: 2 })!.figure).toBe(`2 of ${base.total}`);
+    expect(say("checks", base)!.text).toContain("click store down for 20 seconds");
+    expect(say("checks", factsOf(casesIn(full, 1), run(all(1), 1))!)!.text).not.toContain("click store");
     expect(say("made", base)!.text).toContain("the check allows 50 ms");
     expect(say("lag", base)!.text).toContain("2 seconds behind");
     expect(say("made", factsOf(casesIn(full, 1), run(all(1), 1))!)).toBeNull();

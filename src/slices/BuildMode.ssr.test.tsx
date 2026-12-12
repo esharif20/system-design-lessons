@@ -15,7 +15,7 @@ describe("build mode on the server", () => {
     const id = "slice.video-streaming.play-position.senior";
     const pub = loadScenario(id);
     const html = renderToString(<BuildMode doc={buildDoc(pub, loadHidden(id))} scenario={{ ...toView(pub), id: `${id}:build` }} interviewHref="/x" />);
-    expect(html).toContain("Play position at the evening peak");
+    expect(html).toContain("Play and resume at the evening peak");
     expect(html).toContain("Run the checks");
     expect(html).toContain('aria-busy="true"');
   });
