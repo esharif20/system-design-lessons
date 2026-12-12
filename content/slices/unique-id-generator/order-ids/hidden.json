@@ -90,31 +90,56 @@
       "check": "Each order server makes IDs itself, with no call on the path.",
       "guide": "Time, server number and a counter, packed into 64 bits.",
       "component": "app_server",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Each order server makes its own IDs, with no call to another box.",
+        "senior": "Each order server makes its own IDs, and you say why two can never match: the time, the server's own number and a counter are all in the ID.",
+        "staff": "Each order server makes its own IDs, and you say what has to be looked after instead: handing out server numbers so that no two live servers ever hold the same one."
+      }
     },
     {
       "id": "r_bits",
       "check": "Splits the 64 bits and says what each part allows.",
       "guide": "For example 41 bits of milliseconds (about 69 years), 10 of server (1,024) and 12 of counter (4,096 a millisecond).",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Splits the 64 bits into time, server and counter, with a size for each.",
+        "senior": "Splits the 64 bits into time, server and counter, and turns each size into a limit: how many years, how many servers, and how many IDs a millisecond.",
+        "staff": "Splits the 64 bits into time, server and counter, checks each limit against this service's figures, and says which part would run out first and what you would do then."
+      }
     },
     {
       "id": "r_b",
       "check": "Names the database sequence, sharded or not, as the other way and says why it was not chosen.",
       "guide": "One primary commits about 4,000 a second; the cell needs 20,000, so 6 shards, over the budget.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "A database sequence is named as another way to get IDs.",
+        "senior": "A database sequence is named as another way to get IDs, with the sum against it: the ID rate in the cell over what one primary commits, and how many shards that means.",
+        "staff": "A database sequence is named as another way to get IDs, compared on cost and on what fails with it, and you say at what order rate its simplicity would win."
+      }
     },
     {
       "id": "r_clock",
       "check": "Says what happens when a server's clock goes backwards.",
       "guide": "Refuse or wait until the clock passes the last time used; never reuse a millisecond.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says that a clock stepping backwards could make the same ID twice, and that the server must guard against it.",
+        "senior": "Says that a clock stepping backwards could make the same ID twice, and gives a rule: remember the last time used, and wait or refuse until the clock has passed it.",
+        "staff": "Says what a server does when its clock steps backwards, how long orders could be held up by it, and what covers a restart, when the last time used is no longer in memory."
+      }
     },
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the ID rate worked out from the facts.",
       "guide": "About 200,000 IDs a second at the peak, or the cell's 20,000, against what one sequence can hand out.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Quotes the ID rate from the facts and sets the number of servers against it.",
+        "senior": "Quotes the ID rate from the facts and shows the sum from the whole service to the cell to each server, with room to spare.",
+        "staff": "Quotes the ID rate from the facts, sizes the servers from it, and says what runs out first if the sale is bigger than expected: server time or the counter in the ID."
+      }
     }
   ],
   "followUps": [

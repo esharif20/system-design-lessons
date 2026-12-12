@@ -90,31 +90,56 @@
       "check": "Splits the messages over several databases by a key, so each takes some of the writes.",
       "guide": "A shard key such as the conversation id, with each message stored on one shard.",
       "component": "database",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Messages are split over several databases by a key, and each message is stored on one of them.",
+        "senior": "Messages are split over several databases by conversation, and you say why that key: loading a conversation reads one shard, and no request has to ask them all.",
+        "staff": "Messages are split over several databases by conversation, and you say what the split makes harder: one very busy conversation, questions that span shards, and more databases to run."
+      }
     },
     {
       "id": "r_why",
       "check": "Says why replicas do not help here.",
       "guide": "Replicas copy every write and serve only reads; nine in ten requests are writes.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Says that replicas take reads and not writes.",
+        "senior": "Says that every replica repeats every write, and uses the mix of requests: nine in ten are saves, so the primary is hardly helped.",
+        "staff": "Says that every replica repeats every write, so replicas do not raise the save rate, and names what they are still worth having for: a copy of each shard when a database is lost."
+      }
     },
     {
       "id": "r_count",
       "check": "Works out how many shards the peak needs.",
       "guide": "18,000 saves a second in the cell over about 4,000 each is 4.5, so five at full load and six with room.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Gives a number of shards and the save rate it is meant to carry.",
+        "senior": "Gives a number of shards from a worked sum: saves a second in the cell, divided by what one database commits, with room to spare.",
+        "staff": "Gives a number of shards from a worked sum, says how busy each one runs, and says at what save rate you would need to add more and how far ahead you would start."
+      }
     },
     {
       "id": "r_queue",
       "check": "Says why a queue in front of one database is not enough.",
       "guide": "The queue only moves the wait: arrivals stay above what one database commits, so the delay grows all peak.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Says that a queue in front of one database does not make it commit any faster.",
+        "senior": "Says that a queue in front of one database keeps growing for as long as saves arrive faster than they commit, and puts the two rates side by side.",
+        "staff": "Says that a queue in front of one database keeps growing through the peak, and names the case where a queue is the right answer: a short burst with quiet time after it to catch up."
+      }
     },
     {
       "id": "r_move",
       "check": "Says what happens when the number of shards changes.",
       "guide": "A plain modulo moves most keys; consistent hashing moves only about 1 in N of them.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says that some messages have to move when a shard is added.",
+        "senior": "Says how many messages move when a shard is added: most of them with a plain modulo, and only about one shard's share with consistent hashing.",
+        "staff": "Says how many messages move when a shard is added, and how the move is done while people are still sending: copy, catch up, switch over, and a way back if it goes wrong."
+      }
     }
   ],
   "followUps": [

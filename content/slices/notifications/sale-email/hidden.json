@@ -88,31 +88,56 @@
       "check": "The request is accepted into a queue and delivered by workers.",
       "guide": "A queue between the service and the slow work, with workers reading it.",
       "component": "queue",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "A queue sits between the service and the slow work, and workers read from it.",
+        "senior": "A queue sits between the service and the slow work, and you say when the caller gets its answer: once the request is safely in the queue, not once it is delivered.",
+        "staff": "A queue sits between the service and the slow work, and you say what it costs: delivery is later, there are more boxes to run, and someone has to watch the backlog."
+      }
     },
     {
       "id": "r_once",
       "check": "Says how a retried delivery avoids sending the same notification twice.",
       "guide": "An id per notification checked before sending.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Each notification has an id, and a worker checks it before sending.",
+        "senior": "Each notification has an id that is checked before sending, and you say where sent ids are recorded so that a different worker sees them on a retry.",
+        "staff": "Each notification has an id that is checked before sending, and you name the gap that is left: a worker can die after the provider accepts and before the record is made, so a rare repeat is accepted."
+      }
     },
     {
       "id": "r_b",
       "check": "Names writing inline, or sizing the database for the burst, as the alternative and says why not.",
       "guide": "Paying all month for ten seconds of capacity, or callers timing out.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Writing while the caller waits, or a database sized for the burst, is named as another way.",
+        "senior": "Writing while the caller waits, or a database sized for the burst, is named as another way, with a number against it: the burst rate beside what one database commits.",
+        "staff": "Writing while the caller waits, or a database sized for the burst, is named as another way, and you say at what burst size it would be the better choice because the queue is no longer worth running."
+      }
     },
     {
       "id": "r_lag",
       "check": "Says how long the backlog takes to drain and that this is acceptable.",
       "guide": "About 6,000 a second of backlog for 10 seconds, drained within the 2 minutes allowed.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Gives a time for the backlog to clear and compares it with the 2 minutes allowed.",
+        "senior": "Gives a time for the backlog to clear and shows the sum: how fast it grows, for how long, and how fast the workers empty it.",
+        "staff": "Gives a time for the backlog to clear from a worked sum, and says how large a burst would break the 2 minutes and what you would change first."
+      }
     },
     {
       "id": "r_workers",
       "check": "Says what happens when workers die mid-send.",
       "guide": "Messages are redelivered after no acknowledgement; delivery is at least once.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says that a message a dead worker was holding is given to another worker.",
+        "senior": "Says that a message a dead worker was holding is given to another worker because it was never acknowledged, and that some messages may therefore be handled twice.",
+        "staff": "Says that an unacknowledged message is given to another worker, what happens to one that fails every time, and which measure would warn the team that the workers are falling behind."
+      }
     }
   ],
   "followUps": [
