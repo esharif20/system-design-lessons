@@ -370,6 +370,13 @@
       "patch": []
     }
   ],
+  "shift": {
+    "id": "orders-x2",
+    "label": "Twice as many orders arrive",
+    "op": "next_id",
+    "factor": 2,
+    "referenceDiff": 1
+  },
   "sources": [
     {
       "label": "Twitter engineering: announcing Snowflake",

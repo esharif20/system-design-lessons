@@ -17,7 +17,11 @@ export function scaleOp(tc: TestCase, op: string, factor: number): TestCase {
   return {
     ...tc,
     load: { ...tc.load, rps, operations: ops.map((o, i) => ({ ...o, share: rates[i] / rps })) },
-    ...(tc.schedule && { schedule: tc.schedule.map((g) => (g.op === op ? { ...g, rps: g.rps * factor, ...(g.toRps !== undefined && { toRps: g.toRps * factor }) } : g)) }),
+    ...(tc.schedule && { schedule: tc.schedule.map((g) => {
+      // A step with no op carries every operation by its share, so it grows as the whole load does.
+      const k = g.op === undefined ? rps / tc.load.rps : g.op === op ? factor : 1;
+      return k === 1 ? g : { ...g, rps: g.rps * k, ...(g.toRps !== undefined && { toRps: g.toRps * k }) };
+    }) }),
   };
 }
 // The whole case at `factor` times its load: every rate moves together, so the shares stay.

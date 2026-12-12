@@ -3,7 +3,7 @@
 import type { DesignGraph, GraphEdge, GraphNode, ScenarioPublic, TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { scaleOp } from "@/src/slices/patch";
-import { DUEL_REQUESTS, firstFailed, type FailedCheck, type Run } from "@/src/slices/sweep";
+import { DUEL_REQUESTS, firstFailed, runnersOf, steadyJudge, type FailedCheck, type LabelOf, type Run, type Runners } from "@/src/slices/sweep";
 
 export type Shift = NonNullable<ScenarioPublic["shift"]>;
 // undo: the board without this change, everything else as it is.
@@ -84,18 +84,23 @@ export const shiftCases = (cases: readonly TestCase[], shift: Shift): TestCase[]
 
 // A run this short can end before an overloaded box shows it, so the shifted load is marked harder
 // than the original: on more than one seed, and a queue must drain. A queue past 100% busy only moves
-// the work to where no check looks, and its backlog grows for as long as the load lasts.
+// the work to where no check looks, and its backlog grows for as long as the load lasts. Where a case
+// has its own lag check, that check says how much backlog is too much (GH-113).
 const SHIFT_SEEDS = [0, 1, 2];
 const onSeeds = (cases: readonly TestCase[]): TestCase[] => cases.flatMap((tc) => SHIFT_SEEDS.map((k) => ({ ...tc, seed: tc.seed + k })));
 
 // The first check a board misses over some cases, or null when it holds them all.
-async function firstMiss(graph: DesignGraph, cases: readonly TestCase[], run: Run, drains = false): Promise<FailedCheck | null> {
+async function firstMiss(graph: DesignGraph, cases: readonly TestCase[], { simulate, analyse }: Runners, labelOf?: LabelOf, drains = false): Promise<FailedCheck | null> {
   const queues = new Set(graph.nodes.filter((n) => n.type === "queue").map((n) => n.id));
+  const steady = steadyJudge(graph, analyse, labelOf);
   for (const tc of cases) {
-    const r = await run(graph, tc, DUEL_REQUESTS);
+    const r = await simulate(graph, tc, DUEL_REQUESTS);
     const miss = firstFailed(tc, r);
     if (miss) return miss;
-    if (drains && r.nodes.some((n) => queues.has(n.id) && n.utilisation >= 1)) return { caseLabel: tc.label, label: "Queues keep up with what arrives" };
+    const lagJudged = tc.invariants.some((i) => i.kind === "queue_lag_below");
+    if (drains && !lagJudged && r.nodes.some((n) => queues.has(n.id) && n.utilisation >= 1)) return { caseLabel: tc.label, label: "Queues keep up with what arrives" };
+    const slow = await steady(tc, drains);
+    if (slow) return { caseLabel: slow.caseLabel, label: slow.label, ...(slow.busy && { busy: slow.busy }) };
   }
   return null;
 }
@@ -104,20 +109,21 @@ export type FixVerdict =
   | { ok: false; broke: "original" | "shifted"; check: FailedCheck; changes: string[] }
   | { ok: true; changes: string[]; spare: string[] }; // spare: changes the fix also holds without
 
-export async function markFix(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[], shift: Shift, run: Run, labelOf: (id: string) => string): Promise<FixVerdict> {
+export async function markFix(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[], shift: Shift, run: Run | Runners, labelOf: LabelOf): Promise<FixVerdict> {
+  const runners = runnersOf(run);
   const diff = fixDiff(before, after, labelOf);
   const changes = diff.map((c) => c.text);
   const shifted = onSeeds(shiftCases(cases, shift));
   // The original first: a fix that loses what already worked is the more useful thing to hear.
-  const lost = await firstMiss(after, cases, run);
+  const lost = await firstMiss(after, cases, runners, labelOf);
   if (lost) return { ok: false, broke: "original", check: lost, changes };
-  const missed = await firstMiss(after, shifted, run, true);
+  const missed = await firstMiss(after, shifted, runners, labelOf, true);
   if (missed) return { ok: false, broke: "shifted", check: missed, changes };
   const spare: string[] = [];
   if (diff.length > shift.referenceDiff) {
     for (const c of diff) {
       const g = c.undo(after);
-      if (!(await firstMiss(g, cases, run)) && !(await firstMiss(g, shifted, run, true))) spare.push(c.text);
+      if (!(await firstMiss(g, cases, runners, labelOf)) && !(await firstMiss(g, shifted, runners, labelOf, true))) spare.push(c.text);
     }
   }
   return { ok: true, changes, spare };

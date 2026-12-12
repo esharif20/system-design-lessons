@@ -49,4 +49,14 @@ describe("applying B to a board", () => {
     expect(half.schedule!.filter((g) => g.op === "save_position").at(-1)!.rps).toBe(ramp.schedule!.filter((g) => g.op === "save_position").at(-1)!.rps / 2);
     expect(half.schedule!.find((g) => g.op === "resume")).toEqual(ramp.schedule!.find((g) => g.op === "resume"));
   });
+  it("scales a schedule step with no op by that operation's part of it", () => {
+    const flush = { ...s.testCases[0], load: { ...s.testCases[0].load, rps: 1000, operations: s.testCases[0].load.operations.map((o, i) => ({ ...o, share: [0.9, 0.1][i] })) }, schedule: [{ atS: 10, durationS: 5, rps: 2000, toRps: 4000 }] };
+    const op = flush.load.operations[0].name;
+    const x3 = scaleOp(flush, op, 3);
+    const [g] = x3.schedule!;
+    const share = (i: number) => x3.load.operations[i].share;
+    // 1,800 of the 2,000 are that operation's: 5,400 now, beside the same 200 of the other.
+    expect([g.rps, g.toRps]).toEqual([expect.closeTo(5600), expect.closeTo(11200)]);
+    expect([g.rps * share(0), g.rps * share(1)]).toEqual([expect.closeTo(5400), expect.closeTo(200)]);
+  });
 });

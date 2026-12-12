@@ -437,10 +437,10 @@
     }
   ],
   "shift": {
-    "id": "creates-x10",
-    "label": "New links arrive ten times as fast",
+    "id": "creates-x8",
+    "label": "New links arrive eight times as fast",
     "op": "create",
-    "factor": 10,
+    "factor": 8,
     "referenceDiff": 1
   },
   "sources": [

@@ -100,3 +100,16 @@ describe("breaking point", () => {
     expect((await breakingPoint(u.referenceSolutions.find((r) => r.id === "every-read")!.graph, u.testCases, run.simulate)).at).toBe(1);
   }, 60_000);
 });
+
+describe("breaking point past the short run (GH-113)", () => {
+  it.each([["ticketing.event-page", "waiting-room"], ["ride-hailing.stadium-requests", "queued"], ["video-streaming.play-position", "cache-and-log"]])("is within one step on seeds 1 to 3: %s", async (id, refId) => {
+    const x = loadScenario(`slice.${id}.mid`);
+    const graph = x.referenceSolutions.find((r) => r.id === refId)!.graph;
+    const found = [];
+    for (const seed of [1, 2, 3]) found.push(await breakingPoint(graph, x.testCases.map((tc) => ({ ...tc, seed })), run));
+    const xs = found.map((b) => b.at!);
+    expect(xs.every((at) => at !== null && at > 1)).toBe(true);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
+    for (const b of found) expect(b.point.hottest!.utilisation).toBeGreaterThanOrEqual(1);
+  }, 60_000);
+});
