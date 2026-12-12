@@ -81,3 +81,70 @@ describe("settleChecks (GH-105)", () => {
     expect(JSON.stringify(res)).not.toContain(hidden.rubric[0].bars!.staff!);
   });
 });
+
+describe("settlers for the other slices (GH-112)", () => {
+  // [slice, check, reference that passes, the box it names, references that fail]
+  const CASES: [string, string, string, string, string[]][] = [
+    ["ride-hailing.stadium-requests", "r_queue", "queued", "queue", ["synchronous", "shed"]],
+    ["notifications.sale-email", "r_queue", "queued", "queue", ["inline", "sharded"]],
+    ["video-streaming.play-position", "r_async", "cache-and-log", "queue", ["one-database", "sharded-database"]],
+    ["video-streaming.play-position", "r_resume", "cache-and-log", "cache", ["one-database", "sharded-database"]],
+    ["ticketing.event-page", "r_room", "waiting-room", "rate_limiter", ["replicas", "cached"]],
+    ["ticketing.event-page", "r_edge", "waiting-room", "cdn", ["replicas"]],
+    ["rate-limiter.runaway-client", "r_limit", "per-client", "rate_limiter", ["no-limit", "scale-out"]],
+    ["search-autocomplete.prefix-surge", "r_edge", "edge-cache", "cdn", ["every-keystroke", "redis-in-front"]],
+    ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
+    ["unique-id-generator.order-ids", "r_local", "snowflake", "app_server", ["sequence", "sharded-sequence"]],
+    ["ai-assistant.model-bill", "r_route", "routed", "llm_call", ["one-model", "answer-cache"]],
+  ];
+  const open = (slice: string, v = "") => {
+    const id = `slice.${slice}.mid${v}`;
+    const scenario = loadScenario(id);
+    const hidden = loadHidden(id);
+    return {
+      graph: (ref: string) => scenario.referenceSolutions.find((r) => r.id === ref)!.graph,
+      verdict: (g: DesignGraph, check: string) => settleChecks(scenario, hidden, g).find((x) => x.id === check),
+    };
+  };
+  it.each(CASES)("%s: %s passes %s and fails the naive designs", (slice, check, good, type, bad) => {
+    for (const v of ["", "@2", "@3"]) {
+      const s = open(slice, v);
+      const pass = s.verdict(s.graph(good), check);
+      expect(pass).toMatchObject({ pass: true });
+      expect(s.graph(good).nodes.find((n) => n.id === pass!.component)?.type).toBe(type);
+      for (const b of bad) expect(s.verdict(s.graph(b), check), b).toMatchObject({ pass: false });
+    }
+  });
+
+  const edit = (g: DesignGraph, id: string, change: Record<string, unknown>) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, ...change } : n)) }) as DesignGraph;
+  it("leaves a limiter that refuses nothing to the grader", () => {
+    const s = open("ticketing.event-page");
+    expect(s.verdict(edit(s.graph("waiting-room"), "room", { params: { rps: 1_000_000 } }), "r_room")).toBeUndefined();
+  });
+  it("fails a limiter with a way round it", () => {
+    const s = open("rate-limiter.runaway-client");
+    const g = s.graph("per-client");
+    const around = { ...g, edges: g.edges.map((e) => (e.from === "client" ? { ...e, ops: undefined } : e)) };
+    expect(s.verdict(around, "r_limit")).toMatchObject({ pass: false });
+  });
+  it("fails a save that goes to the queue and waits for the store as well", () => {
+    const s = open("video-streaming.play-position");
+    const g = s.graph("cache-and-log");
+    const both = { ...g, edges: [...g.edges, { ...g.edges.find((e) => e.id === "e_save_q")!, id: "direct", to: "db" }] };
+    expect(s.verdict(both, "r_async")).toMatchObject({ pass: false, component: "db" });
+  });
+  it("leaves an unnamed store, and an async arrow with no queue, to the grader", () => {
+    const m = open("metrics-monitoring.flush-burst");
+    expect(m.verdict(edit(m.graph("write-store"), "db", { profile: "generic" }), "r_store")).toBeUndefined();
+    const n = open("notifications.sale-email");
+    const g = n.graph("inline");
+    const loose = { ...g, edges: g.edges.map((e) => (g.nodes.find((x) => x.id === e.to)!.type === "database" ? { ...e, async: true } : e)) };
+    expect(n.verdict(loose, "r_queue")).toBeUndefined();
+  });
+  it("does not pass a hard question sent to the small model", () => {
+    const s = open("ai-assistant.model-bill");
+    const g = s.graph("routed");
+    const swapped = { ...g, edges: g.edges.map((e) => (e.ops ? { ...e, ops: e.ops.map((o) => (o === "simple" ? "hard" : "simple")) } : e)) };
+    expect(s.verdict(swapped, "r_route")).toBeUndefined();
+  });
+});
