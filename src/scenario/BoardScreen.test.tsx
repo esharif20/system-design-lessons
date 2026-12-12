@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DataModel } from "@/src/contracts/scenario";
@@ -9,6 +9,7 @@ import { ScenarioApiError, type ScenarioApi } from "./api";
 import { boardToGraph, type BoardElement } from "./board";
 import { BoardScreen } from "./BoardScreen";
 import { PANELS_KEY } from "./panels";
+import { save } from "./persist";
 import { toView } from "./view";
 import type { WhiteboardProps } from "./Whiteboard";
 
@@ -96,6 +97,7 @@ describe("a compact board keeps the design in view", () => {
     fireEvent(window, new Event("resize"));
     await waitFor(() => expect(view.overview).toHaveBeenCalledWith(0.5));
     cleanup();
+    window.localStorage.clear(); // a saved board is fitted as it opens; this is about the resize
     view.overview.mockClear();
     render(board());
     fireEvent(window, new Event("resize"));
@@ -107,6 +109,49 @@ describe("a compact board keeps the design in view", () => {
     const { rerender } = render(compact());
     rerender(compact(1));
     await waitFor(() => expect(view.overview).toHaveBeenCalledWith(undefined));
+  });
+});
+
+describe("the room a board has (GH-117)", () => {
+  // jsdom has no layout, so the test says how wide things are and when that changes.
+  let sized: (() => void)[] = [];
+  let width = 0;
+  beforeEach(() => {
+    sized = [];
+    view.overview.mockClear();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
+      observe() { const tell = () => this.cb([{ contentRect: { width } }]); sized.push(tell); tell(); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const build = <BoardScreen compact scenario={toView(scenario)} step="draw" port={{ api: {} as ScenarioApi, sessionId: null, ensureSession: async () => "s1", estimates: {}, submitted: false, onSubmitted: () => {} }} />;
+  const resize = (w: number) => act(() => { width = w; sized.forEach((f) => f()); });
+
+  it("fits a saved board the first time its tab is opened, and not on later visits", async () => {
+    save(window.localStorage, scenario.id, { elements: drawn as unknown[] });
+    width = 0;
+    render(build);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(view.overview).not.toHaveBeenCalled(); // behind another tab
+    resize(390);
+    await waitFor(() => expect(view.overview).toHaveBeenCalledTimes(1));
+    resize(0);
+    resize(390);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(view.overview).toHaveBeenCalledTimes(1); // the view the person left is kept
+  });
+
+  it("puts the details away to open the full component bar when there is no room for both", () => {
+    width = 1100;
+    render(board());
+    expect(screen.queryByRole("searchbox")).toBeNull(); // the bar is on its rail beside the details
+    fireEvent.click(screen.getByRole("button", { name: "Show component bar" }));
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show details panel" })).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem(PANELS_KEY)!)).toEqual({ palette: false, inspector: false }); // what they asked for, not what fitted
   });
 });
 
