@@ -1,10 +1,12 @@
 {
   "id": "slice.consistent-hashing.write-wall",
   "_arithmetic": [
-    "At the peak the whole service saves 180,000 messages a second: 20,000 requests a second in a cell, 9 in 10 of them saves, times 10 cells = 180,000.",
+    "At the peak the whole service saves 180,000 messages a second: 22,500 requests a second in a cell, 8 in 10 of them saves, times 10 cells = 180,000.",
     "One default Postgres commits about 4,000 writes a second: 8 connections working at 2 ms a commit is 8 / 0.002 = 4,000.",
     "The cell saves 18,000 a second, so 18,000 / 4,000 = 4.5 databases at full load. Six shards run at 75% (4,500 each) and leave room to spare.",
-    "Read replicas share only the 2,000 loads a second; the 18,000 saves all stay on the one primary, which is 4.5 times its limit.",
+    "Read replicas share only the 2,000 or so loads a second; the 18,000 saves all stay on the one primary, which is 4.5 times its limit.",
+    "18,000 saves a second, ten to a batch = 1,800 index batches a second in the cell.",
+    "Adding a seventh shard to six moves about 1 key in 7 on a ring. Choosing by remainder moves about 6 in 7.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -18,11 +20,11 @@
     },
     {
       "id": "f_mix",
-      "topic": "how many requests save and how many load",
-      "answer": "Nine in ten are saves, one in ten loads a conversation.",
+      "topic": "how many messages are saved for each conversation loaded",
+      "answer": "About nine messages are saved for every conversation loaded.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume 9 in 10 requests are saves."
+      "assume": "Assume nine saves for every load."
     },
     {
       "id": "f_ack",
@@ -58,18 +60,26 @@
     },
     {
       "id": "f_search",
-      "topic": "whether people search across all their messages",
-      "answer": "Not in this round; loading one conversation is enough.",
+      "topic": "whether people search their messages",
+      "answer": "Yes, their own messages, by word. A search should answer within 300 ms at p99. A new message may take a moment to turn up, or a minute while the index is down, but every message must turn up.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume people search their own messages by word, and a new one may take a moment to turn up, or a minute while the index is down."
+    },
+    {
+      "id": "f_photo",
+      "topic": "how photos are stored",
+      "answer": "A photo is a file of a few megabytes, already uploaded. It should start to show within 700 ms at p99.",
       "matters": false,
-      "tag": "functional"
+      "tag": "nfr"
     },
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $2,500 a month.",
+      "answer": "The cell you run must cost under $5,100 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $2,500 a month for the cell."
+      "assume": "Assume a budget of $5,100 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -100,11 +110,11 @@
     {
       "id": "r_why",
       "check": "Says why replicas do not help here.",
-      "guide": "Replicas copy every write and serve only reads; nine in ten requests are writes.",
+      "guide": "Replicas copy every write and serve only reads; nine messages are saved for every conversation loaded.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Says that replicas take reads and not writes.",
-        "senior": "Says that every replica repeats every write, and uses the mix of requests: nine in ten are saves, so the primary is hardly helped.",
+        "senior": "Says that every replica repeats every write, and uses the mix of requests: nine saves for each load, so the primary is hardly helped.",
         "staff": "Says that every replica repeats every write, so replicas do not raise the save rate, and names what they are still worth having for: a copy of each shard when a database is lost."
       }
     },
@@ -139,6 +149,29 @@
         "mid": "Says that some messages have to move when a shard is added.",
         "senior": "Says how many messages move when a shard is added: most of them with a plain modulo, and only about one shard's share with consistent hashing.",
         "staff": "Says how many messages move when a shard is added, and how the move is done while people are still sending: copy, catch up, switch over, and a way back if it goes wrong."
+      }
+    },
+    {
+      "id": "r_search",
+      "check": "The search index is filled behind a queue, so a broken index loses nothing and slows no one.",
+      "guide": "Saved messages go to a queue, and workers write them to the index. The database stays the record.",
+      "component": "queue",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Messages reach the search index through a queue, so a send does not wait for the index.",
+        "senior": "Messages reach the search index through a queue, and you say which copy is the record and what a person sees while the index is behind.",
+        "staff": "Messages reach the search index through a queue, and you say how the message and its place in the queue are kept from disagreeing, and how the whole index would be built again from the database."
+      }
+    },
+    {
+      "id": "r_order",
+      "check": "Says how a conversation's messages stay in order.",
+      "guide": "An id or sequence number that sorts by time inside one conversation, given out on that conversation's shard.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Messages carry a time or a number that puts a conversation in order.",
+        "senior": "Messages carry a number given out per conversation, and you say why the sender's clock is not enough.",
+        "staff": "Messages carry a number given out per conversation, and you say what happens to that number while the conversation is moving to another shard."
       }
     }
   ],
@@ -175,6 +208,17 @@
       "rung": "L1"
     },
     {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "The search index goes down for a minute. What happens to the messages sent in that minute?",
+      "good": "They are safe in the database and wait in a queue to be indexed, so each one turns up in search later.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
       "id": "fu_slow",
       "trigger": {
         "kind": "p99",
@@ -203,6 +247,16 @@
       },
       "question": "You go from six shards to seven. Which messages move?",
       "good": "With modulo most of them; with consistent hashing about one in seven.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_gap",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A server saves a message and dies before it tells the search index. Who notices?",
+      "good": "Nobody, unless the same commit also records that the message needs indexing; a worker reads that record, or the database's own log, and sends it on.",
       "level": "senior",
       "rung": "L4"
     },

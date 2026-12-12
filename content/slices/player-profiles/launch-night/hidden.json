@@ -1,26 +1,28 @@
 {
   "id": "slice.player-profiles.launch-night",
   "_arithmetic": [
-    "400,000 lookups a second at the peak / 100 lookups per new player = 4,000 new players a second.",
-    "Cell: a tenth of the peak = 40,000 requests a second, 99 in 100 of them lookups.",
+    "At the peak, 400,000 requests a second reach the service. Three in four are lookups: 300,000 a second.",
+    "Each login looks up about nine or ten profiles, the player's own and their friends': 300,000 / 32,000 logins = about 9.",
+    "300,000 lookups a second / about 75 lookups per new player = about 4,000 new players a second.",
+    "Cell: a tenth of the peak = 40,000 requests a second: 30,000 lookups, 6,000 pictures, 3,200 logins, 400 new players and 400 edits.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
     {
       "id": "f_peak",
       "topic": "how many lookups arrive at the peak",
-      "answer": "About 400,000 lookups a second at the peak, across the whole service.",
+      "answer": "About 400,000 requests a second at the peak, across the whole service. Three in four look up a profile.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume about 400,000 lookups a second at the peak."
+      "assume": "Assume about 400,000 requests a second at the peak, three in four of them lookups."
     },
     {
       "id": "f_ratio",
       "topic": "how many players register compared with lookups",
-      "answer": "About 100 lookups for every new player.",
+      "answer": "About 75 lookups for every new player.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume 100 lookups for each new player."
+      "assume": "Assume 75 lookups for each new player."
     },
     {
       "id": "f_speed",
@@ -33,10 +35,10 @@
     {
       "id": "f_same",
       "topic": "whether a profile can change",
-      "answer": "A profile changes rarely, only when a player edits it, and an edit may take a moment to show.",
+      "answer": "A profile changes rarely, only when a player edits it. The edit may take a few seconds to show to others.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a profile changes rarely."
+      "assume": "Assume a profile changes rarely, and an edit may take a few seconds to show."
     },
     {
       "id": "f_hot",
@@ -47,39 +49,55 @@
       "assume": "Assume a small set of profiles takes most lookups."
     },
     {
+      "id": "f_picture",
+      "topic": "where pictures come from and how fast they must be",
+      "answer": "A picture is a file of a few hundred kilobytes. It should arrive within 350 ms at p99, anywhere in the world.",
+      "matters": true,
+      "tag": "nfr",
+      "assume": "Assume a picture is a file of a few hundred kilobytes, wanted within 350 ms at p99."
+    },
+    {
       "id": "f_count",
       "topic": "whether logins must be counted",
-      "answer": "Yes. Players see their login streaks, so every login has to reach us.",
+      "answer": "Yes. Players see their login streaks, so every login has to reach us. A streak may be two seconds behind, or a minute while its store is down, but no login may be lost.",
       "matters": true,
       "tag": "functional",
-      "assume": "Assume every login must be counted."
+      "assume": "Assume every login must be counted, and a streak may be two seconds behind, or a minute while its store is down, with no login lost."
     },
     {
       "id": "f_alias",
       "topic": "whether players may choose their own display name",
-      "answer": "Players may choose a display name; if they do not, we make one.",
+      "answer": "Yes. A display name belongs to one player, and whoever asks first keeps it.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume a display name is unique, and the first to ask keeps it."
+    },
+    {
+      "id": "f_write_speed",
+      "topic": "how fast registering and saving an edit must be",
+      "answer": "Each should finish within 50 ms at p99. Reporting a login should take under 15 ms.",
       "matters": false,
-      "tag": "functional"
+      "tag": "nfr"
     },
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,300 a month.",
+      "answer": "The cell you run must cost under $3,250 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,300 a month for the cell."
+      "assume": "Assume a budget of $3,250 a month for the cell."
     }
   ],
   "estimateBands": [
     {
       "id": "lookups_per_s",
-      "low": 300000,
-      "high": 500000
+      "low": 220000,
+      "high": 400000
     },
     {
       "id": "signups_per_s",
       "low": 3000,
-      "high": 5000
+      "high": 5500
     }
   ],
   "rubric": [
@@ -97,19 +115,19 @@
     },
     {
       "id": "r_code",
-      "check": "Says how a player id is generated without two players getting the same one.",
-      "guide": "A counter or range handed out to each server, or a random code with a uniqueness check on write.",
+      "check": "Says how two players are stopped from taking the same display name.",
+      "guide": "A unique key on the name, so the insert itself decides: one wins and the other is told. Checking first and then writing leaves a gap.",
       "signal": "working_design",
       "bars": {
-        "mid": "One way to make a code is named, such as a counter or a random code checked on write.",
-        "senior": "A way to make a code is named, and you say how servers avoid clashing: ranges handed out per server, or a uniqueness check that retries.",
-        "staff": "A way to make a code is named, with how servers avoid clashing, and you say what a clash or a lost range costs and why that cost is acceptable."
+        "mid": "A unique key or an equal rule in the database is named as what stops two players sharing a name.",
+        "senior": "A unique key is named as what stops two players sharing a name, and you say why checking first and then writing is not enough.",
+        "staff": "A unique key is named as what stops two players sharing a name, and you say what happens to that rule when the profiles are split over several databases by player id."
       }
     },
     {
       "id": "r_b",
       "check": "Names read replicas as the other way to take the reads and says why it was not chosen.",
-      "guide": "Says the number of replicas needed costs more than a cache that holds the hot profiles.",
+      "guide": "Says the replicas needed cost more than one cache that holds the hot profiles.",
       "signal": "compares_options",
       "bars": {
         "mid": "Read replicas are named as an alternative to a cache.",
@@ -131,12 +149,47 @@
     {
       "id": "r_numbers",
       "check": "Ties the sizing to the lookup rate worked out from the facts.",
-      "guide": "About 400,000 lookups a second at the peak, or the cell's 40,000, against what one database can read.",
+      "guide": "About 400,000 requests a second at the peak, or the cell's 40,000, three in four of them lookups, against what one database can read.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Quotes a lookup rate from the facts and sets a box size against it.",
         "senior": "Quotes a lookup rate from the facts and shows the sum from peak to cell to what one database can read.",
         "staff": "Quotes a lookup rate from the facts, sizes against it, and says which figure the design is most sensitive to and what changes if it is wrong."
+      }
+    },
+    {
+      "id": "r_count",
+      "check": "Logins are counted off the login path, so counting can fall behind without slowing a login.",
+      "guide": "Logins go to a queue, and workers add them to a store of their own.",
+      "component": "queue",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Logins go onto a queue and are counted by something behind it, so a player never waits for a streak.",
+        "senior": "Logins go onto a queue and are counted by something behind it, and you say how late a streak may be and how a login delivered twice counts once.",
+        "staff": "Logins go onto a queue and are counted by something behind it, with how late a streak may be, how a repeat counts once, and which day a login near midnight belongs to."
+      }
+    },
+    {
+      "id": "r_fresh",
+      "check": "Says how an edited profile replaces the copy in the cache.",
+      "guide": "The edit deletes or rewrites the cached copy after the database has it, with an expiry time as a backstop.",
+      "signal": "working_design",
+      "bars": {
+        "mid": "An edit removes or replaces the cached profile, so the old one does not stay for ever.",
+        "senior": "An edit removes or replaces the cached profile after the database has it, and an expiry time catches the copies that were missed.",
+        "staff": "An edit removes or replaces the cached profile after the database has it, with an expiry as a backstop, and you describe how a slow lookup could still put the old copy back and how long it would last."
+      }
+    },
+    {
+      "id": "r_picture",
+      "check": "Pictures come from an edge with a file store behind it, not through the profile servers.",
+      "guide": "A CDN in front of object storage; the profile holds only the picture's address.",
+      "component": "cdn",
+      "signal": "working_design",
+      "bars": {
+        "mid": "Pictures are served by an edge with a file store behind it.",
+        "senior": "Pictures are served by an edge with a file store behind it, and the profile holds only the picture's address, so a changed picture gets a new address.",
+        "staff": "Pictures are served by an edge with a file store behind it, with a new address for each change, and you say what a low hit rate at the edge would cost."
       }
     }
   ],
@@ -156,8 +209,19 @@
       "trigger": {
         "kind": "always"
       },
-      "question": "Two players register at the same instant. How do you stop them getting the same id?",
-      "good": "A counter or per-server ranges, or random codes checked by a unique constraint.",
+      "question": "Two players ask for the same display name at the same moment. What does each of them see?",
+      "good": "A unique key on the name lets one insert win; the other is told the name is taken. Checking first and then writing leaves a gap.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "Where is a login counted in your design, and what does the player wait for?",
+      "good": "Counting moves behind a queue, so the player waits only for their profile.",
       "level": "mid",
       "rung": "L1"
     },
@@ -169,6 +233,16 @@
       },
       "question": "Every lookup reaches your database. What do they have in common that you could use?",
       "good": "The same few profiles, which rarely change: keep them in memory.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_stale",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A player changes their name and reloads, and the old name comes back. How did that happen?",
+      "good": "The cached copy outlived the edit: delete it after the write, and give every copy an expiry time.",
       "level": "mid",
       "rung": "L1"
     },
@@ -201,9 +275,19 @@
         "kind": "always"
       },
       "question": "What if you added read replicas and no cache? When would you choose that?",
-      "good": "When reads are spread over many profiles so a cache misses often; here they cost more than the budget.",
+      "good": "When lookups are spread over many profiles so a cache misses often; here the copies cost several times what the cache does.",
       "level": "senior",
       "rung": "L3"
+    },
+    {
+      "id": "fu_twice",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A streak worker dies after adding a login but before saying so. What does the player see?",
+      "good": "The login is delivered again; keyed by player and day, adding it twice changes nothing.",
+      "level": "senior",
+      "rung": "L4"
     },
     {
       "id": "fu_cold",

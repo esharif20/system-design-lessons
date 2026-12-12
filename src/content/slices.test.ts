@@ -95,11 +95,12 @@ describe("the 21:00 ramp", () => {
     const at = (seed: number) => loadScenario(variantId(sliceId("video-streaming", "play-position", "mid"), seed)).testCases.find((t) => t.id === "nine-pm")!;
     const base = at(1);
     const save = (tc: typeof base) => tc.schedule!.filter((g) => g.op === "save_position");
-    expect(save(base).at(-1)!.rps).toBe(base.load.rps);
+    const rate = (tc: typeof base) => tc.load.rps * tc.load.operations.find((o) => o.name === "save_position")!.share;
+    expect(save(base).at(-1)!.rps).toBeCloseTo(rate(base), 0);
     const r = simulate(loadScenario(sliceId("video-streaming", "play-position", "mid")).referenceSolutions.find((x) => x.id === "cache-and-log")!.graph, base, { maxRequests: 5000 });
     expect(r.series).toBeDefined();
     const busy = at(9); // 30 million, every 6 seconds
-    expect(save(busy).at(-1)!.rps).toBe(busy.load.rps);
+    expect(save(busy).at(-1)!.rps).toBeCloseTo(rate(busy), 0);
     expect(busy.schedule!.find((g) => g.op === "resume")!.rps).toBe(600);
   });
 });

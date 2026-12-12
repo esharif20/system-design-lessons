@@ -86,7 +86,7 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
   }, 60_000);
 });
 
-// Play position has its bars here; its shift waits for the interview-level design.
+// Play position has its bars here; its shift is lane b's (shifts.b.test.ts).
 it.each([...PROBLEMS.map((p) => p.id), "slice.video-streaming.play-position"])("has a bar of its own at every level for every check: %s", (id) => {
   for (const r of loadHidden(`${id}.mid`).rubric) {
     expect(Object.keys(r.bars ?? {}).sort()).toEqual(["mid", "senior", "staff"]);

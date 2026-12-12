@@ -20,7 +20,7 @@ describe("build mode's design doc", () => {
   it("lists every check before the run, with a budget at every level", () => {
     for (const level of ["mid", "senior", "staff"] as const) {
       const d = doc(level);
-      expect(d.budgetUsd).toBe(4000);
+      expect(d.budgetUsd).toBe(6000);
       for (const c of d.checks) expect(c.checks.some((t) => t.startsWith("Costs under £"))).toBe(true);
       for (const tc of d.cases) expect(tc.invariants.filter((i) => i.kind === "monthly_cost_below")).toHaveLength(1);
     }

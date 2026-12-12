@@ -33,13 +33,31 @@ const SHIFTS = [
     wrongBreaks: /^Costs under /,
   },
   {
-    id: "slice.player-profiles.launch-night.mid", best: "hot-first", other: "lookup",
-    breaks: /^(Lookup: p99 under 20 ms$|db can't keep up)/,
-    // A store that appends takes the registrations that a commit to disk cannot.
-    fix: (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === "db" ? { ...n, profile: "cassandra" } : n)) }),
-    // Another store that flushes to disk on every commit is no faster.
-    wrong: (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === "db" ? { ...n, profile: "mysql" } : n)) }),
-    wrongBreaks: /^(Lookup: p99 under 20 ms$|db can't keep up)/,
+    id: "slice.player-profiles.launch-night.mid", best: "full-design", other: "lookup",
+    breaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
+    // The queue keeps the logins safe, but only more workers count them any faster.
+    fix: (g: DesignGraph) => tune(g, "streaks", { instances: 8 }),
+    // More partitions hold more logins and count no more of them.
+    wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8 }),
+    wrongBreaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
+  },
+  {
+    id: "slice.consistent-hashing.write-wall.mid", best: "full-design", other: "load",
+    breaks: /^(Save: p99 under 100 ms$|db can't keep up)/,
+    // Half as many shards again for half as many saves again.
+    fix: (g: DesignGraph) => tune(g, "db", { shards: Math.ceil(1.5 * g.nodes.find((n) => n.id === "db")!.params.shards!) }),
+    // Copies repeat every save, so they free the primaries of the few loads and nothing else.
+    wrong: (g: DesignGraph) => tune(g, "db", { replicas: 1 }),
+    wrongBreaks: /^(Save: p99 under 100 ms$|db can't keep up|Costs under )/,
+  },
+  {
+    id: "slice.video-streaming.play-position.staff", best: "cache-and-log", other: "resume",
+    breaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
+    // Twice the saves, twice the servers that take them; the log and its writers have room.
+    fix: (g: DesignGraph) => tune(g, "app", { instances: 2 * g.nodes.find((n) => n.id === "app")!.params.instances! }),
+    // The log was never the busy box.
+    wrong: (g: DesignGraph) => tune(g, "queue", { consumers: 256 }),
+    wrongBreaks: /^(Save position: p99 under 100 ms$|app can't keep up)/,
   },
 ];
 
