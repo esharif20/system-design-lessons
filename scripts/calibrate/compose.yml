@@ -1,0 +1,32 @@
+# The engines GH-118 measures, one at a time. No ports are published: the load generator joins the
+# same network, because Docker Desktop's port forwarding on a Mac adds more time than Redis takes.
+# The engine and the generator are pinned to different cores so neither steals time from the other.
+name: sdm-calibrate
+services:
+  redis:
+    image: redis:8.0.3-alpine
+    command: redis-server --save "" --appendonly no
+    cpuset: "0,1"
+    mem_limit: 256m
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s, retries: 30 }
+  postgres:
+    image: postgres:17.5-alpine
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c shared_buffers=128MB
+    environment: { POSTGRES_HOST_AUTH_METHOD: trust } # reachable only from this network
+    cpuset: "0,1"
+    mem_limit: 512m
+    # Over TCP: the image's first-boot server listens on a socket only, and is not the one to measure.
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 1s, retries: 60 }
+  cassandra:
+    image: cassandra:5.0.4
+    environment: { MAX_HEAP_SIZE: 1G, HEAP_NEWSIZE: 200M }
+    cpuset: "0-3"
+    mem_limit: 2g
+    healthcheck: { test: ["CMD", "cqlsh", "-e", "describe cluster"], interval: 5s, timeout: 10s, retries: 60 }
+  load:
+    image: node:22.17.0-alpine
+    profiles: [load]
+    volumes: ["./:/calibrate:ro"]
+    entrypoint: ["node", "/calibrate/load.mjs"]
+    cpuset: "4,5"
+    mem_limit: 512m

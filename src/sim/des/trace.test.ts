@@ -71,6 +71,15 @@ describe("opts.trace", () => {
     const r = simulate(g, tc, { trace: true });
     const worst = Object.entries(r.ops).sort((a, b) => b[1].p99Ms - a[1].p99Ms)[0][0];
     expect(r.trace!.every((t) => t.op === worst)).toBe(true);
+    // Writes are the slowest but reach no store; the reads were answered, so a read is followed.
+    const half = DesignGraph.parse({
+      ...g,
+      nodes: [...g.nodes, { id: "slow", type: "app_server", profile: "generic", params: { serviceMs: 500, concurrency: 64 } }],
+      edges: [...g.edges.map((e) => (e.id === "e2" ? { ...e, ops: ["read"] } : e)), { id: "w", from: "app", to: "slow", protocol: "inproc", ops: ["write"] }],
+    });
+    const partly = simulate(half, tc, { trace: true });
+    expect(partly.ops.write.errorRate).toBe(1);
+    expect(partly.trace!.map((t) => t.op)).toEqual(["read", "read", "read"]);
     const down = { ...load(80, 20, 0), failures: [{ nodeId: "app", atS: 0, durationS: 1000, kind: "down" as const }] };
     expect(simulateRaw(mmc(1, 10), down, { trace: true }).trace).toEqual([]);
     expect(simulate(mmc(1, 10), load(80, 20, 0), { trace: true }).trace).toEqual([]); // nothing there can answer a read

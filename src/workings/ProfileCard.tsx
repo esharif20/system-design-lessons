@@ -27,6 +27,7 @@ export function ProfileCard({ node }: { node: GraphNode }) {
   if (!f) return null;
   const name = f.generic ? `Generic ${TYPE_LABEL[node.type].replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : profileName(node.profile);
   const free = f.usdPerMonth === 0;
+  const perCall = f.usdPerMillionReads > 0 || f.usdPerMillionWrites > 0;
   return (
     <section aria-label={`What the run assumes for ${name}`} className="mt-5 border-t border-grid-major pt-4">
       <h3 className="t-label">What the run assumes</h3>
@@ -49,11 +50,12 @@ export function ProfileCard({ node }: { node: GraphNode }) {
           <N>{f.units}</N> {f.unitName[f.units === 1 ? 0 : 1]} × <N>{f.perUnit.toLocaleString("en-GB")}</N> at a time = <N>{f.slots.toLocaleString("en-GB")}</N> work {f.slots === 1 ? "slot" : "slots"}
           {node.type === "queue" && <span className="block"><N>{f.consumers}</N> {f.consumers === 1 ? "consumer takes" : "consumers take"} messages off it</span>}
         </Row>
-        <Row term="Cost a month" source={f.generic ? undefined : <SourceLink source={f.costSource} />}>
+        <Row term="Cost a month" source={f.generic ? undefined : <><SourceLink source={f.costSource} />{f.writeCostSource && <span className="mt-1 block">Writes, <SourceLink source={f.writeCostSource} /></span>}</>}>
           {f.generic ? "Not priced" : (
             <>
-              {(!free || f.usdPerMillionCalls === 0) && <N>{free ? "£0" : formatGbp(f.usdPerMonth)}</N>}
-              {f.usdPerMillionCalls > 0 && <>{!free && " plus "}<N>{formatGbp(f.usdPerMillionCalls)}</N> per million calls</>}
+              {(!free || !perCall) && <N>{free ? "£0" : formatGbp(f.usdPerMonth)}</N>}
+              {!free && f.storedGb > 0 && <> to store <N>{f.storedGb.toLocaleString("en-GB")} GB</N></>}
+              {perCall && <>{!free && " plus "}{f.usdPerMillionReads === f.usdPerMillionWrites ? <><N>{formatGbp(f.usdPerMillionReads)}</N> per million calls</> : <><N>{formatGbp(f.usdPerMillionReads)}</N> per million reads, <N>{formatGbp(f.usdPerMillionWrites)}</N> per million writes</>}</>}
             </>
           )}
         </Row>

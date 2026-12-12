@@ -5,7 +5,7 @@ import { downNodes } from "@/src/sim/probe";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { graphHash, type DesignGraph, type Problem, type SimResult } from "@/src/contracts";
 import type { Terms } from "@/src/explainer/parse";
-import type { ProblemFeedback } from "@/src/problems/feedback";
+import { RUN_REQUESTS, type ProblemFeedback } from "@/src/problems/feedback";
 import { variant } from "@/src/problems/variant";
 import { analyse } from "@/src/sim";
 import { actualOf, askedFor, bigMiss, loadPredictions, predictionOp, savePrediction, type LocalPrediction } from "@/src/scenario/runs";
@@ -312,7 +312,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
           <p className="t-ui">You guessed <span className="num">{Math.round(feedback.guess.guess.p99Ms)} ms</span> for the p99 and {label(feedback.guess.guess.nodeId)} as the busiest; it was <span className="num">{Math.round(feedback.guess.actual.p99Ms)} ms</span> and {label(feedback.guess.actual.nodeId)}.</p>
         )}
         {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} replay={{ graph: feedback.graph, labelOf: label, downOf: (id) => { const p = problem.approaches.flatMap((a) => a.probes).find((x) => x.id === id); return p ? downNodes(feedback.graph, p) : []; } }} />}
-        {f.results[0] && <Workings graph={feedback.graph} testCase={v.testCases[0]} nodes={f.results[0].nodes} labelOf={label} />}
+        {f.results[0] && <Workings graph={feedback.graph} testCase={v.testCases[0]} result={f.results[0]} labelOf={label} maxRequests={RUN_REQUESTS} />}
       </div>
     </ResultsDrawer>
   ) : error ? (

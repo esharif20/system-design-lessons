@@ -64,11 +64,12 @@ export function newTracer(expected: number[]) {
     sample: (op: number): Span | undefined => (seen[op]++ % stride[op] === 0 ? newSpan({ to: "", id: "", order: 0, rttMs: 0 }) : undefined),
     keep: (op: number, ms: number, root: Span) => void kept[op].push({ ms, root }),
     // Three requests of the operation with the slowest p99, the one a design is judged on: those
-    // whose totals are nearest its 5th percentile, median and p99.
-    pick: (ops: { name: string; fastMs: number; medianMs: number; p99Ms: number }[]): RequestTrace[] => {
+    // whose totals are nearest its 5th percentile, median and p99. `unserved`: operations that
+    // reached nothing able to answer them, so have no path worth following.
+    pick: (unserved: readonly string[], ops: { name: string; fastMs: number; medianMs: number; p99Ms: number }[]): RequestTrace[] => {
       let op = -1;
       ops.forEach((o, i) => {
-        if (kept[i].length && (op < 0 || o.p99Ms > ops[op].p99Ms)) op = i;
+        if (kept[i].length && !unserved.includes(o.name) && (op < 0 || o.p99Ms > ops[op].p99Ms)) op = i;
       });
       if (op < 0) return [];
       const left = [...kept[op]];

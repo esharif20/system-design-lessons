@@ -2,11 +2,11 @@
 // "Follow a request": three requests from the run, walked box by box like a trace in a real
 // monitoring tool. Each bar is to scale and starts where the one before it ended.
 import { useEffect, useRef, useState } from "react";
-import type { DesignGraph, TestCase } from "@/src/contracts";
+import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import type { Hop, RequestTrace } from "@/src/sim/des";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import { dwell, hopMs, progress } from "./playback";
-import { traceRun, type TraceRequest, type TraceResponse } from "./traceRun";
+import { runOf, traceRun, type TraceRequest, type TraceResponse } from "./traceRun";
 
 const KIND: Record<RequestTrace["kind"], { tab: string; line: string }> = {
   fast: { tab: "Fast", line: "About 1 in 20 requests is this quick or quicker." },
@@ -35,7 +35,7 @@ async function ask(req: TraceRequest, held: { current: Worker | null }): Promise
   }
 }
 
-export function FollowRequest({ graph, testCase, maxRequests, labelOf }: { graph: DesignGraph; testCase: TestCase; maxRequests: number; labelOf: (id: string) => string }) {
+export function FollowRequest({ graph, testCase, result, maxRequests, labelOf }: { graph: DesignGraph; testCase: TestCase; result: SimResult; maxRequests: number; labelOf: (id: string) => string }) {
   const [traces, setTraces] = useState<RequestTrace[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function FollowRequest({ graph, testCase, maxRequests, labelOf }: { graph
   async function follow() {
     setBusy(true);
     setError(null);
-    const r = await ask({ graph, testCase, maxRequests }, worker);
+    const r = await ask({ graph, testCase, maxRequests, ...runOf(result) }, worker);
     setBusy(false);
     if ("error" in r) return setError(r.error);
     setTraces(r.trace);
@@ -67,14 +67,14 @@ export function FollowRequest({ graph, testCase, maxRequests, labelOf }: { graph
               <button key={t.kind} type="button" aria-pressed={t === shown} onClick={() => setKind(t.kind)} className={`min-h-9 rounded-md px-3 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11 motion-reduce:transition-none ${t === shown ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>{KIND[t.kind].tab}</button>
             ))}
           </div>
-          <Trace key={shown.kind} trace={shown} labelOf={labelOf} />
+          <Trace key={shown.kind} trace={shown} many={!!result.samples} labelOf={labelOf} />
         </>
       )}
     </section>
   );
 }
 
-function Trace({ trace, labelOf }: { trace: RequestTrace; labelOf: (id: string) => string }) {
+function Trace({ trace, many, labelOf }: { trace: RequestTrace; many: boolean; labelOf: (id: string) => string }) {
   const reduced = useReducedMotion();
   const dwells = dwell(trace.hops);
   const length = dwells.reduce((a, b) => a + b, 0);
@@ -118,7 +118,7 @@ function Trace({ trace, labelOf }: { trace: RequestTrace; labelOf: (id: string) 
         {PARTS.map((p) => <span key={p.key} className="t-caption flex items-center gap-1.5"><span aria-hidden className={`size-2.5 rounded-[2px] ${p.cls}`} />{p.label} <span className="num text-ink">{t1(sum(p.key))} ms</span></span>)}
         {!reduced && <button type="button" onClick={() => { setT(0); setPlay((n) => n + 1); }} disabled={!done} className="ms-auto min-h-9 rounded-md px-3 text-sm font-medium text-accent disabled:opacity-50 pointer-coarse:min-h-11">Play again</button>}
       </div>
-      <p className="t-caption px-2">From one run at each box&rsquo;s typical speed, so totals can differ a little from the results above.</p>
+      <p className="t-caption px-2">{many ? "From the one run nearest the middle of the results above, so totals can differ a little." : "From the same run as the results above."}</p>
     </div>
   );
 }

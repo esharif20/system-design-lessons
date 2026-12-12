@@ -1,0 +1,120 @@
+// The comparison behind docs/accuracy.*: scripts/calibrate/run.mjs times real engines, and this puts
+// the simulator's numbers beside them.
+import { DesignGraph, TestCase } from "@/src/contracts";
+import { getProfile, type Range } from "@/src/sim/catalogue";
+import { simulate } from "@/src/sim/des";
+import { num, range } from "./facts";
+import type { Measured } from "./measured";
+
+type Summary = { n: number; mean: number; p50: number; p99: number; cv: number };
+// One phase of load: `latency` from the moment each request was due, `held` from when it got a
+// connection, `late` how far the generator ran behind its own schedule.
+export type Phase = { rate: number; seconds: number; warmS: number; conns: number; latency: Summary; held: Summary; late: Summary; unfinished: number };
+export type Raw = {
+  dry: boolean;
+  measuredOn: string;
+  machine: string;
+  docker: string;
+  images: Record<string, string>;
+  engines: {
+    engine: "redis" | "postgres" | "cassandra";
+    ops: (Phase & { op: "read" | "write"; insideMs: number })[];
+    noop: Phase;
+    knee?: { serviceMs: number; conns: number; steps: Phase[] };
+  }[];
+};
+
+const ENGINE = {
+  redis: { type: "cache", name: "Redis", read: "GET", write: "SET", clock: "mean" },
+  postgres: { type: "database", name: "Postgres", read: "read by primary key", write: "single-row insert", clock: "mean" },
+  cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "median" },
+} as const;
+
+const profileRange = (engine: keyof typeof ENGINE, op: "read" | "write"): Range => getProfile(ENGINE[engine].type, engine)[op === "read" ? "readMs" : "writeMs"];
+
+// A step counts only if the generator kept to its schedule and every request finished; otherwise the
+// timing is of the generator, not of the engine.
+export const usable = (s: Phase) => s.unfinished === 0 && s.late.p99 <= 0.2 * s.latency.p99;
+
+// The simulator's answer for one box with this service time and this many workers, given the same
+// arrivals, warm-up and length of run. The length matters: past saturation the line grows for as long
+// as the load lasts.
+export function predict(serviceMs: number, conns: number, step: Pick<Phase, "rate" | "seconds" | "warmS">): { p50Ms: number; p99Ms: number } {
+  const graph = DesignGraph.parse({
+    version: 1,
+    nodes: [
+      { id: "client", type: "client", profile: "browser" },
+      { id: "db", type: "database", profile: "generic", params: { serviceMs, concurrency: conns } },
+    ],
+    edges: [{ id: "e", from: "client", to: "db", protocol: "inproc" }],
+  });
+  const durationS = step.warmS + step.seconds;
+  const tc = TestCase.parse({ id: "knee", label: "knee", seed: 1, load: { rps: step.rate, durationS, warmupS: step.warmS, operations: [{ name: "read", share: 1, kind: "read" }] } });
+  return simulate(graph, tc, { maxRequests: Math.ceil(step.rate * durationS * 2) }).ops.read;
+}
+
+const perSecond = (n: number) => n.toLocaleString("en-GB");
+
+export function compare(raw: Raw): Measured {
+  const rows: Measured["rows"] = [];
+  for (const e of raw.engines) {
+    const names = ENGINE[e.engine];
+    for (const o of e.ops) {
+      const r = profileRange(e.engine, o.op);
+      rows.push({ part: "service", component: names.name, metric: `${names[o.op]} (${names.clock})`, unit: "ms", simulated: r.typical, range: { low: r.low, high: r.high }, measured: o.insideMs });
+    }
+  }
+  for (const e of raw.engines) {
+    for (const s of e.knee?.steps.filter(usable) ?? []) {
+      const p = predict(e.knee!.serviceMs, e.knee!.conns, s);
+      const at = `point reads at ${perSecond(s.rate)} a second`;
+      rows.push({ part: "queueing", component: ENGINE[e.engine].name, metric: `${at}, p50`, unit: "ms", simulated: p.p50Ms, measured: s.latency.p50 });
+      rows.push({ part: "queueing", component: ENGINE[e.engine].name, metric: `${at}, p99`, unit: "ms", simulated: p.p99Ms, measured: s.latency.p99 });
+    }
+  }
+  return { measuredOn: raw.measuredOn, machine: raw.machine, rows };
+}
+
+const table = (head: string[], rows: string[][]) => [head, head.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
+const times = (a: number, b: number) => (a >= b ? `${num(a / b)} times the real figure` : `${num(b / a)} times too low`);
+
+export function markdown(raw: Raw, measured: Measured): string {
+  const service = measured.rows.filter((r) => r.part === "service");
+  const misses = service.filter((r) => r.measured < r.range!.low || r.measured > r.range!.high);
+  const queueing = measured.rows.filter((r) => r.part === "queueing");
+  const dropped = raw.engines.flatMap((e) => e.knee?.steps.filter((s) => !usable(s)) ?? []);
+  const worst = queueing.length ? queueing.reduce((a, b) => (Math.abs(Math.log(b.simulated / b.measured)) > Math.abs(Math.log(a.simulated / a.measured)) ? b : a)) : null;
+  const images = Object.entries(raw.images).map(([k, v]) => `${k} \`${v}\``).join(", ");
+  const knee = raw.engines.find((e) => e.knee)?.knee;
+  return `# The simulator against real software
+${raw.dry ? "\n**A dry run: far too short to mean anything.**\n" : ""}
+Measured on ${raw.measuredOn}, on ${raw.machine}, in Docker ${raw.docker}. Images: ${images}.
+To repeat it: \`node scripts/calibrate/run.mjs --full\`.
+
+## Method
+
+- One engine ran at a time, on its own processor cores. The load came from a second container on the same network.
+- The load is open loop. Every request has a time it is due, set in advance, and its latency counts from then, so a slow reply cannot hide the requests queued behind it.
+- A service time here is what the engine's own clock reports for the operation: \`commandstats\` in Redis, \`pg_stat_statements\` in Postgres, \`coordinator_read_latency\` and \`coordinator_write_latency\` in Cassandra, which gives a median rather than a mean. The catalogue also counts work these clocks leave out, such as reading the request off the socket, so a figure below the range is not proof that the range is wrong.
+- This is a laptop, in a virtual machine. Disk flushes in particular are not those of a cloud server.
+
+## Service time at a light load
+
+${table(["Operation", "Catalogue (low–high)", "Engine's own clock", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
+
+Seen from the client, network included. The empty round trip is the cheapest request the engine accepts, so it shows how much of each figure is not the operation.
+
+${table(["Operation", "p50", "p99", "Empty round trip, p50"], raw.engines.flatMap((e) => e.ops.map((o) => [`${ENGINE[e.engine].name}, ${ENGINE[e.engine][o.op]}`, `${num(o.latency.p50)} ms`, `${num(o.latency.p99)} ms`, `${num(e.noop.latency.p50)} ms`])))}
+
+${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n${misses.map((r) => `- ${r.component}, ${r.metric}: measured ${num(r.measured)} ms, range ${range(r.range!)} ms. The typical value is ${times(r.simulated, r.measured)}.`).join("\n")}` : "Every service time fell inside the catalogue's range."}
+${knee ? `
+## One box under a rising load
+
+Postgres point reads over ${knee.conns} connections. The simulator was given the time a read held its connection at a light load, ${num(knee.serviceMs)} ms, and ${knee.conns} workers, so this tests the queueing and not the catalogue.
+
+${table(["Requests a second", "p50 simulated", "p50 measured", "p99 simulated", "p99 measured"], knee.steps.filter(usable).map((s) => {
+    const p = predict(knee.serviceMs, knee.conns, s);
+    return [perSecond(s.rate), ...[p.p50Ms, s.latency.p50, p.p99Ms, s.latency.p99].map((v) => `${num(v)} ms`)];
+  }))}
+${worst ? `\nFurthest off: ${worst.component} ${worst.metric}, where the simulator says ${num(worst.simulated)} ms and the real one took ${num(worst.measured)} ms.\n` : ""}${dropped.length ? `\nLeft out, because the load generator fell behind or requests were still unfinished a minute after the load stopped: ${dropped.map((s) => `${perSecond(s.rate)} a second`).join(", ")}.\n` : ""}` : ""}`;
+}
