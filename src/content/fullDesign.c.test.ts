@@ -87,7 +87,6 @@ const ROWS: Row[] = [
       { what: "a store of its own for orders: with the seats, an outage takes the holds as well", edits: STORES.map((p) => (g) => set(merged(g, "orders", "db"), "db", p)), check: "errors" },
     ],
     spare: [
-      { label: "Page cache", what: "no page cache", edit: (g) => joined(g, "cdn") },
       { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
       { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
       { label: "Booking service", what: "holds and payments in the event service, with the same servers", edit: (g) => set(merged(g, "booking", "app"), "app", { instances: 14 }) },
@@ -181,4 +180,29 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
     expect(Math.min(...found)).toBeGreaterThan(1);
     expect(Math.max(...found) - Math.min(...found), found.join()).toBeLessThanOrEqual(0.1 + 1e-9);
   }, 120_000);
+});
+
+// What ticketing's note says of an edge cache: it works, and it does not pay at this size.
+describe("an edge cache on ticketing", () => {
+  const cost = (g: DesignGraph, tc: TestCase) => simulate(g, tc, { maxRequests: 5000 }).monthlyCostUsd;
+  // The edge in front of the balancer, answering these reads.
+  const edged = (g: DesignGraph, ops: string[]): DesignGraph => {
+    const reads = g.edges.find((e) => e.id === "e_client_lb")!;
+    const left = reads.ops!.filter((o) => !ops.includes(o));
+    return {
+      ...g,
+      nodes: [...g.nodes, { id: "cdn", type: "cdn", profile: "cloudfront", params: { hitRate: 0.95 } }],
+      edges: [...g.edges.filter((e) => e !== reads), ...(left.length ? [{ ...reads, ops: left }] : []), { ...reads, id: "e_client_cdn", to: "cdn", ops }, { ...reads, id: "e_cdn_lb", from: "cdn", ops }],
+    };
+  };
+  it.each(Array.from({ length: 9 }, (_, i) => i + 1))("passes, and costs more than it saves (variant %i)", (v) => {
+    const s = loadScenario(variantId(sliceId("ticketing", "event-page", "mid"), v));
+    const full = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+    const [rush] = s.testCases;
+    const page = edged(full, ["view_page"]);
+    const instead = dropped(edged(full, ["view_page", "seat_map"]), "cache");
+    for (const g of [page, instead]) expect(failed(g, s.testCases)).toEqual([]);
+    expect(cost(page, rush)).toBeGreaterThan(2 * cost(full, rush)); // more than the rest put together
+    expect(cost(instead, rush)).toBeGreaterThan(3 * cost(full, rush)); // several times the price
+  }, 60_000);
 });
