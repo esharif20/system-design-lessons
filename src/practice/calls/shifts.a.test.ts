@@ -16,13 +16,25 @@ const more = (g: DesignGraph, id: string, by: Record<string, number>): DesignGra
 });
 
 type Fix = (g: DesignGraph) => DesignGraph;
-const SHIFTS: { id: string; best: string; fix: Fix; wrong: { why: string; fix: Fix } }[] = [
+const SHIFTS: { id: string; best: string; fix: Fix; wrong: { why: string; fix: Fix }[] }[] = [
+  {
+    id: "rate-limiter.runaway-client",
+    best: "full-design",
+    // The limiter cannot help with traffic that is inside its limits: the API servers have to grow.
+    fix: (g) => more(g, "app", { instances: 2 }),
+    wrong: [
+      { why: "a tighter limit on the looping client frees too little", fix: (g) => more(g, "rl", { rps: -300 }) },
+      { why: "another copy of the data leaves the API servers as busy", fix: (g) => more(g, "db", { replicas: 1 }) },
+      { why: "more gateways leave the API servers as busy", fix: (g) => more(g, "gateway", { instances: 2 }) },
+      { why: "a shorter service time typed in describes the work, not the design", fix: (g) => more(g, "app", { serviceMs: -0.5 }) },
+    ],
+  },
   {
     id: "unique-id-generator.order-ids",
     best: "snowflake",
     // Servers that share nothing: more of them make more IDs.
     fix: (g) => more(g, "app", { instances: 4 }),
-    wrong: { why: "more load balancers leave the order servers as busy as before", fix: (g) => more(g, "lb", { instances: 2 }) },
+    wrong: [{ why: "more load balancers leave the order servers as busy as before", fix: (g) => more(g, "lb", { instances: 2 }) }],
   },
 ];
 
@@ -43,9 +55,9 @@ describe.each(SHIFTS)("the shift on $id", ({ id, best, fix, wrong }) => {
     }
   }, 60_000);
 
-  it.each(VARIANTS)(`is not held by the wrong fix: ${wrong.why} (variant %s)`, async (v) => {
+  it.each(wrong.flatMap((w) => VARIANTS.map((v) => ({ ...w, v }))))("is not held by the wrong fix: $why (variant $v)", async ({ fix: wrongFix, v }) => {
     const { s, shift, g } = at(v);
-    expect(await markFix(g, wrong.fix(g), s.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(await markFix(g, wrongFix(g), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   }, 60_000);
 
   it("has a breaking point that stays within one step across seeds 1 to 3", async () => {

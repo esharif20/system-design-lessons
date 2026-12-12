@@ -168,11 +168,11 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
       };
       return from(0, new Map());
     };
-    return seq;
+    return { seq, edgeCall };
   };
-  const seq = traversal(grid, true);
+  const { seq, edgeCall } = traversal(grid, true);
   const svcGrid = gridFor(false);
-  const seqService = traversal(svcGrid, false);
+  const { seq: seqService } = traversal(svcGrid, false);
 
   // Operations.
   const measuredS = Math.max(0, tc.load.durationS - tc.load.warmupS);
@@ -190,6 +190,14 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
       const n = model.nodes.get(id)!;
       ok *= n.pass; // a rate limiter rejects what it does not let through
       if (n.maxQueue === undefined) rhoMax = Math.max(rhoMax, ...stations.get(id)!.map((s) => s.rho));
+    }
+    // Async work with no queue to hold it: a request whose hand-off is turned away counts as failed. The
+    // rate says how many each request makes; below one, it is the chance of making it at all.
+    for (const h of flows.handoffs.filter((x) => x.op === op)) {
+      let done = 1;
+      for (const id of h.touched) done *= (1 - blockOf(id)) * model.nodes.get(id)!.pass;
+      const calls = h.rate / op.rate;
+      ok *= calls >= 1 ? Math.pow(done, calls) : 1 - calls * (1 - done);
     }
     const p99 = D.quantile(grid, d, 0.99);
     opsOut[op.name] = {
@@ -228,6 +236,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     const lag = D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, down, lagGrid));
     if (rate > 0) lagParts.push({ w: rate, g: lagGrid, d: lag });
   }
+  for (const h of flows.handoffs) lagParts.push({ w: h.rate / h.edge.fanout, g: grid, d: edgeCall(h.edge, h.op, 0).d });
   if (lagParts.length || graph.nodes.some((n) => n.type === "queue")) {
     const g = lagParts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), grid);
     const wsum = lagParts.reduce((s, p) => s + p.w, 0);

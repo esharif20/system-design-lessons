@@ -6,6 +6,7 @@
 // measured hit rates and both results come back. Grading never reads this.
 import type { DesignGraph, GraphEdge, GraphNode, Probe, SimResult, TestCase } from "@/src/contracts";
 import { getProfile, simulate } from "@/src/sim";
+import { failureTargets } from "@/src/sim/failures";
 import { stream } from "@/src/sim/rng";
 import { make, zipfKeys, type Policy } from "../cache";
 import { DEFAULT_SHARE, modelHitRate, roundRate, type CacheTraffic } from "../measured";
@@ -340,7 +341,7 @@ function faultFailures(graph: DesignGraph, tc: TestCase, fault: DesignFault | un
 // A Break it probe as a fault on this board: its first failure on a node the board has, else its burst.
 export function faultFromProbe(graph: DesignGraph, probe: Pick<Probe, "failures" | "burst">): DesignFault | null {
   for (const f of probe.failures) {
-    const n = graph.nodes.find((x) => x.type === f.nodeType);
+    const n = graph.nodes.find((x) => x.id === failureTargets(graph, f)[0]);
     if (!n) continue;
     if (f.kind === "slow") return { kind: "slow", nodeId: n.id, factor: f.factor };
     return { kind: "kill", nodeId: n.id, instances: f.instances };
