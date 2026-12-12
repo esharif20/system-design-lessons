@@ -5,7 +5,7 @@ import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch, opRate } from "@/src/slices/patch";
 import { steadyJudge } from "@/src/slices/sweep";
-import { fixDiff, markFix, shiftCases } from "./fix";
+import { asMarked, fixDiff, markFix, shiftCases } from "./fix";
 
 const ID = "slice.url-shortener.redirect-storm.mid";
 const s = loadScenario(ID);
@@ -87,6 +87,16 @@ describe("the URL shortener's shift", () => {
   it("names the changes the fix holds without", async () => {
     const v = await markFix(cached, set(appends(cached), "lb", { instances: 1 }), s.testCases, shift, run, name);
     expect(v).toMatchObject({ ok: true, spare: ["lb: instances 2 to 1"] });
+  });
+  it.each([["cache", "hitRate", 0.99, "hit rate"], ["db", "serviceMs", 1, "service time"]] as const)("does not take a better number typed into %s's %s for a fix, and says why", async (box, key, value, label) => {
+    const typed = set(cached, box, { [key]: value });
+    expect(await markFix(cached, typed, s.testCases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+    expect(fixDiff(cached, typed, name).map((c) => c.text)).toEqual([`${box}: ${label} default to ${value} (not used when marking: it describes the work, not the design)`]);
+  });
+  it("marks an added cache at the rate the problem states", () => {
+    const g = asMarked(cached, set(secondCache(cached), "cache2", { hitRate: 0.99 }), shift.addedHitRate);
+    expect(g.nodes.find((n) => n.id === "cache2")!.params).toMatchObject({ hitRate: 0.1 });
+    expect(g.nodes.find((n) => n.id === "cache")!.params).toEqual(cached.nodes.find((n) => n.id === "cache")!.params);
   });
   it("rejects a fix that loses the original case", async () => {
     const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name);
