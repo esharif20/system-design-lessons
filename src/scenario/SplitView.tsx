@@ -139,6 +139,8 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
               </tbody>
             </table>
           ) : status && <p className="text-muted">{status}</p>}
+          {/* The bill can read above a budget the design met (see judgedRun). */}
+          {both.some((r) => r.samples) && <p className="t-caption mt-2">These are the middle of many runs that vary prices and speeds, so they can read above a limit the design met. Checks are judged on one run at typical values, the same run your grade uses.</p>}
           {sameLoad && testCaseLabel && <p className="t-caption mt-2">Same load for both: {testCaseLabel}</p>}
           {failures.map((f) => <p key={f} className="mt-2 font-medium text-bad">{f}</p>)}
           {share !== null && <p className="mt-2">The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs.</p>}

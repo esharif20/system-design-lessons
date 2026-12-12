@@ -285,7 +285,8 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
   }
 }
 
-export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run | Runners, chartTo = 0, labelOf?: LabelOf): Promise<Break> {
+// Every check of every case at `x` times the load, each load run once.
+export function loadPoints(graph: DesignGraph, cases: readonly TestCase[], run: Run | Runners, labelOf?: LabelOf) {
   const { simulate, analyse } = runnersOf(run);
   const steady = steadyJudge(graph, analyse, labelOf);
   const p99Check = (tc: TestCase) => tc.invariants.find((i) => i.kind === "p99_below");
@@ -303,6 +304,7 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
     let stuck: Busy | null = null;
     let nodes: SimResult["nodes"] = [];
     for (const tc of cases) {
+      if (failed && tc !== charted) continue; // the first miss decides; only the chart still needs its case
       const r = await simulate(graph, scaleLoad(tc, x), DUEL_REQUESTS);
       if (tc === charted) p99Ms = limit?.op ? (r.ops[limit.op]?.p99Ms ?? 0) : side(r).p99Ms;
       const miss = firstFailed(tc, r);
@@ -326,7 +328,11 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
     seen.set(x, p);
     return p;
   }
+  return { pointAt, seen, limit };
+}
 
+// The least load that fails a check, to one step, or null if every check still holds at the top.
+export async function breaksAt(pointAt: (x: number) => Promise<LoadPoint>): Promise<number | null> {
   let at: number | null = null;
   if ((await pointAt(gridX(0))).failed) at = gridX(0);
   else if ((await pointAt(gridX(GRID))).failed) {
@@ -339,6 +345,12 @@ export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase
     }
     at = gridX(hi);
   }
+  return at;
+}
+
+export async function breakingPoint(graph: DesignGraph, cases: readonly TestCase[], run: Run | Runners, chartTo = 0, labelOf?: LabelOf): Promise<Break> {
+  const { pointAt, seen, limit } = loadPoints(graph, cases, run, labelOf);
+  const at = await breaksAt(pointAt);
   // A few more runs where the chart is looked at: up to just past the break and the learner's call.
   const top = Math.min(BREAK.to, Math.max(at ?? BREAK.to, chartTo) * 1.25);
   for (let k = 1; k <= 6; k++) await pointAt(gridX(Math.round((BREAK.from * (top / BREAK.from) ** (k / 6) - BREAK.from) / BREAK.step)));
