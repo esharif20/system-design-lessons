@@ -390,7 +390,7 @@ prose: UK spelling, plain words, each bar standalone; no book or outside rubric 
 ## M18 interview-level designs and show the workings (issues/M18), owner yes to all three 12 Dec 2026
 lane w: GH-114 GH-118 (GH-118 alone at the end, Docker is heavy)
 lane b: GH-115 GH-117 then its share of GH-116 (worktree .tsf/lanes/b)
-lane c: GH-119 (worktree .tsf/lanes/c)
+lane c: GH-119 (done, landed 69ec57c) GH-117 part 2: board at 1100 px and 390 px (worktree .tsf/lanes/c)
 lane f2, f3: GH-116 shares, after GH-115 lands
 review: GH-114 GH-115
 skills w: frontend
@@ -401,6 +401,7 @@ Files:
 - lane w: src/sim/des/** (trace option only), the details panel and run view in src/scenario/BoardScreen.tsx and src/practice/workspace/ResultsDrawer.tsx, new src/workings/**, app/accuracy/**, later scripts/calibrate/** and docs/accuracy.*
 - lane f: content/slices/url-shortener/**, the URL entries in src/scenario/variants/classics.ts, src/practice/cards/art/drawings*.tsx for its problems, src/practice/calls/fix.test.ts
 - lane b (M18) also: src/practice/calls/{fix,CallIt}.test.ts* pilot expectations; for GH-117 src/tour/**, src/home/**, guided parts of src/slices/BuildMode.tsx, Whiteboard fitting
+- lane c (M18, GH-117 part 2): board layout in src/scenario/BoardScreen.tsx and Whiteboard fitting, badge placement; lane b keeps src/tour/**
 - lane c (M18): src/scenario/board.ts, the hit-rate resolve step, its own optional field in src/contracts/scenario.ts
 - Contract: ScenarioPublic.reviewOnly (scaffold, src/contracts/scenario.ts)
 Research: .tsf/research/full-designs.md (depth spec for all 12, in progress)
