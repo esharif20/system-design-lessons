@@ -62,7 +62,7 @@ describe("the URL shortener's full design", () => {
     const x = size(v);
     const g = dropped(refOf(x, "full-design"), "queue");
     const direct = { ...g, edges: [...g.edges, { ...full.edges.find((e) => e.id === "e_click")!, to: "counter" }] };
-    for (const tc of onSeeds(unbudgeted(x.testCases.filter((t) => t.id === "click-store-down")))) expect(failed(direct, [tc]), `seed ${tc.seed}`).not.toEqual([]);
+    for (const tc of onSeeds(unbudgeted(x.testCases.filter((t) => t.id === "click-store-down")))) expect(failed(direct, [tc]), `seed ${tc.seed}`).toContain("errors"); // clicks lost, not late: a short run shrinks the outage, so lag may not show it
   });
   it.each(SEEDS)("needs a store of its own for the counts, however the links table is scaled (variant %i)", (v) => {
     const x = size(v);
