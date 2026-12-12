@@ -20,6 +20,15 @@ export function zoneLoad(riders: number, window: number) {
   return { requests, rps, shares: { request_ride: request, ride_status: status, driver_ping: Number((1 - request - status).toFixed(4)) } as Record<string, number> };
 }
 
+// The shift's factor falls as the crowd grows: every size breaks, and the same two changes mend it. One
+// factor cannot do both: 8,000 requests a second hold at 3 times, and 20,000 cannot be mended at 2.5.
+const SHIFTS = [
+  { upTo: 8_000, factor: 3.5, says: "Three and a half times" },
+  { upTo: 10_000, factor: 3, says: "Three times" },
+  { upTo: 13_500, factor: 2.5, says: "Two and a half times" },
+  { upTo: Infinity, factor: 2, says: "Twice" },
+];
+
 export const stadiumRequests: VariantSpec = {
   knobs: [
     { id: "riders", label: "Asking for a ride", values: [{ value: 160_000, label: "160,000" }, { value: 200_000, label: "200,000" }, { value: 240_000, label: "240,000" }] },
@@ -35,6 +44,10 @@ export const stadiumRequests: VariantSpec = {
       load: { ...tc.load, rps: now.rps, operations: tc.load.operations.map((o) => ({ ...o, share: now.shares[o.name] })) },
     }));
     if (s.simScale) s.simScale = { ...s.simScale, noteMd: swap(swap(s.simScale.noteMd, `${words(d.riders / ZONES)} riders`, `${words(k.riders / ZONES)} riders`), `${words(was.rps)} requests`, `${words(now.rps)} requests`) };
+    if (s.shift) {
+      const [from, to] = [was, now].map((x) => SHIFTS.find((y) => x.requests <= y.upTo)!);
+      s.shift = { ...s.shift, id: `requests-x${to.factor}`, factor: to.factor, label: swap(s.shift.label, from.says, to.says) };
+    }
     const per = (t: string) => t.split(`${words(was.requests)} `).join(`${words(now.requests)} `);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, whyMd: per(r.whyMd) }));
     s.pairs = s.pairs.map((p) => ({ ...p, flipMd: per(p.flipMd) }));

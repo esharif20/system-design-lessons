@@ -129,11 +129,11 @@
     {
       "id": "r_edge",
       "check": "The event page is served from the edge or a cache, not rebuilt for each view.",
-      "guide": "A CDN for the parts that are the same for everyone. A cache also keeps the seat map showing while the seats store is down.",
-      "component": "cdn",
+      "guide": "A cache the service reads first, for the page and the seat map; it also keeps the map showing while the seats store is down. An edge cache is as good an answer, with its price per request named.",
+      "component": "cache",
       "signal": "working_design",
       "bars": {
-        "mid": "The event page comes from a CDN or a cache, so most views never reach the service.",
+        "mid": "The event page comes from a CDN or a cache, so most views never reach the database.",
         "senior": "The event page comes from a CDN or a cache, and you separate the parts that are the same for everyone from the seat map, which may be only 2 seconds old.",
         "staff": "The event page comes from a CDN or a cache, the seat map has its own freshness limit, and you say what each shows buyers when the copy behind it is lost or late."
       }
@@ -214,8 +214,8 @@
         "kind": "lacks_node",
         "nodeType": "cdn"
       },
-      "question": "Every view of the event page reaches your servers. What do they share that work with?",
-      "good": "With seat map reads and holds; the unchanging page belongs at the edge.",
+      "question": "Every view of the event page reaches your servers. What would an edge cache take off them, and would it pay at this size?",
+      "good": "Only the page views, a small share of the requests, for more than the rest of the design costs; worth it when buyers are far away, the page is heavy or views outgrow the servers.",
       "level": "mid",
       "rung": "L1"
     },
