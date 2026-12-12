@@ -22,9 +22,11 @@ const url = loadScenario("slice.url-shortener.redirect-storm.mid");
 describe("a typed hit rate", () => {
   it("does not carry Redis in front past the pass mark on search", () => {
     const typed = tune(ref(search, "redis-in-front"), "cache", { hitRate: 0.99 });
-    expect(passes(typed, search.testCases)).toBe(true); // the leak: it is the run that has to be stopped
+    // The check the rate would buy: this design loses searches either way when their counts go down.
+    const speed = search.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.id === "suggest_p99") }));
+    expect(passes(typed, speed)).toBe(true); // the leak: it is the run that has to be stopped
     const runs = withWork(typed, ctx(search));
-    expect(passes(runs, search.testCases)).toBe(false);
+    expect(passes(runs, speed)).toBe(false);
     expect(runs.nodes.find((n) => n.id === "cache")!.params.hitRate).toBe(0.9);
   });
   it("leaves the URL shortener's reference passing", () => {

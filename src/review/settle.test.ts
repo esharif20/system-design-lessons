@@ -92,7 +92,7 @@ describe("settlers for the other slices (GH-112)", () => {
     ["ticketing.event-page", "r_room", "waiting-room", "rate_limiter", ["replicas", "cached"]],
     ["ticketing.event-page", "r_edge", "waiting-room", "cdn", ["replicas"]],
     ["rate-limiter.runaway-client", "r_limit", "full-design", "rate_limiter", ["no-limit", "scale-out"]],
-    ["search-autocomplete.prefix-surge", "r_edge", "edge-cache", "cdn", ["every-keystroke", "redis-in-front"]],
+    ["search-autocomplete.prefix-surge", "r_edge", "full-design", "cdn", ["every-keystroke", "redis-in-front"]],
     ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
     ["unique-id-generator.order-ids", "r_local", "snowflake", "app_server", ["sequence", "sharded-sequence"]],
     ["ai-assistant.model-bill", "r_route", "routed", "llm_call", ["one-model", "answer-cache"]],

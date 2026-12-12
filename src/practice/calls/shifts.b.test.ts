@@ -15,13 +15,13 @@ const tune = (g: DesignGraph, id: string, params: Record<string, number>): Desig
 
 const SHIFTS = [
   {
-    id: "slice.search-autocomplete.prefix-surge.mid", best: "edge-cache", other: "log_query",
-    breaks: /^idx can't keep up/,
-    // A second index shard takes the misses; giving up an idle suggest server keeps it in budget.
-    fix: (g: DesignGraph) => tune(tune(g, "idx", { shards: 2 }), "app", { instances: 2 }),
-    // The suggest service was never the busy box.
-    wrong: (g: DesignGraph) => tune(g, "app", { instances: 4 }),
-    wrongBreaks: /^idx can't keep up/,
+    id: "slice.search-autocomplete.prefix-surge.mid", best: "full-design", other: "suggest",
+    breaks: /^Queue lag p99 under /,
+    // Twice the search counters, so the line behind the queue drains.
+    fix: (g: DesignGraph) => tune(g, "counter", { instances: 8 }),
+    // A wider queue hands the work over no faster: the counters are the busy box.
+    wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8, consumers: 128 }),
+    wrongBreaks: /^Queue lag p99 under /,
   },
   {
     id: "slice.ai-assistant.model-bill.mid", best: "routed", other: "hard",
@@ -80,12 +80,6 @@ describe.each(SHIFTS)("$id", ({ id, best, other, breaks, fix, wrong, wrongBreaks
   }, 60_000);
 });
 
-it("search needs both halves of its fix: the second shard alone is over budget", async () => {
-  const s = loadScenario(SHIFTS[0].id);
-  const g = s.referenceSolutions.find((r) => r.id === SHIFTS[0].best)!.graph;
-  expect(await markFix(g, tune(g, "idx", { shards: 2 }), s.testCases, s.shift!, run, name)).toMatchObject({ ok: false, broke: "original", check: { label: expect.stringMatching(/^Costs under /) } });
-});
-
 // Hit rate and service time describe the work, so typing a better one is not a fix, and an added cache
 // answers only the share the problem states.
 describe("settings that describe the work are not a fix", () => {
@@ -104,7 +98,7 @@ describe("settings that describe the work are not a fix", () => {
   const CASES = [
     typed("the edge's hit rate", search.id, search.best, "cdn", { hitRate: 0.99 }),
     typed("Redis's hit rate", search.id, search.best, "cache", { hitRate: 0.99 }),
-    typed("the index's service time", search.id, search.best, "idx", { serviceMs: 2 }),
+    typed("the counters' service time", search.id, search.best, "counter", { serviceMs: 1 }),
     typed("the cache's hit rate", profiles.id, profiles.best, "cache", { hitRate: 0.99 }),
     typed("the database's service time", profiles.id, profiles.best, "db", { serviceMs: 1 }),
     typed("the small model's service time", assistant.id, assistant.best, "small", { serviceMs: 500 }),

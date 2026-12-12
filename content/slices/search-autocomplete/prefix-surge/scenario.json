@@ -12,8 +12,8 @@
   },
   "title": "Every keystroke is a request",
   "timeLimitMin": 35,
-  "briefMd": "A big sale has started and everyone is typing into the search box. We suggest completions after each letter. Design how we serve suggestions and keep a log of finished searches, so that suggestions keep up with typing.",
-  "contextMd": "- The operations: **suggest** completions for the letters typed so far, and **log** a finished search for tomorrow's ranking.\n- The ranking job already exists and rebuilds the suggestions for each prefix about once an hour.",
+  "briefMd": "A big sale has started and everyone is typing into the search box. We suggest completions after each letter. Design how we serve suggestions, count the searches people finish, and rebuild the suggestions from those counts, so that suggestions keep up with typing.",
+  "contextMd": "- The operations: **suggest** completions for the letters typed so far, **log_query**, one finished search to count, and **rebuild**, a message holding twenty rebuilt lists for the suggestion index.\n- A timer starts the rebuild, not a person. The run has every operation start at the browser, so it sends the rebuild messages from there too.\n- The shop's own search results already exist.",
   "palette": [
     "client",
     "cdn",
@@ -34,7 +34,7 @@
     },
     {
       "id": "logs_per_s",
-      "label": "Searches logged a second at the peak, whole service",
+      "label": "Finished searches a second at the peak, whole service",
       "unit": "searches/s"
     }
   ],
@@ -50,7 +50,7 @@
         "operations": [
           {
             "name": "suggest",
-            "share": 0.99,
+            "share": 0.905,
             "kind": "read",
             "servedBy": [
               "cdn",
@@ -60,8 +60,16 @@
           },
           {
             "name": "log_query",
-            "share": 0.01,
+            "share": 0.09,
             "kind": "write"
+          },
+          {
+            "name": "rebuild",
+            "share": 0.005,
+            "kind": "write",
+            "servedBy": [
+              "search_index"
+            ]
           }
         ]
       },
@@ -74,9 +82,176 @@
           "ms": 100
         },
         {
+          "id": "log_p99",
+          "kind": "p99_below",
+          "op": "log_query",
+          "ms": 50
+        },
+        {
+          "id": "rebuild_p99",
+          "kind": "p99_below",
+          "op": "rebuild",
+          "ms": 1000
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "log_lag",
+          "kind": "queue_lag_below",
+          "ms": 1000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "counts-down",
+      "label": "The store that holds the search counts goes down for 20 seconds, at 30,000 requests a second",
+      "load": {
+        "rps": 30000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "suggest",
+            "share": 0.905,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "cache",
+              "search_index"
+            ]
+          },
+          {
+            "name": "log_query",
+            "share": 0.09,
+            "kind": "write"
+          },
+          {
+            "name": "rebuild",
+            "share": 0.005,
+            "kind": "write",
+            "servedBy": [
+              "search_index"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "log_query",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "suggest_p99",
+          "kind": "p99_below",
+          "op": "suggest",
+          "ms": 100
+        },
+        {
+          "id": "log_p99",
+          "kind": "p99_below",
+          "op": "log_query",
+          "ms": 50
+        },
+        {
+          "id": "rebuild_p99",
+          "kind": "p99_below",
+          "op": "rebuild",
+          "ms": 1000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "log_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "index-busy",
+      "label": "The suggestion index answers seven times slower for 35 seconds while it takes in new lists, at 30,000 requests a second",
+      "load": {
+        "rps": 30000,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "suggest",
+            "share": 0.905,
+            "kind": "read",
+            "servedBy": [
+              "cdn",
+              "cache",
+              "search_index"
+            ]
+          },
+          {
+            "name": "log_query",
+            "share": 0.09,
+            "kind": "write"
+          },
+          {
+            "name": "rebuild",
+            "share": 0.005,
+            "kind": "write",
+            "servedBy": [
+              "search_index"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "search_index",
+          "atS": 20,
+          "durationS": 35,
+          "kind": "slow",
+          "factor": 7
+        }
+      ],
+      "invariants": [
+        {
+          "id": "suggest_p99",
+          "kind": "p99_below",
+          "op": "suggest",
+          "ms": 100
+        },
+        {
+          "id": "log_p99",
+          "kind": "p99_below",
+          "op": "log_query",
+          "ms": 50
+        },
+        {
+          "id": "rebuild_p99",
+          "kind": "p99_below",
+          "op": "rebuild",
+          "ms": 1000
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "log_lag",
+          "kind": "queue_lag_below",
+          "ms": 1000
         }
       ],
       "seed": 1
@@ -110,7 +285,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 3,
+              "instances": 4,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
@@ -119,15 +294,17 @@
             "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {},
-            "label": "Query index"
+            "params": {
+              "shards": 1
+            },
+            "label": "Suggestion index"
           },
           {
             "id": "db",
             "type": "database",
             "profile": "postgres",
             "params": {},
-            "label": "Query log"
+            "label": "Search counts"
           }
         ],
         "edges": [
@@ -170,13 +347,26 @@
             "order": 0,
             "async": false,
             "ops": [
-              "log_query"
+              "log_query",
+              "rebuild"
+            ]
+          },
+          {
+            "id": "e_lists",
+            "from": "app",
+            "to": "idx",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "rebuild"
             ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Simple and correct, until the whole sale types at once. One index node cannot run 30,000 queries a second, so suggestions arrive long after the person has moved on."
+      "whyMd": "Simple and correct, until the whole sale types at once. The index cannot run a query for every letter a whole sale types, so suggestions arrive long after the person has moved on. One service does everything, the hourly rebuild included. Each finished search also waits for the counts to be written, and is lost when their store is down."
     },
     {
       "id": "redis-in-front",
@@ -205,7 +395,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 3,
+              "instances": 4,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
@@ -221,15 +411,17 @@
             "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {},
-            "label": "Query index"
+            "params": {
+              "shards": 5
+            },
+            "label": "Suggestion index"
           },
           {
             "id": "db",
             "type": "database",
             "profile": "postgres",
             "params": {},
-            "label": "Query log"
+            "label": "Search counts"
           }
         ],
         "edges": [
@@ -285,18 +477,31 @@
             "order": 0,
             "async": false,
             "ops": [
-              "log_query"
+              "log_query",
+              "rebuild"
+            ]
+          },
+          {
+            "id": "e_lists",
+            "from": "app",
+            "to": "idx",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "rebuild"
             ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "This is the fix from the link shortener, and it helps: most prefixes are answered from memory. But every request still crosses the load balancer and the suggest service, and the misses still pile onto the index. Making that work costs more than the budget."
+      "whyMd": "This is the fix from the link shortener, and it helps: most prefixes are answered from memory. But every request still crosses the load balancer and the suggest service, and one in ten still reaches the index. When the index slows to take in new lists, that is enough to make suggestions late, however many shards it has. Finished searches are still lost when the store of counts is down."
     },
     {
-      "id": "edge-cache",
+      "id": "full-design",
       "rank": 3,
-      "title": "Cache popular prefixes at the edge",
+      "title": "Answer at the edge, and count searches behind a queue",
       "graph": {
         "version": 1,
         "nodes": [
@@ -327,7 +532,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 3,
+              "instances": 1,
               "serviceMs": 0.5
             },
             "label": "Suggest service"
@@ -343,15 +548,57 @@
             "id": "idx",
             "type": "search_index",
             "profile": "elasticsearch",
-            "params": {},
-            "label": "Query index"
+            "params": {
+              "shards": 5
+            },
+            "label": "Suggestion index"
           },
           {
-            "id": "db",
+            "id": "logger",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 2,
+              "serviceMs": 0.5
+            },
+            "label": "Log service"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 4,
+              "consumers": 64
+            },
+            "label": "Search log queue"
+          },
+          {
+            "id": "counter",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 4,
+              "serviceMs": 3
+            },
+            "label": "Search counter"
+          },
+          {
+            "id": "counts",
             "type": "database",
-            "profile": "postgres",
+            "profile": "cassandra",
             "params": {},
-            "label": "Query log"
+            "label": "Search counts"
+          },
+          {
+            "id": "builder",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 3
+            },
+            "label": "Ranking job"
           }
         ],
         "edges": [
@@ -374,7 +621,10 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
           },
           {
             "id": "e_client_lb",
@@ -389,13 +639,28 @@
             ]
           },
           {
+            "id": "e_client_job",
+            "from": "client",
+            "to": "builder",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "rebuild"
+            ]
+          },
+          {
             "id": "e_lb_app",
             "from": "lb",
             "to": "app",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "suggest"
+            ]
           },
           {
             "id": "e_lookup",
@@ -423,9 +688,9 @@
             "missOf": "e_lookup"
           },
           {
-            "id": "e_log",
-            "from": "app",
-            "to": "db",
+            "id": "e_lb_log",
+            "from": "lb",
+            "to": "logger",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
@@ -433,11 +698,71 @@
             "ops": [
               "log_query"
             ]
+          },
+          {
+            "id": "e_log",
+            "from": "logger",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
+          },
+          {
+            "id": "e_consume",
+            "from": "queue",
+            "to": "counter",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
+          },
+          {
+            "id": "e_count",
+            "from": "counter",
+            "to": "counts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "log_query"
+            ]
+          },
+          {
+            "id": "e_counts",
+            "from": "builder",
+            "to": "counts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "rebuild"
+            ]
+          },
+          {
+            "id": "e_lists",
+            "from": "builder",
+            "to": "idx",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "rebuild"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The suggestions for a prefix are the same for everyone and change about once an hour, so the edge can answer the popular ones without bothering us at all. Redis behind it catches the rest, and the index sees only the long tail."
+      "whyMd": "The suggestions for a prefix are the same for everyone and change about once an hour, so the edge answers the popular ones without bothering us. Redis behind it catches most of the rest, and the index sees one suggestion in a hundred, so nobody notices when it is busy taking in new lists. A finished search goes onto a queue and is counted behind it, so none is lost while the counts are down. The ranking job reads those counts, works out the top few for each prefix ahead of time and writes them to the index. Cached lists expire within the hour, and a banned phrase is removed from the index and from both caches at once."
     }
   ],
   "probes": [
@@ -454,19 +779,35 @@
         }
       ],
       "lessonMd": "With the edge gone, every keystroke lands on the suggest service at once. Say what Redis still saves you, and what you would drop to stay up."
+    },
+    {
+      "id": "counters-slow",
+      "label": "Slow the search counters",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "worker",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "slow",
+          "factor": 5
+        }
+      ],
+      "lessonMd": "The counts fall behind, and suggestions do not notice: that is what the queue is for. Say how far behind is too far when the lists are rebuilt once an hour, and how the counters catch up."
     }
   ],
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 30,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the peak: 30,000 requests a second. Nine in ten are suggestions, and the rest are finished searches and rebuilt lists. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: suggest completions, and log a finished search.",
+      "scopeMd": "Three use cases, given: suggest completions, count finished searches, and rebuild the suggestions from the counts.",
       "useCases": [
-        "Suggest completions",
-        "Log a finished search"
+        "Suggest completions as each letter is typed",
+        "Count every finished search",
+        "Rebuild the suggestions from the counts, about once an hour"
       ],
       "rungs": [
         "L0",
@@ -475,16 +816,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say what each box does for a redirect and for a create.",
-      "costCapUsd": 1000
+      "passMd": "The run passes inside the budget, and you can say what each box does for a suggestion, a finished search and a rebuild.",
+      "costCapUsd": 2900
     },
     "senior": {
-      "scopeMd": "Choose three use cases from suggest, log a search, trending queries and personal history, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: suggestions that stay fast, counts you can trust, or lists that follow what people search for.",
       "useCases": [
-        "Suggest completions",
-        "Log a finished search",
-        "Show trending queries",
-        "Remember a person's history"
+        "Suggest completions as each letter is typed",
+        "Count every finished search",
+        "Rebuild the suggestions from the counts, about once an hour"
       ],
       "rungs": [
         "L0",
@@ -495,15 +835,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
-      "costCapUsd": 1000
+      "costCapUsd": 2900
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
-        "Suggest completions",
-        "Log a finished search",
-        "Show trending queries",
-        "Remember a person's history"
+        "Suggest completions as each letter is typed",
+        "Count every finished search",
+        "Rebuild the suggestions from the counts, about once an hour"
       ],
       "rungs": [
         "L2",
@@ -513,7 +852,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 1000
+      "costCapUsd": 2900
     }
   },
   "pairs": [
@@ -539,11 +878,11 @@
     }
   ],
   "shift": {
-    "id": "suggests-x3",
-    "label": "Three times as many people are typing",
-    "op": "suggest",
-    "factor": 3,
-    "referenceDiff": 2
+    "id": "searches-x2.5",
+    "label": "Shoppers finish two and a half times as many searches",
+    "op": "log_query",
+    "factor": 2.5,
+    "referenceDiff": 1
   },
   "sources": [
     {
@@ -569,7 +908,29 @@
         "type": "app_server",
         "profile": "go",
         "ms": 0.5
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 3
       }
     ]
-  }
+  },
+  "reviewOnly": [
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer. The review asks how requests are shared out and what happens when a server dies."
+    },
+    {
+      "label": "Log service",
+      "type": "app_server",
+      "why": "The suggest service could take finished searches too and every check would still pass. The split lets you change what is logged, and for how long, without touching the code that answers every keystroke."
+    },
+    {
+      "label": "Ranking job",
+      "type": "worker",
+      "why": "The search counters could rebuild the lists as well and every check would still pass. A job of its own can be run again, or put back to yesterday's lists, without stopping the counting. The run cannot see whether a ranking is any good."
+    }
+  ]
 }
