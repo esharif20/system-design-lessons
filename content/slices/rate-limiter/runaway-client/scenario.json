@@ -12,11 +12,12 @@
   },
   "title": "One client will not stop retrying",
   "timeLimitMin": 35,
-  "briefMd": "One of our API's customers has shipped a bug: their program retries in a tight loop and is sending far more than it ever has. Everyone else is timing out. Design how the API stays usable for the others.",
-  "contextMd": "- The operations: **normal** requests from well-behaved clients, and **noisy** requests from the looping one.\n- Every request reads the database.\n- We can already tell clients apart by their API key.",
+  "briefMd": "One of our API's customers has shipped a bug: their program retries in a tight loop and is sending far more than it ever has. Everyone else is timing out. Design how the API decides who to refuse, what a refused client is told, and how we change a client's limit while this is going on.",
+  "contextMd": "- The operations: **normal** requests from well-behaved clients, **noisy** requests from the looping one, and **change_limit**, our own staff saving a new limit for one client.\n- Every normal and noisy request reads the database.\n- We can already tell clients apart by their API key.",
   "palette": [
     "client",
     "load_balancer",
+    "api_gateway",
     "rate_limiter",
     "app_server",
     "cache",
@@ -48,7 +49,7 @@
         "operations": [
           {
             "name": "normal",
-            "share": 0.0909090909,
+            "share": 0.09,
             "kind": "read",
             "servedBy": [
               "database"
@@ -56,11 +57,16 @@
           },
           {
             "name": "noisy",
-            "share": 0.9090909091,
+            "share": 0.909,
             "kind": "read",
             "servedBy": [
               "database"
             ]
+          },
+          {
+            "name": "change_limit",
+            "share": 0.001,
+            "kind": "write"
           }
         ]
       },
@@ -71,6 +77,12 @@
           "kind": "p99_below",
           "op": "normal",
           "ms": 30
+        },
+        {
+          "id": "change_p99",
+          "kind": "p99_below",
+          "op": "change_limit",
+          "ms": 50
         },
         {
           "id": "answered",
@@ -109,7 +121,7 @@
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 3,
+              "instances": 2,
               "serviceMs": 1
             },
             "label": "API servers"
@@ -229,9 +241,9 @@
       "whyMd": "More app servers only move the queue to the database, and pay to serve a bug. The looping client grows to fill whatever you add."
     },
     {
-      "id": "per-client",
+      "id": "full-design",
       "rank": 3,
-      "title": "A token bucket for each client",
+      "title": "Refuse the excess at the door, under limits we can change",
       "graph": {
         "version": 1,
         "nodes": [
@@ -240,6 +252,13 @@
             "type": "client",
             "profile": "browser",
             "params": {}
+          },
+          {
+            "id": "lb",
+            "type": "load_balancer",
+            "profile": "aws_alb",
+            "params": {},
+            "label": "Edge load balancer"
           },
           {
             "id": "rl",
@@ -251,20 +270,27 @@
             "label": "Per-client limit"
           },
           {
-            "id": "lb",
-            "type": "load_balancer",
-            "profile": "nginx",
+            "id": "counts",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Client counters"
+          },
+          {
+            "id": "gateway",
+            "type": "api_gateway",
+            "profile": "kong",
             "params": {
-              "instances": 2
+              "instances": 4
             },
-            "label": "Load balancer"
+            "label": "Gateway"
           },
           {
             "id": "app",
             "type": "app_server",
             "profile": "go",
             "params": {
-              "instances": 3,
+              "instances": 2,
               "serviceMs": 1
             },
             "label": "API servers"
@@ -275,6 +301,23 @@
             "profile": "postgres",
             "params": {},
             "label": "Data"
+          },
+          {
+            "id": "rules",
+            "type": "app_server",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Rules service"
+          },
+          {
+            "id": "rulesdb",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Rules"
           }
         ],
         "edges": [
@@ -285,14 +328,11 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false,
-            "ops": [
-              "normal"
-            ]
+            "async": false
           },
           {
-            "id": "e_client_rl",
-            "from": "client",
+            "id": "e_lb_rl",
+            "from": "lb",
             "to": "rl",
             "protocol": "http1_json",
             "fanout": 1,
@@ -303,22 +343,54 @@
             ]
           },
           {
-            "id": "e_rl_lb",
-            "from": "rl",
-            "to": "lb",
+            "id": "e_lb_gw",
+            "from": "lb",
+            "to": "gateway",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "normal",
+              "change_limit"
+            ]
           },
           {
-            "id": "e_lb_app",
-            "from": "lb",
+            "id": "e_count",
+            "from": "rl",
+            "to": "counts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "noisy"
+            ]
+          },
+          {
+            "id": "e_admit",
+            "from": "rl",
+            "to": "gateway",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "noisy"
+            ]
+          },
+          {
+            "id": "e_gw_app",
+            "from": "gateway",
             "to": "app",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "normal",
+              "noisy"
+            ]
           },
           {
             "id": "e_app_db",
@@ -327,12 +399,52 @@
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "normal",
+              "noisy"
+            ]
+          },
+          {
+            "id": "e_gw_rules",
+            "from": "gateway",
+            "to": "rules",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "change_limit"
+            ]
+          },
+          {
+            "id": "e_save",
+            "from": "rules",
+            "to": "rulesdb",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "change_limit"
+            ]
+          },
+          {
+            "id": "e_push",
+            "from": "rules",
+            "to": "counts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": true,
+            "ops": [
+              "change_limit"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "A limit for each API key refuses the looping client's excess at the door, where refusing is cheap. Everyone within their own limit is untouched."
+      "whyMd": "The looping client is turned away at the door, where saying no is cheap, and everyone inside their own limit is untouched. Each API key has a bucket of tokens that refills at its limit, so a short burst passes and a steady flood does not. A refused request gets status 429 and the time to try again. The buckets live in shared memory, so every limiter sees the same count. Staff change a limit through a service of its own: the rule is saved, then copied next to the counters, so it takes effect with no release and does not depend on the API being well."
     }
   ],
   "probes": [
@@ -350,19 +462,34 @@
         }
       ],
       "lessonMd": "A limit set from what the database can take on a good day lets too much through on a bad one. Say how you would lower it, and who gets refused first."
+    },
+    {
+      "id": "limiter-down",
+      "label": "Lose the limiter",
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "rate_limiter",
+          "atS": 20,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "lessonMd": "In the run a lost limiter refuses everyone who goes through it, so the API stays up and that client gets nothing. Say whether you would let requests through instead, and what would protect the database if you did."
     }
   ],
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket."
+    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells. The simulator's limiter has no key, so only the looping client's arrow goes through it: it stands for that client's own bucket. In a real system every client's requests pass the same check."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: serve a normal request, and refuse a client that is over its limit.",
+      "scopeMd": "Three use cases, given: refuse a client that is over its limit, serve everyone else, and change a limit while the system runs.",
       "useCases": [
-        "Refuse a client over its limit",
-        "Serve everyone else"
+        "Refuse a client over its limit, and tell it when to retry",
+        "Serve everyone else as usual",
+        "Change a client's limit without a release"
       ],
       "rungs": [
         "L0",
@@ -371,16 +498,15 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say which requests are refused and what the client is told.",
-      "costCapUsd": 1200
+      "passMd": "The run passes inside the budget, and you can say which requests are refused, what the client is told and how a new limit takes effect.",
+      "costCapUsd": 1700
     },
     "senior": {
-      "scopeMd": "Choose three use cases from the per-client limit, the reply to a refused request, limits by plan and a burst allowance, and say which one you will go deep on.",
+      "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: how a request is counted, where the refusal happens, or how a changed limit reaches every limiter.",
       "useCases": [
-        "Refuse a client over its limit",
-        "Tell it when to retry",
-        "Different limits by plan",
-        "Allow a short burst"
+        "Refuse a client over its limit, and tell it when to retry",
+        "Serve everyone else as usual",
+        "Change a client's limit without a release"
       ],
       "rungs": [
         "L0",
@@ -391,15 +517,14 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the other way to limit, what it costs, and why you chose yours.",
-      "costCapUsd": 1200
+      "costCapUsd": 1700
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
-        "Refuse a client over its limit",
-        "Tell it when to retry",
-        "Different limits by plan",
-        "Allow a short burst"
+        "Refuse a client over its limit, and tell it when to retry",
+        "Serve everyone else as usual",
+        "Change a client's limit without a release"
       ],
       "rungs": [
         "L2",
@@ -409,7 +534,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: where the counters live, what happens when they are lost, and what you chose not to build.",
-      "costCapUsd": 1200
+      "costCapUsd": 1700
     }
   },
   "pairs": [
@@ -458,5 +583,39 @@
         "ms": 1
       }
     ]
-  }
+  },
+  "shift": {
+    "id": "normal-x2",
+    "label": "Normal traffic doubles",
+    "op": "normal",
+    "factor": 2,
+    "referenceDiff": 1
+  },
+  "reviewOnly": [
+    {
+      "label": "Edge load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer in front. The review asks how requests are shared out and what happens when a server dies."
+    },
+    {
+      "label": "Client counters",
+      "type": "cache",
+      "why": "They hold each client's tokens where every limiter can see them. The run's limiter keeps a count of its own, so here the counters are only an extra hop. The review asks how two limiters avoid spending the same token."
+    },
+    {
+      "label": "Gateway",
+      "type": "api_gateway",
+      "why": "It checks the API key and sends each request to the right service. The run has no keys to check, so it only sees an extra hop."
+    },
+    {
+      "label": "Rules service",
+      "type": "app_server",
+      "why": "Limits change rarely, so the API servers could save them too and every check would still pass. On its own it keeps working when the API is in trouble, which is when a limit most needs changing."
+    },
+    {
+      "label": "Rules",
+      "type": "database",
+      "why": "At this rate the rules could sit in the main database and every check would still pass. Kept apart, a limit can still be read and lowered while the main database is struggling."
+    }
+  ]
 }
