@@ -49,14 +49,14 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   lag: ['[data-check="queue_lag_below"]'],
   boxes: [box("db"), badge("db")],
   cost: ['[data-check="monthly_cost_below"]'],
-  checks: ["[data-checks]"],
+  checks: ["[data-results]"],
   break: [box("app"), box("cache"), badge("cache")],
   broken: [box("db"), badge("db")],
   call: ["#call-it"],
 };
 const BOX_CHIP = "[data-chip].text-accent"; // what a box was read as; the arrows' chips are grey
 // Where the card would otherwise cover a box the step is about, it goes under these instead.
-const BESIDE: Partial<Record<Stage, string[]>> = { parts: Object.keys(NAME).map(box), understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")] };
+const BESIDE: Partial<Record<Stage, string[]>> = { parts: Object.keys(NAME).map(box), understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")], lag: ["[data-results]"], cost: ["[data-results]"] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
 // The read-back's list of paths would cover the top boxes, so there the card says the paths
 // itself, and only the boxes' own chips are shown.
@@ -183,7 +183,15 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     return () => clearTimeout(t);
   }, [inPane]);
 
-  const why = drawing && !pressing ? whyNot(elements, link) : null;
+  // What was wrong with the last try stays up while the next is drawn. Taking it away then would
+  // change the card's height, and on a phone move the board under the finger.
+  const judged = drawing && !pressing ? whyNot(elements, link) : drawing ? undefined : null;
+  const [lastWhy, setLastWhy] = useState<string | null>(null);
+  if (judged !== undefined && judged !== lastWhy) setLastWhy(judged);
+  const why = judged === undefined ? lastWhy : judged;
+  // It also takes room from a phone's board, which is fitted again; never mid-drag, as it only changes after one.
+  const told = !!why;
+  useEffect(() => { if (ready) fit.current(); }, [ready, told]);
   const rps = cases[0]?.load.rps.toLocaleString("en-GB");
   const rate = (op: string) => Math.round((cases[0]?.load.rps ?? 0) * (cases[0]?.load.operations.find((o) => o.name === op)?.share ?? 0)).toLocaleString("en-GB");
   const paths = pathPreview(graph, cases[0]?.load.operations ?? []);

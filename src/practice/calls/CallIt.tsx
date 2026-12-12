@@ -222,6 +222,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
               <p className="t-title">{v.changes.length === 0 ? "It holds with nothing to count" : <>It holds with <span className="num">{v.changes.length}</span> {v.changes.length === 1 ? "change" : "changes"}</>}</p>
               <p className="t-ui">The reference fix needs <span className="num">{shift.referenceDiff}</span>, so yours scores <span className="num">{pct(scoreCall("smallest_fix", v.changes.length, shift.referenceDiff))}</span>.</p>
               {v.changes.length > 0 && <ul className="t-caption grid gap-0.5">{v.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+              {v.price && <p className="t-ui">{v.price}</p>}
               {v.changes.length > shift.referenceDiff && (
                 <p className="t-ui">{v.spare.length > 0 ? <>Extra: {v.spare.join("; ")}. It still holds without {v.spare.length === 1 ? "that one" : "any one of those"}.</> : "None of these can be dropped on its own. A smaller fix takes a different approach."}</p>
               )}

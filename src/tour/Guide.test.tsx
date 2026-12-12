@@ -150,6 +150,20 @@ describe("the guided first run", () => {
     expect(load(window.localStorage, `${TOUR_SLICE}:build`).elements.length).toBeGreaterThan(0);
   }, 60_000);
 
+  it("keeps the message in place while the next arrow is drawn, so a phone's board does not move under the finger", () => {
+    open();
+    click("Start connecting");
+    act(() => draw((els) => connect(els, { from: "lb", to: "client" } as Link)));
+    const said = () => coach().querySelector("[data-why]")?.textContent;
+    expect(said()).toMatch(/wrong way round/);
+    fireEvent.pointerDown(window);
+    expect(said()).toMatch(/wrong way round/);
+    act(() => draw((els) => connect(els, LINKS[0])));
+    fireEvent.pointerUp(window);
+    expect(said()).toBeUndefined();
+    expect(coach().textContent).toContain("Arrow 2 of 11");
+  });
+
   it("marks an arrow drawn by hand with the requests it carries", async () => {
     open();
     click("Start connecting");

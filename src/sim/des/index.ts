@@ -31,7 +31,7 @@ type Op = { name: string; kind: "read" | "write"; share: number; index: number; 
 // One try at a queued message: whether a box it called, at any depth, was down.
 type Attempt = { down: boolean };
 // One request whose async work can be lost after (or before) its caller is answered. Kept only on
-// designs that send async work straight to a box.
+// designs that send async work.
 type Req = { t0: number; index: number; measured: boolean; answered: boolean; lost: boolean };
 type NodeState = {
   n: ResolvedNode;
@@ -341,16 +341,17 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     }
   };
 
-  const noop: Done = () => {};
-  // Async work with no queue to hold it. The caller has its answer either way, so a loss turns the
-  // request into an error without touching its latency, once however much of it is lost.
-  const handsOff = [...model.out.values()].some((list) => list.some((e) => isHandoff(model, e)));
+  // An async send can be lost: into a queue that is down, or anywhere on its path where no queue holds
+  // the work. The caller has its answer either way, so a loss turns the request into an error without
+  // touching its latency, once however much of it is lost. Only work no queue holds adds lag here; a
+  // queue's own lag runs from when the message lands.
+  const sendsAsync = [...model.out.values()].some((list) => list.some((e) => e.async));
   const settle = (r: Req) => {
     if (!r.answered || !r.lost) return;
     ser?.lose(r.t0, r.index);
     if (r.measured) lostWork[r.index]++;
   };
-  const handOff = (e: ResolvedEdge, op: Op, depth: number) => {
+  const send = (e: ResolvedEdge, op: Op, depth: number) => {
     const sent = now;
     callEdge(e, op, depth, (ok) => {
       if (!ok) {
@@ -359,6 +360,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         settle(op.req);
         return;
       }
+      if (!isHandoff(model, e)) return;
       if (inWindow(sent)) lags.push(now - sent);
       ser?.late(sent, now - sent);
     });
@@ -396,8 +398,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         if (e.missOf && hits?.get(e.missOf) === true) continue; // cache-aside: the cache hit
         if (e.async) {
           const unseen = op.span || op.attempt ? { ...op, span: undefined, attempt: undefined } : op;
-          if (isHandoff(model, e)) handOff(e, unseen, depth);
-          else callEdge(e, unseen, depth, noop);
+          send(e, unseen, depth);
           continue;
         }
         pending++;
@@ -457,7 +458,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     const measured = inWindow(t0);
     ser?.arrive(t0);
     const span = measured ? tracer?.sample(op.index) : undefined;
-    const req: Req | undefined = handsOff ? { t0, index: op.index, measured, answered: false, lost: false } : undefined;
+    const req: Req | undefined = sendsAsync ? { t0, index: op.index, measured, answered: false, lost: false } : undefined;
     runSeq(client, span || req ? { ...op, ...(span && { span }), ...(req && { req }) } : op, 0, (ok) => {
       ser?.done(t0, op.index, ok, now - t0);
       if (req && ok) {
@@ -529,7 +530,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   warnings.push(...saturationWarnings(nodes));
 
   let queueLagMs: SimResult["queueLagMs"];
-  const putsOff = handsOff || graph.nodes.some((n) => n.type === "queue");
+  const putsOff = sendsAsync || graph.nodes.some((n) => n.type === "queue");
   if (putsOff) {
     const xs = Float64Array.from(lags).sort();
     queueLagMs = { p50Ms: round(quantileSorted(xs, 0.5)), p99Ms: round(quantileSorted(xs, 0.99)) };

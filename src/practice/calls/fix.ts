@@ -140,7 +140,13 @@ async function firstMiss(graph: DesignGraph, cases: readonly TestCase[], { simul
 
 export type FixVerdict =
   | { ok: false; broke: "original" | "shifted"; check: FailedCheck; changes: string[] }
-  | { ok: true; changes: string[]; spare: string[] }; // spare: changes the fix also holds without
+  | { ok: true; changes: string[]; spare: string[]; price?: string }; // spare: changes the fix also holds without; price: what it costs that the run cannot see
+
+// Moving to Cassandra gives up the unique key. It can still refuse a duplicate, at a price no run shows.
+const priceOf = (before: DesignGraph, after: DesignGraph): string | undefined =>
+  pairUp(before, after).pairs.some(([b, a]) => b.type === "database" && b.profile !== "cassandra" && a.profile === "cassandra")
+    ? "Cassandra has no unique key. Where two writes must not claim the same value, each needs IF NOT EXISTS, which takes several trips between copies. This run does not charge for that."
+    : undefined;
 
 export async function markFix(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[], shift: Shift, run: Run | Runners, labelOf: LabelOf, work?: Work): Promise<FixVerdict> {
   const runners = runnersOf(run);
@@ -160,5 +166,6 @@ export async function markFix(before: DesignGraph, after: DesignGraph, cases: re
       if (!(await firstMiss(g, cases, runners, labelOf)) && !(await firstMiss(g, shifted, runners, labelOf, true))) spare.push(c.text);
     }
   }
-  return { ok: true, changes, spare };
+  const price = priceOf(before, marked);
+  return { ok: true, changes, spare, ...(price && { price }) };
 }
