@@ -13,7 +13,7 @@
   "title": "The sale announcement goes out",
   "timeLimitMin": 35,
   "briefMd": "Marketing presses send on a sale announcement and the requests to notify customers arrive all at once. Login codes come through the same service, and customers choose what they want to hear about. Design how we accept the requests and get every one delivered, without the sender timing out.",
-  "contextMd": "- The operations: **send** one marketing notification, **urgent**, a login code or a security alert, **set_preference**, a customer turning a kind of notification on or off, and **open_settings**, a customer reading their choices.\n- Every notification is recorded in a database, the log. A send or an urgent one is accepted once it is stored safely, and recorded a little later.\n- A customer's choices are kept in a database, and our own code checks each change.\n- The email and push providers already exist.",
+  "contextMd": "- The operations: **send** one marketing notification, **urgent**, a login code or a security alert, **set_preference**, a customer turning a kind of marketing on or off, and **open_settings**, a customer reading their choices.\n- Every notification is recorded in a database, the log. A send or an urgent one is accepted once it is stored safely, and recorded a little later.\n- A customer's choices are kept in a database, and our own code checks each change.\n- The email and push providers already exist.",
   "palette": [
     "client",
     "load_balancer",
@@ -599,36 +599,12 @@
             ]
           },
           {
-            "id": "e_urgent_optouts",
-            "from": "urgent",
-            "to": "optouts",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 0,
-            "async": false,
-            "ops": [
-              "urgent"
-            ]
-          },
-          {
-            "id": "e_urgent_seen",
-            "from": "urgent",
-            "to": "seen",
-            "protocol": "http1_json",
-            "fanout": 1,
-            "order": 1,
-            "async": false,
-            "ops": [
-              "urgent"
-            ]
-          },
-          {
             "id": "e_urgent_log",
             "from": "urgent",
             "to": "log",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 2,
+            "order": 0,
             "async": false,
             "ops": [
               "urgent"
@@ -637,7 +613,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails. Before each delivery a worker checks two fast lists: has this customer opted out, and has this one been sent already. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
+      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails. Before each sale email a worker checks two fast lists: has this customer opted out, and has this one been sent already. Login codes skip both, because nobody can opt out of them and a repeat does no harm. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
     }
   ],
   "probes": [
@@ -828,7 +804,7 @@
     {
       "label": "Sent already",
       "type": "cache",
-      "why": "It keeps the id of each notification that has gone out, so one handed over twice is sent once. The run cannot see a repeat, so it passes without it. The review asks how you avoid sending twice."
+      "why": "It keeps the id of each sale email that has gone out, so one handed over twice is sent once. The run cannot see a repeat, so it passes without it. The review asks how you avoid sending twice."
     }
   ]
 }

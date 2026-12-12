@@ -60,10 +60,10 @@
     {
       "id": "f_optout",
       "topic": "how soon an opt-out takes effect",
-      "answer": "Before the next notification goes out. Once we say it is saved, nothing more of that kind is sent.",
+      "answer": "Before the next marketing email goes out. Login codes and security alerts are always sent.",
       "matters": true,
       "tag": "functional",
-      "assume": "Assume an opt-out counts as soon as we say it is saved."
+      "assume": "Assume an opt-out from marketing counts as soon as we say it is saved, and login codes are always sent."
     },
     {
       "id": "f_channels",
@@ -75,7 +75,7 @@
     {
       "id": "f_twice",
       "topic": "whether a notification may arrive twice",
-      "answer": "Rarely is tolerable, but we should try not to.",
+      "answer": "Rarely is tolerable for a sale, but we should try not to. A login code sent twice does no harm.",
       "matters": false,
       "tag": "functional"
     },
@@ -159,11 +159,11 @@
     },
     {
       "id": "r_settings",
-      "check": "Keeps customers' choices apart from the sending, and checks them before each delivery.",
+      "check": "Keeps customers' choices apart from the sending, and checks them before each marketing delivery.",
       "guide": "Preferences in a database of their own, with a fast copy of the opt-outs that the senders read.",
       "signal": "failure_thinking",
       "bars": {
-        "mid": "Opt-outs are checked before a notification goes out, and you say where they are kept.",
+        "mid": "Opt-outs are checked before a marketing email goes out, and you say where they are kept.",
         "senior": "Opt-outs are checked at delivery and not only when the send is accepted, and settings still open while the notification log is down.",
         "staff": "Opt-outs are checked at delivery from a fast copy, settings do not depend on the sending path, and you say what the senders do when that copy is missing or out of date."
       }
