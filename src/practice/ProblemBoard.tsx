@@ -46,6 +46,7 @@ import { addRun, sessionStore, useSessionRuns } from "./workspace/sessionRuns";
 import { LockedApproaches, useDesktop, useWorkspace, Workspace, type Frame } from "./workspace/Workspace";
 import { INSPECTOR_PX } from "./workspace/parts";
 import { LeanBoard, PhoneAdd, frameFor, NextProblem } from "./workspace/parts";
+import { Workings } from "@/src/workings/Workings";
 
 const EMPTY: DesignGraph = { version: 1, nodes: [], edges: [] };
 // Each variant keeps its own board: its start design has different numbers.
@@ -311,6 +312,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
           <p className="t-ui">You guessed <span className="num">{Math.round(feedback.guess.guess.p99Ms)} ms</span> for the p99 and {label(feedback.guess.guess.nodeId)} as the busiest; it was <span className="num">{Math.round(feedback.guess.actual.p99Ms)} ms</span> and {label(feedback.guess.actual.nodeId)}.</p>
         )}
         {problem.approaches.length > 0 && <ApproachCard feedback={f} unchanged={feedback.unchanged} terms={terms} onCompare={onCompare} replay={{ graph: feedback.graph, labelOf: label, downOf: (id) => { const p = problem.approaches.flatMap((a) => a.probes).find((x) => x.id === id); return p ? downNodes(feedback.graph, p) : []; } }} />}
+        {f.results[0] && <Workings graph={feedback.graph} testCase={v.testCases[0]} nodes={f.results[0].nodes} labelOf={label} />}
       </div>
     </ResultsDrawer>
   ) : error ? (

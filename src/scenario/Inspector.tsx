@@ -6,6 +6,7 @@ import type { GraphEdge, GraphNode } from "@/src/contracts/graph";
 import { CACHE_ASIDE_OFF, PARAM_FIELDS, profilesFor } from "./board";
 import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
 import { ParamControl } from "./ParamControl";
+import { ProfileCard } from "@/src/workings/ProfileCard";
 
 
 export function NodeSettings({ node, onProfile, onParam }: { node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
@@ -29,6 +30,7 @@ export function NodeInspector({ node, util, onProfile, onParam, onDrill }: { nod
       <Header type={node.type} title={TYPE_LABEL[node.type]} sub={node.id} />
       {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
       <div className="mt-4"><NodeSettings node={node} onProfile={onProfile} onParam={onParam} /></div>
+      <ProfileCard node={node} />
       <button type="button" onClick={onDrill} className="mt-5 w-full border border-[#004add] px-3 py-2 text-sm text-[#004add]">Zoom in and add a note</button>
     </div>
   );
