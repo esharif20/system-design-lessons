@@ -822,7 +822,7 @@
     {
       "label": "Handover worker",
       "type": "worker",
-      "why": "The assistant service could take handovers off the queue itself and every check would still pass. A worker of its own can wait and try again while the support desk is down, without holding up answers."
+      "why": "A queue's consumers are the workers, so the run passes handovers on whether or not this box is drawn. Drawing it makes plain who does it, and who tries again while the support desk is down. The review asks how a handover delivered twice opens one case."
     }
   ]
 }

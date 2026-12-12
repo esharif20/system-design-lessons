@@ -40,7 +40,7 @@ const SERVERS = [{ instances: 4 }, { instances: 12 }];
 const ROWS: Row[] = [
   {
     product: "search-autocomplete", slice: "prefix-surge",
-    tested: ["Edge cache", "Suggest service", "Popular prefixes", "Suggestion index", "Search log queue", "Search counter", "Search counts"],
+    tested: ["Edge cache", "Suggest service", "Popular prefixes", "Suggestion index", "Search log queue", "Search counts"],
     needs: [
       { what: "the edge, however many shards and servers stand behind Redis", edits: sizes({ idx: SHARDS, app: SERVERS }).map((f) => (g) => f(joined(g, "cdn"))), check: "suggest_p99" },
       { what: "Redis behind the edge, however many shards the index has", edits: sizes({ idx: SHARDS }).map((f) => (g) => f(dropped(g, "cache"))), check: "suggest_p99" },
@@ -52,6 +52,7 @@ const ROWS: Row[] = [
       { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
       { label: "Log service", what: "searches logged by the suggest service", edit: (g) => merged(g, "logger", "app") },
       { label: "Ranking job", what: "lists rebuilt by the search counters", edit: (g) => merged(g, "builder", "counter") },
+      { label: "Search counter", what: "the queue's own consumers writing the counts", edit: (g) => joined(g, "counter") },
     ],
     weak: ["every-keystroke", "redis-in-front"].flatMap((id) => ["suggest_p99", "errors"].map((check) => ({ id, check, scaled: sizes({ idx: SHARDS, app: SERVERS, db: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }) }))),
   },
@@ -70,7 +71,7 @@ const ROWS: Row[] = [
       { label: "Customer limit", what: "no limit", edit: (g) => joined(g, "limit") },
       { label: "Load balancer", what: "no balancer", edit: (g) => joined(g, "lb") },
       { label: "Usage ledger", what: "no ledger", edit: (g) => dropped(g, "ledger") },
-      { label: "Handover worker", what: "no worker between the queue and the desk", edit: (g) => joined(g, "worker") },
+      { label: "Handover worker", what: "the queue's own consumers passing handovers on", edit: (g) => joined(g, "worker") },
     ],
     weak: ["one-model", "answer-cache"].flatMap((id) => ["simple_p99", "errors"].map((check) => ({ id, check, scaled: sizes({ app: SERVERS, big: [{ concurrency: 50 }, { concurrency: 400 }], db: [{ replicas: 1, shards: 1 }, { replicas: 3, shards: 4 }] }) }))),
   },
@@ -112,8 +113,11 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
     }
   }, 300_000);
   it.each(spare)("still passes with $what, so $label is marked as reviewed", ({ edit }) => {
-    expect(failed(edit(full), s.testCases)).toEqual([]);
-  });
+    for (const v of VARIANTS) for (const m of [5000, 50_000]) {
+      const x = at(v);
+      expect(failed(edit(refOf(x, "full-design")), onSeeds(x.testCases), m), `variant ${v}, ${m} requests`).toEqual([]);
+    }
+  }, 120_000);
 
   it.each(weak)("$id fails $check at every size, with no budget to stop it", ({ id, scaled, check }) => {
     for (const v of VARIANTS) for (const [i, scale] of scaled.entries()) {

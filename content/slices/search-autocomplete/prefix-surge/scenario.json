@@ -931,6 +931,11 @@
       "label": "Ranking job",
       "type": "worker",
       "why": "The search counters could rebuild the lists as well and every check would still pass. A job of its own can be run again, or put back to yesterday's lists, without stopping the counting. The run cannot see whether a ranking is any good."
+    },
+    {
+      "label": "Search counter",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run counts the searches whether or not this box is drawn. Drawing it makes plain who does the counting. The review asks how a search delivered twice is counted once."
     }
   ]
 }
