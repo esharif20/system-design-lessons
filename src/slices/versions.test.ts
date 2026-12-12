@@ -44,6 +44,14 @@ describe("check values", () => {
 });
 
 it("keeps the served rate, so the throughput check shows a number", () => {
-  const c = caseResult({ id: "t" } as never, { invariants: [], ops: { a: { p99Ms: 1, errorRate: 0, throughputRps: 700 }, b: { p99Ms: 1, errorRate: 0, throughputRps: 300 } } } as never);
+  const c = caseResult({ id: "t", invariants: [] } as never, { invariants: [], ops: { a: { p99Ms: 1, errorRate: 0, throughputRps: 700 }, b: { p99Ms: 1, errorRate: 0, throughputRps: 300 } } } as never);
   expect(checkValue({ id: "x", kind: "throughput_at_least", rps: 900 }, c, 0)).toBe(1000);
+});
+
+it("prints the error rate its check was judged on, not the worst operation's", () => {
+  const inv = { id: "errors", kind: "error_rate_below" as const, max: 0.01 };
+  const ops = { lookup: { p99Ms: 1, errorRate: 0, throughputRps: 990 }, streak: { p99Ms: 1, errorRate: 0.413, throughputRps: 6 } };
+  const c = caseResult({ id: "t", invariants: [inv] } as never, { invariants: [{ id: "errors", pass: true, actual: 0.0046, threshold: 0.01, label: "" }], ops } as never);
+  expect(checkValue(inv, c, 0)).toBe(0.0046);
+  expect(c.pass).toBe(true);
 });

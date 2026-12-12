@@ -17,13 +17,15 @@ export type Version = {
 
 export function caseResult(tc: TestCase, r: SimResult): CaseResult {
   const met = r.invariants.filter((i) => i.pass).length;
+  const errors = tc.invariants.find((i) => i.kind === "error_rate_below")?.id;
   return {
     caseId: tc.id,
     pass: met === r.invariants.length,
     met,
     total: r.invariants.length,
     p99Ms: Object.fromEntries(Object.entries(r.ops).map(([op, m]) => [op, m.p99Ms])),
-    errorRate: Math.max(0, ...Object.values(r.ops).map((m) => m.errorRate)),
+    // As its check judges it, over every request. One operation's own rate can be far higher.
+    errorRate: r.invariants.find((i) => i.id === errors)?.actual ?? 0,
     servedRps: Object.values(r.ops).reduce((t, m) => t + m.throughputRps, 0), // as the check itself adds it up
     failed: r.invariants.filter((i) => !i.pass).map((i) => i.id),
     ...(r.queueLagMs ? { queueLagP99Ms: r.queueLagMs.p99Ms } : {}),
