@@ -1,0 +1,96 @@
+// GH-111: the shifts for ticketing and ride hailing. Each breaks the best reference on
+// every variant, and a real fix of the reference size holds it.
+import { describe, expect, it } from "vitest";
+import type { DesignGraph, TestCase } from "@/src/contracts";
+import { loadScenario } from "@/src/content";
+import { loadHidden } from "@/src/content/hidden";
+import { simulate } from "@/src/sim/des";
+import { opRate } from "@/src/slices/patch";
+import { BREAK, breakingPoint } from "@/src/slices/sweep";
+import { markFix, shiftCases } from "./fix";
+
+const run = async (g: DesignGraph, tc: TestCase, maxRequests: number) => simulate(g, tc, { maxRequests });
+const name = (id: string) => id;
+const set = (g: DesignGraph, id: string, params: Record<string, number>): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...params } } : n)) });
+
+type Problem = {
+  id: string;
+  reference: string;
+  breaks: string; // the check the shift fails
+  fix: (g: DesignGraph) => DesignGraph;
+  wrong: { why: string; fix: (g: DesignGraph) => DesignGraph; verdict: object }[];
+};
+const PROBLEMS: Problem[] = [
+  {
+    id: "slice.ticketing.event-page",
+    reference: "waiting-room",
+    breaks: "app can't keep up: work arrives faster than it finishes",
+    // The cache answers the map, but every read still passes through the service.
+    fix: (g) => set(g, "app", { instances: 32 }),
+    wrong: [
+      { why: "a bigger cache", fix: (g) => set(g, "cache", { instances: 4 }), verdict: { broke: "shifted", check: { busy: { nodeId: "app" } } } },
+    ],
+  },
+  {
+    id: "slice.ride-hailing.stadium-requests",
+    reference: "queued",
+    breaks: "Queue lag p99 under 60000 ms",
+    // More requests taken off the queue at once, and a larger primary to claim the drivers.
+    fix: (g) => set(set(g, "queue", { consumers: 64 }), "db", { concurrency: 16 }),
+    wrong: [
+      { why: "more consumers in front of a full database", fix: (g) => set(g, "queue", { consumers: 64 }), verdict: { broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } } },
+      { why: "a limit that turns the crowd away", fix: (g) => set(g, "limit", { rps: 6000 }), verdict: { broke: "original" } },
+    ],
+  },
+];
+
+describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
+  const load = (v: string) => {
+    const s = loadScenario(`${id}.mid${v}`);
+    return { cases: s.testCases, shift: s.shift!, graph: s.referenceSolutions.find((r) => r.id === reference)!.graph };
+  };
+
+  it("moves one operation and leaves the others alone", () => {
+    const { cases, shift } = load("");
+    const [now] = shiftCases(cases, shift);
+    for (const o of cases[0].load.operations) expect(opRate(now, o.name)).toBeCloseTo(opRate(cases[0], o.name) * (o.name === shift.op ? shift.factor : 1));
+  });
+
+  it.each(["", "@2", "@3"])("breaks the reference, and the reference fix holds (variant %s)", async (v) => {
+    const { cases, shift, graph } = load(v);
+    expect(await markFix(graph, graph, cases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted", check: { label: breaks } });
+    for (const seed of [1, 2, 3]) {
+      const fixed = await markFix(graph, fix(graph), cases.map((tc) => ({ ...tc, seed })), shift, run, name);
+      expect(fixed).toMatchObject({ ok: true, spare: [] });
+      expect(fixed.changes).toHaveLength(shift.referenceDiff);
+    }
+  }, 60_000);
+
+  it.each(wrong)("is not held by $why", async ({ fix: tried, verdict }) => {
+    for (const v of ["", "@2", "@3"]) {
+      const { cases, shift, graph } = load(v);
+      expect(await markFix(graph, tried(graph), cases, shift, run, name)).toMatchObject({ ok: false, ...verdict });
+    }
+  }, 60_000);
+
+  it.each(["", "@2", "@3"])("has one breaking point, whatever the seed (variant %s)", async (v) => {
+    const { cases, graph } = load(v);
+    const at: number[] = [];
+    for (const seed of [1, 2, 3]) {
+      const b = await breakingPoint(graph, cases.map((tc) => ({ ...tc, seed })), run);
+      expect(b.at).not.toBeNull();
+      at.push(b.at!);
+    }
+    expect(Math.min(...at)).toBeGreaterThan(BREAK.from);
+    expect(Math.max(...at) - Math.min(...at)).toBeLessThanOrEqual(BREAK.step + 1e-9);
+  }, 60_000);
+});
+
+// Play position has its bars here; its shift waits for the interview-level design.
+it.each([...PROBLEMS.map((p) => p.id), "slice.video-streaming.play-position"])("has a bar of its own at every level for every check: %s", (id) => {
+  for (const r of loadHidden(`${id}.mid`).rubric) {
+    expect(Object.keys(r.bars ?? {}).sort()).toEqual(["mid", "senior", "staff"]);
+    expect(new Set(Object.values(r.bars!)).size).toBe(3);
+    for (const b of Object.values(r.bars!)) expect(b).not.toMatch(/^(As|Also)\b|\b(mid|senior) level\b/);
+  }
+});
