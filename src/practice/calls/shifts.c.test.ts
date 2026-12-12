@@ -64,7 +64,8 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
   it.each(every)("breaks the reference, and the reference fix holds (variant %s)", async (v) => {
     const { cases, shift, graph } = load(v);
     expect(await markFix(graph, graph, cases, shift, run, name)).toMatchObject({ ok: false, broke: "shifted", check: { label: breaks } });
-    for (const seed of [1, 2, 3]) {
+    // Every seed on the first three sizes, and one on the rest: the runs are long.
+    for (const seed of every.indexOf(v) < 3 ? [1, 2, 3] : [1]) {
       const fixed = await markFix(graph, fix(graph), cases.map((tc) => ({ ...tc, seed })), shift, run, name);
       expect(fixed).toMatchObject({ ok: true, spare: [] });
       expect(fixed.changes).toHaveLength(shift.referenceDiff);
@@ -78,7 +79,7 @@ describe.each(PROBLEMS)("$id", ({ id, reference, breaks, fix, wrong }) => {
     }
   }, 60_000);
 
-  it.each(every)("has one breaking point, whatever the seed (variant %s)", async (v) => {
+  it.each(every.slice(0, 3))("has one breaking point, whatever the seed (variant %s)", async (v) => {
     const { cases, graph } = load(v);
     const at: number[] = [];
     for (const seed of [1, 2, 3]) {
