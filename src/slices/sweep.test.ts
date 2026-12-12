@@ -84,10 +84,11 @@ describe("breaking point", () => {
     expect(await at(1)).toEqual(found[0]); // the same seed gives the same answer
     expect(found[0].limit).toEqual({ op: "redirect", ms: 20 });
   }, 60_000);
-  it("does not blame a queue for a slow redirect: its backlog fails no check here", async () => {
+  it("does not blame a queue for a slow redirect: its backlog is blamed only where a check looks at lag", async () => {
     const q = applyPatch(cached, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], u.testCases);
     if (!q.ok) throw new Error(q.why);
-    const b = await breakingPoint(q.graph, u.testCases, run.simulate);
+    const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
+    const b = await breakingPoint(q.graph, unlagged, run.simulate);
     expect(b.point.hottest!.nodeId).toBe("app");
     const lagged = u.testCases.map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, ms: 1 }] }));
     expect((await breakingPoint(q.graph, lagged, run.simulate)).point.hottest!.nodeId).toBe("b_queue");
