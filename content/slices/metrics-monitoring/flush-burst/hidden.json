@@ -52,10 +52,10 @@
     {
       "id": "f_late",
       "topic": "how late a point may show on a dashboard",
-      "answer": "A few seconds is fine; minutes is not.",
+      "answer": "Up to 5 seconds, even in the flush. While the store is down it may be up to a minute.",
       "matters": true,
       "tag": "nfr",
-      "assume": "Assume a point may show a few seconds late, not minutes."
+      "assume": "Assume a point may show up to 5 seconds late, or a minute while the store is down."
     },
     {
       "id": "f_dash",

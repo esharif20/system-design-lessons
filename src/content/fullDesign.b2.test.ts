@@ -7,6 +7,7 @@ import { variantId } from "@/src/scenario/variants/core";
 import { simulate } from "@/src/sim/des";
 import { breakingPoint } from "@/src/slices/sweep";
 import { dropped, failed, joined, merged, set } from "./designEdits";
+import { loadHidden } from "./hidden";
 import { loadScenario } from "./index";
 
 type Edit = (g: DesignGraph) => DesignGraph;
@@ -138,4 +139,11 @@ it.each(SIZES)("metrics holds on a dozen or so Postgres shards behind the queue,
 // got through" and would fail a right answer.
 it.each([["slice.unique-id-generator.order-ids.mid", "renew_number"], ["slice.metrics-monitoring.flush-burst.mid", "roll_up"]])("%s judges %s by speed only while nothing is down", (id, op) => {
   for (const tc of loadScenario(id).testCases) expect(tc.invariants.some((i) => i.kind === "p99_below" && i.op === op), tc.id).toBe(tc.failures.length === 0);
+});
+
+it("metrics tells the learner the same wait for a point as the run allows", () => {
+  const id = "slice.metrics-monitoring.flush-burst.mid";
+  const lag = (c: string) => loadScenario(id).testCases.find((t) => t.id === c)!.invariants.find((i) => i.kind === "queue_lag_below");
+  expect([lag("flush-burst"), lag("store-down")]).toMatchObject([{ ms: 5000 }, { ms: 60_000 }]);
+  expect(loadHidden(id).facts.find((f) => f.id === "f_late")!.answer).toMatch(/5 seconds.*a minute/);
 });
