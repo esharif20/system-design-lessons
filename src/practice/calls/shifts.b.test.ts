@@ -86,6 +86,42 @@ it("search needs both halves of its fix: the second shard alone is over budget",
   expect(await markFix(g, tune(g, "idx", { shards: 2 }), s.testCases, s.shift!, run, name)).toMatchObject({ ok: false, broke: "original", check: { label: expect.stringMatching(/^Costs under /) } });
 });
 
+// Hit rate and service time describe the work, so typing a better one is not a fix, and an added cache
+// answers only the share the problem states.
+describe("settings that describe the work are not a fix", () => {
+  const typed = (what: string, id: string, best: string, box: string, params: Record<string, number>) => ({ what, id, best, fix: (g: DesignGraph) => tune(g, box, params) });
+  // A cache at its default rate on the way into one box, read first and filled on a miss.
+  const cacheBefore = (box: string) => (g: DesignGraph): DesignGraph => {
+    const into = g.edges.filter((e) => e.to === box && (!e.ops || e.ops.some((o) => READS.includes(o))));
+    return {
+      ...g,
+      nodes: [...g.nodes, { id: "extra", type: "cache", profile: "redis", params: {} }],
+      edges: g.edges.flatMap((e) => (into.includes(e) ? [{ ...e, id: `x_${e.id}`, to: "extra", order: e.order + 1 }, { ...e, order: e.order + 2, missOf: `x_${e.id}` }] : [e])),
+    };
+  };
+  const READS = ["suggest", "lookup", "simple"];
+  const [search, assistant, profiles] = SHIFTS;
+  const CASES = [
+    typed("the edge's hit rate", search.id, search.best, "cdn", { hitRate: 0.99 }),
+    typed("Redis's hit rate", search.id, search.best, "cache", { hitRate: 0.99 }),
+    typed("the index's service time", search.id, search.best, "idx", { serviceMs: 2 }),
+    typed("the cache's hit rate", profiles.id, profiles.best, "cache", { hitRate: 0.99 }),
+    typed("the database's service time", profiles.id, profiles.best, "db", { serviceMs: 1 }),
+    typed("the small model's service time", assistant.id, assistant.best, "small", { serviceMs: 500 }),
+    { what: "an added answer cache", id: assistant.id, best: assistant.best, fix: cacheBefore("small") },
+  ];
+  it.each(CASES.flatMap((c) => ["", "@2", "@3"].map((v) => ({ ...c, v }))))("$id$v: $what", async ({ id, v, best, fix }) => {
+    const s = loadScenario(id + v);
+    const g = s.referenceSolutions.find((r) => r.id === best)!.graph;
+    expect(await markFix(g, fix(g), s.testCases, s.shift!, run, name)).toMatchObject({ ok: false, broke: "shifted" });
+  }, 60_000);
+  it("would pass with the added cache at its default rate, so the stated rate is what stops it", async () => {
+    const s = loadScenario(assistant.id);
+    const g = s.referenceSolutions.find((r) => r.id === assistant.best)!.graph;
+    expect(await markFix(g, cacheBefore("small")(g), s.testCases, { ...s.shift!, addedHitRate: undefined }, run, name)).toMatchObject({ ok: true });
+  }, 60_000);
+});
+
 describe("level bars", () => {
   it.each(["metrics-monitoring.flush-burst", "search-autocomplete.prefix-surge", "ai-assistant.model-bill", "player-profiles.launch-night"])("%s has three different bars on every rubric item", (p) => {
     for (const r of loadHidden(`slice.${p}.mid`).rubric) {

@@ -41,7 +41,7 @@ function restored(g: DesignGraph, before: DesignGraph, box: GraphNode, now: Read
 }
 
 // Boxes pair up by id first, then by type, since a learner may delete a box and draw it again.
-export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: string) => string): Change[] {
+function pairUp(before: DesignGraph, after: DesignGraph): { pairs: [GraphNode, GraphNode][]; added: GraphNode[]; removed: GraphNode[] } {
   const pairs: [GraphNode, GraphNode][] = [];
   const left = new Set(before.nodes);
   const fresh: GraphNode[] = [];
@@ -54,14 +54,45 @@ export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: s
     if (b) take(b, a);
     else fresh.push(a);
   }
-  const out: Change[] = [];
+  const added: GraphNode[] = [];
   for (const a of fresh) {
     const b = [...left].find((n) => n.type === a.type);
     if (b) take(b, a);
-    else out.push({ text: `${labelOf(a.id)} added`, undo: (g) => without(g, a.id) });
+    else added.push(a);
   }
+  return { pairs, added, removed: [...left] };
+}
+
+// Settings that say how the work behaves, not what was built: typing a better number is not a fix.
+const WORK = ["hitRate", "serviceMs"];
+
+// The board as it is marked: those settings as they were, and any added cache at the rate the problem states.
+export function asMarked(before: DesignGraph, after: DesignGraph, addedHitRate?: number): DesignGraph {
+  const { pairs, added } = pairUp(before, after);
+  const was = new Map(pairs.map(([b, a]) => [a.id, b]));
+  const isNew = new Set(added.map((n) => n.id));
+  return {
+    ...after,
+    nodes: after.nodes.map((n) => {
+      const b = was.get(n.id);
+      const params: Record<string, number | undefined> = { ...n.params };
+      if (b) {
+        for (const k of WORK) {
+          const v = (b.params as Record<string, number | undefined>)[k];
+          if (v === undefined) delete params[k];
+          else params[k] = v;
+        }
+      } else if (isNew.has(n.id) && (n.type === "cache" || n.type === "cdn") && addedHitRate !== undefined) params.hitRate = addedHitRate;
+      return { ...n, params } as GraphNode;
+    }),
+  };
+}
+
+export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: string) => string): Change[] {
+  const { pairs, added, removed } = pairUp(before, after);
+  const out: Change[] = added.map((a) => ({ text: `${labelOf(a.id)} added`, undo: (g) => without(g, a.id) }));
   const now = new Map(pairs.map(([b, a]) => [b.id, a.id]));
-  for (const b of left) out.push({ text: `${b.label ?? TYPE_LABEL[b.type]} removed`, undo: (g) => restored(g, before, b, now) });
+  for (const b of removed) out.push({ text: `${b.label ?? TYPE_LABEL[b.type]} removed`, undo: (g) => restored(g, before, b, now) });
   for (const [b, a] of pairs) {
     const put = (change: (n: GraphNode) => GraphNode) => (g: DesignGraph): DesignGraph => ({ ...g, nodes: g.nodes.map((n) => (n.id === a.id ? change(n) : n)) });
     if (a.profile !== b.profile) out.push({ text: `${labelOf(a.id)}: ${b.profile} to ${a.profile}`, undo: put((n) => ({ ...n, profile: b.profile })) });
@@ -74,7 +105,8 @@ export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: s
         else params[k] = was;
         return { ...n, params };
       });
-      out.push({ text: `${labelOf(a.id)}: ${setting(k)} ${was ?? "default"} to ${now ?? "default"}`, undo });
+      const note = WORK.includes(k) ? " (not used when marking: it describes the work, not the design)" : "";
+      out.push({ text: `${labelOf(a.id)}: ${setting(k)} ${was ?? "default"} to ${now ?? "default"}${note}`, undo });
     }
   }
   return out;
@@ -113,16 +145,17 @@ export async function markFix(before: DesignGraph, after: DesignGraph, cases: re
   const runners = runnersOf(run);
   const diff = fixDiff(before, after, labelOf);
   const changes = diff.map((c) => c.text);
+  const marked = asMarked(before, after, shift.addedHitRate);
   const shifted = onSeeds(shiftCases(cases, shift));
   // The original first: a fix that loses what already worked is the more useful thing to hear.
-  const lost = await firstMiss(after, cases, runners, labelOf);
+  const lost = await firstMiss(marked, cases, runners, labelOf);
   if (lost) return { ok: false, broke: "original", check: lost, changes };
-  const missed = await firstMiss(after, shifted, runners, labelOf, true);
+  const missed = await firstMiss(marked, shifted, runners, labelOf, true);
   if (missed) return { ok: false, broke: "shifted", check: missed, changes };
   const spare: string[] = [];
   if (diff.length > shift.referenceDiff) {
     for (const c of diff) {
-      const g = c.undo(after);
+      const g = c.undo(marked);
       if (!(await firstMiss(g, cases, runners, labelOf)) && !(await firstMiss(g, shifted, runners, labelOf, true))) spare.push(c.text);
     }
   }

@@ -246,7 +246,9 @@ export const ScenarioPublic = z
   pairs: z.array(Pair).default([]),
   sources: z.array(Source).default([]),
   // GH-104: a constraint shift for the smallest-fix call: scale one op, and the fewest graph changes a fix needs.
-  shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive() }).optional(),
+  // addedHitRate (GH-110): the share a cache or CDN added in the fix answers, whatever its box says. The
+  // work decides that: how often requests repeat, and what the caches already there have taken.
+  shift: z.object({ id: z.string(), label: z.string(), op: z.string(), factor: z.number().positive(), referenceDiff: z.number().int().positive(), addedHitRate: z.number().min(0).max(1).optional() }).optional(),
   // GH-106: a disguised twin teaches this slice's lesson under another story; the reveal names it.
   disguise: z.object({ revealsAs: z.string() }).optional(),
 })
