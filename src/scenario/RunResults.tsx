@@ -1,4 +1,4 @@
-import { formatGbp } from "@/src/contracts/money";
+import { gbpMonth, inPounds } from "@/src/contracts/money";
 import type { Invariant, InvariantResult, SimResult } from "@/src/contracts";
 import { Histogram } from "./Histogram";
 import { grouped, median, ms, opOf, ratePct, worstP99 } from "./runs";
@@ -29,11 +29,11 @@ function describe(r: InvariantResult, inv: Invariant | undefined): { expected: s
     case "throughput_at_least":
       return { expected: `Expected at least ${grouped(inv.rps)} requests/s`, got: `Got ${grouped(r.actual)}/s` };
     case "monthly_cost_below":
-      return { expected: `Expected monthly cost under ${formatGbp(inv.usd)}`, got: `Got ${formatGbp(r.actual)}` };
+      return { expected: `Expected monthly cost under ${gbpMonth(inv.usd)}`, got: `Got ${gbpMonth(r.actual)}` };
     case "queue_lag_below":
       return { expected: `Expected queue lag p99 under ${ms(inv.ms)}`, got: `Got ${ms(r.actual)}` };
     default:
-      return { expected: r.label, got: `Got ${Number(r.actual.toPrecision(3))}` };
+      return { expected: inPounds(r.label), got: `Got ${Number(r.actual.toPrecision(3))}` };
   }
 }
 
@@ -144,7 +144,7 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
       {boardWarnings.length > 0 && <p className="mt-2 text-xs text-neutral-600" aria-label="Ignored on your board">Not counted: {boardWarnings.map((w) => w.replace(/\.$/, "")).join("; ")}.</p>}
       {costed && (
         <p className="mt-3 text-sm">
-          Estimated cloud bill for this design: <span className="font-mono tabular-nums">{formatGbp(median(cost))}</span> a month
+          Estimated cloud bill for this design: <span className="font-mono tabular-nums">{gbpMonth(median(cost))}</span> a month
           <span className="mt-0.5 block text-xs text-neutral-600">{COST_NOTE}</span>
           {unpriced.length > 0 && <span className="mt-0.5 block text-xs text-neutral-600">{unpricedLine(unpriced)}</span>}
         </p>
@@ -153,7 +153,7 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
         <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread</summary>
         <div className="mt-2 grid gap-4 sm:grid-cols-3">
           {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
-          {costed && <Histogram title="Estimated cloud bill a month" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={formatGbp} />}
+          {costed && <Histogram title="Estimated cloud bill a month" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={gbpMonth} />}
           {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
         </div>
         <p className="mt-2 text-xs text-neutral-600">

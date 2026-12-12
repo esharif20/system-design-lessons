@@ -822,7 +822,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The dashboards and old points are the same in every design here. The queue answers at once and holds the points when the store goes down. But they still go into a database that commits 4,000 a second, and the flush brings far more than that, so the backlog is a long one. About a dozen shards would clear it, for more money than the whole budget. The alert checks have no such cover: each is handed straight to a worker, so when the workers go down the checks are lost and nobody is woken."
+      "whyMd": "The dashboards and old points are the same in every design here. The queue answers at once and holds the points when the store goes down. But they still go into a database that commits 4,000 a second, and the flush brings far more than that, so the backlog is a long one. About a dozen shards would clear it in time, with no point lost, and then only the price is against Postgres: they cost more than the whole budget. The alert checks have no such cover: each is handed straight to a worker, so when the workers go down the checks are lost and nobody is woken."
     },
     {
       "id": "write-store",
@@ -1042,7 +1042,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The dashboards and old points are the same in every design here. Cassandra appends each point to a log and a memory table instead of committing to a tree on disk, so one node takes several times what Postgres does. Two nodes take the flush with room to spare. But nothing holds a point on its way to the store, so a bad twenty seconds there is twenty seconds of readings gone, for every host at once. The alert checks go straight to the workers too, and are lost when those go down."
+      "whyMd": "The dashboards and old points are the same in every design here. Cassandra appends each point to a log and a memory table instead of committing to a tree on disk, so one node takes several times what Postgres does. The points arrive here at the full rate of the flush, so it takes two nodes. But nothing holds a point on its way to the store, so a bad twenty seconds there is twenty seconds of readings gone, for every host at once. The alert checks go straight to the workers too, and are lost when those go down."
     },
     {
       "id": "full-design",
@@ -1101,7 +1101,7 @@
             "type": "database",
             "profile": "cassandra",
             "params": {
-              "shards": 2
+              "shards": 1
             },
             "label": "Points store"
           },
@@ -1318,7 +1318,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The collector puts each point on a queue and answers the agent, so a store that goes down shows up as points that arrive late, not as points lost. Writers move them into a store that appends, and two nodes of it take the flush. The alert checks read from the same queue, so an alert does not wait for the store, and checks that pile up while the workers are down are done when they return. Dashboards mostly ask for the same panels, so a copy in memory answers nine in ten of them, even while the store is down. The rest cannot be read until it is back. Old points are boiled down to fewer and kept as files, which is far cheaper than keeping a year of them in the store. The roll-ups need no queue, as a timer sends any that fail again. The price of the queue is another box to run and a point that can show a moment late."
+      "whyMd": "The collector puts each point on a queue and answers the agent, so a store that goes down shows up as points that arrive late, not as points lost. Writers move them into a store that appends. A point may be 5 seconds late, so the store has 15 seconds to write 10 seconds of flush: it is sized for two thirds of the peak, not all of it. Enough shards of Postgres would do the same job for more money. The alert checks read from the same queue, so an alert does not wait for the store, and checks that pile up while the workers are down are done when they return. Dashboards mostly ask for the same panels, so a copy in memory answers nine in ten of them, even while the store is down. The rest cannot be read until it is back. Old points are boiled down to fewer and kept as files, which is far cheaper than keeping a year of them in the store. The roll-ups need no queue, as a timer sends any that fail again. The price of the queue is another box to run and a point that can show a moment late."
     }
   ],
   "probes": [
@@ -1408,7 +1408,7 @@
         "md": "The collector appends to a queue and replies; writers move the points into the store at their own pace. The flush is smoothed out and an outage is waited out, at the price of delay and more boxes."
       },
       "flipFact": "f_loss",
-      "flipMd": "Here a whole flush must not be lost and the store can go down, so B is right: the queue keeps the points until the store is back. If agents kept their own points and sent them again after a failure, A would do, as this store takes the flush by itself.",
+      "flipMd": "Here a whole flush must not be lost and the store can go down, so B is right: the queue keeps the points until the store is back. If agents kept their own points and sent them again after a failure, A would do, as two nodes of this store take the flush by themselves.",
       "patch": []
     }
   ],

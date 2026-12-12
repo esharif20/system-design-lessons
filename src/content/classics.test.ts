@@ -1,6 +1,7 @@
 // GH-100: the classic slices at the request budgets practice really uses: 4,000 (the run drawer),
 // 5,000 (the pass mark and build mode) and 50,000 (server grading). At each size the reference
 // passes, the tempting design fails, and the previous rung's fix fails however far it is turned up.
+import { gbpMonth } from "@/src/contracts/money";
 import { describe, expect, it, vi } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { simulate } from "@/src/sim/des";
@@ -53,7 +54,7 @@ describe.each(CLASSICS)("$product", ({ product, slice, lesson, reference, tempti
       const hidden = loadHidden(variantId(sliceId(product, slice, "staff"), seed));
       expect(s.simScale!.noteMd).toContain((s.testCases[0].schedule?.[0].rps ?? s.testCases[0].load.rps).toLocaleString("en-GB"));
       const cost = s.testCases[0].invariants.find((i) => i.kind === "monthly_cost_below")!;
-      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(`$${cost.kind === "monthly_cost_below" && cost.usd.toLocaleString("en-GB")}`);
+      expect(hidden.facts.find((f) => f.id === "f_cost")!.answer).toContain(gbpMonth(cost.kind === "monthly_cost_below" ? cost.usd : NaN));
     }
   });
 });

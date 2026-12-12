@@ -58,6 +58,25 @@ describe("component outlines (GH-71)", () => {
     expect(snapArrows(snapped)).toBe(snapped);
   });
 
+  // The gaps are between the outlines; components drawn this close leave no room for the usual gap.
+  it.each([[0, 0], [10, 0], [20, 12], [0, 40], [-8, 0]])("ends the head at the target's edge when the boxes are %d apart and %d lower", (apart, lower) => {
+    const a = toCanvas(createComponentGroup("app_server", 0, 0, "a"));
+    const A = boxOf([a.find(isOutline)!]);
+    const probe = boxOf([toCanvas(createComponentGroup("cache", 0, 0, "b")).find(isOutline)!]);
+    const els = [...a, ...toCanvas(createComponentGroup("cache", A.x + A.w + apart - probe.x, lower, "b"))];
+    const ring = (id: string) => els.find((e) => isOutline(e) && e.groupIds?.[0] === `grp_${id}`)!;
+    const B = boxOf([ring("b")]);
+    const from = [A.x + A.w + 6, A.y + A.h / 2], to = [B.x + B.w / 2, B.y + B.h / 2];
+    const arrow = { id: "ar", type: "arrow", x: from[0], y: from[1], width: 1, height: 1, points: [[0, 0], [to[0] - from[0], to[1] - from[1]]], startBinding: { elementId: ring("a").id }, endBinding: { elementId: ring("b").id } } as El;
+    const snapped = snapArrows([...els, arrow]);
+    const done = snapped.find((e) => e.id === "ar")!;
+    const [x, y] = tip(done);
+    expect(Math.max(B.x - x, x - (B.x + B.w), B.y - y, y - (B.y + B.h))).toBeCloseTo(0, 5); // on the edge
+    expect(Math.hypot(...(done.points!.at(-1) as [number, number]))).toBeGreaterThanOrEqual(20); // long enough to read
+    expect(snapArrows(snapped)).toBe(snapped);
+    expect(canvasToGraph(snapped as never).graph.edges.map((e) => [e.from, e.to])).toEqual([["a", "b"]]);
+  });
+
   it("upgrades once: an upgraded board, saved and restored, is left alone", () => {
     const els = upgradeBoard(oldBoard("cdn"));
     expect(upgradeBoard(els)).toBe(els);

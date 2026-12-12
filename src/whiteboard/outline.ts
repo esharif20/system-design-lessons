@@ -116,6 +116,30 @@ function inside(arrow: El, end: "startBinding" | "endBinding", ring: El): boolea
   return x > b.x - g && x < b.x + b.w + g && y > b.y - g && y < b.y + b.h + g;
 }
 
+const SHORT = 24; // the least an arrow can be and still show its head
+// Two components drawn so close that a gap at each end leaves no arrow: the head ends on the target's
+// edge, and the tail starts inside the source to make up the length. Worked out from the boxes alone,
+// so it gives the same arrow every time, and the usual one again once they are moved apart.
+function squeeze<T extends El>(arrow: T, source: El, target: El): T | null {
+  if (arrow.points?.length !== 2 || arrow.elbowed) return null;
+  const [a, b] = [boxOf([source]), boxOf([target])];
+  const [from, to]: Pt[] = [[a.x + a.w / 2, a.y + a.h / 2], [b.x + b.w / 2, b.y + b.h / 2]];
+  const [tail, head] = [enter(to, from, a), enter(from, to, b)];
+  if (!tail || !head) return null; // one's middle is inside the other
+  const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const u: Pt = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+  if ((head[0] - tail[0]) * u[0] + (head[1] - tail[1]) * u[1] >= SHORT + 2 * GAP) return null;
+  const [x, y]: Pt = [head[0] - u[0] * SHORT, head[1] - u[1] * SHORT];
+  const d: Pt = [head[0] - x, head[1] - y];
+  const bind = (end: "startBinding" | "endBinding", ring: El) => ({ ...arrow[end]!, elementId: ring.id, focus: 0, gap: 1 });
+  return bump(arrow, { x, y, points: [[0, 0], d], width: Math.abs(d[0]), height: Math.abs(d[1]), startBinding: bind("startBinding", source), endBinding: bind("endBinding", target) });
+}
+const sameLine = (a: El, b: El) => {
+  const flat = (e: El) => [e.x ?? 0, e.y ?? 0, ...(e.points ?? []).flat()];
+  const [p, q] = [flat(a), flat(b)];
+  return p.length === q.length && p.every((n, i) => Math.abs(n - q[i]) < 0.01);
+};
+
 // Moves any arrow end that is bound to a component's body, or that stops inside its outline, onto the
 // outline. Returns the same array when there is nothing to move, so it is safe to call on every change.
 export function snapArrows<T extends El>(elements: readonly T[]): readonly T[] {
@@ -131,6 +155,15 @@ export function snapArrows<T extends El>(elements: readonly T[]): readonly T[] {
   for (const a of elements) {
     if (a.isDeleted || a.type !== "arrow") continue;
     let next = a;
+    const ringOf = (end: "startBinding" | "endBinding") => target.get(a[end]?.elementId ?? "") ?? byId.get(a[end]?.elementId ?? "");
+    const [source, dest] = [ringOf("startBinding"), ringOf("endBinding")];
+    const tight = source && dest && source !== dest ? squeeze(a, source, dest) : null;
+    if (tight) {
+      if (a.startBinding?.elementId === source!.id && a.endBinding?.elementId === dest!.id && sameLine(a, tight)) continue;
+      moved.set(a.id, tight);
+      for (const r of [source!, dest!]) gained.set(r.id, (gained.get(r.id) ?? new Set()).add(a.id));
+      continue;
+    }
     for (const end of ["startBinding", "endBinding"] as const) {
       const bound = next[end]?.elementId ?? "";
       const own = byId.get(bound);

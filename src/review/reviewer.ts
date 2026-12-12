@@ -1,5 +1,6 @@
 // The reviewer: Claude Haiku questions a submitted design, with three tools. It never sees the
 // rubric, the estimate bands or the reference solutions, so it cannot leak them.
+import { gbpMonth, inPounds } from "@/src/contracts/money";
 import { createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, tool, type ModelMessage } from "ai";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -30,7 +31,7 @@ get_fact for the scenario's facts. Quote numbers from tool results, not from mem
 You can run at most ${MAX_SIMULATIONS_PER_TURN} simulations and look up at most ${MAX_FACTS_PER_TURN} facts per reply, so choose them well.
 Never claim to know a correct answer, a reference solution or a marking scheme.
 If they guessed before running and missed by a lot, you may ask what they expected and why; never mark or score a guess.
-Use UK spelling and plain words. Keep each reply under 150 words.
+Use UK spelling and plain words, and pounds for money. Keep each reply under 150 words.
 ${componentTypesPrompt()}`;
 
 // A compact view of a run for the model: no histograms or samples, which cost tokens and add nothing.
@@ -41,8 +42,9 @@ export function summariseRun(r: SimResult) {
       Object.entries(r.ops).map(([op, m]) => [op, { meanMs: m.meanMs, p99Ms: m.p99Ms, throughputRps: m.throughputRps, errorRate: m.errorRate }]),
     ),
     nodes: r.nodes.map((n) => ({ id: n.id, utilisation: n.utilisation, bottleneck: n.bottleneck })),
-    monthlyCostUsd: r.monthlyCostUsd,
-    invariants: r.invariants.map((i) => ({ label: i.label, pass: i.pass, actual: i.actual })),
+    monthlyCost: gbpMonth(r.monthlyCostUsd),
+    // A cost check's label and figure are in dollars; the learner's screen is in pounds.
+    invariants: r.invariants.map((i) => ({ label: inPounds(i.label), pass: i.pass, actual: /\$\d/.test(i.label) ? gbpMonth(i.actual) : i.actual })),
     ...(r.queueLagMs ? { queueLagMs: r.queueLagMs } : {}),
     ...(r.scaledDurationS ? { scaledDurationS: r.scaledDurationS } : {}),
     warnings: r.warnings,
