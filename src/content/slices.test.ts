@@ -117,7 +117,7 @@ describe("ticketing, event page under a rush", () => {
 
   it("a waiting room that shuts the door does not pass", () => {
     const s = at(1);
-    const shut = structuredClone(graph(s, "waiting-room"));
+    const shut = structuredClone(graph(s, "full-design"));
     shut.nodes.find((n) => n.type === "rate_limiter")!.params = { rps: 1 };
     expect(passes(shut, s.testCases)).toBe(false);
   }, 60_000);
@@ -162,10 +162,10 @@ describe("ride requests at a stadium", () => {
     const s = at(1);
     const tc = s.testCases[0];
     const lag = (g: DesignGraph) => simulate(g, tc, { maxRequests: 50_000 }).queueLagMs!.p99Ms;
-    const slow = structuredClone(graph(s, "queued"));
+    const slow = structuredClone(graph(s, "full-design"));
     slow.nodes.find((n) => n.type === "queue")!.params = { partitions: 48, consumers: 1 };
-    expect(lag(graph(s, "queued"))).toBeLessThan(60_000);
-    expect(lag(slow)).toBeGreaterThan(2 * lag(graph(s, "queued")));
+    expect(lag(graph(s, "full-design"))).toBeLessThan(60_000);
+    expect(lag(slow)).toBeGreaterThan(2 * lag(graph(s, "full-design")));
   }, 60_000);
 
   it("every seed's numbers reach the learner's text and the hidden file loads", () => {

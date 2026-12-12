@@ -12,8 +12,8 @@
   },
   "title": "The model bill",
   "timeLimitMin": 35,
-  "briefMd": "Our support assistant answers customers' questions with a large language model. People like it, but answers are slow at the busiest hour and the model bill has become the biggest line in the budget. Design how a question reaches a model and comes back, so answers stay quick and the bill comes down.",
-  "contextMd": "- The operations: a **simple** question (where is my order, how do I reset my password) and a **hard** one (a refund, a dispute, anything that needs reasoning over the customer's account).\n- The app already knows which kind a question is: the customer picks a topic before typing.\n- Accounts, order history and the chat window already exist.",
+  "briefMd": "Our support assistant answers customers' questions with a large language model. People like it, but answers are slow at the busiest hour and the model bill has become the biggest line in the budget. Design how a question reaches a model and comes back, how a conversation is kept, and how a customer is handed to a person, so answers stay quick and the bill comes down.",
+  "contextMd": "- The operations: a **simple** question (where is my order, how do I reset my password), a **hard** one (a refund, a dispute, anything that needs reasoning over the customer's account), **history**, opening an earlier conversation, and **handover**, passing a customer to the support team.\n- The app already knows which kind a question is: the customer picks a topic before typing.\n- Accounts, order history and the chat window already exist.",
   "palette": [
     "client",
     "load_balancer",
@@ -44,13 +44,13 @@
       "id": "busy-hour",
       "label": "The busiest hour: 20 questions a second",
       "load": {
-        "rps": 20,
+        "rps": 25,
         "durationS": 60,
         "warmupS": 10,
         "operations": [
           {
             "name": "simple",
-            "share": 0.8,
+            "share": 0.64,
             "kind": "read",
             "servedBy": [
               "llm_call"
@@ -58,7 +58,7 @@
           },
           {
             "name": "hard",
-            "share": 0.2,
+            "share": 0.16,
             "kind": "read",
             "servedBy": [
               "llm_call"
@@ -66,6 +66,19 @@
             "profiles": [
               "claude_sonnet"
             ]
+          },
+          {
+            "name": "history",
+            "share": 0.1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "handover",
+            "share": 0.1,
+            "kind": "write"
           }
         ]
       },
@@ -84,9 +97,116 @@
           "ms": 12000
         },
         {
+          "id": "history_p99",
+          "kind": "p99_below",
+          "op": "history",
+          "ms": 200
+        },
+        {
+          "id": "handover_p99",
+          "kind": "p99_below",
+          "op": "handover",
+          "ms": 200
+        },
+        {
           "id": "errors",
           "kind": "error_rate_below",
           "max": 0.01
+        },
+        {
+          "id": "handover_lag",
+          "kind": "queue_lag_below",
+          "ms": 5000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "desk-down",
+      "label": "The support team's desk goes down for 20 seconds, at 20 questions a second",
+      "load": {
+        "rps": 25,
+        "durationS": 60,
+        "warmupS": 10,
+        "operations": [
+          {
+            "name": "simple",
+            "share": 0.64,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ]
+          },
+          {
+            "name": "hard",
+            "share": 0.16,
+            "kind": "read",
+            "servedBy": [
+              "llm_call"
+            ],
+            "profiles": [
+              "claude_sonnet"
+            ]
+          },
+          {
+            "name": "history",
+            "share": 0.1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "handover",
+            "share": 0.1,
+            "kind": "write"
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "handover",
+          "atS": 25,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "simple_p99",
+          "kind": "p99_below",
+          "op": "simple",
+          "ms": 3000
+        },
+        {
+          "id": "hard_p99",
+          "kind": "p99_below",
+          "op": "hard",
+          "ms": 12000
+        },
+        {
+          "id": "history_p99",
+          "kind": "p99_below",
+          "op": "history",
+          "ms": 200
+        },
+        {
+          "id": "handover_p99",
+          "kind": "p99_below",
+          "op": "handover",
+          "ms": 200
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "handover_lag",
+          "kind": "queue_lag_below",
+          "ms": 60000
         }
       ],
       "seed": 1
@@ -126,6 +246,13 @@
             "label": "Assistant service"
           },
           {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Conversations and cases"
+          },
+          {
             "id": "big",
             "type": "llm_call",
             "profile": "claude_sonnet",
@@ -153,18 +280,31 @@
             "async": false
           },
           {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
             "id": "e_app_big",
             "from": "app",
             "to": "big",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
-            "async": false
+            "order": 1,
+            "async": false,
+            "ops": [
+              "simple",
+              "hard"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "One model, one prompt, the best answers. But each answer takes about 4.5 s and costs about $0.006, and most questions did not need it. At 20 a second the provider's limit of 50 calls in flight is full, so questions wait in line for a minute, and the bill is several times the budget."
+      "whyMd": "One model, one prompt, the best answers. But each answer takes about 4.5 s and costs about $0.006, and most questions did not need it. At 20 a second the provider's limit of 50 calls in flight is full, so questions wait in line for a minute, and the bill is several times the budget. One database holds the conversations and the support team's cases, so when it is down a customer who asks for a person is lost."
     },
     {
       "id": "answer-cache",
@@ -197,6 +337,13 @@
               "serviceMs": 1
             },
             "label": "Assistant service"
+          },
+          {
+            "id": "db",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Conversations and cases"
           },
           {
             "id": "cache",
@@ -235,13 +382,26 @@
             "async": false
           },
           {
+            "id": "e_app_db",
+            "from": "app",
+            "to": "db",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
             "id": "e_app_cache",
             "from": "app",
             "to": "cache",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
-            "async": false
+            "order": 1,
+            "async": false,
+            "ops": [
+              "simple",
+              "hard"
+            ]
           },
           {
             "id": "e_app_big",
@@ -249,19 +409,23 @@
             "to": "big",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 1,
+            "order": 2,
             "async": false,
+            "ops": [
+              "simple",
+              "hard"
+            ],
             "missOf": "e_app_cache"
           }
         ]
       },
       "ours": true,
-      "whyMd": "The fix that saved the URL shortener. A cache cuts the bill, because a hit never reaches the model. But questions about one customer's account rarely repeat, and every miss is still a 4.5 s call to the large model, so the slowest simple questions stay well over 3 s."
+      "whyMd": "The fix that saved the URL shortener. A cache cuts the bill, because a hit never reaches the model. But questions about one customer's account rarely repeat, and every miss is still a 4.5 s call to the large model, so the slowest simple questions stay well over 3 s. Handovers still wait for the support team's desk, and are lost while it is down."
     },
     {
-      "id": "routed",
+      "id": "full-design",
       "rank": 3,
-      "title": "Route each kind of question to its own model",
+      "title": "Route each kind of question to its own model, and queue the handovers",
       "graph": {
         "version": 1,
         "nodes": [
@@ -270,6 +434,22 @@
             "type": "client",
             "profile": "browser",
             "params": {}
+          },
+          {
+            "id": "gateway",
+            "type": "api_gateway",
+            "profile": "kong",
+            "params": {},
+            "label": "Gateway"
+          },
+          {
+            "id": "limit",
+            "type": "rate_limiter",
+            "profile": "redis_token_bucket",
+            "params": {
+              "rps": 200
+            },
+            "label": "Customer limit"
           },
           {
             "id": "lb",
@@ -291,6 +471,13 @@
             "label": "Assistant service"
           },
           {
+            "id": "store",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Conversations"
+          },
+          {
             "id": "small",
             "type": "llm_call",
             "profile": "gemini_flash_lite",
@@ -303,12 +490,63 @@
             "profile": "claude_sonnet",
             "params": {},
             "label": "Large model"
+          },
+          {
+            "id": "ledger",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 1,
+              "consumers": 8
+            },
+            "label": "Usage ledger"
+          },
+          {
+            "id": "queue",
+            "type": "queue",
+            "profile": "sqs",
+            "params": {},
+            "label": "Handover queue"
+          },
+          {
+            "id": "worker",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1
+            },
+            "label": "Handover worker"
+          },
+          {
+            "id": "desk",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Support desk"
           }
         ],
         "edges": [
           {
-            "id": "e_client_lb",
+            "id": "e_client_gateway",
             "from": "client",
+            "to": "gateway",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_gateway_limit",
+            "from": "gateway",
+            "to": "limit",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false
+          },
+          {
+            "id": "e_limit_lb",
+            "from": "limit",
             "to": "lb",
             "protocol": "http1_json",
             "fanout": 1,
@@ -325,12 +563,26 @@
             "async": false
           },
           {
+            "id": "e_app_store",
+            "from": "app",
+            "to": "store",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "simple",
+              "hard",
+              "history"
+            ]
+          },
+          {
             "id": "e_app_small",
             "from": "app",
             "to": "small",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
+            "order": 1,
             "async": false,
             "ops": [
               "simple"
@@ -342,16 +594,65 @@
             "to": "big",
             "protocol": "http1_json",
             "fanout": 1,
-            "order": 0,
+            "order": 1,
             "async": false,
             "ops": [
               "hard"
+            ]
+          },
+          {
+            "id": "e_app_ledger",
+            "from": "app",
+            "to": "ledger",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 2,
+            "async": true,
+            "ops": [
+              "simple",
+              "hard"
+            ]
+          },
+          {
+            "id": "e_app_queue",
+            "from": "app",
+            "to": "queue",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "handover"
+            ]
+          },
+          {
+            "id": "e_consume",
+            "from": "queue",
+            "to": "worker",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "handover"
+            ]
+          },
+          {
+            "id": "e_desk",
+            "from": "worker",
+            "to": "desk",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "handover"
             ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "Simple questions go to a small, fast, cheap model: about 1.2 s and $0.0002 each. Only hard ones pay for the large model. Four in five questions get cheaper and faster, and the large model's line is short enough that hard ones stay inside 12 s.\n\nWhat the run cannot judge is an answer itself. To the simulator a model is a time and a price, so this cell takes the fact you learn in Clarify as given: only the large model answers hard questions well enough, and a hard question sent to the small one counts as unanswered. Whether that holds for your product is a judgement you make and defend with an evaluation set, not a number the run measures."
+      "whyMd": "Simple questions go to a small, fast, cheap model: about 1.2 s and $0.0002 each. Only hard ones pay for the large model. Four in five questions get cheaper and faster, and the large model's line is short enough that hard ones stay inside 12 s. The service reads the conversation before each call, so the model knows what was said. A request for a person goes onto a queue, so it is kept when the support team's desk is down and reaches them when it is back.\n\nWhat the run cannot judge is an answer itself. To the simulator a model is a time and a price, so this cell takes the fact you learn in Clarify as given: only the large model answers hard questions well enough, and a hard question sent to the small one counts as unanswered. Whether that holds for your product is a judgement you make and defend with an evaluation set, not a number the run measures."
     }
   ],
   "probes": [
@@ -374,14 +675,16 @@
   "concepts": [],
   "simScale": {
     "fraction": 1,
-    "noteMd": "The run is the whole service at its busiest hour: 20 questions a second. A model is a time and a price per call here; the run cannot tell a good answer from a bad one."
+    "noteMd": "The run is the whole service at its busiest hour: 20 questions a second, and with them a few opened conversations and handovers. A model is a time and a price per call here; the run cannot tell a good answer from a bad one."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: answer a simple question, and answer a hard one.",
+      "scopeMd": "Four use cases, given: answer a simple question, answer a hard one, open an earlier conversation, and hand over to a person.",
       "useCases": [
         "Answer a simple question",
-        "Answer a hard question"
+        "Answer a hard question",
+        "Keep the conversation's history",
+        "Hand over to a person"
       ],
       "rungs": [
         "L0",
@@ -390,16 +693,16 @@
         "L3"
       ],
       "help": "on",
-      "passMd": "The run passes inside the budget, and you can say which model answers each kind of question and why.",
+      "passMd": "The run passes inside the budget, and you can say which model answers each kind of question and why, and what happens to a handover when the support desk is down.",
       "costCapUsd": 85000
     },
     "senior": {
-      "scopeMd": "Choose three use cases from simple questions, hard questions, handing over to a person, and keeping the conversation's history, and say which one you will go deep on.",
+      "scopeMd": "The same four use cases. Choose one to go deep on, and say why that one.",
       "useCases": [
         "Answer a simple question",
         "Answer a hard question",
-        "Hand over to a person",
-        "Keep the conversation's history"
+        "Keep the conversation's history",
+        "Hand over to a person"
       ],
       "rungs": [
         "L0",
@@ -413,12 +716,12 @@
       "costCapUsd": 85000
     },
     "staff": {
-      "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
+      "scopeMd": "You lead. The same four use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
       "useCases": [
         "Answer a simple question",
         "Answer a hard question",
-        "Hand over to a person",
-        "Keep the conversation's history"
+        "Keep the conversation's history",
+        "Hand over to a person"
       ],
       "rungs": [
         "L2",
@@ -482,6 +785,11 @@
         "why": "Every hard question is about one customer's account",
         "cache": 0.02,
         "again": 0.02
+      },
+      "history": {
+        "why": "A customer opens an earlier conversation once or twice, so few are asked for again",
+        "cache": 0.1,
+        "again": 0.02
       }
     },
     "service": [
@@ -491,5 +799,32 @@
         "ms": 1
       }
     ]
-  }
+  },
+  "reviewOnly": [
+    {
+      "label": "Gateway",
+      "type": "api_gateway",
+      "why": "It checks who the customer is before anything costs money. The run has no customers to check, so every check passes without it. The review asks what it refuses."
+    },
+    {
+      "label": "Customer limit",
+      "type": "rate_limiter",
+      "why": "The run counts one total and cannot tell customers apart, so a limit for each of them changes nothing there. The review asks what one customer, or one script, could spend in an hour."
+    },
+    {
+      "label": "Load balancer",
+      "type": "load_balancer",
+      "why": "The run treats the servers behind it as one pool, so every check still passes with no balancer. The review asks what happens to open answers when a server dies."
+    },
+    {
+      "label": "Usage ledger",
+      "type": "queue",
+      "why": "It records the tokens each answer used, for the bill and for each customer's limit. No check reads it, so the run passes without it. The review asks how you would find out which questions cost the most."
+    },
+    {
+      "label": "Handover worker",
+      "type": "worker",
+      "why": "A queue's consumers are the workers, so the run passes handovers on whether or not this box is drawn. Drawing it makes plain who does it, and who tries again while the support desk is down. The review asks how a handover delivered twice opens one case."
+    }
+  ]
 }

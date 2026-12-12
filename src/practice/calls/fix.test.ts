@@ -136,20 +136,20 @@ describe("a load the short run is too short to show", () => {
   };
   const times = (op: string, factor: number) => ({ id: "t", label: `${op} x${factor}`, op, factor, referenceDiff: 1 });
   it("names the box that cannot keep up, though every check passed", async () => {
-    const { cases, graph } = slice("ticketing.event-page", "waiting-room");
-    const more = times("seat_map", 50);
+    const { cases, graph } = slice("ticketing.event-page", "full-design");
+    const more = times("seat_map", 8);
     for (const tc of shiftCases(cases, more)) expect((await run(graph, tc, 5000)).invariants.every((i) => i.pass)).toBe(true);
     const v = await markFix(graph, graph, cases, more, run, (id) => `Box ${id}`);
     expect(v).toMatchObject({ ok: false, broke: "shifted", check: { label: "Box app can't keep up: work arrives faster than it finishes", busy: { nodeId: "app" } } });
   });
   it.each(["", "@2", "@3"])("lets a case's own lag check say how much backlog is too much (variant %s)", async (v) => {
-    const { cases, graph } = slice("ride-hailing.stadium-requests", "queued", v);
+    const { cases, graph } = slice("ride-hailing.stadium-requests", "full-design", v);
     expect((await markFix(graph, graph, cases, times("request_ride", 1), run, name)).ok).toBe(true);
     const more = await markFix(graph, graph, cases, times("request_ride", 4), run, name);
     expect(more).toMatchObject({ ok: false, broke: "shifted", check: { label: "Queue lag p99 under 60000 ms" } });
   });
   it("is not held by more consumers in front of a full database", async () => {
-    const { cases, graph } = slice("ride-hailing.stadium-requests", "queued");
+    const { cases, graph } = slice("ride-hailing.stadium-requests", "full-design");
     const judge = steadyJudge(set(graph, "queue", { consumers: 100 }), async (g, tc) => analyse(g, tc), name);
     expect(await judge(shiftCases(cases, times("request_ride", 4))[0])).toMatchObject({ label: "Queue lag p99 under 60000 ms", hottest: { nodeId: "db" } });
     // With no lag check to judge it, the backlog has to drain.

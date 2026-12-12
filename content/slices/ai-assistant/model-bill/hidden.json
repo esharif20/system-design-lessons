@@ -4,8 +4,9 @@
     "20 questions a second x 2,592,000 seconds in a 30-day month = 51.84 million questions.",
     "Large model (Sonnet prices): 1,000 tokens in x $3 a million + 200 out x $15 a million = $0.006 a question; x 51.84 million = about $311,000 a month.",
     "Small model (Flash-Lite prices): 1,000 x $0.10 a million + 200 x $0.40 a million = $0.00018 a question.",
-    "Routed: 0.8 x $0.00018 + 0.2 x $0.006 = $0.001344 a question, about $69,700 a month, plus about $1,300 of servers.",
+    "Routed: 0.8 x $0.00018 + 0.2 x $0.006 = $0.001344 a question, about $69,700 a month, plus about $2,100 of everything else.",
     "Large model in flight: 20 a second x 4.5 s = 90 calls, against a limit of 50. Routed: 4 a second x 4.5 s = 18.",
+    "The run sends 25 requests a second: 20 questions, 2.5 opened conversations and 2.5 handovers.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -50,6 +51,29 @@
       "assume": "Assume a cache of whole answers would seldom hit."
     },
     {
+      "id": "f_handover",
+      "topic": "whether a request for a person may be lost",
+      "answer": "No. Every one must reach the support team: within 5 s on a normal day, or within a minute when their desk has been down.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume no handover may be lost, and that the support team sees one within 5 s, or a minute after an outage."
+    },
+    {
+      "id": "f_history",
+      "topic": "whether the assistant remembers the conversation",
+      "answer": "Yes. Each answer takes the conversation so far into account, and a customer can open an earlier one within 200 ms at p99.",
+      "matters": true,
+      "tag": "functional",
+      "assume": "Assume each answer reads the conversation so far, and an earlier one opens within 200 ms at p99."
+    },
+    {
+      "id": "f_abuse",
+      "topic": "whether one customer can ask as much as they like",
+      "answer": "Not for long. A script once ran up a week's bill in an afternoon, so each customer should have a limit.",
+      "matters": false,
+      "tag": "constraint"
+    },
+    {
       "id": "f_limit",
       "topic": "the provider's limit",
       "answer": "Each model allows about 50 calls in flight at once.",
@@ -60,7 +84,7 @@
     {
       "id": "f_tokens",
       "topic": "how long a question and an answer are",
-      "answer": "About 1,000 tokens in, with the customer's context, and 200 out.",
+      "answer": "About 1,000 tokens in, with the customer's context, and 200 out. A simple question is answered just as well in about 50; nobody has asked the model to be that short yet.",
       "matters": false,
       "tag": "scale"
     },
@@ -121,6 +145,30 @@
       }
     },
     {
+      "id": "r_handover",
+      "check": "A handover goes onto a queue, so it survives the support desk being down.",
+      "guide": "The service puts the handover on a queue and answers the customer; a worker passes it to the desk and tries again until it lands.",
+      "component": "queue",
+      "signal": "working_design",
+      "bars": {
+        "mid": "A request for a person goes onto a queue, and something behind it passes it to the support desk.",
+        "senior": "A request for a person goes onto a queue, and you say what the customer sees and what happens to the request while the desk is down.",
+        "staff": "A request for a person goes onto a queue, with what happens while the desk is down, and you say how a request delivered twice opens only one case."
+      }
+    },
+    {
+      "id": "r_history",
+      "check": "The conversation is stored, and read before each answer.",
+      "guide": "A store keyed by conversation; the turns so far are read and sent to the model, trimmed or summed up when they grow long.",
+      "component": "database",
+      "signal": "working_design",
+      "bars": {
+        "mid": "The turns of a conversation are stored and read again before the next answer.",
+        "senior": "The turns of a conversation are stored and read again before the next answer, and you say what a long conversation does to the cost of each call.",
+        "staff": "The turns of a conversation are stored and read again before the next answer, and you say when you would send a summary instead, what it saves and what the assistant may forget."
+      }
+    },
+    {
       "id": "r_b",
       "check": "Names the small model for everything, or a cache, as the alternative and says why it was not chosen.",
       "guide": "The small model is wrong too often on hard questions; answers rarely repeat, so a cache seldom hits.",
@@ -150,7 +198,7 @@
         "kind": "always"
       },
       "question": "Walk one simple question from the chat window to an answer. Which boxes does it pass through?",
-      "good": "Load balancer, the assistant service, then the small model; the answer streams back the same way.",
+      "good": "Load balancer, the assistant service, the stored conversation, then the small model; the answer streams back the same way.",
       "level": "mid",
       "rung": "L0"
     },
@@ -161,6 +209,17 @@
       },
       "question": "What does one answer from the large model cost, and what is that over a month at this rate?",
       "good": "About $0.006, and about $311,000 a month at 20 a second.",
+      "level": "mid",
+      "rung": "L1"
+    },
+    {
+      "id": "fu_no_queue",
+      "trigger": {
+        "kind": "lacks_node",
+        "nodeType": "queue"
+      },
+      "question": "A customer asks for a person while the support desk is down. What happens to that request in your design?",
+      "good": "It moves onto a queue, which holds it and tries again until the desk is back.",
       "level": "mid",
       "rung": "L1"
     },
@@ -204,6 +263,26 @@
       },
       "question": "The large model's provider is down for ten minutes. What happens to a refund question?",
       "good": "Fall back to another provider's large model, or tell the customer a person will reply; not a guess from the small model.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_long",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "A conversation has run to fifty turns. What does the next answer cost compared with the first?",
+      "good": "Far more if every turn is sent again, since tokens in grow with each one; keep the last few and a summary of the rest.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_twice",
+      "trigger": {
+        "kind": "always"
+      },
+      "question": "The worker passes a handover to the desk and dies before saying so. What does the support team see?",
+      "good": "It is delivered again; an id on each handover lets the desk open one case, not two.",
       "level": "senior",
       "rung": "L4"
     },

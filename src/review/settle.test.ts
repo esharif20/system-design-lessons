@@ -85,17 +85,17 @@ describe("settleChecks (GH-105)", () => {
 describe("settlers for the other slices (GH-112)", () => {
   // [slice, check, reference that passes, the box it names, references that fail]
   const CASES: [string, string, string, string, string[]][] = [
-    ["ride-hailing.stadium-requests", "r_queue", "queued", "queue", ["synchronous", "shed"]],
+    ["ride-hailing.stadium-requests", "r_queue", "full-design", "queue", ["synchronous", "shed"]],
     ["notifications.sale-email", "r_queue", "queued", "queue", ["inline", "sharded"]],
     ["video-streaming.play-position", "r_async", "cache-and-log", "queue", ["one-database", "sharded-database"]],
     ["video-streaming.play-position", "r_resume", "cache-and-log", "cache", ["one-database", "sharded-database"]],
-    ["ticketing.event-page", "r_room", "waiting-room", "rate_limiter", ["replicas", "cached"]],
-    ["ticketing.event-page", "r_edge", "waiting-room", "cdn", ["replicas"]],
+    ["ticketing.event-page", "r_room", "full-design", "rate_limiter", ["replicas", "cached"]],
+    ["ticketing.event-page", "r_edge", "full-design", "cdn", ["replicas"]],
     ["rate-limiter.runaway-client", "r_limit", "full-design", "rate_limiter", ["no-limit", "scale-out"]],
-    ["search-autocomplete.prefix-surge", "r_edge", "edge-cache", "cdn", ["every-keystroke", "redis-in-front"]],
+    ["search-autocomplete.prefix-surge", "r_edge", "full-design", "cdn", ["every-keystroke", "redis-in-front"]],
     ["metrics-monitoring.flush-burst", "r_store", "write-store", "database", ["postgres", "queued"]],
     ["unique-id-generator.order-ids", "r_local", "snowflake", "app_server", ["sequence", "sharded-sequence"]],
-    ["ai-assistant.model-bill", "r_route", "routed", "llm_call", ["one-model", "answer-cache"]],
+    ["ai-assistant.model-bill", "r_route", "full-design", "llm_call", ["one-model", "answer-cache"]],
   ];
   const open = (slice: string, v = "") => {
     const id = `slice.${slice}.mid${v}`;
@@ -119,7 +119,7 @@ describe("settlers for the other slices (GH-112)", () => {
   const edit = (g: DesignGraph, id: string, change: Record<string, unknown>) => ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, ...change } : n)) }) as DesignGraph;
   it("leaves a limiter that refuses nothing to the grader", () => {
     const s = open("ticketing.event-page");
-    expect(s.verdict(edit(s.graph("waiting-room"), "room", { params: { rps: 1_000_000 } }), "r_room")).toBeUndefined();
+    expect(s.verdict(edit(s.graph("full-design"), "room", { params: { rps: 1_000_000 } }), "r_room")).toBeUndefined();
   });
   it("fails a limiter with a way round it", () => {
     const s = open("rate-limiter.runaway-client");
@@ -143,8 +143,8 @@ describe("settlers for the other slices (GH-112)", () => {
   });
   it("does not pass a hard question sent to the small model", () => {
     const s = open("ai-assistant.model-bill");
-    const g = s.graph("routed");
-    const swapped = { ...g, edges: g.edges.map((e) => (e.ops ? { ...e, ops: e.ops.map((o) => (o === "simple" ? "hard" : "simple")) } : e)) };
+    const g = s.graph("full-design");
+    const swapped = { ...g, edges: g.edges.map((e) => (e.to === "small" || e.to === "big" ? { ...e, ops: e.ops!.map((o) => (o === "simple" ? "hard" : "simple")) } : e)) };
     expect(s.verdict(swapped, "r_route")).toBeUndefined();
   });
 });

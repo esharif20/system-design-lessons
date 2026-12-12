@@ -23,17 +23,17 @@ type Problem = {
 const PROBLEMS: Problem[] = [
   {
     id: "slice.ticketing.event-page",
-    reference: "waiting-room",
+    reference: "full-design",
     breaks: "app can't keep up: work arrives faster than it finishes",
     // The cache answers the map, but every read still passes through the service.
-    fix: (g) => set(g, "app", { instances: 32 }),
+    fix: (g) => set(g, "app", { instances: 28 }),
     wrong: [
       { why: "a bigger cache", fix: (g) => set(g, "cache", { instances: 4 }), verdict: { broke: "shifted", check: { busy: { nodeId: "app" } } } },
     ],
   },
   {
     id: "slice.ride-hailing.stadium-requests",
-    reference: "queued",
+    reference: "full-design",
     breaks: "Queue lag p99 under 60000 ms",
     // More requests taken off the queue at once, and a larger primary to claim the drivers.
     fix: (g) => set(set(g, "queue", { consumers: 64 }), "db", { concurrency: 16 }),
