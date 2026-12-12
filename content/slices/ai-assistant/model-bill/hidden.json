@@ -91,31 +91,56 @@
       "check": "Simple and hard questions go to different models.",
       "guide": "A small model for the four in five simple questions; the large one only for hard ones.",
       "component": "llm_call",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "Simple questions go to a small model and hard ones to a large model.",
+        "senior": "Simple questions go to a small model and hard ones to a large model, and you say what decides the route: the topic the customer picked before typing.",
+        "staff": "Simple questions go to a small model and hard ones to a large model, and you say what happens to a question sent the wrong way and how it reaches the large model in the end."
+      }
     },
     {
       "id": "r_cost",
       "check": "Works out the cost of one answer and the monthly bill.",
       "guide": "$0.006 a question on the large model, about $311,000 a month for all of them; routed, about $70,000.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Works out what one answer costs from its tokens and the model's price.",
+        "senior": "Works out what one answer costs and multiplies it up to a monthly bill, for the large model alone and for the routed design.",
+        "staff": "Works out the monthly bill for the routed design, and says which part dominates it and what would bring that part down next."
+      }
     },
     {
       "id": "r_limit",
       "check": "Checks the calls in flight against the provider's limit.",
       "guide": "20 a second at 4.5 s is 90 in flight against 50; routed, the large model has about 18.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Says that the provider allows only so many calls in flight, and that questions wait once it is full.",
+        "senior": "Works out the calls in flight as questions a second times seconds an answer, and sets the result against the provider's limit.",
+        "staff": "Works out the calls in flight for each model against its limit, and says how much growth is left and what you would do before it runs out."
+      }
     },
     {
       "id": "r_b",
       "check": "Names the small model for everything, or a cache, as the alternative and says why it was not chosen.",
       "guide": "The small model is wrong too often on hard questions; answers rarely repeat, so a cache seldom hits.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Names one alternative to routing: the small model for everything, or a cache of answers.",
+        "senior": "Names one alternative to routing, and gives the fact that rules it out: the small model's mistakes on hard questions, or how seldom a question repeats.",
+        "staff": "Names one alternative to routing, weighs what it saves against what a wrong answer or a rare hit costs, and says what would have to change for it to win."
+      }
     },
     {
       "id": "r_quality",
       "check": "Says how they would know the small model is good enough for simple questions.",
       "guide": "An evaluation set of real questions with graded answers, checked before and after a change.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says the small model's answers must be checked on real questions before it is trusted with them.",
+        "senior": "Says the small model is checked on a set of real questions with graded answers, and that the same set is run again after each change.",
+        "staff": "Says the small model is checked on a set of graded questions, sets the score it must hold, and says what is watched in live use to catch what the set misses."
+      }
     }
   ],
   "followUps": [

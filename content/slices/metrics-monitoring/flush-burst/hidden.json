@@ -90,31 +90,56 @@
       "check": "Picks a store built for a stream of small writes.",
       "guide": "An append-first store such as Cassandra or a time-series store, not a row-by-row commit.",
       "component": "database",
-      "signal": "working_design"
+      "signal": "working_design",
+      "bars": {
+        "mid": "The points go into a store that appends writes, such as Cassandra or a time-series store.",
+        "senior": "The points go into a store that appends writes, and you say why that is quicker: it adds to a log and a table in memory instead of updating a tree on disk for each commit.",
+        "staff": "The points go into a store that appends writes, and you say what you give up for that speed, such as slower reads, and why dashboards can live with it."
+      }
     },
     {
       "id": "r_why",
       "check": "Says why one Postgres cannot take the flush.",
       "guide": "About 4,000 commits a second against 40,000 in the cell.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Says that one Postgres commits fewer points a second than the flush brings.",
+        "senior": "Says that one Postgres cannot take the flush, and puts both numbers side by side: the commits it manages a second and the points that arrive.",
+        "staff": "Says that one Postgres cannot take the flush, with both numbers, and says whether it could keep up between flushes, so it is clear if the burst or the steady rate is the real problem."
+      }
     },
     {
       "id": "r_count",
       "check": "Works out how many nodes the flush needs.",
       "guide": "40,000 a second over about 32,000 a node is 1.3, so two with room to spare.",
-      "signal": "ties_to_requirements"
+      "signal": "ties_to_requirements",
+      "bars": {
+        "mid": "Gives a number of store nodes and the flush rate it is meant to carry.",
+        "senior": "Gives a number of store nodes and shows the sum: the cell's flush rate divided by what one node writes, rounded up with room to spare.",
+        "staff": "Gives a number of store nodes from the flush rate, and says what happens to that room when a node is lost or the number of hosts grows."
+      }
     },
     {
       "id": "r_queue",
       "check": "Says what a queue in front of Postgres does and does not fix.",
       "guide": "The agent gets its answer, but the backlog drains at 4,000 a second, so dashboards are minutes late.",
-      "signal": "compares_options"
+      "signal": "compares_options",
+      "bars": {
+        "mid": "Says that a queue lets the agent have its answer before the point reaches Postgres.",
+        "senior": "Says that a queue gives the agent a quick answer but leaves Postgres as slow as before, so a backlog builds and dashboards fall behind.",
+        "staff": "Says that a queue gives the agent a quick answer while a backlog builds, works out how long that backlog takes to drain, and says when a queue would be the right choice."
+      }
     },
     {
       "id": "r_batch",
       "check": "Says how batching points would change the picture.",
       "guide": "One write carrying many points cuts the writes a second; the run does not model it.",
-      "signal": "failure_thinking"
+      "signal": "failure_thinking",
+      "bars": {
+        "mid": "Says that sending many points in one write means fewer writes a second.",
+        "senior": "Says that sending many points in one write means fewer writes a second, and names the price: points wait in memory and are lost if the collector dies.",
+        "staff": "Says that sending many points in one write means fewer writes a second, and picks a batch size or wait from how late a point may show and how many may be lost."
+      }
     }
   ],
   "followUps": [

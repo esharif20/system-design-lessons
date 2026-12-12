@@ -445,6 +445,13 @@
       "patch": []
     }
   ],
+  "shift": {
+    "id": "simple-x3",
+    "label": "Parcels are running late: three times as many simple questions",
+    "op": "simple",
+    "factor": 3,
+    "referenceDiff": 1
+  },
   "sources": [
     {
       "label": "Hello Interview: what is expected at each level",
