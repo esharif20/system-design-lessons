@@ -927,5 +927,14 @@
     "Calls made one after another add up; running quick calls side by side saves little.",
     "When the provider slows down, requests pile up behind the slow call and the tail grows.",
     "A faster model, or answering in the background, removes the slow call from the wait."
-  ]
+  ],
+  "work": {
+    "service": [
+      {
+        "type": "llm_call",
+        "profile": "gemini_flash_lite",
+        "ms": 1100
+      }
+    ]
+  }
 }

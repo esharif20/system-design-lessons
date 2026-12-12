@@ -478,5 +478,19 @@
       "label": "Hello Interview: what is expected at each level",
       "url": "https://www.hellointerview.com/blog/the-system-design-interview-what-is-expected-at-each-level"
     }
-  ]
+  ],
+  "work": {
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 1
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 1
+      }
+    ]
+  }
 }

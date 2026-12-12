@@ -386,5 +386,14 @@
       "label": "Hello Interview: problem breakdowns",
       "url": "https://www.hellointerview.com/learn/system-design/answer-keys/overview"
     }
-  ]
+  ],
+  "work": {
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 0.5
+      }
+    ]
+  }
 }

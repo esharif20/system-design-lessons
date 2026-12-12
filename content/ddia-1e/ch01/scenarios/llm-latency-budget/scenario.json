@@ -599,5 +599,14 @@
         "section": "Describing Performance"
       }
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "ask": {
+        "why": "Two people rarely ask the same question in the same words",
+        "cache": 0.05,
+        "again": 0.05
+      }
+    }
+  }
 }

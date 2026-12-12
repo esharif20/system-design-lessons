@@ -28,6 +28,13 @@ const secondCache = (g: DesignGraph): DesignGraph => ({
   edges: [...g.edges, { ...g.edges.find((e) => e.id === "e_lookup")!, id: "e_lookup2", to: "cache2" }],
 });
 
+// Read after the first cache misses, before the database.
+const behindCache = (g: DesignGraph): DesignGraph => ({
+  ...g,
+  nodes: [...g.nodes, { ...g.nodes.find((n) => n.id === "cache")!, id: "cache2" }],
+  edges: g.edges.flatMap((e) => (e.missOf ? [{ ...e, id: "e_second", to: "cache2" }, { ...e, order: e.order + 1, missOf: "e_second" }] : [e])),
+});
+
 describe("fixDiff", () => {
   it("counts boxes added and removed, and settings changed, not arrows", () => {
     expect(fixDiff(cached, cached, name)).toEqual([]);
@@ -94,9 +101,9 @@ describe("the URL shortener's shift", () => {
     expect(fixDiff(cached, typed, name).map((c) => c.text)).toEqual([`${box}: ${label} default to ${value} (not used when marking: it describes the work, not the design)`]);
   });
   it("marks an added cache at the rate the problem states", () => {
-    const g = asMarked(cached, set(secondCache(cached), "cache2", { hitRate: 0.99 }), shift.addedHitRate);
+    const g = asMarked(cached, set(behindCache(cached), "cache2", { hitRate: 0.99 }), s.testCases, s.work);
     expect(g.nodes.find((n) => n.id === "cache2")!.params).toMatchObject({ hitRate: 0.1 });
-    expect(g.nodes.find((n) => n.id === "cache")!.params).toEqual(cached.nodes.find((n) => n.id === "cache")!.params);
+    expect(g.nodes.find((n) => n.id === "cache")!.params).toMatchObject({ hitRate: 0.9 });
   });
   it("rejects a fix that loses the original case", async () => {
     const v = await markFix(cached, set(appends(cached), "app", { instances: 2 }), s.testCases, shift, run, name);

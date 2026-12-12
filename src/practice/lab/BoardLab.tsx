@@ -1,8 +1,8 @@
 "use client";
 // "Run it for real" for a cache on a problem's board. The button sits under the inspector; the lab
 // opens in a dialog wide enough for its chart. "Use measured" writes the measured rate (and the size
-// that produced it) onto the node, so the next simulator run uses it; the label stays until the rate
-// is edited by hand.
+// that produced it) onto the node, so the next simulator run uses it; the label stays until the
+// learner goes back to the rate the problem states.
 import { useEffect, useRef, useState } from "react";
 import type { GraphNode, Problem } from "@/src/contracts";
 import type { CacheInput } from "@/src/labs/cache";
@@ -40,13 +40,20 @@ export function CacheLabButton({ problem, node, board, seed = 1, onParams }: { p
     setOpen(false);
   };
 
+  const unmeasure = () => {
+    const { hitRate: _measured, ...rest } = node.params;
+    void _measured;
+    onParams(rest);
+  };
+
   if (node.type !== "cache") return null;
   return (
     <div className="mt-4 border-t border-grid-major pt-4">
       {measured && (
         <p className="t-caption mb-2">
           <span className="me-1.5 rounded bg-accent/10 px-1.5 py-0.5 font-medium text-accent">measured</span>
-          Hit rate {pct(modelHitRate(node))} from a lab run. Edit it to go back to an assumption.
+          Hit rate {pct(modelHitRate(node))} from a lab run.{" "}
+          <button type="button" onClick={unmeasure} className="text-accent underline underline-offset-2">Go back to the usual rate</button>
         </p>
       )}
       <button type="button" onClick={() => setOpen(true)} className="min-h-11 w-full rounded-lg border border-accent px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-paper">

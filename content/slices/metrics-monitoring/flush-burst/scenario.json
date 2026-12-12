@@ -454,5 +454,25 @@
       "label": "Apache Cassandra: storage engine",
       "url": "https://cassandra.apache.org/doc/latest/cassandra/architecture/storage-engine.html"
     }
-  ]
+  ],
+  "work": {
+    "hits": {
+      "query": {
+        "why": "Dashboards ask for the same few series again and again",
+        "cache": 0.9
+      }
+    },
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 0.5
+      },
+      {
+        "type": "worker",
+        "profile": "go",
+        "ms": 1
+      }
+    ]
+  }
 }

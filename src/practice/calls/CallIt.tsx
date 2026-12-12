@@ -3,7 +3,7 @@
 // it. Two calls: where the design breaks and what goes first, and the smallest fix for a shift in the
 // load. Runs in the browser worker and goes into the call ledger; nothing here touches a grade.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
+import { graphHash, type DesignGraph, type SimResult, type TestCase, type Work } from "@/src/contracts";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
 import { opRate } from "@/src/slices/patch";
@@ -18,6 +18,7 @@ type Props = {
   green: boolean; // the board as it stands held every check in its last run
   cases: readonly TestCase[];
   shift: Shift;
+  work?: Work; // GH-119: what sets the hit rates on the board
   problemId: string;
   variant: number;
   labelOf: (nodeId: string) => string;
@@ -151,14 +152,14 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   );
 }
 
-function FixCall({ graph, green, cases, shift, labelOf, onBoard, run, record, calls }: PartProps) {
+function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, record, calls }: PartProps) {
   const [from, setFrom] = useState<DesignGraph | null>(null); // the board that held, before the fix
   const [busy, setBusy] = useState(false);
   const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = cases[0];
   const rate = (k: number) => (Math.round(opRate(base, shift.op) * k)).toLocaleString("en-GB");
-  const changes = from ? fixDiff(from, graph, labelOf) : [];
+  const changes = from ? fixDiff(from, graph, labelOf, work) : [];
   const done = verdict?.v.ok === true;
   const tried = verdict !== null && verdict.hash === hashOf(graph);
 
@@ -168,7 +169,7 @@ function FixCall({ graph, green, cases, shift, labelOf, onBoard, run, record, ca
     setError(null);
     const hash = hashOf(graph);
     try {
-      const v = await markFix(from, graph, cases, shift, run, labelOf);
+      const v = await markFix(from, graph, cases, shift, run, labelOf, work);
       setVerdict({ v, hash });
       // A rejected fix was a call too: left out, the score would count only the last try.
       record([{ kind: "smallest_fix", predicted: v.changes.length, actual: shift.referenceDiff, missed: !v.ok }]);

@@ -420,8 +420,7 @@
     "label": "The game goes free: eight times as many new players register",
     "op": "register",
     "factor": 8,
-    "referenceDiff": 1,
-    "addedHitRate": 0.1
+    "referenceDiff": 1
   },
   "sources": [
     {
@@ -435,5 +434,21 @@
   ],
   "disguise": {
     "revealsAs": "slice.url-shortener.redirect-storm"
+  },
+  "work": {
+    "hits": {
+      "lookup": {
+        "why": "A few well-known players take most lookups",
+        "cache": 0.9,
+        "cdn": 0.9
+      }
+    },
+    "service": [
+      {
+        "type": "app_server",
+        "profile": "go",
+        "ms": 0.5
+      }
+    ]
   }
 }

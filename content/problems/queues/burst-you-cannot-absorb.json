@@ -1017,5 +1017,13 @@
     "Requests that wait behind the queue push p99 up, even after the burst ends.",
     "A buffer that writes later, a limit that turns away excess, or more write capacity each deal with the burst.",
     "Each fix has a cost: delayed writes, refused requests, or more machines."
-  ]
+  ],
+  "work": {
+    "hits": {
+      "view_event": {
+        "why": "Everyone looks at the same event",
+        "cache": 0.95
+      }
+    }
+  }
 }

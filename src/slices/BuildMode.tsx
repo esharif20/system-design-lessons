@@ -272,7 +272,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         {called && scenario.shift && scenario.product && scenario.slice && (
           <aside id="call-it" aria-label="Call it" className={`${callOpen ? (tab === "call" ? "flex" : "hidden lg:flex") : "hidden"} ${SIDE}`}>
             <div className="-mt-2 mb-2 flex justify-end"><button type="button" onClick={closeCall} className="min-h-11 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>
-            <CallIt graph={graph} green={green} cases={doc.cases} shift={scenario.shift} problemId={`slice.${scenario.product.id}.${scenario.slice.id}`} variant={scenario.variant?.seed ?? 1} labelOf={(id) => labelOf.current(id)} onBoard={() => { setTab("board"); setRefit((n) => n + 1); }} />
+            <CallIt graph={graph} green={green} cases={doc.cases} shift={scenario.shift} work={scenario.work} problemId={`slice.${scenario.product.id}.${scenario.slice.id}`} variant={scenario.variant?.seed ?? 1} labelOf={(id) => labelOf.current(id)} onBoard={() => { setTab("board"); setRefit((n) => n + 1); }} />
           </aside>
         )}
         <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>

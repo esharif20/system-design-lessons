@@ -1,7 +1,8 @@
 // GH-104: the smallest-fix call. A fix is counted in boxes added or removed plus settings changed, and
 // it has to hold the shifted cases without losing the original ones.
-import type { DesignGraph, GraphEdge, GraphNode, ScenarioPublic, TestCase } from "@/src/contracts";
+import type { DesignGraph, GraphEdge, GraphNode, ScenarioPublic, TestCase, Work } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+import { serviceLocked, withWork } from "@/src/scenario/work";
 import { scaleOp } from "@/src/slices/patch";
 import { DUEL_REQUESTS, firstFailed, runnersOf, steadyJudge, type FailedCheck, type LabelOf, type Run, type Runners } from "@/src/slices/sweep";
 
@@ -66,29 +67,29 @@ function pairUp(before: DesignGraph, after: DesignGraph): { pairs: [GraphNode, G
 // Settings that say how the work behaves, not what was built: typing a better number is not a fix.
 const WORK = ["hitRate", "serviceMs"];
 
-// The board as it is marked: those settings as they were, and any added cache at the rate the problem states.
-export function asMarked(before: DesignGraph, after: DesignGraph, addedHitRate?: number): DesignGraph {
-  const { pairs, added } = pairUp(before, after);
-  const was = new Map(pairs.map(([b, a]) => [a.id, b]));
-  const isNew = new Set(added.map((n) => n.id));
-  return {
+// The board as it is marked: those settings as they were. Where the problem states its work (GH-119),
+// that sets every hit rate, an added cache's too.
+export function asMarked(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[] = [], work?: Work): DesignGraph {
+  const was = new Map(pairUp(before, after).pairs.map(([b, a]) => [a.id, b]));
+  const marked: DesignGraph = {
     ...after,
     nodes: after.nodes.map((n) => {
       const b = was.get(n.id);
-      const params: Record<string, number | undefined> = { ...n.params };
-      if (b) {
-        for (const k of WORK) {
-          const v = (b.params as Record<string, number | undefined>)[k];
-          if (v === undefined) delete params[k];
-          else params[k] = v;
-        }
-      } else if (isNew.has(n.id) && (n.type === "cache" || n.type === "cdn") && addedHitRate !== undefined) params.hitRate = addedHitRate;
-      return { ...n, params } as GraphNode;
+      if (!b) return n;
+      const params = { ...n.params };
+      for (const k of WORK) {
+        if (b.params[k] === undefined) delete params[k];
+        else params[k] = b.params[k];
+      }
+      return { ...n, params };
     }),
   };
+  return work ? withWork(marked, { work, cases }) : marked;
 }
 
-export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: string) => string): Change[] {
+// `work`: the boards already run on the stated work, so a rate or a profile's time that moved is a
+// result of the change that moved it, not a change of its own.
+export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: string) => string, work?: Work): Change[] {
   const { pairs, added, removed } = pairUp(before, after);
   const out: Change[] = added.map((a) => ({ text: `${labelOf(a.id)} added`, undo: (g) => without(g, a.id) }));
   const now = new Map(pairs.map(([b, a]) => [b.id, a.id]));
@@ -98,7 +99,7 @@ export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: s
     if (a.profile !== b.profile) out.push({ text: `${labelOf(a.id)}: ${b.profile} to ${a.profile}`, undo: put((n) => ({ ...n, profile: b.profile })) });
     for (const k of [...new Set([...Object.keys(b.params), ...Object.keys(a.params)])].sort()) {
       const [was, now] = [b.params[k], a.params[k]];
-      if (was === now) continue;
+      if (was === now || (work && (k === "hitRate" || (k === "serviceMs" && (serviceLocked(a) || serviceLocked(b)))))) continue;
       const undo = put((n) => {
         const params = { ...n.params };
         if (was === undefined) delete params[k];
@@ -141,11 +142,11 @@ export type FixVerdict =
   | { ok: false; broke: "original" | "shifted"; check: FailedCheck; changes: string[] }
   | { ok: true; changes: string[]; spare: string[] }; // spare: changes the fix also holds without
 
-export async function markFix(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[], shift: Shift, run: Run | Runners, labelOf: LabelOf): Promise<FixVerdict> {
+export async function markFix(before: DesignGraph, after: DesignGraph, cases: readonly TestCase[], shift: Shift, run: Run | Runners, labelOf: LabelOf, work?: Work): Promise<FixVerdict> {
   const runners = runnersOf(run);
-  const diff = fixDiff(before, after, labelOf);
+  const diff = fixDiff(before, after, labelOf, work);
   const changes = diff.map((c) => c.text);
-  const marked = asMarked(before, after, shift.addedHitRate);
+  const marked = asMarked(before, after, cases, work);
   const shifted = onSeeds(shiftCases(cases, shift));
   // The original first: a fix that loses what already worked is the more useful thing to hear.
   const lost = await firstMiss(marked, cases, runners, labelOf);
@@ -155,7 +156,7 @@ export async function markFix(before: DesignGraph, after: DesignGraph, cases: re
   const spare: string[] = [];
   if (diff.length > shift.referenceDiff) {
     for (const c of diff) {
-      const g = c.undo(marked);
+      const g = work ? withWork(c.undo(marked), { work, cases }) : c.undo(marked); // a box gone can leave another first in line
       if (!(await firstMiss(g, cases, runners, labelOf)) && !(await firstMiss(g, shifted, runners, labelOf, true))) spare.push(c.text);
     }
   }
