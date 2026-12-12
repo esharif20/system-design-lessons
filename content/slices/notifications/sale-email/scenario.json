@@ -12,11 +12,12 @@
   },
   "title": "The sale announcement goes out",
   "timeLimitMin": 35,
-  "briefMd": "Marketing presses send on a sale announcement and the requests to notify customers arrive all at once. Design how we accept them and get every one delivered, without the sender timing out.",
-  "contextMd": "- The operation: **send** one notification, which must be recorded in the database.\n- The email and push providers already exist.",
+  "briefMd": "Marketing presses send on a sale announcement and the requests to notify customers arrive all at once. Login codes come through the same service, and customers choose what they want to hear about. Design how we accept the requests and get every one delivered, without the sender timing out.",
+  "contextMd": "- The operations: **send** one marketing notification, **urgent**, a login code or a security alert, **set_preference**, a customer turning a kind of notification on or off, and **open_settings**, a customer reading their choices.\n- Every notification is recorded in a database, the log. A send or an urgent one is accepted once it is stored safely, and recorded a little later.\n- A customer's choices are kept in a database, and our own code checks each change.\n- The email and push providers already exist.",
   "palette": [
     "client",
     "load_balancer",
+    "api_gateway",
     "rate_limiter",
     "app_server",
     "cache",
@@ -48,8 +49,35 @@
         "operations": [
           {
             "name": "send",
-            "share": 1,
-            "kind": "write"
+            "share": 0.65,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "urgent",
+            "share": 0.15,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "set_preference",
+            "share": 0.1,
+            "kind": "write",
+            "servedBy": [
+              "app_server"
+            ]
+          },
+          {
+            "name": "open_settings",
+            "share": 0.1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
           }
         ]
       },
@@ -58,7 +86,8 @@
           "atS": 20,
           "durationS": 10,
           "rps": 10000,
-          "label": "the announcement lands"
+          "label": "the announcement lands",
+          "op": "send"
         }
       ],
       "failures": [],
@@ -68,6 +97,114 @@
           "kind": "p99_below",
           "op": "send",
           "ms": 50
+        },
+        {
+          "id": "urgent_p99",
+          "kind": "p99_below",
+          "op": "urgent",
+          "ms": 50
+        },
+        {
+          "id": "preference_p99",
+          "kind": "p99_below",
+          "op": "set_preference",
+          "ms": 100
+        },
+        {
+          "id": "settings_p99",
+          "kind": "p99_below",
+          "op": "open_settings",
+          "ms": 100
+        },
+        {
+          "id": "errors",
+          "kind": "error_rate_below",
+          "max": 0.01
+        },
+        {
+          "id": "lag",
+          "kind": "queue_lag_below",
+          "ms": 120000
+        }
+      ],
+      "seed": 1
+    },
+    {
+      "id": "log-down",
+      "label": "The databases that sends use go down for 20 seconds on an ordinary day",
+      "load": {
+        "rps": 200,
+        "durationS": 90,
+        "warmupS": 0,
+        "operations": [
+          {
+            "name": "send",
+            "share": 0.65,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "urgent",
+            "share": 0.15,
+            "kind": "write",
+            "servedBy": [
+              "database"
+            ]
+          },
+          {
+            "name": "set_preference",
+            "share": 0.1,
+            "kind": "write",
+            "servedBy": [
+              "app_server"
+            ]
+          },
+          {
+            "name": "open_settings",
+            "share": 0.1,
+            "kind": "read",
+            "servedBy": [
+              "database"
+            ]
+          }
+        ]
+      },
+      "failures": [
+        {
+          "nodeId": "*",
+          "nodeType": "database",
+          "op": "send",
+          "atS": 30,
+          "durationS": 20,
+          "kind": "down"
+        }
+      ],
+      "invariants": [
+        {
+          "id": "send_p99",
+          "kind": "p99_below",
+          "op": "send",
+          "ms": 50
+        },
+        {
+          "id": "urgent_p99",
+          "kind": "p99_below",
+          "op": "urgent",
+          "ms": 50
+        },
+        {
+          "id": "preference_p99",
+          "kind": "p99_below",
+          "op": "set_preference",
+          "ms": 100
+        },
+        {
+          "id": "settings_p99",
+          "kind": "p99_below",
+          "op": "open_settings",
+          "ms": 100
         },
         {
           "id": "errors",
@@ -155,7 +292,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "Fine on an ordinary day. In the burst the database cannot commit as fast as the requests arrive, so callers wait in line and time out."
+      "whyMd": "Fine on an ordinary day. In the burst the database cannot commit as fast as the requests arrive, so callers wait in line and time out. When the database goes down, every notification in that time is refused, and nobody can open their settings."
     },
     {
       "id": "sharded",
@@ -230,12 +367,12 @@
         ]
       },
       "ours": true,
-      "whyMd": "Shards add write capacity, but you have to buy enough for the worst ten seconds and pay for it all month. Two are too few, and enough of them break the budget."
+      "whyMd": "Shards add write capacity, but you have to buy enough for the worst ten seconds and pay for it all month. Two are too few. However many you buy, the caller still waits for the database, so every notification is refused while it is down."
     },
     {
-      "id": "queued",
+      "id": "full-design",
       "rank": 3,
-      "title": "Queue the send and let workers drain it",
+      "title": "Queue the sends, and keep urgent ones and settings out of their way",
       "graph": {
         "version": 1,
         "nodes": [
@@ -246,13 +383,13 @@
             "params": {}
           },
           {
-            "id": "lb",
-            "type": "load_balancer",
-            "profile": "nginx",
+            "id": "gateway",
+            "type": "api_gateway",
+            "profile": "kong",
             "params": {
-              "instances": 2
+              "instances": 4
             },
-            "label": "Load balancer"
+            "label": "Gateway"
           },
           {
             "id": "app",
@@ -265,17 +402,27 @@
             "label": "Notification service"
           },
           {
-            "id": "q",
+            "id": "bulk",
             "type": "queue",
             "profile": "kafka",
             "params": {
               "partitions": 3,
-              "consumers": 8
+              "consumers": 24
             },
             "label": "Send queue"
           },
           {
-            "id": "wk",
+            "id": "fast",
+            "type": "queue",
+            "profile": "kafka",
+            "params": {
+              "partitions": 1,
+              "consumers": 4
+            },
+            "label": "Urgent queue"
+          },
+          {
+            "id": "sender",
             "type": "worker",
             "profile": "go",
             "params": {
@@ -285,7 +432,38 @@
             "label": "Senders"
           },
           {
-            "id": "db",
+            "id": "urgent",
+            "type": "worker",
+            "profile": "go",
+            "params": {
+              "instances": 1,
+              "serviceMs": 1
+            },
+            "label": "Urgent senders"
+          },
+          {
+            "id": "optouts",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Opt-out list"
+          },
+          {
+            "id": "seen",
+            "type": "cache",
+            "profile": "redis",
+            "params": {},
+            "label": "Sent already"
+          },
+          {
+            "id": "prefs",
+            "type": "database",
+            "profile": "postgres",
+            "params": {},
+            "label": "Preferences"
+          },
+          {
+            "id": "log",
             "type": "database",
             "profile": "postgres",
             "params": {},
@@ -294,17 +472,17 @@
         ],
         "edges": [
           {
-            "id": "e_client_lb",
+            "id": "e_client_gateway",
             "from": "client",
-            "to": "lb",
+            "to": "gateway",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
             "async": false
           },
           {
-            "id": "e_lb_app",
-            "from": "lb",
+            "id": "e_gateway_app",
+            "from": "gateway",
             "to": "app",
             "protocol": "http1_json",
             "fanout": 1,
@@ -312,36 +490,154 @@
             "async": false
           },
           {
-            "id": "e_app_q",
+            "id": "e_app_bulk",
             "from": "app",
-            "to": "q",
+            "to": "bulk",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "send"
+            ]
           },
           {
-            "id": "e_q_wk",
-            "from": "q",
-            "to": "wk",
+            "id": "e_app_fast",
+            "from": "app",
+            "to": "fast",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "urgent"
+            ]
           },
           {
-            "id": "e_wk_db",
-            "from": "wk",
-            "to": "db",
+            "id": "e_app_prefs",
+            "from": "app",
+            "to": "prefs",
             "protocol": "http1_json",
             "fanout": 1,
             "order": 0,
-            "async": false
+            "async": false,
+            "ops": [
+              "set_preference",
+              "open_settings"
+            ]
+          },
+          {
+            "id": "e_app_optouts",
+            "from": "app",
+            "to": "optouts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "set_preference"
+            ]
+          },
+          {
+            "id": "e_bulk_sender",
+            "from": "bulk",
+            "to": "sender",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "send"
+            ]
+          },
+          {
+            "id": "e_fast_urgent",
+            "from": "fast",
+            "to": "urgent",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "urgent"
+            ]
+          },
+          {
+            "id": "e_sender_optouts",
+            "from": "sender",
+            "to": "optouts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "send"
+            ]
+          },
+          {
+            "id": "e_sender_seen",
+            "from": "sender",
+            "to": "seen",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "send"
+            ]
+          },
+          {
+            "id": "e_sender_log",
+            "from": "sender",
+            "to": "log",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 2,
+            "async": false,
+            "ops": [
+              "send"
+            ]
+          },
+          {
+            "id": "e_urgent_optouts",
+            "from": "urgent",
+            "to": "optouts",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 0,
+            "async": false,
+            "ops": [
+              "urgent"
+            ]
+          },
+          {
+            "id": "e_urgent_seen",
+            "from": "urgent",
+            "to": "seen",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 1,
+            "async": false,
+            "ops": [
+              "urgent"
+            ]
+          },
+          {
+            "id": "e_urgent_log",
+            "from": "urgent",
+            "to": "log",
+            "protocol": "http1_json",
+            "fanout": 1,
+            "order": 2,
+            "async": false,
+            "ops": [
+              "urgent"
+            ]
           }
         ]
       },
       "ours": true,
-      "whyMd": "The service records the request in a queue and answers at once. Workers write to the database at the rate it can take, so the burst becomes a short delay and not an error."
+      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails. Before each delivery a worker checks two fast lists: has this customer opted out, and has this one been sent already. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
     }
   ],
   "probes": [
@@ -363,14 +659,15 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 200 sends a second, then 10,000 a second for 10 seconds. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 10,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
-      "scopeMd": "Two use cases, given: accept a send request, and deliver it.",
+      "scopeMd": "Three use cases, given: accept a send request, deliver it, and let customers choose what they get.",
       "useCases": [
         "Accept a send request",
-        "Deliver the notification"
+        "Deliver the notification",
+        "Respect user preferences"
       ],
       "rungs": [
         "L0",
@@ -380,7 +677,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what happens to one notification from request to delivery.",
-      "costCapUsd": 1100
+      "costCapUsd": 1900
     },
     "senior": {
       "scopeMd": "Choose three use cases from accepting, delivering, retrying a failed delivery and user preferences, and say which one you will go deep on.",
@@ -399,7 +696,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your send path, what it costs, and why you chose yours.",
-      "costCapUsd": 1100
+      "costCapUsd": 1900
     },
     "staff": {
       "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
@@ -417,7 +714,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how late the last notification is, and what you chose not to build.",
-      "costCapUsd": 1100
+      "costCapUsd": 1900
     }
   },
   "pairs": [
@@ -425,11 +722,11 @@
       "id": "queue-or-direct",
       "a": {
         "title": "Write each send straight to the database",
-        "md": "The service commits the notification before it replies. Fewer boxes and nothing to lag, but the database must keep up with the burst."
+        "md": "The service commits the notification before it replies. Fewer boxes and nothing to lag, but the database must keep up with the burst and must never be down."
       },
       "b": {
         "title": "Put a queue and workers in between",
-        "md": "The service appends to a queue and replies; workers write at their own pace. The caller is not held up, at the price of delay and two more boxes."
+        "md": "The service appends to a queue and replies; workers write at their own pace. The caller is not held up and an outage only delays things, at the price of delay and two more boxes."
       },
       "flipFact": "f_burst",
       "flipMd": "B pays off when requests arrive faster than one primary commits, about 4,000 a second in this cell. Below that, writing straight through is simpler and nothing is late.",
@@ -491,6 +788,47 @@
         "profile": "go",
         "ms": 1
       }
-    ]
-  }
+    ],
+    "hits": {
+      "open_settings": {
+        "why": "People open their settings now and then, so few are asked for again soon",
+        "cache": 0.05,
+        "again": 0.05
+      }
+    }
+  },
+  "shift": {
+    "id": "send-x1.4",
+    "label": "40% more sends",
+    "op": "send",
+    "factor": 1.4,
+    "referenceDiff": 1
+  },
+  "reviewOnly": [
+    {
+      "label": "Gateway",
+      "type": "api_gateway",
+      "why": "It checks which team is calling and holds each to its quota. The run has no teams, so it only sees an extra hop. The review asks what stops one team from using up the service."
+    },
+    {
+      "label": "Urgent queue",
+      "type": "queue",
+      "why": "The run measures one delay for all queued work, so it cannot see a login code waiting behind the sale, and every check would pass with one queue. The review asks how long a code waits during the burst."
+    },
+    {
+      "label": "Urgent senders",
+      "type": "worker",
+      "why": "The other senders could empty both queues and every check would still pass. Workers of their own mean a login code never waits for a sender that is busy with the sale."
+    },
+    {
+      "label": "Opt-out list",
+      "type": "cache",
+      "why": "It tells the senders who has opted out. The run cannot see an email that should not have gone, so it passes without the check. The review asks where opt-outs are checked, and what happens to settings if senders read them from Preferences."
+    },
+    {
+      "label": "Sent already",
+      "type": "cache",
+      "why": "It keeps the id of each notification that has gone out, so one handed over twice is sent once. The run cannot see a repeat, so it passes without it. The review asks how you avoid sending twice."
+    }
+  ]
 }

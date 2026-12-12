@@ -30,6 +30,19 @@ const SHIFTS: { id: string; best: string; fix: Fix; wrong: { why: string; fix: F
     ],
   },
   {
+    id: "notifications.sale-email",
+    best: "full-design",
+    // Accepting a send is one append to the queue, so a bigger burst needs more partitions to append to.
+    fix: (g) => more(g, "bulk", { partitions: 2 }),
+    wrong: [
+      { why: "more consumers empty the queue faster and take in no more", fix: (g) => more(g, "bulk", { consumers: 40 }) },
+      { why: "more senders work behind the queue, where no caller waits", fix: (g) => more(g, "sender", { instances: 2 }) },
+      { why: "more servers append to the same full partitions", fix: (g) => more(g, "app", { instances: 2 }) },
+      { why: "more gateways leave the partitions as busy", fix: (g) => more(g, "gateway", { instances: 2 }) },
+      { why: "another shard of the log is behind the queue too", fix: (g) => more(g, "log", { shards: 1 }) },
+    ],
+  },
+  {
     id: "unique-id-generator.order-ids",
     best: "snowflake",
     // Servers that share nothing: more of them make more IDs.
@@ -57,7 +70,9 @@ describe.each(SHIFTS)("the shift on $id", ({ id, best, fix, wrong }) => {
 
   it.each(wrong.flatMap((w) => VARIANTS.map((v) => ({ ...w, v }))))("is not held by the wrong fix: $why (variant $v)", async ({ fix: wrongFix, v }) => {
     const { s, shift, g } = at(v);
-    expect(await markFix(g, wrongFix(g), s.testCases, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
+    // No budget here: a wrong fix must fail on the load, not on its price.
+    const unpriced = s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+    expect(await markFix(g, wrongFix(g), unpriced, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   }, 60_000);
 
   it("has a breaking point that stays within one step across seeds 1 to 3", async () => {
