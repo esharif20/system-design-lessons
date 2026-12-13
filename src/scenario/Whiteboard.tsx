@@ -15,7 +15,8 @@ import { SIZE } from "@/src/whiteboard/kit";
 import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
-import { placeBadges } from "./badges";
+import { badgeItems, isFull } from "./badges";
+import { hits, place, zoomBox, zoomLine, type Rect } from "./placement";
 import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
@@ -23,7 +24,7 @@ import { ConnectLayer, type Connecting } from "./ConnectLayer";
 import { fitBoxes, glide } from "./fitBoxes";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
-import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
+import { geoOf, readBackItems, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
 
 export type BoardHandle = {
   add: (t: ComponentType, at?: { clientX: number; clientY: number }) => void;
@@ -81,10 +82,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [readOn, setReadOn] = useState(false);
   const [geo, setGeo] = useState<Geo[]>([]);
   const lastEls = useRef<readonly BoardElement[]>([]);
-  const readOnRef = useRef(false);
   const showRead = useCallback((on: boolean) => {
-    readOnRef.current = on;
-    if (on) setGeo(geoOf(lastEls.current as never));
     setReadOn(on);
   }, []);
   const toggleRead = () => showRead(!readOn);
@@ -113,10 +111,8 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       lastEls.current = els;
-      if (readOnRef.current) {
-        const g = geoOf(els as never);
-        setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
-      }
+      const g = geoOf(els as never);
+      setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
       const types = new Set(els.filter((e) => !e.isDeleted && e.type === "arrow" && app.selectedElementIds[e.id]).map(typeOf));
       const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "round") : null;
@@ -288,21 +284,31 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   }, [onGraph, refresh, locked]);
 
   const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
-  // An idle component has no load to show.
-  const spots = placeBadges(
-    boxes.flatMap((b) => {
-      const u = utilisation[b.sdmId];
-      return u && u.u > 0 ? [{ key: b.key, group: b.group, chars: busyText(u.u).length, warn: isRed(u), busy: u.u }] : [];
-    }),
-    boxes.map((b) => b.group),
-    view.zoom,
+  // The badges and the labels of "What I understood" are placed together, clear of every box, arrow and
+  // text, and of the notes button under a chosen box.
+  const z = view.zoom;
+  // The slowest box's glow reaches past it.
+  const reach = new Map(boxes.map((b): [string, Rect] => { const g = zoomBox(b.group, z); return [b.key, bottleneckGlow && utilisation[b.sdmId]?.bottleneck ? { x: g.x - 10, y: g.y - 10, w: g.w + 20, h: g.h + 20 } : g]; }));
+  const ignored = readOn && readBack ? readBack.marks.filter((m) => m.kind === "ignored").flatMap((m) => geo.filter((g) => g.id === m.elementId && !g.path)) : [];
+  const spots = place(
+    [
+      // An idle component has no load to show.
+      ...badgeItems(boxes.flatMap((b) => {
+        const u = utilisation[b.sdmId];
+        return u && u.u > 0 ? [{ key: `badge:${b.key}`, owner: b.key, group: reach.get(b.key)!, text: busyText(u.u), warn: isRed(u), busy: u.u }] : [];
+      })),
+      ...(readBack && readOn ? readBackItems(readBack.marks, geo, new Map(boxes.map((b) => [b.key, b.group])), z) : []),
+    ],
+    {
+      // A shape around other boxes, such as a region, holds their labels too.
+      boxes: [...[...reach].map(([key, r]) => ({ key, ...r })), ...ignored.filter((g) => !boxes.some((b) => hits(b.group, g))).map((g) => ({ key: g.id, ...zoomBox(g, z) }))],
+      lines: geo.flatMap((g) => g.lines ?? []).map((l) => zoomLine(l, z)),
+      rects: [
+        ...geo.filter((g) => g.text && !boxes.some((b) => hits(b.group, g))).map((g) => zoomBox(g, z)),
+        ...boxes.filter((b) => !locked && b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * z - 50, y: (g.y + g.h) * z + 10, w: 100, h: 40 })),
+      ],
+    },
   );
-
-  // What the labels of "What I understood" keep clear of: the badges, and the notes button under a chosen box.
-  const readTaken = [
-    ...spots.values(),
-    ...boxes.filter((b) => b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * view.zoom - 50, y: (g.y + g.h) * view.zoom + 10, w: 100, h: 40 })),
-  ];
 
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
@@ -427,7 +433,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         {starter && boxes.map(({ key, sdmId, group: g }) => (
           <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />
         ))}
-        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} boxes={new Map(boxes.map((b) => [b.key, b.group]))} taken={readTaken} />}
+        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} spots={spots} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
@@ -441,8 +447,9 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];
-          const spot = spots.get(b.key);
-          if (!u || !spot) return null;
+          if (!u || u.u <= 0) return null;
+          const badge = spots.get(`badge:${b.key}`);
+          const spot = badge ?? reach.get(b.key)!;
           const red = isRed(u);
           const tone = red ? "#c2410c" : u.u >= 0.85 ? "#9a6700" : "#004add";
           const at = { left: view.scrollX * view.zoom + spot.x, top: view.scrollY * view.zoom + spot.y };
@@ -450,21 +457,21 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
           return (
             <div key={b.key}>
               {bottleneckGlow && u.bottleneck && <div style={{ left: (b.x + view.scrollX) * view.zoom, top: (b.y + view.scrollY) * view.zoom, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute"><div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" /></div>}
-              {spot.kind === "ring" ? (
+              {!badge ? (
                 <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className="absolute rounded-[3px] outline-2 outline-offset-1"><span className="sr-only">{words}</span></span>
               ) : (
                 <span
                   data-badge={b.sdmId}
-                  className={`absolute flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border bg-white font-medium tabular-nums ${spot.kind === "full" ? "text-xs" : "text-[10px] leading-none"}`}
+                  className={`absolute flex items-center justify-center gap-[6px] whitespace-nowrap rounded-full border bg-white font-medium tabular-nums ${isFull(badge) ? "text-[12px] leading-none" : "text-[10px] leading-none"}`}
                   style={{ ...at, width: spot.w, height: spot.h, borderColor: tone, color: tone }}
                   title="Utilisation at the busiest test case"
                 >
-                  {spot.kind === "full" && (
-                    <span className="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
+                  {isFull(badge) && (
+                    <span className="h-[6px] w-[32px] shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
                       <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
                     </span>
                   )}
-                  {spot.kind === "full" && red && <span aria-hidden>⚠</span>}
+                  {isFull(badge) && red && <span aria-hidden>⚠</span>}
                   <span>{words}</span>
                 </span>
               )}

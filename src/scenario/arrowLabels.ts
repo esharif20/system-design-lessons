@@ -1,8 +1,7 @@
 // GH-120: what each arrow of a reference carries, and where its short label fits on screen.
 import type { DesignGraph, GraphEdge } from "@/src/contracts/graph";
-import type { Box } from "./board";
+import { along, around, beside, lengthOf, place, zoomLine, zoomPath, type Blocked, type Form, type Line, type Placeable, type Pt, type Rect, type Spot } from "./placement";
 
-type Pt = [number, number];
 // One per drawn line: edges between the same two boxes lie on top of each other.
 export type Flow = { key: string; from: string; to: string; edgeIds: string[]; ops: { name: string; onMiss: boolean }[]; all: boolean };
 
@@ -55,47 +54,43 @@ function halves(words: string[], joint: string): string[] {
   return splits.length ? splits.reduce((a, s) => (longest(s) < longest(a) ? s : a)) : words;
 }
 
-const hits = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const LINE = 15;
 const DOT = 14;
-const APART = 12; // between two labels, so each reads as its own arrow's
-const OFF = 4; // between a label and its arrow
-const ALONG = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
-// Whether the line from a to b passes through the box.
-function crosses(a: Pt, b: Pt, box: Box): boolean {
-  let [t0, t1] = [0, 1];
-  for (const [p, d, lo, hi] of [[a[0], b[0] - a[0], box.x, box.x + box.w], [a[1], b[1] - a[1], box.y, box.y + box.h]]) {
-    if (d === 0) { if (p <= lo || p >= hi) return false; continue; }
-    const [s, e] = [(lo - p) / d, (hi - p) / d].sort((m, n) => m - n);
-    [t0, t1] = [Math.max(t0, s), Math.min(t1, e)];
-  }
-  return t0 < t1;
+// Its names, then the first of them with a count, as placement.ts takes them.
+function labelForms(f: Flow): Form[] {
+  const lines = shortLines(f);
+  if (!lines.length) return [];
+  const first = f.ops.length > 1 && !f.all ? [[`${opWords(f.ops[0].name)} +${f.ops.length - 1}`], [`${f.ops.length} kinds`]] : [];
+  return [lines, ...first].map((l) => ({ text: l.join("\n"), w: Math.ceil(Math.max(...l.map((t) => t.length)) * 6.4 + 6), h: l.length * LINE + 2 }));
 }
-export type LabelSpot = Box & { key: string; kind: "label" | "dot" };
+// The review's tag on each box it checks, against the box's outline.
+const TAGS = ["checked by the review", "review"].map((text): Form => ({ text, w: Math.ceil(text.length * 6.4 + 8), h: 20 }));
+export const tagItems = (boxes: readonly (Rect & { key: string })[]) =>
+  boxes.map((b): Placeable => ({ key: `review:${b.key}`, kind: "chip", owner: b.key, forms: TAGS, spots: (size) => around(b, size, 1, ["above", "below"], "left") }));
 
-// Screen pixels without the pan. A label sits beside its own arrow, above it where it can, clear of
-// every box and other label, and of the other arrows if there is room;
-// one with no such place becomes a dot on the arrow, which says the same on hover, focus or tap.
-export function placeLabels(lines: readonly { key: string; from: Pt; to: Pt; text: readonly string[] }[], boxes: readonly Box[], zoom: number): LabelSpot[] {
-  const taken: Box[] = boxes.map((b) => ({ x: b.x * zoom, y: b.y * zoom, w: b.w * zoom, h: b.h * zoom }));
-  const scaled = lines.map((l) => ({ ...l, from: [l.from[0] * zoom, l.from[1] * zoom] as Pt, to: [l.to[0] * zoom, l.to[1] * zoom] as Pt }));
-  const length = (l: { from: Pt; to: Pt }) => Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]);
-  // The shortest lines have the fewest places to go.
-  return [...scaled].sort((a, b) => length(a) - length(b)).map((l) => {
-    const long = length(l) || 1;
-    const [nx, ny] = [(l.to[1] - l.from[1]) / long, -(l.to[0] - l.from[0]) / long];
-    const up = ny > 0 ? -1 : 1;
-    const at = (w: number, h: number, sides: number[], off: number) => {
-      const d = (w / 2) * Math.abs(nx) + (h / 2) * Math.abs(ny) + off;
-      return ALONG.flatMap((t) => sides.map((s): Box => ({ x: l.from[0] + (l.to[0] - l.from[0]) * t + nx * s * d - w / 2, y: l.from[1] + (l.to[1] - l.from[1]) * t + ny * s * d - h / 2, w, h })));
-    };
-    const open = (b: Box) => !taken.some((t) => hits(b, t));
-    const w = Math.max(0, ...l.text.map((t) => t.length)) * 6 + 5;
-    const spots = l.text.length ? at(w, l.text.length * LINE + 2, [up, -up], OFF).filter(open) : [];
-    const free = spots.find((b) => !scaled.some((o) => o !== l && crosses(o.from, o.to, b))) ?? spots[0];
-    const dots = ALONG.map((t): Box => ({ x: l.from[0] + (l.to[0] - l.from[0]) * t - DOT / 2, y: l.from[1] + (l.to[1] - l.from[1]) * t - DOT / 2, w: DOT, h: DOT }));
-    const spot: LabelSpot = free ? { ...free, key: l.key, kind: "label" } : { ...(dots.find(open) ?? dots[0]), key: l.key, kind: "dot" };
-    taken.push({ x: spot.x - APART, y: spot.y - APART, w: spot.w + 2 * APART, h: spot.h + 2 * APART });
-    return spot;
+export type LabelLine = { key: string; flow: Flow; path: readonly Pt[]; lines: readonly Line[] };
+// `dot`: no free spot for words, so a mark on the arrow says the same on hover, focus or tap. `none`: no
+// room for that either, and the arrow itself answers.
+export type LabelSpot = Rect & { key: string; kind: "label" | "dot" | "none"; text: string };
+
+// `arrows` in scene units; the rest, and what comes back, in screen pixels without the pan. `first`: what
+// is placed before the labels (the review's tags), which comes back in `others`.
+export function placeLabels(arrows: readonly LabelLine[], blocked: Blocked, zoom: number, first: readonly Placeable[] = []): { labels: LabelSpot[]; others: Map<string, Spot> } {
+  const at = arrows.map((a) => ({ key: a.key, flow: a.flow, path: zoomPath(a.path, zoom), lines: a.lines.map((l) => zoomLine(l, zoom)) }));
+  // The shortest arrows have the fewest places to go.
+  const items = [...at].sort((a, b) => lengthOf(a.path) - lengthOf(b.path)).map((a): Placeable => ({ key: a.key, kind: "arrow", apart: 12, forms: labelForms(a.flow), spots: (size) => beside(a.path, size) }));
+  const others = place([...first.map((f) => ({ ...f, priority: 1 })), ...items], { ...blocked, lines: [...(blocked.lines ?? []), ...at.flatMap((a) => a.lines)] });
+  const taken: Rect[] = [...others.values()];
+  const labels = at.map((a): LabelSpot => {
+    const spot = others.get(a.key);
+    others.delete(a.key);
+    if (spot) return { ...spot, key: a.key, kind: "label" };
+    const dot: Placeable = { key: a.key, kind: "arrow", forms: [{ text: "", w: DOT, h: DOT }], spots: () => along(a.path).map(({ at: [x, y] }) => [x - DOT / 2, y - DOT / 2]) };
+    // On its own arrow, and off every other.
+    const free = place([dot], { boxes: blocked.boxes, rects: [...(blocked.rects ?? []), ...taken], lines: [...(blocked.lines ?? []), ...at.filter((o) => o !== a).flatMap((o) => o.lines)] }).get(a.key);
+    if (free) taken.push(free);
+    const [x, y] = along(a.path)[0]?.at ?? a.path[0];
+    return free ? { ...free, key: a.key, kind: "dot" } : { key: a.key, kind: "none", text: "", x: x - DOT / 2, y: y - DOT / 2, w: DOT, h: DOT };
   });
+  return { labels, others };
 }
