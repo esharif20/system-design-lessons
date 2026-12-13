@@ -10,11 +10,13 @@ import { scene } from "@/src/whiteboard/read/suggest";
 import type { CanvasElement } from "@/src/whiteboard/types";
 
 // Three chapters, each ending in a run: follow a click, make a link, count the clicks. Then break it.
-export const STAGES = ["parts", "connect", "understood", "run", "p99", "follow", "boxes", "write", "runWrite", "made", "count", "runCount", "lag", "cost", "checks", "break", "broken", "mend", "call"] as const;
+export const STAGES = ["parts", "connect", "understood", "run", "p99", "follow", "boxes", "write", "runWrite", "made", "count", "runCount", "lag", "cost", "checks", "real", "verdict", "replay", "event", "break", "broken", "mend", "call"] as const;
 export type Stage = (typeof STAGES)[number];
 // The steps the learner counts. Reading one run's output is one step, however many stops it has.
-const STEP: Record<Stage, number> = { parts: 1, connect: 2, understood: 2, run: 3, p99: 4, follow: 4, boxes: 4, write: 5, runWrite: 5, made: 5, count: 6, runCount: 6, lag: 6, cost: 6, checks: 6, break: 7, broken: 7, mend: 7, call: 8 };
-export const STEPS = 8;
+const STEP: Record<Stage, number> = { parts: 1, connect: 2, understood: 2, run: 3, p99: 4, follow: 4, boxes: 4, write: 5, runWrite: 5, made: 5, count: 6, runCount: 6, lag: 6, cost: 6, checks: 6, real: 7, verdict: 7, replay: 7, event: 7, break: 8, broken: 8, mend: 8, call: 9 };
+export const STEPS = 9;
+// Read inside the Run for real dialog. Closing it at any of them goes on to what comes after.
+export const IN_REPLAY: ReadonlySet<Stage> = new Set(["verdict", "replay", "event"]);
 export const stepOf = (s: Stage) => STEP[s];
 
 export type Chapter = 1 | 2 | 3;
@@ -24,6 +26,10 @@ export const DRAW: Record<Chapter, Stage> = { 1: "connect", 2: "write", 3: "coun
 export const DRAWN: Partial<Record<Stage, Stage>> = { connect: "understood", write: "runWrite", count: "runCount" };
 export const READ: Partial<Record<Stage, Stage>> = { run: "p99", runWrite: "made", runCount: "lag" };
 export const isDraw = (s: Stage) => s in DRAWN;
+
+export const showsReplay = (s: Stage) => s === "real" || IN_REPLAY.has(s);
+// The tour's replay opens on the case where something happens.
+export const eventFirst = (cases: readonly TestCase[]): TestCase[] => [...cases].sort((a, b) => Number(b.failures.length > 0) - Number(a.failures.length > 0));
 
 // GH-121: the boxes the view is fitted to. With room for them all it is the whole drawing, which then holds
 // still from step to step. A phone shows the two to join, or the ones the card names, at a size to press.

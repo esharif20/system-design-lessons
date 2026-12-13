@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DesignGraph, SimResult } from "@/src/contracts";
+import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
 import { TOUR_SLICE } from "@/src/home/loop";
 import { simulate } from "@/src/sim/des";
@@ -8,7 +8,8 @@ import { buildBudget, buildCases } from "@/src/slices/doc";
 import type { El } from "@/src/whiteboard/outline";
 import { carry, connect, disconnect, starter, tidy } from "./board";
 import { dock } from "./place";
-import { boardIn, CACHE_LINK, casesIn, factsOf, hasLink, LINKS, linksIn, NAME, nextLink, partsIn, say, sayTrace, strays, whyNot, type Chapter, type Link } from "./stages";
+import { readProgress } from "./progress";
+import { boardIn, CACHE_LINK, casesIn, eventFirst, factsOf, hasLink, LINKS, linksIn, NAME, nextLink, partsIn, say, sayTrace, strays, whyNot, type Chapter, type Link } from "./stages";
 
 const s = loadScenario(TOUR_SLICE);
 const ref = s.referenceSolutions.at(-1)!.graph;
@@ -140,6 +141,19 @@ describe("captions", () => {
     expect(t).toContain(`${broken.dbBusy.toFixed(1)} times what it can serve`);
     expect(t).toContain(say("p99", base)!.figure);
     expect(t).toContain(say("p99", broken)!.figure);
+  });
+});
+
+describe("the replay steps", () => {
+  it("open on the case where something happens, and start again after a reload, which closes the dialog", () => {
+    const cases = [{ id: "a", failures: [] }, { id: "b", failures: [{}] }] as unknown as TestCase[];
+    expect(eventFirst(cases).map((c) => c.id)).toEqual(["b", "a"]);
+    for (const stage of ["verdict", "replay", "event"]) expect(readProgress({ getItem: () => JSON.stringify({ stage }) } as never)?.stage).toBe("real");
+  });
+  it("puts the card clear of what it names inside the dialog", () => {
+    const [view, card] = [{ w: 1440, h: 900 }, { w: 320, h: 240 }];
+    const replay = { x: 168, y: 40, w: 1104, h: 420 };
+    expect(dock(card, { x: 0, y: 0, ...view }, view, [replay]).y).toBeGreaterThan(460);
   });
 });
 

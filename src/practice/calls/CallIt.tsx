@@ -6,11 +6,12 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { graphHash, type DesignGraph, type SimResult, type TestCase, type Work } from "@/src/contracts";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
-import { opRate, peakOf } from "@/src/slices/patch";
+import { gbpMonth } from "@/src/slices/format";
+import { opRate, peakOf, scaleLoad } from "@/src/slices/patch";
 import { BREAK, breakingPoint, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
-import { fixDiff, idleWorkers, markFix, type FixVerdict, type Shift } from "./fix";
+import { fixDiff, idleWorkers, markFix, shiftCases, type FixVerdict, type Shift } from "./fix";
 import { biasLine, calibration, readCalls, recordCalls, scoreCall, type Call, type CallKind } from "./ledger";
 
 type Props = {
@@ -50,6 +51,17 @@ const why = (e: unknown) => (e instanceof Error ? e.message : "The run failed.")
 
 // The verdict and its chart land below the form; bring them up as they appear.
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "start" });
+
+// The budget of the first case that has one, where it moved with the load (withBudgetFor, src/sim/bill.ts).
+const budgetOf = (cases: readonly TestCase[]) => {
+  const cap = cases.flatMap((tc) => tc.invariants).find((i) => i.kind === "monthly_cost_below");
+  return cap?.kind === "monthly_cost_below" ? gbpMonth(cap.usd) : null;
+};
+function BudgetLine({ was, now }: { was: readonly TestCase[]; now: readonly TestCase[] }) {
+  const [from, to] = [budgetOf(was), budgetOf(now)];
+  if (!from || !to || from === to) return null;
+  return <p data-budget className="t-caption">At that load the budget is <span className="num">{to}</span> a month, not <span className="num">{from}</span>, because data out grows with traffic.</p>;
+}
 
 function Calibration({ calls }: { calls: readonly Call[] }) {
   const { n, meanScore, bias } = calibration(calls);
@@ -150,6 +162,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
                 </p>
               )}
             </div>
+            <BudgetLine was={cases} now={cases.map((tc) => scaleLoad(tc, found.at ?? BREAK.to))} />
             <BreakChart found={found} predicted={locked.times} />
             <Calibration calls={calls} />
             {hashOf(graph) !== locked.hash
@@ -205,6 +218,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
         <p className="t-ui font-semibold">{shift.label}</p>
         <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second{bursts && " at the busiest moment"}. Change as little as you can so your design holds this load and the one it already held.</p>
         <p className="t-caption">Each box added or removed and each setting changed counts as one. Arrows are free. A queue you add has to keep up with what arrives.</p>
+        <BudgetLine was={cases} now={shiftCases(cases, shift)} />
       </div>
       {!from && (green
         ? <button type="button" onClick={() => setFrom(graph)} className={primary("md")}>Start from this board</button>

@@ -52,7 +52,9 @@ function useWindow(): { w: number; h: number } {
   return { w, h };
 }
 
-export function Coach({ targets, dim = true, path = false, done, reduced, children }: {
+export function Coach({ targets, dim = true, path = false, done, inDialog = false, clearOf = NONE, reduced, children }: {
+  inDialog?: boolean; // drawn in an open dialog: placed by the window, clear of its targets
+  clearOf?: readonly string[]; // and of these
   targets: readonly string[];
   dim?: boolean;
   path?: boolean; // draw the way from the first target to the second
@@ -67,7 +69,7 @@ export function Coach({ targets, dim = true, path = false, done, reduced, childr
   const [doneA, doneB] = useRects(done ?? NONE);
   const board = useRects(BOARD)[0];
   const panel = useRects(PANEL)[0];
-  const avoid = useRects(AVOID);
+  const avoid = useRects(inDialog ? clearOf : AVOID);
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 320, h: 240 });
   useLayoutEffect(() => {
@@ -80,7 +82,7 @@ export function Coach({ targets, dim = true, path = false, done, reduced, childr
   const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
   const ring = onScreen(padded(at));
   const room = board ?? { x: 0, y: 0, ...view };
-  const pos = wide ? dock(size, panel ? { ...room, w: Math.min(room.w, panel.x - room.x) } : room, view, avoid) : null;
+  const pos = wide && inDialog ? dock(size, { x: 0, y: 0, ...view }, view, [...(at ? [at] : []), ...avoid]) : wide ? dock(size, panel ? { ...room, w: Math.min(room.w, panel.x - room.x) } : room, view, avoid) : null;
   const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
   const [a, b] = rects;
   return (
@@ -89,7 +91,7 @@ export function Coach({ targets, dim = true, path = false, done, reduced, childr
       {ring && !path && <div aria-hidden data-spot className={`pointer-events-none fixed z-[61] rounded-xl ${ease}`} style={{ left: ring.x, top: ring.y, width: ring.w, height: ring.h, boxShadow: `0 0 0 2px var(--accent)${dim && !panel ? ", 0 0 0 9999px rgb(20 24 31 / 0.28)" : ""}` }} />}
       {path && !done && a && b && <Way key={targets.join()} a={a} b={b} reduced={reduced} />}
       {done && doneA && doneB && <Way a={doneA} b={doneB} reduced={reduced} solid />}
-      <div ref={card} data-coach className={wide ? "fixed z-[62] max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto rounded-[10px] shadow-[0_1px_2px_rgba(20,24,31,0.06),0_16px_40px_-16px_rgba(20,24,31,0.28)]" : "relative z-[62] shrink-0 border-b border-grid-major bg-paper"} style={pos ? { left: pos.x, top: pos.y } : undefined}>
+      <div ref={card} data-coach className={wide ? "fixed z-[62] max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto rounded-[10px] shadow-[0_1px_2px_rgba(20,24,31,0.06),0_16px_40px_-16px_rgba(20,24,31,0.28)]" : `${inDialog ? "sticky bottom-0 border-t" : "relative shrink-0 border-b"} z-[62] border-grid-major bg-paper`} style={pos ? { left: pos.x, top: pos.y } : undefined}>
         {wide ? <SpotlightCard theme="light" spotlightColor="rgba(0, 74, 221, 0.12)" className="rounded-[10px]" style={{ padding: "1.125rem 1.25rem 1.25rem" }}>{children}</SpotlightCard> : <div className="px-4 py-3">{children}</div>}
       </div>
     </>

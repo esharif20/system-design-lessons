@@ -164,6 +164,22 @@ describe("smallest fix", () => {
   }, 60_000);
 });
 
+describe("a budget that moves with the load (GH-124)", () => {
+  it("says why, once the load has gone up, and for the shift", async () => {
+    render(card(cached));
+    expect(screen.getAllByText(/because data out grows with traffic/)).toHaveLength(1); // the shift's, before any call
+    fireEvent.change(times(), { target: { value: "2" } });
+    fireEvent.change(first(), { target: { value: "app" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+    await waitFor(() => expect(screen.getAllByText(/because data out grows with traffic/)).toHaveLength(2), { timeout: 30_000 });
+    expect(document.querySelector("[data-budget]")!.textContent).toMatch(/^At that load the budget is £[\d,]+ a month, not £[\d,]+, because data out grows with traffic\.$/);
+  }, 60_000);
+  it("says nothing where no case has a budget", () => {
+    render(<CallIt graph={cached} green cases={s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }))} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
+    expect(document.querySelector("[data-budget]")).toBeNull();
+  });
+});
+
 describe("a case that bursts, and a bill", () => {
   it("states the shift at the burst's rate", () => {
     const n = loadScenario("slice.notifications.sale-email.mid");
