@@ -832,3 +832,6 @@
 .scn-tree-inner[data-more] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
+
+/* Labels placed once for a view that plays may sit on an arrow, so they cover it. */
+.scn-overlay[data-solid] .scn-name { background: #fff; }

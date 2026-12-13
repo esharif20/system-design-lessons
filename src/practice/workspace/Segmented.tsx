@@ -17,6 +17,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const at = Math.max(0, options.findIndex((o) => o.value === value));
   const chosen = options.find((o) => o.value === value);
+  const short = options.length <= 4 && options.every((o) => o.label.length <= 32); // fit on one row of a wide screen
 
   function key(e: KeyboardEvent, i: number) {
     const last = options.length - 1;
@@ -31,7 +32,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
 
   return (
     <div className={wrap ? "grid w-full gap-1.5 sm:w-auto" : "grid gap-1.5"}>
-      <div role="radiogroup" aria-label={label} className={`${wrap ? "grid gap-0.5 sm:grid-cols-2" : options.length > 3 ? "grid grid-cols-2 gap-0.5" : "flex"} w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
+      <div role="radiogroup" aria-label={label} className={`${wrap ? `grid gap-0.5 ${short ? "sm:flex" : "sm:grid-cols-2"}` : options.length > 3 ? "grid grid-cols-2 gap-0.5" : "flex"} w-full rounded-lg border border-grid-major bg-[#f3f5f9] p-0.5`}>
         {options.map((o, i) => {
           const on = o.value === value;
           return (
@@ -45,7 +46,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
               title={o.hint}
               onClick={() => onChange(o.value)}
               onKeyDown={(e) => key(e, i)}
-              className={`min-w-0 flex-1 ${wrap ? "py-1.5" : "truncate"} rounded-md px-2 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none ${size === "sm" ? "min-h-8 text-[13px] pointer-coarse:min-h-11" : "min-h-9 text-sm pointer-coarse:min-h-11"} ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}
+              className={`min-w-0 flex-1 ${wrap ? `py-1.5 ${short ? "sm:flex-auto sm:whitespace-nowrap" : ""}` : "truncate"} rounded-md px-2 font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent motion-reduce:transition-none ${size === "sm" ? "min-h-8 text-[13px] pointer-coarse:min-h-11" : "min-h-9 text-sm pointer-coarse:min-h-11"} ${on ? "bg-paper text-ink shadow-[0_0_0_1px_var(--grid-major)]" : "text-muted hover:text-ink"}`}
             >
               {o.label}
             </button>

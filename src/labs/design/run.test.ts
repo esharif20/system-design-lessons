@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph, TestCase, type GraphEdge, type GraphNode } from "@/src/contracts";
 import { simulate } from "@/src/sim";
-import { faultChoices, faultFromProbe, findings, runForReal } from "./run";
+import { faultChoices, faultFromProbe, runForReal } from "./run";
+import { storyOf } from "./story";
 
 const node = (id: string, type: GraphNode["type"], params: Record<string, number> = {}, profile = "generic"): GraphNode => ({ id, type, profile, params });
 const edge = (id: string, from: string, to: string, extra: Partial<GraphEdge> = {}): GraphEdge => ({ id, from, to, protocol: "http1_json", fanout: 1, order: 0, async: false, ...extra });
@@ -14,6 +15,10 @@ const tc = (rps = 200, readShare = 0.9): TestCase =>
     load: { rps, durationS: 10, operations: [{ name: "get", share: readShare, kind: "read" }, { name: "put", share: 1 - readShare, kind: "write" }] },
   });
 const opts = { requests: 20_000 };
+type Run = ReturnType<typeof runForReal>;
+const boxOf = (r: Run, id: string) => r.nodes.find((n) => n.id === id)!;
+// Requests a second reaching a box, in one stretch of the test (the last unless said).
+const reached = (r: Run, id: string, phase = r.phases.length - 1) => boxOf(r, id).phases[phase].arrived.reads + boxOf(r, id).phases[phase].arrived.writes;
 
 // client -> lb -> app (cache-aside: cache, then db on a miss)
 const cached = graph(
@@ -26,7 +31,7 @@ describe("runForReal", () => {
     const a = runForReal(cached, tc(), 7, opts);
     const b = runForReal(cached, tc(), 7, opts);
     expect(b.nodes).toEqual(a.nodes);
-    expect(b.edges).toEqual(a.edges);
+    expect(b.phases).toEqual(a.phases);
     expect(runForReal(cached, tc(), 8, opts).nodes.find((n) => n.id === "cache")!.cache!.hitRate).not.toBe(a.nodes.find((n) => n.id === "cache")!.cache!.hitRate);
   });
 
@@ -38,8 +43,8 @@ describe("runForReal", () => {
     expect(hit).toBeGreaterThan(0.2);
     expect(hit).toBeLessThan(0.99);
     // Every read reaches the cache; only the misses go on to the database.
-    expect(db.arrived.reads).toBeCloseTo(cache.arrived.reads * (1 - hit), 0);
-    expect(db.arrived.writes).toBeCloseTo(cache.arrived.writes, 5);
+    expect(db.phases[0].arrived.reads).toBeCloseTo(cache.phases[0].arrived.reads * (1 - hit), 0);
+    expect(db.phases[0].arrived.writes).toBeCloseTo(cache.phases[0].arrived.writes, 5);
     // No keys were given, so they were picked to give the model's rate, and the run says so.
     expect(cache.cache!.basis).toBe("rate");
     expect(Math.abs(hit - cache.cache!.modelHitRate)).toBeLessThan(0.03);
@@ -54,6 +59,15 @@ describe("runForReal", () => {
     expect(Math.abs(c.hitRate - 0.8)).toBeLessThan(0.03);
   });
 
+  // cache-goes-down: the popular keys change, so a size worked out for steady ones falls short.
+  it("says so when the popular keys change and the cache falls short of the model", () => {
+    const unsized = { ...cached, nodes: cached.nodes.map((n) => (n.id === "cache" ? { ...n, params: { hitRate: 0.9 } } : n)) };
+    const r = runForReal(unsized, tc(), 1, { requests: 100_000, traffic: { keyspace: 50_000, skew: 1.1, shiftEvery: 50_000 } });
+    expect(boxOf(r, "cache").cache!.hitRate).toBeLessThan(0.86);
+    expect(r.notes.join()).toContain("if the same keys stayed popular. Here they change as the test runs.");
+    expect(storyOf(r, unsized).rows.find((x) => x.id === "cache")).toMatchObject({ tone: "warn", line: expect.stringMatching(/not the 90% the model assumes/) });
+  });
+
   it("uses the problem's traffic when it has one, and more keys than the cache holds lowers the hit rate", () => {
     const narrow = runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 2000, skew: 1 } });
     const wide = runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 500_000, skew: 1 } });
@@ -63,8 +77,8 @@ describe("runForReal", () => {
 
   it("spreads an app server's requests over its instances in turn", () => {
     const app = runForReal(cached, tc(), 1, opts).nodes.find((n) => n.id === "app")!;
-    expect(app.perInstance).toHaveLength(3);
-    const [a, b, c] = app.perInstance!;
+    expect(app.phases[0].perInstance).toHaveLength(3);
+    const [a, b, c] = app.phases[0].perInstance!;
     expect(Math.max(a, b, c) - Math.min(a, b, c)).toBeLessThan(0.1);
     expect(a + b + c).toBeCloseTo(200, 0);
   });
@@ -81,7 +95,7 @@ describe("runForReal", () => {
     expect(few.growing).toBe(true);
     expect(few.lag.at(-1)!).toBeGreaterThan(few.lag[5]);
     expect(many.growing).toBe(false);
-    expect(findings(runForReal(q(1), tc(200), 1, opts), q(1)).find((f) => f.id === "q")!.level).toBe("bad");
+    expect(storyOf(runForReal(q(1), tc(200), 1, opts), q(1)).rows.find((f) => f.id === "q")!.tone).toBe("bad");
   });
 
   it("a killed node's traffic moves to its siblings", () => {
@@ -90,25 +104,23 @@ describe("runForReal", () => {
       [edge("e1", "c", "lb"), edge("e2", "lb", "a1"), edge("e3", "lb", "a2"), edge("e4", "a1", "db"), edge("e5", "a2", "db")],
     );
     const r = runForReal(g, tc(), 1, { ...opts, fault: { kind: "kill", nodeId: "a1" } });
-    const a1 = r.nodes.find((n) => n.id === "a1")!;
-    const a2 = r.nodes.find((n) => n.id === "a2")!;
-    expect(a1.arrived.reads + a1.arrived.writes).toBeCloseTo(100, 0);
-    expect(a2.arrived.reads + a2.arrived.writes).toBeCloseTo(100, 0);
-    expect(a1.after!.arrived.reads + a1.after!.arrived.writes).toBe(0);
-    expect(a2.after!.arrived.reads + a2.after!.arrived.writes).toBeCloseTo(200, 0);
-    expect(a1.down).toBe(true);
+    expect(reached(r, "a1", 0)).toBeCloseTo(100, 0);
+    expect(reached(r, "a2", 0)).toBeCloseTo(100, 0);
+    expect(reached(r, "a1")).toBe(0);
+    expect(reached(r, "a2")).toBeCloseTo(200, 0);
+    expect(boxOf(r, "a1").phases[1].down).toBe(true);
     // One instance of three killed: the other two share its load.
-    const inst = runForReal(cached, tc(), 1, { ...opts, fault: { kind: "kill", nodeId: "app", instances: 1 } }).nodes.find((n) => n.id === "app")!;
+    const inst = runForReal(cached, tc(), 1, { ...opts, fault: { kind: "kill", nodeId: "app", instances: 1 } }).nodes.find((n) => n.id === "app")!.phases[1];
     expect(inst.perInstance!.slice(0, 2).every((x) => Math.abs(x - 100) < 0.1)).toBe(true);
     expect(inst.perInstance![2]).toBe(0);
   });
 
   it("a 10x spike multiplies arrivals after the fault, and a slow database has a tenth of the capacity", () => {
-    const spike = runForReal(cached, tc(), 1, { ...opts, fault: { kind: "spike" } }).nodes.find((n) => n.id === "lb")!;
-    expect(spike.after!.arrived.reads + spike.after!.arrived.writes).toBeCloseTo(2000, -1);
+    const spike = runForReal(cached, tc(), 1, { ...opts, fault: { kind: "spike" } });
+    expect(reached(spike, "lb")).toBeCloseTo(2000, -1);
     const plain = runForReal(cached, tc(), 1, opts).nodes.find((n) => n.id === "db")!;
     const slow = runForReal(cached, tc(), 1, { ...opts, fault: { kind: "slow", nodeId: "db" } }).nodes.find((n) => n.id === "db")!;
-    expect(slow.capacity!).toBeCloseTo(plain.capacity! / 10, 5);
+    expect(slow.phases[1].capacity! / (plain.phases[0].capacity! / 10)).toBeCloseTo(1, 1);
   });
 
   it("leaves default runs unchanged", () => {
@@ -121,9 +133,10 @@ describe("runForReal", () => {
   });
 
   it("says what the model assumed and what the engines measured, in plain words", () => {
-    const f = findings(runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 100_000, skew: 1 } }), cached);
+    const f = storyOf(runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 100_000, skew: 1 } }), cached).rows;
     const cache = f.find((x) => x.id === "cache")!;
-    expect(cache.line).toMatch(/^cache answered \d+% of reads, not the \d+% the model assumes\. Its misses send db/);
+    expect(cache.line).toMatch(/^It answers \d+% of reads, not the \d+% the model assumes, so \d\.\d× as many reads reach db\.$/);
+    expect(cache.knob).toContain("Holds (keys)");
     expect(f.find((x) => x.id === "db")!.line).toMatch(/reads and .* writes a second/);
   });
 
@@ -141,16 +154,15 @@ describe("a rate limiter in Run for real", () => {
     [node("c", "client", {}, "browser"), node("rl", "rate_limiter", params), node("app", "app_server", { instances: 4 }), node("db", "database")],
     [edge("e1", "c", "rl"), edge("e2", "rl", "app"), edge("e3", "app", "db")],
   );
-  const of = (r: ReturnType<typeof runForReal>, id: string) => r.nodes.find((n) => n.id === id)!;
-  const arrived = (r: ReturnType<typeof runForReal>, id: string) => of(r, id).arrived.reads + of(r, id).arrived.writes;
+  const refused = (r: Run) => boxOf(r, "rl").phases.at(-1)!.refused;
 
   it("turns away what is over its limit, so the boxes behind it get only the rest", () => {
     const r = runForReal(limited(), tc(400), 1, opts);
-    expect(arrived(r, "rl")).toBeCloseTo(400, 0);
-    expect(arrived(r, "app") / 100).toBeCloseTo(1, 1);
-    expect(arrived(r, "db")).toBeCloseTo(arrived(r, "app"), 5);
-    expect(of(r, "rl").refused).toBeCloseTo(400 - arrived(r, "app"), 5);
-    expect(findings(r, limited()).find((f) => f.id === "rl")).toMatchObject({ level: "warn", model: "limit of 100/s", line: expect.stringMatching(/^rl refused \d+ of 400 requests a second; the rest went on\.$/) });
+    expect(reached(r, "rl")).toBeCloseTo(400, 0);
+    expect(reached(r, "app") / 100).toBeCloseTo(1, 1);
+    expect(reached(r, "db")).toBeCloseTo(reached(r, "app"), 5);
+    expect(refused(r)).toBeCloseTo(400 - reached(r, "app"), 5);
+    expect(storyOf(r, limited()).rows.find((f) => f.id === "rl")).toMatchObject({ tone: "warn", line: expect.stringMatching(/^It turns away \d+ of 400 requests a second, over its limit of 100\.$/) });
   });
 
   it("refuses the share the simulator does", () => {
@@ -158,16 +170,16 @@ describe("a rate limiter in Run for real", () => {
       const r = runForReal(limited(), tc(rps), 3, opts);
       const sim = simulate(limited(), { ...tc(rps), load: { ...tc(rps).load, durationS: 100 } }, { seed: 3, maxRequests: 20_000 });
       const failed = sim.ops.get.errorRate * 0.9 + sim.ops.put.errorRate * 0.1;
-      expect(Math.abs((of(r, "rl").refused ?? 0) / rps - failed), `${rps}/s`).toBeLessThan(0.03);
+      expect(Math.abs((refused(r)) / rps - failed), `${rps}/s`).toBeLessThan(0.03);
     }
   });
 
   it("gives each caller a limit of their own where the load counts callers", () => {
     const load = tc(400);
     const many = TestCase.parse({ ...load, load: { ...load.load, operations: [{ name: "get", share: 1, kind: "read", clients: 20 }] } });
-    expect(of(runForReal(limited(), many, 1, opts), "rl").refused).toBe(0); // 20 a second each
+    expect(refused(runForReal(limited(), many, 1, opts))).toBe(0); // 20 a second each
     const one = TestCase.parse({ ...load, load: { ...load.load, operations: [{ name: "get", share: 1, kind: "read", clients: 1 }] } });
-    expect(of(runForReal(limited(), one, 1, opts), "rl").refused! / 300).toBeCloseTo(1, 1);
+    expect(refused(runForReal(limited(), one, 1, opts)) / 300).toBeCloseTo(1, 1);
   });
 
   it("stops a refused request when the app asks the limiter before the database", () => {
@@ -176,13 +188,12 @@ describe("a rate limiter in Run for real", () => {
       [edge("e1", "c", "app"), edge("e2", "app", "rl"), edge("e3", "app", "db", { order: 1 })],
     );
     const r = runForReal(inline, tc(400), 1, opts);
-    expect(arrived(r, "db")).toBeCloseTo(400 - of(r, "rl").refused!, 5);
+    expect(reached(r, "db")).toBeCloseTo(400 - refused(r), 5);
   });
 
   it("holds a spike back from the database", () => {
     const r = runForReal(limited(), tc(90), 1, { ...opts, fault: { kind: "spike", multiplier: 10 } });
-    const db = of(r, "db").after!.arrived;
-    expect((db.reads + db.writes) / 100).toBeCloseTo(1, 1);
-    expect(of(r, "rl").after!.refused).toBeGreaterThan(700);
+    expect(reached(r, "db") / 100).toBeCloseTo(1, 1);
+    expect(refused(r)).toBeGreaterThan(700);
   });
 });

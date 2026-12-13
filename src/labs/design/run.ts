@@ -1,12 +1,13 @@
 // "Run for real" (GH-92): the learner's whole board, with each box backed by its engine. A seeded
 // request trace walks the graph along its edges, so every node sees only what actually reaches it:
 // caches run the real eviction engine (../cache.ts), queues the real partitioned log (../queue.ts),
-// rate limiters turn away what is over their limit, and everything else counts what arrives. They give behaviour (hits,
-// evictions, lag, redelivery); the model still gives latency, so the simulator runs again with the
+// rate limiters turn away what is over their limit, and everything else counts what arrives. The test's own failures,
+// bursts and schedule play out as it goes (./phases.ts). They give behaviour (hits, backlogs, refusals); the model still gives latency, so the simulator runs again with the
 // measured hit rates and both results come back. Grading never reads this.
 import type { DesignGraph, GraphEdge, GraphNode, Probe, SimResult, TestCase } from "@/src/contracts";
-import { getProfile, simulate } from "@/src/sim";
+import { analyse, getProfile, simulate } from "@/src/sim";
 import { failureTargets } from "@/src/sim/failures";
+import { unservedOps } from "@/src/sim/noroute";
 import { exponential, hash32, stream } from "@/src/sim/rng";
 import { make, zipfKeys, type Policy } from "../cache";
 import { keysFor, sizeFor } from "../che";
@@ -14,12 +15,10 @@ import { modelHitRate, roundRate, type CacheTraffic } from "../measured";
 import { buildModel, counterChecks, type ResolvedEdge } from "@/src/sim/model";
 import { QUEUE_LIMITS, runQueue } from "../queue";
 import { busy, drainOf, type Arrow, type Change, type Drain } from "./capacity";
+import { momentsOf, phaseAt, phasesOf, played, type Moments, type Phase } from "./phases";
 
 // 100,000 requests walk in well under a second in a Worker; the first half warms the caches up.
 export const DESIGN_REQUESTS = 100_000;
-// The fault lands this far into the measured window, as in the Break it replay (src/scenario/breakScene.ts).
-export const FAULT_AT = 0.15;
-export const QUEUE_SECONDS = 30;
 const MAX_DEPTH = 16;
 const MAX_BOXES = 64; // consumers the log runs; more than this share the same drain
 
@@ -38,39 +37,47 @@ export type QueueRun = {
   partitions?: number; // Kafka only
   boxes: number; // boxes that take messages
   inHand: number; // messages being worked on at once, at most
-  rate: number; // messages a second arriving
-  drain: number; // messages a second that can be finished
-  by: Drain["by"]; // what sets the drain
+  phases: { rate: number; drain: number; held: number; by: Drain["by"] }[]; // messages a second arriving, the most that can be finished, and those held back because a box they need is down
   scaled: boolean; // the log ran one message for several; every figure here is scaled back
   lag: number[]; // messages waiting at each second
-  growing: boolean;
+  peak: number;
   finalLag: number;
+  growing: boolean; // more arrive than can be finished when the test ends
+  clearS: number | null; // seconds to clear what is left at the end; null when it never does
+};
+// One box in one stretch of the test. All a second.
+export type BoxPhase = {
+  arrived: Rates;
+  down: boolean;
+  failed: number; // requests it could not take because it was down, less what a queue keeps for it
+  refused: number; // rate limiters: turned away
+  perInstance?: number[]; // round robin
+  capacity?: number; // the most it can serve of what arrived, by the model's speeds
+  busy?: number; // arrived over capacity, 1 being full
+  catching?: number; // how busy it is while a queue in front works through what piled up before
 };
 export type NodeRun = {
   id: string;
   type: GraphNode["type"];
   label: string;
-  arrived: Rates; // before the fault (or the whole run with none)
-  passed: number; // calls a second it made along its edges
-  failed: number; // requests a second it could not take (it was down)
-  refused?: number; // rate limiters: requests a second turned away
+  phases: BoxPhase[];
   limit?: { rps: number; perClient: boolean }; // rate limiters that have one
-  after?: { arrived: Rates; passed: number; failed: number; refused?: number }; // after the fault
-  perInstance?: number[]; // requests a second per instance (round robin), after the fault when one is set
-  capacity?: number; // requests a second the model says it can serve, for the capacity bar
   cache?: CacheRun;
   counter?: "writes" | "limits" | "store"; // a cache box that answers no reads for a store: only written to, a limiter's counts, or holding the data itself
   queue?: QueueRun;
-  down: boolean; // the fault took the whole node down
 };
+// What became of the requests in one stretch, as shares of each operation's.
+export type Outcome = { failed: Record<string, number>; refused: Record<string, number>; failedAll: number; refusedAll: number };
 export type DesignRun = {
   seed: number;
   requests: number;
-  rps: number;
+  durationS: number;
   fault?: DesignFault;
+  phases: (Phase & { edges: Record<string, number>; outcome: Outcome })[]; // edges: calls a second along each
+  moments: Moments;
+  stranded: string[]; // operations that reach nothing able to serve them
   nodes: NodeRun[];
-  edges: Record<string, number>; // calls a second along each edge, after the fault when one is set
-  edgesBefore: Record<string, number>; // the same before the fault (equal to edges with none)
+  expected: Record<string, number>; // how busy the model has each box in a steady test, without a run's chance
   model: SimResult; // the simulator as it stands
   measured: SimResult; // the simulator with the measured hit rates
   notes: string[];
@@ -106,12 +113,15 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const known = opts.traffic;
   const N = opts.requests ?? DESIGN_REQUESTS;
   const warm = Math.floor(N / 2);
-  const faultFrom = warm + Math.floor((N - warm) * FAULT_AT);
   const fault = opts.fault;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const notes: string[] = [];
+  const tc = played(testCase, fault);
+  const phases = phasesOf(graph, tc, (id) => { const n = byId.get(id)!; return BALANCED.has(n.type) ? instancesOf(n) : 1; });
+  // Every stretch gets the same number of requests, so a short one is measured as well as a long one.
+  const phaseOf = (i: number) => (i < warm ? 0 : Math.min(phases.length - 1, Math.floor(((i - warm) * phases.length) / (N - warm))));
 
-  const ops = testCase.load.operations;
+  const ops = tc.load.operations;
   const pickOp = stream(seed, "design:ops");
   const hitDraw = stream(seed, "design:cdn");
 
@@ -148,7 +158,7 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     cacheRuns.set(n.id, { hitRate: 0, modelHitRate: rateOf, capacity: picked.size, keyspace: picked.keyspace, basis, policy, hits: 0, reads: 0 });
     const held = `${picked.size.toLocaleString("en-GB")} of ${picked.keyspace.toLocaleString("en-GB")} keys`;
     if (basis === "rate") notes.push(`${n.label ?? n.id}: the problem doesn't say how its keys are read, so the replay picked keys that give the model's ${pct(rateOf)}. It holds ${held}.`);
-    if (basis === "keys") notes.push(`${n.label ?? n.id}: no size set, so it holds ${held}, which gives the model's ${pct(rateOf)}. Set a size to see what that earns.`);
+    if (basis === "keys") notes.push(`${n.label ?? n.id}: no size set, so it holds ${held}, ${known?.shiftEvery ? `enough for the model's ${pct(rateOf)} if the same keys stayed popular. Here they change as the test runs.` : `which gives the model's ${pct(rateOf)}.`} Set a size to see what that earns.`);
   }
 
   // Rate limiters run on the requests' own clock: random arrivals at the test's rate, as in the simulator.
@@ -156,7 +166,6 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const buckets = new Map<string, { tokens: number; at: number }>();
   const arrivals = stream(seed, "design:arrivals");
   const callers = stream(seed, "design:callers");
-  const perSecond = [testCase.load.rps, testCase.load.rps * (fault?.kind === "spike" ? (fault.multiplier ?? 10) : 1)];
   let clock = 0; // seconds
   const takeToken = (id: string, limit: number, caller: string) => {
     const key = `${id}#${caller}`;
@@ -169,25 +178,19 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     return true;
   };
 
-  // Which instances (or, for a load balancer, which targets) are down after the fault.
-  const deadInstances = new Map<string, number>();
-  const downAfter = new Set<string>();
-  if (fault?.kind === "kill") {
-    const n = byId.get(fault.nodeId);
-    if (n) {
-      const all = instancesOf(n);
-      const k = fault.instances ?? all;
-      if (BALANCED.has(n.type) && k < all) deadInstances.set(n.id, k);
-      else downAfter.add(n.id);
-    }
-  }
-
-  // Counters: [phase 0 before the fault, phase 1 after], only over the measured window.
-  type Count = { reads: number; writes: number; passed: number; failed: number; refused: number; inst: number[]; ops: number[] };
-  const fresh = (n: GraphNode): Count => ({ reads: 0, writes: 0, passed: 0, failed: 0, refused: 0, ops: ops.map(() => 0), inst: new Array(BALANCED.has(n.type) ? instancesOf(n) : 0).fill(0) });
-  const counts = [new Map(graph.nodes.map((n) => [n.id, fresh(n)])), new Map(graph.nodes.map((n) => [n.id, fresh(n)]))];
-  const edgeCounts = [new Map<string, number>(), new Map<string, number>()];
-  const edgeReads = [new Map<string, number>(), new Map<string, number>()];
+  // Counts for each stretch, by operation, over the measured requests only.
+  const zero = () => ops.map(() => 0);
+  type Count = { calls: number[]; failed: number[]; refused: number[]; held: number[]; inst: number[]; via: Map<string, number[]> };
+  const fresh = (n: GraphNode): Count => ({ calls: zero(), failed: zero(), refused: zero(), held: zero(), via: new Map(), inst: new Array(BALANCED.has(n.type) ? instancesOf(n) : 0).fill(0) });
+  const counts = phases.map(() => new Map(graph.nodes.map((n) => [n.id, fresh(n)])));
+  // Along each edge, by the queue the request last waited in ("" for none).
+  const edgeCounts = phases.map(() => new Map<string, Map<string, number[]>>());
+  const drawn = phases.map(zero);
+  const failed = phases.map(zero);
+  const refusals = phases.map(zero);
+  // Cache lookups with a way round them, and a limiter's counts: with that cache down, the caller goes on
+  // without it, as in the simulator. Any other call to a box that is down fails.
+  const excused = new Set([...checks, ...graph.edges.flatMap((e) => (e.missOf ? [e.missOf] : []))]);
   const rr = new Map<string, number>(); // round-robin pointers, by node (instances) and node+order (targets)
   const turn = (key: string, n: number) => {
     const i = rr.get(key) ?? 0;
@@ -199,54 +202,65 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const starts = clients.length ? clients : graph.nodes.filter((n) => !graph.edges.some((e) => e.to === n.id)).slice(0, 1);
   if (!starts.length) notes.push("No client on the board, so nothing sends requests.");
 
+  // A rare operation is drawn more often than it comes, and counted for less, so a short stretch still sees
+  // it. Not where a limiter counts requests: there the mix has to be the real one.
+  const draws = phases.map((p) => (limits.size ? p.rates : p.rates.map((x) => (x > 0 ? Math.max(x, p.rps * 0.02) : 0))));
   const step = Math.max(1, Math.floor(N / 20));
+  type Reply = { ok: boolean; missed: boolean; down?: boolean; refused?: boolean };
   for (let i = 0; i < N; i++) {
     if (opts.onProgress && i % step === 0) opts.onProgress((0.7 * i) / N);
     const measured = i >= warm;
-    const phase = fault && i >= faultFrom ? 1 : 0;
-    let u = pickOp();
-    const op = ops.find((o) => (u -= o.share) < 0) ?? ops[ops.length - 1];
+    const phase = phaseOf(i);
+    const now = phases[phase];
+    const odds = draws[phase];
+    let u = pickOp() * odds.reduce((a, b) => a + b, 0);
+    const drawnOp = odds.findIndex((x) => (u -= x) < 0);
+    const o = drawnOp < 0 ? odds.findLastIndex((x) => x > 0) : drawnOp;
+    if (o < 0) continue; // no traffic in this stretch
+    const op = ops[o];
     let caller = ""; // whose limit it counts against, where the load says how many callers there are
     if (limits.size) {
-      clock += exponential(arrivals, 1 / perSecond[phase]);
+      clock += exponential(arrivals, 1 / now.rps);
       if (op.clients !== undefined) caller = `${op.name}:${Math.floor(callers() * op.clients)}`;
     }
     const c = counts[phase];
+    let lost = false; // work the caller did not wait for, that nothing will do
+    const add = (xs: number[]) => {
+      if (measured) xs[o]++;
+    };
 
-    // Returns whether the call succeeded and whether it missed (a cache that went on downstream).
-    const visit = (id: string, depth: number): { ok: boolean; missed: boolean } => {
+    const addVia = (xs: Map<string, number[]>, via: string) => {
+      if (!measured) return;
+      if (!xs.has(via)) xs.set(via, zero());
+      add(xs.get(via)!);
+    };
+
+    const visit = (id: string, depth: number, via: string): Reply => {
       const n = byId.get(id);
       if (!n || depth > MAX_DEPTH) return { ok: true, missed: false };
       const cn = c.get(id)!;
-      const down = phase === 1 && downAfter.has(id);
-      if (measured) {
-        if (op.kind === "read") cn.reads++;
-        else cn.writes++;
-        cn.ops[ops.indexOf(op)]++;
-      }
-      // A cache that is down is a miss for everyone: cache-aside callers fall through to the store.
-      if (down && !isCache(n)) {
-        if (measured) cn.failed++;
-        return { ok: false, missed: false };
+      add(cn.calls);
+      addVia(cn.via, via);
+      if (now.down.includes(id)) {
+        if (!via) add(cn.failed); // a queue keeps what it could not deliver
+        return { ok: false, missed: false, down: true };
       }
       const limit = limits.get(id);
       if (limit !== undefined && !takeToken(id, limit, caller)) {
-        if (measured) cn.refused++;
-        return { ok: false, missed: false };
+        add(cn.refused);
+        return { ok: false, missed: false, refused: true };
       }
       if (cn.inst.length) {
-        const dead = phase === 1 ? (deadInstances.get(id) ?? 0) : 0;
-        const alive = cn.inst.length - dead;
-        if (measured) cn.inst[turn(id, alive)]++;
-        else turn(id, alive);
+        const k = turn(id, cn.inst.length - (now.dead[id] ?? 0));
+        if (measured) cn.inst[k]++;
       }
       let missed = false;
       if (isCache(n)) {
-        if (op.kind === "read" && !down && caches.has(id)) {
+        if (op.kind === "read" && caches.has(id)) {
           const cache = caches.get(id)!;
           const hit = cache.access(cache.keys[i]);
           const cr = cacheRuns.get(id)!;
-          if (measured && phase === 0) {
+          if (measured) {
             cr.reads++;
             if (hit) cr.hits++;
           }
@@ -258,88 +272,140 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
         if (op.kind === "read" && hitDraw() < modelHitRate(n)) return { ok: true, missed: false };
         missed = true;
       }
-      let ok = true;
+      const isQueue = n.type === "queue";
+      const via2 = isQueue ? id : via;
+      let bad: Reply | undefined;
       const missedEdges = new Set<string>();
       for (const group of outGroups(graph.edges, id, op.name)) {
         let calls = group.filter((e) => !e.missOf || missedEdges.has(e.missOf));
         // A load balancer sends each request to one of its targets in turn, skipping any that are down.
         if (n.type === "load_balancer" && calls.length > 1) {
-          const up = calls.filter((e) => !(phase === 1 && downAfter.has(e.to)));
+          const up = calls.filter((e) => !now.down.includes(e.to));
           const pool = up.length ? up : calls;
           calls = [pool[turn(`${id}#${group[0].order ?? 0}`, pool.length)]];
         }
         for (const e of calls) {
           for (let f = 0; f < (e.fanout ?? 1); f++) {
-            if (measured) {
-              cn.passed++;
-              edgeCounts[phase].set(e.id, (edgeCounts[phase].get(e.id) ?? 0) + 1);
-              if (op.kind === "read") edgeReads[phase].set(e.id, (edgeReads[phase].get(e.id) ?? 0) + 1);
-            }
-            const r = visit(e.to, depth + 1);
-            if (r.missed) missedEdges.add(e.id);
-            if (!e.async && byId.get(id)?.type !== "queue") ok &&= r.ok;
+            if (!edgeCounts[phase].has(e.id)) edgeCounts[phase].set(e.id, new Map());
+            addVia(edgeCounts[phase].get(e.id)!, via2);
+            const r = visit(e.to, depth + 1, via2);
+            const around = r.down && excused.has(e.id);
+            if (r.missed || around) missedEdges.add(e.id);
+            if (r.ok || around) continue;
+            if (e.async) lost = true;
+            else bad ??= r;
           }
         }
-        if (!ok) break; // a failed call ends the request here, so later arrows never run
+        if (bad) break; // a failed call ends the request here, so later arrows never run
       }
-      return { ok, missed };
+      // A queue has already answered. What it cannot deliver because a box is down, it keeps for later.
+      if (isQueue) {
+        if (bad?.down) add(cn.held);
+        return { ok: true, missed: false };
+      }
+      return bad ? { ...bad, missed } : { ok: true, missed };
     };
-    visit(starts[i % Math.max(1, starts.length)]?.id ?? "", 0);
+    const r = visit(starts[i % Math.max(1, starts.length)]?.id ?? "", 0, "");
+    if (!measured) continue;
+    drawn[phase][o]++;
+    if (r.refused) refusals[phase][o]++;
+    else if (!r.ok || lost) failed[phase][o]++;
   }
 
-  // Requests a second for each phase. A spike multiplies the arrival rate after the fault.
-  const rps = testCase.load.rps;
-  const spike = fault?.kind === "spike" ? (fault.multiplier ?? 10) : 1;
-  const span = [Math.max(1, (fault ? faultFrom : N) - warm), Math.max(1, N - faultFrom)];
-  const rate = (phase: number, x: number) => (x / span[phase]) * rps * (phase === 1 ? spike : 1);
-  const slowFactor = (id: string) => (fault?.kind === "slow" && fault.nodeId === id ? (fault.factor ?? 10) : 1);
-  const finalPhase = fault ? 1 : 0;
-  const changeOf = (id: string): Change => {
-    const n = byId.get(id)!;
-    return { slow: slowFactor(id), alive: downAfter.has(id) ? 0 : 1 - (deadInstances.get(id) ?? 0) / instancesOf(n) };
+  // Requests a second. Each operation's count is scaled by its own rate over how often it was drawn, so
+  // the first box sees exactly the test's traffic.
+  const weight = phases.map((p, i) => p.rates.map((x, o) => (drawn[i][o] ? x / drawn[i][o] : 0)));
+  const kinds = (p: number, xs: number[]): Rates => {
+    const out = { reads: 0, writes: 0 };
+    xs.forEach((x, o) => (out[ops[o].kind === "read" ? "reads" : "writes"] += x * weight[p][o]));
+    return out;
+  };
+  const rate = (p: number, xs: number[]) => total(kinds(p, xs));
+  const changeOf = (p: number) => (id: string): Change => ({
+    slow: phases[p].slow[id] ?? 1,
+    alive: phases[p].down.includes(id) ? 0 : 1 - (phases[p].dead[id] ?? 0) / instancesOf(byId.get(id)!),
+  });
+  // What passes when each queue hands on only its share: `flow` is how much of a queue's messages gets
+  // through, less than 1 where they arrive faster than they can be finished.
+  type Flow = (queueId: string) => number;
+  const through = (p: number, vias: Map<string, number[]> | undefined, flow: Flow): Rates => {
+    const out = { reads: 0, writes: 0 };
+    for (const [via, xs] of vias ?? []) {
+      const k = kinds(p, xs);
+      const f = via ? flow(via) : 1;
+      out.reads += k.reads * f;
+      out.writes += k.writes * f;
+    }
+    return out;
   };
   // Each box's own reads and writes, arrow by arrow, at its own speed: a store that only takes writes is
   // not judged by the whole load's mix.
-  const arrowsInto = (id: string): Arrow[] =>
-    [...resolved.out.values()].flat().filter((e: ResolvedEdge) => e.to === id).map((edge) => {
-      const reads = edgeReads[finalPhase].get(edge.id) ?? 0;
-      return { edge, reads: rate(finalPhase, reads), writes: rate(finalPhase, (edgeCounts[finalPhase].get(edge.id) ?? 0) - reads) };
-    });
-  const busyNow = (id: string) => busy(resolved.nodes.get(id)!, arrowsInto(id), changeOf(id));
+  const edgesInto = new Map(graph.nodes.map((n) => [n.id, [...resolved.out.values()].flat().filter((e: ResolvedEdge) => e.to === n.id)]));
+  const busyOf = (p: number, id: string, flow: Flow) => busy(resolved.nodes.get(id)!, edgesInto.get(id)!.map((edge): Arrow => ({ edge, ...through(p, edgeCounts[p].get(edge.id), flow) })), changeOf(p)(id));
+
+  // How fast each queue drains in each stretch. Queues share boxes, so it is worked out twice: first as if
+  // each were alone, then with the others handing on what that lets them.
+  const queues = graph.nodes.filter((n) => n.type === "queue");
+  const queuePhases = phases.map((_, p) => {
+    const load = new Map(queues.map((q) => [q.id, rate(p, counts[p].get(q.id)!.calls)]));
+    const drainsWith = (flowBut: (but: string) => Flow) =>
+      new Map(queues.map((q): [string, Drain] => {
+        const all = load.get(q.id)!;
+        const calls = counts[p].get(q.id)!.calls;
+        const mix = ops.map((o, i) => ({ name: o.name, kind: o.kind, share: all ? (calls[i] * weight[p][i]) / all : 0 })).filter((o) => o.share > 0);
+        return [q.id, drainOf(resolved, q.id, mix, all, (id) => { const direct = busyOf(p, id, () => 0); return { direct, queued: Math.max(0, busyOf(p, id, flowBut(q.id)) - direct) }; }, changeOf(p))];
+      }));
+    const passing = (drains: Map<string, Drain>): Flow => (id) => Math.min(1, (drains.get(id)?.perSecond ?? Infinity) / Math.max(1e-9, load.get(id) ?? 0));
+    const alone = passing(drainsWith(() => () => 0));
+    const drains = drainsWith((but) => (id) => (id === but ? 0 : alone(id)));
+    return { load, drains, flow: passing(drains) };
+  });
+  const queueRuns = new Map(queues.map((q) => [q.id, queueRun(q, phases, queuePhases.map((x, p) => ({ messages: x.load.get(q.id)!, held: rate(p, counts[p].get(q.id)!.held), drain: x.drains.get(q.id)! })), tc.load.durationS, seed)]));
+  // While a queue works through what piled up before a stretch began, it hands on all it can.
+  const piled = (p: number, id: string) => { const q = queueRuns.get(id)!; return p > 0 && waitingAt(q, phases[p].from) > Math.max(1, q.phases[p].rate) && !q.phases[p].held; };
 
   const nodes: NodeRun[] = graph.nodes.map((n) => {
-    const at = (p: number) => {
-      const x = counts[p].get(n.id)!;
-      return { arrived: { reads: rate(p, x.reads), writes: rate(p, x.writes) }, passed: rate(p, x.passed), failed: rate(p, x.failed), ...(limits.has(n.id) ? { refused: rate(p, x.refused) } : {}) };
+    const run: NodeRun = {
+      id: n.id,
+      type: n.type,
+      label: n.label ?? n.id,
+      phases: phases.map((_, p): BoxPhase => {
+        const x = counts[p].get(n.id)!;
+        const { flow, load, drains } = queuePhases[p];
+        const arrived = through(p, x.via, flow);
+        const down = phases[p].down.includes(n.id);
+        const works = n.type !== "client" && n.type !== "queue" && !down;
+        const full = works ? busyOf(p, n.id, flow) : 0;
+        const late = [...x.via.keys()].filter((id) => id && piled(p, id));
+        const catching = works && late.length ? busyOf(p, n.id, (id) => (late.includes(id) ? drains.get(id)!.perSecond / Math.max(1e-9, load.get(id)!) : flow(id))) : 0;
+        const inst = x.inst.reduce((a, b) => a + b, 0);
+        return {
+          arrived,
+          down,
+          failed: rate(p, x.failed),
+          refused: rate(p, x.refused),
+          ...(inst ? { perInstance: x.inst.map((k) => (k / inst) * total(arrived)) } : {}),
+          ...(full > 0 ? { busy: full, capacity: total(arrived) / full } : {}),
+          ...(catching > full * 1.02 ? { catching: Math.min(Math.max(1, full), catching) } : {}),
+        };
+      }),
     };
-    const before = at(0);
-    const x = counts[finalPhase].get(n.id)!;
-    const run: NodeRun = { id: n.id, type: n.type, label: n.label ?? n.id, ...before, down: downAfter.has(n.id), ...(fault ? { after: at(1) } : {}) };
-    if (x.inst.length) run.perInstance = x.inst.map((k) => rate(finalPhase, k));
     const limit = limits.get(n.id);
     if (limit !== undefined) run.limit = { rps: limit, perClient: ops.some((o) => o.clients !== undefined) };
     const counter = counters.get(n.id);
     if (counter) run.counter = counter;
-    const all = total(arrowsInto(n.id).reduce((t, a) => ({ reads: t.reads + a.reads, writes: t.writes + a.writes }), { reads: 0, writes: 0 }));
-    const full = n.type === "client" || n.type === "queue" ? 0 : busyNow(n.id);
-    if (full > 0) run.capacity = all / full;
     const cr = cacheRuns.get(n.id);
     if (cr) {
       const { hits, reads, ...rest } = cr;
       run.cache = { ...rest, hitRate: reads ? hits / reads : 0 };
+      if (phases.some((p) => p.down.includes(n.id)) && !phases.at(-1)!.down.includes(n.id)) notes.push(`${run.label}: it comes back with the keys it had. A cache kept only in memory would come back empty, and miss more until it filled.`);
     }
-    if (n.type === "queue") {
-      const messages = total(run.after?.arrived ?? before.arrived);
-      const count = x.ops.reduce((a, b) => a + b, 0);
-      const mix = ops.map((o, i) => ({ name: o.name, kind: o.kind, share: count ? x.ops[i] / count : 0 })).filter((o) => o.share > 0);
-      run.queue = queueRun(n, messages, drainOf(resolved, n.id, mix, messages, busyNow, changeOf), seed);
-    }
+    const queue = queueRuns.get(n.id);
+    if (queue) run.queue = queue;
     return run;
   });
 
   // The model again, with each cache's measured hit rate in place of its assumed one.
-  const failures = faultFailures(graph, testCase, fault);
-  const tc: TestCase = fault ? { ...testCase, id: `${testCase.id}+real`, failures: [...testCase.failures, ...failures.failures], load: failures.burst ? { ...testCase.load, burst: failures.burst } : testCase.load } : testCase;
   const measuredGraph: DesignGraph = {
     ...graph,
     nodes: graph.nodes.map((n) => {
@@ -354,52 +420,69 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const measuredResult = simulate(measuredGraph, tc, sim);
   opts.onProgress?.(1);
 
-  const edgeRates = (p: number) => Object.fromEntries(graph.edges.map((e) => [e.id, rate(p, edgeCounts[p].get(e.id) ?? 0)]));
-  return { seed, requests: N, rps, fault, nodes, edges: edgeRates(finalPhase), edgesBefore: edgeRates(0), model, measured: measuredResult, notes };
-}
-
-// The real log at this queue's arrival rate. One consumer a box, as Kafka has it, and each finishes its
-// share of what the queue can drain. The log runs at most 1,000 messages a second: above that each of its
-// messages stands for several, and the backlog is scaled back up.
-function queueRun(n: GraphNode, rate: number, drain: Drain, seed: number): QueueRun {
-  const boxes = Math.min(MAX_BOXES, drain.boxes);
-  const each = Math.max(1, rate / QUEUE_LIMITS.rate);
-  const processMs = drain.perSecond > 0 ? (boxes * 1000 * each) / drain.perSecond : Infinity;
-  const r = runQueue({ partitions: boxes, consumers: boxes, rate: rate / each, processMs, assignor: "range", hot: false, dlq: false, backlog: 0, keys: 100_000 }, [], seed, QUEUE_SECONDS);
-  const lag: number[] = [];
-  for (const s of r.samples) lag[Math.floor(s.t)] = Math.round(s.waiting * each);
-  const { partitions } = prm(n);
+  const outcome = (p: number): Outcome => {
+    const share = (xs: number[][]) => Object.fromEntries(ops.map((o, i) => [o.name, drawn[p][i] ? xs[p][i] / drawn[p][i] : 0]));
+    return { failed: share(failed), refused: share(refusals), failedAll: phases[p].rps ? rate(p, failed[p]) / phases[p].rps : 0, refusedAll: phases[p].rps ? rate(p, refusals[p]) / phases[p].rps : 0 };
+  };
   return {
-    ...(n.profile === "kafka" ? { partitions: partitions ?? profileOf(n).defaults.instances } : {}),
-    boxes: drain.boxes,
-    inHand: prm(n).consumers ?? profileOf(n).defaults.consumers,
-    rate,
-    drain: drain.perSecond,
-    by: drain.by,
-    scaled: each > 1,
-    lag,
-    growing: rate > drain.perSecond,
-    finalLag: lag.at(-1) ?? 0,
+    seed,
+    requests: N,
+    durationS: tc.load.durationS,
+    fault,
+    phases: phases.map((p, i) => ({ ...p, outcome: outcome(i), edges: Object.fromEntries(graph.edges.map((e) => [e.id, total(through(i, edgeCounts[i].get(e.id), queuePhases[i].flow))])) })),
+    moments: momentsOf(phases),
+    stranded: unservedOps(graph, tc).map((u) => u.op),
+    nodes,
+    expected: Object.fromEntries(analyse(graph, tc).nodes.map((n) => [n.id, n.utilisation])),
+    model,
+    measured: measuredResult,
+    notes,
   };
 }
+
+// The real log over the test. One consumer a box, as Kafka has it, and each finishes its share of what the
+// queue can drain. The log runs at most 1,000 messages a second: above that each of its messages stands
+// for several, and the backlog is scaled back up.
+function queueRun(n: GraphNode, phases: Phase[], at: { messages: number; held: number; drain: Drain }[], seconds: number, seed: number): QueueRun {
+  const boxes = Math.min(MAX_BOXES, Math.max(...at.map((a) => a.drain.boxes)));
+  const each = Math.max(1, Math.max(...at.map((a) => a.messages)) / QUEUE_LIMITS.rate);
+  // A stretch with no messages says nothing about the speed, so it keeps its neighbour's.
+  const known = at.find((a) => a.messages > 0);
+  let last = known?.drain;
+  const drains = at.map((a) => (a.messages > 0 ? (last = a.drain) : (last ?? a.drain)));
+  const pace = at.map((a, p) => ({ rate: a.messages / each, processMs: drains[p].perSecond > 0 ? (boxes * 1000 * each) / drains[p].perSecond : Infinity, held: a.messages ? a.held / a.messages : 0 }));
+  const r = runQueue({ partitions: boxes, consumers: boxes, rate: pace[0].rate, processMs: pace[0].processMs, assignor: "range", hot: false, dlq: false, backlog: 0, keys: 100_000 }, [], seed, seconds, (t) => pace[phaseAt(phases, t)]);
+  const lag: number[] = [];
+  for (const s of r.samples) lag[Math.floor(s.t)] ??= Math.round(s.waiting * each);
+  const { partitions } = prm(n);
+  const end = at.length - 1;
+  const finalLag = lag.at(-1) ?? 0;
+  const spareRate = drains[end].perSecond - at[end].messages;
+  return {
+    ...(n.profile === "kafka" ? { partitions: partitions ?? profileOf(n).defaults.instances } : {}),
+    boxes,
+    inHand: prm(n).consumers ?? profileOf(n).defaults.consumers,
+    phases: at.map((a, p) => ({ rate: a.messages, held: a.held, drain: drains[p].perSecond, by: drains[p].by })),
+    scaled: each > 1,
+    lag,
+    peak: Math.max(0, ...lag),
+    finalLag,
+    growing: spareRate < 0 || at[end].held > 0,
+    clearS: spareRate > 0 && !at[end].held ? finalLag / spareRate : null,
+  };
+}
+
+// Messages waiting at a moment of the test.
+export const waitingAt = (q: QueueRun, s: number): number => {
+  const i = Math.max(0, Math.min(q.lag.length - 1, s));
+  const a = q.lag[Math.floor(i)] ?? 0;
+  return a + ((q.lag[Math.ceil(i)] ?? a) - a) * (i % 1);
+};
 
 // Where a cache's misses go: the arrows out of it, and those the caller takes when it misses.
 export function missesTo(graph: DesignGraph, cacheId: string): string[] {
   const into = new Set(graph.edges.filter((e) => e.to === cacheId).map((e) => e.id));
   return [...new Set(graph.edges.filter((e) => e.from === cacheId || (e.missOf !== undefined && into.has(e.missOf))).map((e) => e.to))];
-}
-
-// The same fault, as the simulator understands it.
-function faultFailures(graph: DesignGraph, tc: TestCase, fault: DesignFault | undefined): { failures: TestCase["failures"]; burst?: TestCase["load"]["burst"] } {
-  if (!fault) return { failures: [] };
-  const d = tc.load.durationS;
-  const atS = Math.round(d * FAULT_AT * 100) / 100;
-  const durationS = Math.max(0.01, d - atS);
-  if (fault.kind === "spike") return { failures: [], burst: { atS, durationS, multiplier: fault.multiplier ?? 10 } };
-  const n = graph.nodes.find((x) => x.id === fault.nodeId);
-  if (!n) return { failures: [] };
-  if (fault.kind === "slow") return { failures: [{ nodeId: n.id, atS, durationS, kind: "slow", factor: fault.factor ?? 10 }] };
-  return { failures: [{ nodeId: n.id, atS, durationS, kind: "down", ...(fault.instances ? { instances: fault.instances } : {}) }] };
 }
 
 // A Break it probe as a fault on this board: its first failure on a node the board has, else its burst.
@@ -429,75 +512,3 @@ export function faultChoices(graph: DesignGraph, labelOf: (id: string) => string
 }
 
 const pct = (r: number) => `${Math.round(r * 100)}%`;
-const per = (r: number) => (r >= 100 ? Math.round(r).toLocaleString("en-GB") : r >= 10 ? r.toFixed(0) : r.toFixed(1));
-
-// "Model assumed / replay measured", one plain line per node that has something to say.
-export type Finding = { id: string; label: string; model: string; real: string; line: string; level: "ok" | "warn" | "bad" };
-
-// "39,590 requests a second", "410 writes a second": the kinds that did not happen are left out.
-const took = ({ reads, writes }: Rates) => (reads && writes ? `${per(reads)} reads and ${per(writes)} writes a second` : `${per(reads || writes)} ${reads ? "reads" : "writes"} a second`);
-// Round robin makes the instances alike, so they are listed only where a fault set them apart.
-function spread(each: number[] | undefined): string {
-  if (!each || each.length < 2) return "";
-  const up = each.filter((x) => x > 0);
-  const even = Math.max(...up) - Math.min(...up) <= 0.05 * Math.max(...up);
-  if (!even) return `, ${each.map(per).join(" / ")} per instance`;
-  return up.length === each.length ? `, about ${per(up[0])} on each of ${each.length}` : `, about ${per(up[0])} on each of the ${up.length} still up`;
-}
-
-export function findings(run: DesignRun, graph: DesignGraph, labelOf: (id: string) => string = (id) => run.nodes.find((n) => n.id === id)?.label ?? id): Finding[] {
-  const out: Finding[] = [];
-  const now = (n: NodeRun) => n.after ?? n;
-  const modelNode = (id: string) => run.model.nodes.find((m) => m.id === id);
-  for (const raw of run.nodes) {
-    const n = { ...raw, label: labelOf(raw.id) };
-    if (n.type === "client") continue;
-    const a = total(now(n).arrived);
-    const add = (f: Pick<Finding, "model" | "real" | "line" | "level">) => out.push({ id: n.id, label: n.label, ...f });
-    const m = modelNode(n.id);
-    const busyLine = m ? `${per(m.throughputRps)}/s, ${pct(m.utilisation)} busy` : "not run";
-    if (n.down) {
-      add({ model: busyLine, real: "down", line: isCacheRun(n) ? `${n.label} was down, so every read went past it.` : `${n.label} was down: ${per(now(n).failed)} requests a second failed there.`, level: "bad" });
-    } else if (!a) {
-      continue;
-    } else if (n.cache) {
-      const c = n.cache;
-      // Behind the cache, reads scale by the miss share: (1 - measured) / (1 - assumed).
-      const x = (1 - c.hitRate) / Math.max(0.001, 1 - c.modelHitRate);
-      const behind = missesTo(graph, n.id).map(labelOf);
-      const tail = behind.length && Math.abs(x - 1) >= 0.05 ? ` Its misses send ${behind.join(" and ")} ${x.toFixed(1)}× the reads the model expects.` : "";
-      add({
-        model: `${pct(c.modelHitRate)} hits`,
-        real: `${pct(c.hitRate)} hits`,
-        line: c.basis === "rate" ? `${n.label} answered ${pct(c.hitRate)} of reads, on keys picked to match the model.` : Math.abs(c.hitRate - c.modelHitRate) < 0.05 ? `${n.label} answered ${pct(c.hitRate)} of reads, as the model assumes.` : `${n.label} answered ${pct(c.hitRate)} of reads, not the ${pct(c.modelHitRate)} the model assumes.${tail}`,
-        level: c.hitRate + 0.05 < c.modelHitRate ? "warn" : "ok",
-      });
-    } else if (n.queue) {
-      const q = n.queue;
-      const why = q.by === "hand" ? `with ${q.inHand} in hand at once` : q.by === "broker" ? `as fast as ${q.partitions === 1 ? "its one partition" : q.partitions ? `its ${q.partitions} partitions` : "it"} can take them` : `as fast as ${labelOf(q.by.nodeId)} can work`;
-      add({
-        model: run.model.queueLagMs ? `lag p99 ${Math.round(run.model.queueLagMs.p99Ms)} ms` : "no lag figure",
-        real: q.growing ? `${q.finalLag.toLocaleString("en-GB")} messages behind` : "keeps up",
-        line: q.growing
-          ? `${n.label} falls behind: ${per(q.rate)} messages arrive a second and ${per(q.drain)} are finished, ${why}. After ${QUEUE_SECONDS} s, ${q.finalLag.toLocaleString("en-GB")} are waiting, and it keeps growing.`
-          : `${n.label} keeps up: ${per(q.rate)} messages arrive a second, and ${per(q.drain)} could be finished.`,
-        level: q.growing ? "bad" : "ok",
-      });
-    } else if (n.limit && a < (n.capacity ?? Infinity)) {
-      const no = now(n).refused ?? 0;
-      const some = no / a >= 0.0005; // the simulator's own threshold for saying so
-      add({
-        model: `limit of ${per(n.limit.rps)}/s${n.limit.perClient ? " for each caller" : ""}`,
-        real: `${per(no)}/s refused`,
-        line: some ? `${n.label} refused ${per(no)} of ${per(a)} requests a second; the rest went on.` : `${n.label} let all ${per(a)} requests a second through.`,
-        level: some ? "warn" : "ok",
-      });
-    } else if (n.capacity !== undefined && n.type !== "load_balancer") {
-      const u = a / n.capacity;
-      const full = u >= 1 ? `, more than the ${per(n.capacity)} it can serve` : `, ${pct(u)} of what it can serve`;
-      add({ model: busyLine, real: `${per(a)}/s, ${pct(u)} busy`, line: `${n.label} took ${took(now(n).arrived)}${spread(n.perInstance)}${full}.`, level: u >= 1 ? "bad" : u >= 0.8 ? "warn" : "ok" });
-    }
-  }
-  return out;
-}
-const isCacheRun = (n: NodeRun) => n.type === "cache";

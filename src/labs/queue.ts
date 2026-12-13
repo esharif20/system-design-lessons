@@ -98,10 +98,16 @@ type Consumer = { id: number; free: number; turn: number; diedAt: number | null 
 const percentile = (sorted: number[], q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0);
 const sortedCopy = (a: number[]) => [...a].sort((x, y) => x - y);
 
-export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: number, seconds: number): QueueResult {
+// `pace`: traffic and speed that change during the run (Run for real), in place of the settings' own. A
+// share of the messages may be held back because a box they need is down; they go to the log when it is
+// back, with the time they first arrived, as a consumer that keeps retrying would have it.
+export type Pace = { rate: number; processMs: number; held: number };
+export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: number, seconds: number, pace?: (t: number) => Pace): QueueResult {
   const P = settings.partitions;
   const keys = stream(seed, "keys");
   const hotDraw = stream(seed, "hot");
+  const heldDraw = stream(seed, "held");
+  let aside: number[] = []; // when each held message arrived
   const parts: Partition[] = Array.from({ length: P }, () => ({ born: [], poison: new Set(), position: 0, committed: 0, done: 0, tries: 0, retryAt: 0 }));
   for (let i = 0; i < settings.backlog; i++) parts[i % P].born.push(0);
   let nextId = 0;
@@ -166,16 +172,22 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
     if (paused && now >= pauseUntil) paused = false;
     if (paused) pausedMs += TICK_MS;
 
-    due += (settings.rate * TICK_MS) / 1000;
+    const { rate, processMs, held } = pace?.(now / 1000) ?? { ...settings, held: 0 };
+    if (aside.length && !held) {
+      for (const born of aside) parts[partitionOf(Math.floor(heldDraw() * (settings.keys ?? KEYS)), P)].born.push(born);
+      aside = [];
+    }
+    due += (rate * TICK_MS) / 1000;
     for (; due >= 1; due--) {
       // Both streams advance for every message, so switching the hot key leaves the other keys alone.
       const spread = Math.floor(keys() * (settings.keys ?? KEYS));
       const isHot = hotDraw() < HOT_SHARE;
-      parts[partitionOf(hot && isHot ? HOT_KEY : spread, P)].born.push(now);
       produced++;
+      if (held && heldDraw() < held) aside.push(now);
+      else parts[partitionOf(hot && isHot ? HOT_KEY : spread, P)].born.push(now);
     }
 
-    if (!paused) {
+    if (!paused && processMs < Infinity) {
       for (const c of group) {
         if (c.diedAt !== null) continue;
         const mine: number[] = [];
@@ -200,7 +212,7 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
             p.position++;
             continue;
           }
-          c.free += settings.processMs;
+          c.free += processMs;
           if (failing) {
             p.tries++;
             if (dlqOn && p.tries >= MAX_TRIES) {
@@ -243,7 +255,7 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
         ends: parts.map((p) => p.born.length),
         committed: parts.map((p) => p.committed),
         lag: parts.map((p) => p.born.length - p.committed),
-        waiting: parts.reduce((t, p) => t + p.born.length - p.position, 0),
+        waiting: parts.reduce((t, p) => t + p.born.length - p.position, aside.length),
         owner: [...owner],
         stuck: parts.map((p) => p.poison.has(p.position) && p.position >= p.done),
         consumers: group.map((c) => ({ id: c.id, alive: c.diedAt === null })),

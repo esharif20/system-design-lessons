@@ -30,8 +30,10 @@ export type Drain = {
 type Op = { name: string; kind: "read" | "write"; share: number }; // share of this queue's messages
 
 // How fast a queue's messages are finished. `consumers` is how many are in hand at once, each held for
-// its whole call; the boxes they go to have slots of their own, and other work to do.
-export function drainOf(model: Model, queueId: string, ops: Op[], rate: number, busyNow: (id: string) => number, changeOf: (id: string) => Change): Drain {
+// its whole call; the boxes they go to have slots of their own, and other work to do: `othersOn` is how
+// busy that keeps a box. Requests keep coming whatever happens, so they take their part first; only so many
+// messages are in hand, so queues share what is left, by what each asks for.
+export function drainOf(model: Model, queueId: string, ops: Op[], rate: number, othersOn: (id: string) => { direct: number; queued: number }, changeOf: (id: string) => Change): Drain {
   const q = model.nodes.get(queueId)!;
   const calls = new Map<string, Arrow[]>();
   const held = (id: string, op: Op, chance: number, depth: number): number => {
@@ -39,11 +41,13 @@ export function drainOf(model: Model, queueId: string, ops: Op[], rate: number, 
     const byId = new Map(groups.flat().map((e) => [e.id, e]));
     const taken = new Set(byId.keys());
     let ms = 0;
+    const isDown = (e?: ResolvedEdge) => !!e && changeOf(e.to).alive === 0;
     for (const group of depth > 16 ? [] : groups) {
       let slowest = 0;
       for (const e of group) {
-        if (e.async) continue;
-        const p = runProbability(model, e, taken, op.kind, byId);
+        // Messages for a box that is down are held back, not worked on; with a cache down, its lookups all miss.
+        if (e.async || isDown(e)) continue;
+        const p = e.missOf && isDown(byId.get(e.missOf)) ? 1 : runProbability(model, e, taken, op.kind, byId);
         const to = model.nodes.get(e.to)!;
         const n = chance * p * e.fanout;
         if (n <= 0) continue;
@@ -59,13 +63,14 @@ export function drainOf(model: Model, queueId: string, ops: Op[], rate: number, 
   };
   const ms = ops.reduce((t, o) => t + o.share * held(queueId, o, o.share, 0), 0);
   const limits: { perSecond: number; by: Drain["by"] }[] = [{ perSecond: ms > 0 ? (q.consumers * 1000) / ms : Infinity, by: "hand" }];
-  const own = busyNow(queueId);
+  const own = othersOn(queueId).direct;
   if (own > 0) limits.push({ perSecond: rate / own, by: "broker" });
   for (const [id, arrows] of calls) {
     const mine = busy(model.nodes.get(id)!, arrows, changeOf(id));
     if (mine <= 0) continue;
-    const others = Math.max(0, Math.min(1, busyNow(id) - mine));
-    limits.push({ perSecond: mine === Infinity ? 0 : (rate * (1 - others)) / mine, by: { nodeId: id } });
+    const { direct, queued } = othersOn(id);
+    const left = Math.max(0.01, 1 - direct);
+    limits.push({ perSecond: mine === Infinity ? 0 : (rate * Math.max(left - queued, (left * mine) / (mine + queued))) / mine, by: { nodeId: id } });
   }
   const pools = (model.out.get(queueId) ?? []).map((e) => e.boxes?.count ?? model.nodes.get(e.to)!.units);
   return { ...limits.reduce((a, b) => (b.perSecond < a.perSecond ? b : a)), boxes: Math.max(1, ...pools) };

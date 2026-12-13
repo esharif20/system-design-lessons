@@ -15,7 +15,7 @@ export function DesignRunSection() {
       <div>
         <h2 id="design-lab" className="t-h3">Your design</h2>
         <p className="t-ui mt-1 max-w-[70ch] text-muted">
-          On any practice board, press <span className="font-medium text-ink">Run for real</span> beside Run. Caches evict for real, queues keep a real log, rate limiters turn requests away, and every other box counts what reaches it. The replay plays on your own board, and a table puts the model&apos;s assumptions beside what the replay measured. Add a fault mid-run: kill a server, slow the database, or send ten times the traffic.
+          On any practice board, press <span className="font-medium text-ink">Run for real</span> beside Run. Caches evict for real, queues keep a real log, rate limiters turn requests away, and every other box counts what reaches it. The test&apos;s own failures and surges play on your board, with one verdict and the boxes worth a look. Or add a fault mid-run: kill a server, slow the database, or send ten times the traffic.
         </p>
       </div>
       <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
