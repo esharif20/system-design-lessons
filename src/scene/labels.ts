@@ -403,6 +403,7 @@ export type PlacementInput = {
   reduced?: boolean;
   gap?: number;
   edge?: number;
+  byPriority?: boolean; // where not every label fits, keep those of the highest priority; one of 2 or more may cross a link
   allowOverflow?: boolean; // used during camera-fit search so focus labels can pick slots before zoom-out
   measured?: Map<string, { w: number; h: number }>;
   obstacles?: Box[];
@@ -519,9 +520,10 @@ export function placeLabels(input: PlacementInput): PlacedScene {
       const box = slotBox(block, card.w, card.h, s.name, gap);
       if (!(allowOverflow && inFocus) && !insideStage(box, stage, edge)) continue;
       if (intersectsAny(box, fixedObstacles, gap)) continue;
-      if (hitsLink(box)) continue;
+      const crosses = hitsLink(box);
+      if (crosses && !(input.byPriority && (e.priority ?? 0) >= 2)) continue;
       const hitsArrow = intersectsAny(box, arrowObstacles, 2);
-      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0) + (hitsMesh(box) ? 6 : 0), box });
+      cands.push({ slot: s.name, anchor, cost: s.cost + (hitsArrow ? 80 : 0) + (crosses ? 200 : 0) + (hitsMesh(box) ? 6 : 0), box });
     }
     cands.sort((a, b) => a.cost - b.cost);
     const priority = (e.priority ?? 0) + (inFocus ? 10 : 0);
@@ -612,8 +614,8 @@ export function placeLabels(input: PlacementInput): PlacedScene {
 
   // Order focus items first (most-constrained first), then non-focus items, so focus labels never
   // lose a slot to a peripheral unfocused entity.
-  solvable.sort((a, b) => Number(b.inFocus) - Number(a.inFocus) || a.cands.length - b.cands.length || b.priority - a.priority);
-  const weightOf = (it: Item) => (it.inFocus ? (it.kind === "entity" ? 120 : 100) : 1);
+  solvable.sort((a, b) => (input.byPriority ? b.priority - a.priority : 0) || Number(b.inFocus) - Number(a.inFocus) || a.cands.length - b.cands.length || b.priority - a.priority);
+  const weightOf = (it: Item) => (input.byPriority && it.kind === "entity" ? 100 * 4 ** Math.max(0, it.priority - 10) : it.inFocus ? (it.kind === "entity" ? 120 : 100) : 1);
   const suffixWeight = Array<number>(solvable.length + 1).fill(0);
   for (let i = solvable.length - 1; i >= 0; i--) suffixWeight[i] = suffixWeight[i + 1] + weightOf(solvable[i]);
   const maxWeight = suffixWeight[0];
@@ -758,6 +760,9 @@ export type FrameInput = {
   measured?: Map<string, { w: number; h: number }>;
   obstacles?: Box[];
   tracks?: Map<string, Track>;
+  // Frame the blocks alone, as large as they go, then place what labels fit, the highest priority first.
+  // For a view that plays: the camera and the labels must not depend on what each label says.
+  blocksFirst?: boolean;
 };
 
 export type FramedScene = {
@@ -806,6 +811,16 @@ export function frameAndPlace(input: FrameInput): FramedScene {
   for (const obs of obstacles) {
     if (obs.y < stage.h * 0.25) framePad.top = Math.max(framePad.top, obs.y + obs.h + gap);
     if (obs.y + obs.h > stage.h * 0.75) framePad.bottom = Math.max(framePad.bottom, stage.h - obs.y + gap);
+  }
+
+  if (input.blocksFirst) {
+    const blocks = framed.flatMap((e): AnchoredExtent[] => {
+      const sb = screenBox(e);
+      return [[sb.x, sb.y], [sb.x + sb.w, sb.y + sb.h]].map(([sx, sy]) => ({ sx, sy, left: 0, right: 0, top: 0, bottom: 0 }));
+    });
+    const room = { top: framePad.top + 44, bottom: framePad.bottom + 44, left: framePad.left + 22, right: framePad.right + 22 };
+    const viewBox = fitFramed([...linkElbowExtents, ...blocks], stage.w, stage.h, room, minW);
+    return { viewBox, placed: placeLabels({ entities, links, view, vb: viewBox, stage, focus: focusIds, reduced, gap, edge, measured, obstacles, tracks, byPriority: true }) };
   }
 
   // Compute an initial viewBox that already reserves room for each focus entity's measured card above it.

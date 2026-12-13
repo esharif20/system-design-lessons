@@ -278,8 +278,8 @@ export function realRun(graph: DesignGraph, intended: DesignGraph, tc: TestCase)
   const missing = intended.nodes.map((n) => n.id).filter((id) => !have.has(id));
   const clients = new Set(graph.nodes.filter((n) => n.type === "client").map((n) => n.id));
   const out = graph.edges.filter((e) => clients.has(e.from));
-  const arrived = out.reduce((t, e) => t + (run.edgesBefore[e.id] ?? 0), 0);
-  const offered = tc.load.operations.reduce((t, o) => t + run.rps * o.share * out.filter((e) => !e.ops || e.ops.includes(o.name)).length, 0);
+  const arrived = out.reduce((t, e) => t + (run.phases[0].edges[e.id] ?? 0), 0);
+  const offered = tc.load.operations.reduce((t, o) => t + tc.load.rps * o.share * out.filter((e) => !e.ops || e.ops.includes(o.name)).length, 0);
   const ok = !missing.length && Math.abs(arrived - offered) <= Math.max(1, offered * 0.03);
   return { missing, offered: Math.round(offered), arrived, ok };
 }

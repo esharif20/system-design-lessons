@@ -60,6 +60,9 @@ export type SceneProps = {
   label?: string; // accessible name of the stage
   onMarks?: (marks: { linkId: string; n: number; text: string }[]) => void; // phone link markers (View.markTags)
   chips?: Chip[]; // the step's numbers: a block's card quotes its own
+  // For a view whose text changes as it plays: labels are placed once, for this one, and keep their places.
+  // It should carry the longest text each block will show. A label with no free spot is left out.
+  placeFor?: View;
 };
 
 const PACKET_Z = 0.06; // slight lift so directional tokens ride cleanly on the ink wire
@@ -166,7 +169,7 @@ function Warn() {
 
 const isComponent = (k: string): k is ComponentType => (COMPONENT_TYPES as readonly string[]).includes(k);
 
-export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label, onMarks, chips }: SceneProps) {
+export function Scene({ entities, links, view, focus, reduced, paused, replay, maxPackets, speed = 1, previousShow, label, onMarks, chips, placeFor }: SceneProps) {
   const prefix = useId().replace(/:/g, "");
   const byId = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const shown = useMemo(() => view.show.map((id) => byId.get(id)!).filter(Boolean), [view.show, byId]);
@@ -204,20 +207,23 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
     return { x0: Math.min(...xs) - 6, y0: Math.min(...ys) - 6, x1: Math.max(...xs) + 6, y1: Math.max(...ys) + 6 };
   }, [entities]);
 
+  const placeView = placeFor ?? view;
+  const sizes = placeFor ? undefined : measured;
   const { viewBox: target, placed } = useMemo(
     () =>
       frameAndPlace({
         entities,
         links,
-        view,
+        view: placeView,
         focus,
         stage: stageSize,
         reduced,
-        measured,
+        measured: sizes,
+        blocksFirst: placeFor !== undefined,
         obstacles: chromeObstacles,
         tracks,
       }),
-    [entities, links, view, focus, stageSize, reduced, measured, chromeObstacles, tracks],
+    [entities, links, placeView, placeFor, focus, stageSize, reduced, sizes, chromeObstacles, tracks],
   );
 
   const placedRef = useRef<PlacedScene>(placed);
@@ -570,7 +576,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
         </g>
       </svg>
 
-      <div className="scn-overlay">
+      <div className="scn-overlay" data-solid={placeFor ? "" : undefined}>
         {entities.filter((e) => e.explain && view.show.includes(e.id)).map((e) => {
           const key = `${prefix}:${e.id}`;
           return (
@@ -589,7 +595,7 @@ export function Scene({ entities, links, view, focus, reduced, paused, replay, m
             />
           );
         })}
-        {shown.map((e) => {
+        {shown.filter((e) => !placeFor || !collapsed.has(e.id)).map((e) => {
           const util = view.util[e.id];
           const level = util === undefined ? null : levelOf(util);
           const isCollapsed = collapsed.has(e.id) && expanded !== e.id;
