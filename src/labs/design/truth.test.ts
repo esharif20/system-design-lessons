@@ -149,4 +149,24 @@ describe("every slice's reference", () => {
       }
     }
   });
+
+  // stadium-requests: the crowd asks within ten seconds and may wait a minute, so a backlog at the end is
+  // the design working. The replay called it falling behind while every check passed.
+  it.each(SLICES)("never says a design that passes every check of a test doesn't hold: %s", (file) => {
+    const { graph } = top(file);
+    for (const tc of read(file).testCases) {
+      const r = runForReal(graph, tc, 1, opts);
+      const passes = r.model.invariants.every((i) => i.pass);
+      const s = story(r, graph);
+      if (passes) expect(s.head, `${tc.label}: ${s.text}`).not.toBe("Doesn't hold");
+    }
+  });
+
+  it("takes in the stadium's surge, and says how long the wait is against what is allowed", () => {
+    const { graph, tc } = top("content/slices/ride-hailing/stadium-requests/scenario.json");
+    const s = story(runForReal(graph, tc, 1, opts), graph);
+    expect(s).toMatchObject({ head: "Holds", text: expect.stringMatching(/In Ride requests, 4\d,\d{3} messages are waiting when the test ends: about 1\d s of work once no more arrive, and this test allows a wait of 60 s\./) });
+    const strict = { ...tc, invariants: tc.invariants.map((i) => (i.kind === "queue_lag_below" ? { ...i, ms: 2000 } : i)) };
+    expect(story(runForReal(graph, strict, 1, opts), graph)).toMatchObject({ head: "Doesn't hold", text: expect.stringContaining("falls further and further behind. This test allows a wait of 2 s.") });
+  });
 });

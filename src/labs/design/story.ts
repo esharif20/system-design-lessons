@@ -52,7 +52,7 @@ export function reading(n: NodeRun, p: number, waiting = 0): Cell {
   const b = n.phases[p];
   if (b.down) return { text: "down", tone: "bad" };
   if (!traffic(n, p)) return { text: "no traffic", tone: "ok" };
-  if (n.queue) return piledUp(n.queue, waiting, p) ? { text: `${count(waiting)} waiting`, tone: n.queue.growing ? "bad" : "warn" } : { text: "keeps up", tone: "ok" };
+  if (n.queue) return piledUp(n.queue, waiting, p) ? { text: `${count(waiting)} waiting`, tone: n.queue.holds ? "warn" : "bad" } : { text: "keeps up", tone: "ok" };
   if (b.busy === undefined) return { text: `${per(total(b.arrived))}/s`, tone: "ok" };
   if (b.busy < NEAR) {
     if (n.cache) return { text: `${pct(n.cache.hitRate)} hits`, tone: "ok" };
@@ -84,6 +84,8 @@ function clearedAt(q: QueueRun, phases: Phase[]): number | null {
 function queueStory(q: QueueRun, run: DesignRun): string {
   const cleared = clearedAt(q, run.phases);
   if (cleared !== null) return `up to ${count(q.peak)} messages wait, and all are done by ${secs(cleared)}`;
+  // A surge the queue takes in and works off later, within the wait the test allows.
+  if (q.clearS === null && q.holds && q.allowedS !== undefined) return `${count(q.finalLag)} messages are waiting when the test ends: about ${secs(Math.max(1, Math.round(q.finalLag / Math.max(1e-9, q.phases.at(-1)!.drain))))} of work once no more arrive, and this test allows a wait of ${secs(q.allowedS)}`;
   if (q.clearS === null) return `${count(q.finalLag)} messages are waiting when the test ends, and more keep piling up`;
   return `up to ${count(q.peak)} messages wait. ${count(q.finalLag)} still do when the test ends, about ${secs(Math.max(1, Math.round(q.clearS)))} more work`;
 }
@@ -137,8 +139,8 @@ export function storyOf(run: DesignRun, graph: DesignGraph, labelOf: Label = (id
       const q = n.queue;
       const waited = piledUp(q, q.peak, during);
       const { rate, drain, held } = q.phases[during];
-      if (q.growing && !held) return row(`${per(rate)} messages arrive a second and ${per(drain)} are finished, so ${queueStory(q, run)}.`, "bad", true, queueKnob(graph, n, q, during, labelOf));
-      if (waited) return row(`${held ? "It keeps what can't be delivered" : `${per(rate)} messages arrive a second and ${per(drain)} are finished`}: ${queueStory(q, run)}.`, q.growing ? "bad" : "warn", true, clearedAt(q, run.phases) === null ? queueKnob(graph, n, q, shown.at(-1)!, labelOf) : undefined);
+      if (q.growing && !held) return row(`${per(rate)} messages arrive a second and ${per(drain)} are finished, so ${queueStory(q, run)}.`, q.holds ? "warn" : "bad", true, queueKnob(graph, n, q, during, labelOf));
+      if (waited) return row(`${held ? "It keeps what can't be delivered" : `${per(rate)} messages arrive a second and ${per(drain)} are finished`}: ${queueStory(q, run)}.`, q.holds ? "warn" : "bad", true, clearedAt(q, run.phases) === null ? queueKnob(graph, n, q, shown.at(-1)!, labelOf) : undefined);
       return row(`${per(rate)} messages arrive a second, and ${per(drain)} could be finished.`, "ok", false);
     }
     const u = busyOf(b);
@@ -192,9 +194,15 @@ function verdict(run: DesignRun, live: NodeRun[], during: number, event: Story["
   if (run.stranded.length) return say("Doesn't hold", `Nothing on the board serves ${list(run.stranded.map(opName))}, so every one of those requests fails.`);
 
   const over = live.filter((n) => !n.queue && (n.phases[during].busy ?? 0) > OVER).sort((a, b) => b.phases[during].busy! - a.phases[during].busy!);
-  const behind = live.filter((n) => n.queue?.growing && !n.queue.phases[during].held);
+  const behind = live.filter((n) => n.queue && !n.queue.holds);
   const overText = () => `${over[0].label}: ${per(total(over[0].phases[during].arrived))} requests a second arrive and it can serve ${per(over[0].phases[during].capacity!)}.${over.length > 1 ? ` Also over: ${list(over.slice(1).map((n) => n.label))}.` : ""}`;
-  const behindText = () => `${behind[0].label}: ${per(behind[0].queue!.phases[during].rate)} messages arrive a second and ${per(behind[0].queue!.phases[during].drain)} are finished, so it falls further and further behind.`;
+  const behindText = () => {
+    const q = behind[0].queue!;
+    const { rate, drain, held } = q.phases[during];
+    const allows = q.allowedS === undefined ? "" : ` This test allows a wait of ${secs(q.allowedS)}.`;
+    if (held || !q.growing) return `${behind[0].label} keeps messages waiting too long: ${queueStory(q, run)}.${allows}`;
+    return `${behind[0].label}: ${per(rate)} messages arrive a second and ${per(drain)} are finished, so it falls further and further behind.${allows}`;
+  };
 
   const broken = Object.entries(outcome.failed).filter(([, x]) => x >= FEW && x > 0).sort((a, b) => b[1] - a[1]);
   if (broken.length) {

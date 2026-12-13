@@ -43,7 +43,9 @@ export type QueueRun = {
   peak: number;
   finalLag: number;
   growing: boolean; // more arrive than can be finished when the test ends
-  clearS: number | null; // seconds to clear what is left at the end; null when it never does
+  clearS: number | null; // seconds to clear what is left at the end while as much keeps arriving; null when it never does
+  allowedS?: number; // the longest wait the test's own checks allow its messages
+  holds: boolean; // those checks pass; with none, it keeps up
 };
 // One box in one stretch of the test. All a second.
 export type BoxPhase = {
@@ -418,6 +420,18 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const model = simulate(graph, tc, sim);
   opts.onProgress?.(0.85);
   const measuredResult = simulate(measuredGraph, tc, sim);
+  // A queue may be there to take in a surge and work it off afterwards, so a backlog is judged by the wait
+  // the test allows, as the checks judge it, not by whether more arrives than is finished.
+  for (const n of nodes) {
+    const q = n.queue;
+    if (!q) continue;
+    const carries = new Set(ops.filter((_, o) => counts.some((c) => c.get(n.id)!.calls[o] > 0)).map((o) => o.name));
+    const mine = tc.invariants.flatMap((i) => (i.kind === "queue_lag_below" && (i.op === undefined || carries.has(i.op)) ? [i] : []));
+    if (!mine.length) continue;
+    q.allowedS = Math.min(...mine.map((i) => i.ms)) / 1000;
+    const filled = q.growing || q.lag.some((x, s) => x > Math.max(1, q.phases[phaseAt(phases, s)].rate));
+    q.holds = !filled || mine.every((i) => model.invariants.find((r) => r.id === i.id)?.pass !== false);
+  }
   opts.onProgress?.(1);
 
   const outcome = (p: number): Outcome => {
@@ -468,6 +482,7 @@ function queueRun(n: GraphNode, phases: Phase[], at: { messages: number; held: n
     peak: Math.max(0, ...lag),
     finalLag,
     growing: spareRate < 0 || at[end].held > 0,
+    holds: !(spareRate < 0 || at[end].held > 0),
     clearS: spareRate > 0 && !at[end].held ? finalLag / spareRate : null,
   };
 }
