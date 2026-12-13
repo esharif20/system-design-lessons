@@ -44,7 +44,7 @@ it("replays the learner's board and puts the model beside the engines, in plain 
   const table = await screen.findByRole("table", {}, { timeout: 5000 });
   expect(document.querySelector("[data-design-replay]")).toBeTruthy();
   expect(table.textContent).toContain("Redis");
-  expect(table.textContent).toMatch(/Your cache answered \d+% of reads, not the 90% the model assumes/);
+  expect(table.textContent).toMatch(/Redis answered \d+% of reads, not the 90% the model assumes/);
   expect(table.textContent).toMatch(/Postgres took/);
   expect(screen.getByText(/Keys assumed: 100,000 keys/)).toBeTruthy();
   expect(screen.getByText(/model's p99 is/)).toBeTruthy();

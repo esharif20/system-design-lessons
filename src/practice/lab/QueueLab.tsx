@@ -320,7 +320,7 @@ function Answer({ scene, result, verdict }: { scene: QueueScene; result: QueueRe
 export function idleSample(st: QueueSettings): QueueSample {
   const ids = Array.from({ length: st.consumers }, (_, i) => i);
   const ends = Array.from({ length: st.partitions }, (_, p) => Math.floor(st.backlog / st.partitions) + (p < st.backlog % st.partitions ? 1 : 0));
-  return { t: 0, ends, committed: ends.map(() => 0), lag: ends, owner: assign(st.partitions, ids, st.assignor), stuck: ends.map(() => false), consumers: ids.map((id) => ({ id, alive: true })), rebalancing: false, throughput: 0, p50: 0, p99: 0, duplicates: 0, dlq: 0, hot: st.hot, dlqOn: st.dlq };
+  return { t: 0, ends, committed: ends.map(() => 0), lag: ends, waiting: st.backlog, owner: assign(st.partitions, ids, st.assignor), stuck: ends.map(() => false), consumers: ids.map((id) => ({ id, alive: true })), rebalancing: false, throughput: 0, p50: 0, p99: 0, duplicates: 0, dlq: 0, hot: st.hot, dlqOn: st.dlq };
 }
 
 function IdleStage({ settings, note }: { settings: QueueSettings; note: string }) {

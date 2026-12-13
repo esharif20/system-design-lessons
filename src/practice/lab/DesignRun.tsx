@@ -151,7 +151,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
       ) : (
         <div className={`grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-200 motion-reduce:transition-none ${state.status === "running" ? "opacity-60" : ""}`} aria-busy={state.status === "running"}>
           <DesignReplay key={`${caseId}:${faultId}`} graph={snap} run={run} labelOf={labelOf} />
-          <Findings run={run} labelOf={labelOf} />
+          <Findings run={run} graph={snap} labelOf={labelOf} />
           <Latency run={run} />
           {run.notes.length > 0 && (
             <ul className="t-caption grid gap-1 text-muted">
@@ -232,7 +232,7 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
         <button type="button" className={BTN} onClick={() => { if (t >= 1) setT(0); setPlaying((p) => !p || t >= 1); }}>{playing ? "Pause" : t >= 1 ? "Replay" : "Play"}</button>
         <input type="range" min={0} max={100} value={Math.round(t * 100)} onChange={(e) => { setPlaying(false); setT(Number(e.target.value) / 100); }} aria-label="Replay position" className="min-w-0 flex-1 accent-accent" />
         <span className="t-caption num min-w-40 text-end" aria-live="polite">{phase}</span>
-        {queued?.queue && <span className="t-caption w-full">Queue lag on the board follows the real log over {QUEUE_SECONDS} s{queued.queue.scaled ? ", run at a smaller scale with the same load per consumer" : ""}.</span>}
+        {queued?.queue && <span className="t-caption w-full">Queue lag on the board follows the real log over {QUEUE_SECONDS} s{queued.queue.scaled ? ", with one message in its log standing for several" : ""}.</span>}
       </figcaption>
     </figure>
   );
@@ -241,14 +241,12 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
 // Model assumed against what the replay measured, one row a node with something to say.
 const COLUMNS = ["Component", "Model assumed", "Replay measured", "In plain words"];
 
-export function Findings({ run, labelOf }: { run: DesignRun; labelOf: (id: string) => string }) {
-  const rows = findings(run, labelOf);
+export function Findings({ run, graph, labelOf }: { run: DesignRun; graph: DesignGraph; labelOf: (id: string) => string }) {
+  const worst = { bad: 0, warn: 1, ok: 2 };
+  const rows = findings(run, graph, labelOf).sort((a, b) => worst[a.level] - worst[b.level]);
   if (!rows.length) return <p className="t-ui text-muted">No cache, queue or store on this board to measure.</p>;
   return (
     <section aria-label="Model against replay" className="grid gap-3">
-      <ul className="grid gap-1.5">
-        {rows.filter((r) => r.level !== "ok").slice(0, 3).map((r) => <li key={r.id} className={`t-ui border-s-2 ps-3 ${r.level === "bad" ? "border-bad" : "border-[#c2410c]"}`}>{r.line}</li>)}
-      </ul>
       {/* A table on wide screens; on phones each row stacks and every value names its column. Display
           changes drop the table's own semantics in some browsers, so the roles are stated. */}
       <table role="table" className="block w-full border-collapse text-sm sm:table">

@@ -15,6 +15,7 @@ export type QueueSettings = {
   assignor: Assignor;
   hot: boolean; // one key takes HOT_SHARE of the messages
   dlq: boolean; // give up on a failing message after MAX_TRIES and set it aside
+  keys?: number; // distinct keys in the messages; KEYS when left out
   backlog: number; // messages already waiting at the start, spread over the partitions
 };
 
@@ -41,6 +42,7 @@ export type QueueSample = {
   ends: number[]; // log end offset per partition
   committed: number[];
   lag: number[]; // end minus committed, as Kafka counts it
+  waiting: number; // messages not yet read, over every partition: lag without the reads not yet committed
   owner: number[]; // consumer id per partition, -1 for none
   stuck: boolean[]; // the next message to be read here keeps failing
   consumers: { id: number; alive: boolean }[];
@@ -167,7 +169,7 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
     due += (settings.rate * TICK_MS) / 1000;
     for (; due >= 1; due--) {
       // Both streams advance for every message, so switching the hot key leaves the other keys alone.
-      const spread = Math.floor(keys() * KEYS);
+      const spread = Math.floor(keys() * (settings.keys ?? KEYS));
       const isHot = hotDraw() < HOT_SHARE;
       parts[partitionOf(hot && isHot ? HOT_KEY : spread, P)].born.push(now);
       produced++;
@@ -241,6 +243,7 @@ export function runQueue(settings: QueueSettings, events: QueueEvent[], seed: nu
         ends: parts.map((p) => p.born.length),
         committed: parts.map((p) => p.committed),
         lag: parts.map((p) => p.born.length - p.committed),
+        waiting: parts.reduce((t, p) => t + p.born.length - p.position, 0),
         owner: [...owner],
         stuck: parts.map((p) => p.poison.has(p.position) && p.position >= p.done),
         consumers: group.map((c) => ({ id: c.id, alive: c.diedAt === null })),

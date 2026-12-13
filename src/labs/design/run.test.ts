@@ -64,16 +64,16 @@ describe("runForReal", () => {
   it("a queue with fewer consumers than it needs shows lag growing; enough consumers keep up", () => {
     const q = (consumers: number) =>
       graph(
-        [node("c", "client", {}, "browser"), node("q", "queue", { consumers, partitions: 8 }), node("db", "database", { serviceMs: 20 })],
+        [node("c", "client", {}, "browser"), node("q", "queue", { consumers, partitions: 8 }), node("db", "database", { serviceMs: 20, concurrency: 8 })],
         [edge("e1", "c", "q"), edge("e2", "q", "db")],
       );
-    // 200 messages a second at 20 ms each needs 4 consumers.
+    // 200 messages a second at 20 ms each is 4 in hand at once, and the network takes a little more.
     const few = runForReal(q(1), tc(200), 1, opts).nodes.find((n) => n.id === "q")!.queue!;
     const many = runForReal(q(8), tc(200), 1, opts).nodes.find((n) => n.id === "q")!.queue!;
     expect(few.growing).toBe(true);
     expect(few.lag.at(-1)!).toBeGreaterThan(few.lag[5]);
     expect(many.growing).toBe(false);
-    expect(findings(runForReal(q(1), tc(200), 1, opts)).find((f) => f.id === "q")!.level).toBe("bad");
+    expect(findings(runForReal(q(1), tc(200), 1, opts), q(1)).find((f) => f.id === "q")!.level).toBe("bad");
   });
 
   it("a killed node's traffic moves to its siblings", () => {
@@ -113,9 +113,9 @@ describe("runForReal", () => {
   });
 
   it("says what the model assumed and what the engines measured, in plain words", () => {
-    const f = findings(runForReal(cached, tc(), 1, opts));
+    const f = findings(runForReal(cached, tc(), 1, opts), cached);
     const cache = f.find((x) => x.id === "cache")!;
-    expect(cache.line).toMatch(/^Your cache answered \d+% of reads, not the \d+% the model assumes/);
+    expect(cache.line).toMatch(/^cache answered \d+% of reads, not the \d+% the model assumes\. Its misses send db/);
     expect(f.find((x) => x.id === "db")!.line).toMatch(/reads and .* writes a second/);
   });
 
@@ -142,7 +142,7 @@ describe("a rate limiter in Run for real", () => {
     expect(arrived(r, "app") / 100).toBeCloseTo(1, 1);
     expect(arrived(r, "db")).toBeCloseTo(arrived(r, "app"), 5);
     expect(of(r, "rl").refused).toBeCloseTo(400 - arrived(r, "app"), 5);
-    expect(findings(r).find((f) => f.id === "rl")).toMatchObject({ level: "warn", model: "limit of 100/s", line: expect.stringMatching(/^rl refused \d+ of 400 requests a second; the rest went on\.$/) });
+    expect(findings(r, limited()).find((f) => f.id === "rl")).toMatchObject({ level: "warn", model: "limit of 100/s", line: expect.stringMatching(/^rl refused \d+ of 400 requests a second; the rest went on\.$/) });
   });
 
   it("refuses the share the simulator does", () => {
