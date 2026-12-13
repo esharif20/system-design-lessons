@@ -119,6 +119,10 @@ export function ReadBackLayer({ readBack, geo, view, boxes = new Map(), taken = 
 }
 
 const storage = () => (typeof window === "undefined" ? null : window.localStorage);
+const rejectedOn = (board: string): Set<string> => {
+  const s = storage();
+  return s ? readRejected(s, board) : new Set();
+};
 const targetOf = (s: Suggestion) => (s.kind === "node" || s.kind === "params" ? s.elementId : s.arrowId);
 
 // Everything the read-back needs, from the board's elements. A suggestion is applied only by its
@@ -134,11 +138,14 @@ export function useBoardReadBack<T extends CanvasElement>({ elements, graph, ops
   interview?: boolean;
   ran?: boolean;
 }) {
-  const [rejected, setRejected] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    const s = storage();
-    if (s) setRejected(readRejected(s, board));
-  }, [board]);
+  // Read as the state is made, and again while rendering if the board changes. The server has no storage
+  // and no drawing either, so there is no card for the two to differ on.
+  const [rejected, setRejected] = useState(() => rejectedOn(board));
+  const [readFor, setReadFor] = useState(board);
+  if (readFor !== board) {
+    setReadFor(board);
+    setRejected(rejectedOn(board));
+  }
   const opsKey = JSON.stringify(ops);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableOps = useMemo(() => ops, [opsKey]);

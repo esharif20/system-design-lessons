@@ -42,6 +42,15 @@ it("remembers No for this board", () => {
   expect(again.result.current.props.cards).toHaveLength(0);
 });
 
+it("keeps each board's No to that board when the board changes", () => {
+  const { result, rerender } = renderHook(({ board }) => useBoardReadBack({ elements: els, graph, ops, board, labelOf: (id) => id, patch: () => {} }), { initialProps: { board: "one" } });
+  act(() => result.current.props.cards[0].onReject());
+  rerender({ board: "two" });
+  expect(result.current.props.cards).toHaveLength(1);
+  rerender({ board: "one" });
+  expect(result.current.props.cards).toHaveLength(0);
+});
+
 it("holds suggestions in an interview until the learner runs", () => {
   const held = renderHook(({ ran }) => useBoardReadBack({ elements: els, graph, ops, board: "i", labelOf: (id) => id, patch: () => {}, interview: true, ran }), { initialProps: { ran: false } });
   expect(held.result.current.props.cards).toHaveLength(0);
