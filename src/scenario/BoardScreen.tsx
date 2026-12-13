@@ -15,7 +15,7 @@ import { EndScreen } from "./EndScreen";
 import { WhatAboutB } from "@/src/slices/WhatAboutB";
 import { useAfterSubmit } from "./useAfterSubmit";
 import { pruneNotes } from "./persist";
-import { analyse } from "@/src/sim";
+import { boardLoad } from "./boardLoad";
 import { graphHash, type DesignGraph } from "@/src/contracts/graph";
 import type { DataModel, ScenarioPublic } from "@/src/contracts/scenario";
 import type { Skeleton } from "@/src/whiteboard/palette";
@@ -235,15 +235,11 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
 
   // Live utilisation at the busiest test case; analytical, so cheap enough to run on every edit.
   const util = useMemo(() => {
-    const out: Record<string, { u: number; bottleneck: boolean }> = {};
-    if (graph.nodes.length === 0) return out;
-    const busiest = [...scenario.testCases].sort((a, b) => b.load.rps - a.load.rps)[0];
     try {
-      for (const n of analyse(graph, busiest).nodes) out[n.id] = { u: n.utilisation, bottleneck: n.bottleneck };
+      return graph.nodes.length ? boardLoad(graph, scenario.testCases) : {};
     } catch {
-      // An unfinished design can be unanalysable; show no badges until it is.
+      return {}; // An unfinished design can be unanalysable; show no badges until it is.
     }
-    return out;
   }, [graph, scenario.testCases]);
 
   const elementOf = (sdmId: string) => elements.find((e) => !e.isDeleted && sdmOf(e).id === sdmId);
@@ -390,7 +386,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
       {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => { setRan(true); readBack.logRun(); handle.current?.reveal(); }} />}
-      {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineGraph={graph} testCaseLabel={scenario.testCases[0]?.label} mineResult={after.mine} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} onClose={() => setOpen(null)} />}
+      {openRef && <SplitView mineElements={elements.filter((e) => !e.isDeleted) as unknown[]} mineGraph={graph} testCaseLabel={scenario.testCases[0]?.label} mineResult={after.refResults[openRef.id] ? after.mine : null} reference={openRef} refResult={after.refResults[openRef.id] ?? null} compare={after.compare} status={after.error ? "These designs could not be run, so there are no numbers to compare." : "Running both designs. This takes a few seconds."} note="From the run that checks and grades your design, at typical prices and speeds." onClose={() => setOpen(null)} />}
     </div>
   );
 

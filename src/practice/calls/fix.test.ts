@@ -5,7 +5,7 @@ import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { applyPatch, opRate } from "@/src/slices/patch";
 import { steadyJudge } from "@/src/slices/sweep";
-import { asMarked, fixDiff, markFix, shiftCases } from "./fix";
+import { asMarked, fixDiff, markFix, shiftCases, idleWorkers } from "./fix";
 
 const ID = "slice.url-shortener.redirect-storm.mid";
 const s = loadScenario(ID);
@@ -163,5 +163,34 @@ describe("a load the short run is too short to show", () => {
     const unjudged = cases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
     expect(await judge(unjudged[0], true)).toMatchObject({ busy: { nodeId: "db" } });
     expect(await markFix(graph, graph, unjudged, times("request_ride", 1), run, name)).toMatchObject({ ok: false, check: { label: "Queues keep up with what arrives" } });
+  });
+});
+
+describe("workers past a Kafka queue's partitions", () => {
+  type Node = DesignGraph["nodes"][number];
+  const box = (id: string, type: Node["type"], profile: string, params: Node["params"] = {}): Node => ({ id, type, profile, params });
+  const board = (nodes: Node[], arrows: [string, string][]): DesignGraph => ({ version: 1, nodes, edges: arrows.map(([from, to]) => ({ id: `${from}-${to}`, from, to, protocol: "http1_json", fanout: 1, order: 0, async: false })) });
+  const fed = (instances: number, partitions?: number, profile = "kafka") => board([box("q", "queue", profile, partitions ? { partitions } : {}), box("w", "worker", "go", { instances })], [["q", "w"]]);
+  it("counts the ones with nothing to read, once the fix adds workers", () => {
+    expect(idleWorkers(fed(1, 2), fed(5, 2))).toBe(3);
+    expect(idleWorkers(fed(1, 2), fed(2, 2))).toBe(0);
+    expect(idleWorkers(fed(1), fed(3))).toBe(2); // no number set: one partition
+  });
+  it("says nothing of spare workers the board had before, only of the ones added", () => {
+    expect(idleWorkers(fed(4, 2), fed(4, 2))).toBe(0);
+    expect(idleWorkers(fed(4, 2), fed(5, 2))).toBe(1);
+    expect(idleWorkers(fed(4, 4), fed(4, 2))).toBe(0); // fewer partitions, but no worker added
+  });
+  it("counts a new box of workers, and each box on its own, as each reads the whole queue", () => {
+    const two = board([box("q", "queue", "kafka", { partitions: 2 }), box("w", "worker", "go", { instances: 2 }), box("x", "worker", "go", { instances: 3 })], [["q", "w"], ["q", "x"]]);
+    expect(idleWorkers(fed(2, 2), two)).toBe(1);
+  });
+  it("leaves out a queue without partitions, and workers with other work or a second queue", () => {
+    expect(idleWorkers(fed(1, 1, "sqs"), fed(9, 1, "sqs"))).toBe(0);
+    const also = (instances: number, from: Node) => board([...fed(instances, 2).nodes, from], [["q", "w"], [from.id, "w"]]);
+    const app = box("a", "app_server", "go");
+    expect(idleWorkers(also(1, app), also(5, app))).toBe(0);
+    const second = box("q2", "queue", "kafka", { partitions: 1 });
+    expect(idleWorkers(also(1, second), also(5, second))).toBe(2);
   });
 });

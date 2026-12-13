@@ -16,11 +16,11 @@ afterEach(cleanup);
 const reference = loadScenario("ddia-1e.1.home-timeline").referenceSolutions.find((r) => r.graph.nodes.some((n) => n.type === "cache"))!;
 const mineGraph = { version: 1 as const, nodes: [...reference.graph.nodes.filter((n) => n.type !== "cache"), { id: "mine_q", type: "rate_limiter" as const, profile: "generic", params: {} }], edges: [] };
 
-const result = (samples: Record<string, number[]>): SimResult =>
-  ({ testCaseId: "peak", seed: 7, monthlyCostUsd: 100, ops: {}, nodes: [], invariants: [], samples }) as unknown as SimResult;
+const result = (p99: Record<string, number>): SimResult =>
+  ({ testCaseId: "peak", seed: 7, monthlyCostUsd: 100, ops: Object.fromEntries(Object.entries(p99).map(([op, p99Ms]) => [op, { p99Ms, errorRate: 0 }])), nodes: [], invariants: [] }) as unknown as SimResult;
 // The learner's worst operation is "read"; the reference's worst is "write".
-const mineResult = result({ "read.p99Ms": [900], "write.p99Ms": [100] });
-const refResult = result({ "read.p99Ms": [20], "write.p99Ms": [300] });
+const mineResult = result({ read: 900, write: 100 });
+const refResult = result({ read: 20, write: 300 });
 
 const view = (over: Partial<Parameters<typeof SplitView>[0]> = {}) =>
   render(<SplitView mineElements={[]} mineGraph={mineGraph} mineResult={mineResult} reference={reference} refResult={refResult} testCaseLabel="Evening peak" onClose={() => {}} {...over} />);
@@ -61,18 +61,12 @@ describe("compare view", () => {
     expect(screen.getByTestId("board-graph").parentElement!.className).not.toContain("hidden");
   });
 
-  it("says a bill above the budget is the spread, not a failed check", () => {
-    const budget = { id: "budget", label: "monthly cost under $8000", pass: true, actual: 7244 };
-    const over = { ...result({ "read.p99Ms": [20], monthlyCostUsd: [8600, 9300, 9350] }), invariants: [budget] } as SimResult;
-    view({ mineResult: over, refResult: over });
-    const numbers = screen.getByRole("region", { name: "Numbers" });
-    expect(numbers.textContent).toContain("they can read above a limit the design met");
-    expect(numbers.textContent).not.toContain("failed");
-    cleanup();
-    const { samples: _samples, ...single } = mineResult; // practice brings one run: no spread to explain
-    void _samples;
-    view({ mineResult: single as SimResult, refResult: null });
-    expect(screen.getByRole("region", { name: "Numbers" }).textContent).not.toContain("middle of many runs");
+  it("shows the run it was given, says which run that is, and says it is working until then", () => {
+    const { unmount } = view({ note: "From the run that grades you." });
+    expect(screen.getByRole("region", { name: "Numbers" }).textContent).toContain("From the run that grades you.");
+    unmount();
+    view({ mineResult: null, refResult: null, status: "Running both designs", note: "From the run that grades you." });
+    expect(screen.getByRole("region", { name: "Numbers" }).textContent).toBe("Running both designs");
   });
 
   it("reads both p99s at the learner's worst operation", () => {
@@ -83,7 +77,7 @@ describe("compare view", () => {
   });
 
   it("reads both error rates at the same operation as p99", () => {
-    const ops = (read: number, write: number) => ({ read: { errorRate: read }, write: { errorRate: write } }) as unknown as SimResult["ops"];
+    const ops = (read: number, write: number) => ({ read: { p99Ms: 900, errorRate: read }, write: { p99Ms: 100, errorRate: write } }) as unknown as SimResult["ops"];
     view({ mineResult: { ...mineResult, ops: ops(0.02, 0.5) }, refResult: { ...refResult, ops: ops(0.01, 0.9) } });
     const row = screen.getByRole("row", { name: /Errors/ });
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Errors (read)", "2%", "1%"]);
@@ -92,7 +86,7 @@ describe("compare view", () => {
   describe("a board that fails its checks never wins on p99", () => {
     const check = (id: string, pass: boolean, actual: number, label: string) => ({ id, pass, actual, threshold: 0.01, label });
     const op = (errorRate: number, p99Ms: number) => ({ errorRate, p99Ms, count: 10 });
-    const withOps = (p99: [number, number], errors: [number, number], invariants: SimResult["invariants"]): SimResult => ({ ...result({ "read.p99Ms": [p99[0]], "write.p99Ms": [p99[1]] }), invariants, ops: { read: op(errors[0], p99[0]), write: op(errors[1], p99[1]) } as unknown as SimResult["ops"] });
+    const withOps = (p99: [number, number], errors: [number, number], invariants: SimResult["invariants"]): SimResult => ({ ...result({ read: p99[0], write: p99[1] }), invariants, ops: { read: op(errors[0], p99[0]), write: op(errors[1], p99[1]) } as unknown as SimResult["ops"] });
     const good = withOps([20, 8], [0, 0], [check("e", true, 0, "error rate below 1%")]);
     const compare = { results: {}, wins: ["read", "write"].map((o) => ({ a: "mine", b: reference.id, metric: `${o}.p99Ms`, aBetterShare: 1 })) };
     const numbers = () => screen.getByRole("region", { name: "Numbers" });
@@ -129,7 +123,7 @@ describe("compare view", () => {
 
     it("still gives the share when both boards meet every check", () => {
       view({ compare, refResult: good, mineResult: good });
-      expect(numbers().textContent).toContain("The reference beats yours on p99 in 0% of runs.");
+      expect(numbers().textContent).toContain("The reference beats yours on p99 in 0% of runs that vary prices and speeds.");
       expect(numbers().textContent).not.toContain("failed");
     });
   });

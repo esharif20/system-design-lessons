@@ -3,6 +3,7 @@
 // land says why in plain words rather than running something that is not B.
 import type { ComponentType, DesignGraph, GraphEdge, Pair, TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+import { buildTimeline } from "@/src/sim/des/schedule";
 
 export type Patched = { ok: true; graph: DesignGraph; cases: TestCase[]; notes: string[]; added: string[] } | { ok: false; why: string; nodeIds: string[] };
 
@@ -34,6 +35,29 @@ export function scaleLoad(tc: TestCase, factor: number): TestCase {
 }
 // The steady rate one operation runs at in a case.
 export const opRate = (tc: TestCase, op: string) => tc.load.rps * (tc.load.operations.find((o) => o.name === op)?.share ?? 0);
+
+// A case held at one set of rates, with no burst or schedule.
+function heldAt(tc: TestCase, rates: readonly number[]): TestCase {
+  const { burst: _burst, ...load } = tc.load;
+  void _burst;
+  const rps = rates.reduce((a, b) => a + b, 0);
+  return { ...tc, schedule: undefined, load: { ...load, rps, operations: load.operations.map((o, i) => ({ ...o, share: rps > 0 ? rates[i] / rps : 0 })) } };
+}
+// The case held at its busiest moment, through any burst or schedule. A steady case is its own.
+export function peakOf(tc: TestCase): TestCase {
+  if (!tc.load.burst && !tc.schedule?.length) return tc;
+  const total = (r: readonly number[]) => r.reduce((a, b) => a + b, 0);
+  const top = buildTimeline(tc, 1).pieces.flatMap((p) => [p.a, p.b]).reduce((a, b) => (total(b) > total(a) ? b : a));
+  return heldAt(tc, top.map((r) => r * 1000));
+}
+// The case held at its average rates over its whole length.
+export function averageOf(tc: TestCase): TestCase {
+  if (!tc.load.burst && !tc.schedule?.length) return tc;
+  const { pieces } = buildTimeline(tc, 1);
+  const ms = tc.load.durationS * 1000;
+  return heldAt(tc, tc.load.operations.map((_, i) => pieces.reduce((t, p) => t + ((p.a[i] + p.b[i]) / 2) * (p.to - p.from), 0) / ms * 1000));
+}
+export const peakRps = (tc: TestCase) => peakOf(tc).load.rps;
 
 function freshId(g: DesignGraph, base: string): string {
   const used = new Set([...g.nodes.map((n) => n.id), ...g.edges.map((e) => e.id)]);

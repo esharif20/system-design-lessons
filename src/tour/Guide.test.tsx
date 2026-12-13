@@ -82,7 +82,7 @@ describe("the guided first run", () => {
     expect(showRead).toHaveBeenLastCalledWith(true);
     // Phones: the board's own list would cover the boxes, so it is hidden and the card says the paths.
     expect(coach().querySelector("[data-paths]")!.textContent).toContain("redirect: Visitors → Load balancer → Redirect service → (Hot links, then Links on a miss)");
-    expect(document.querySelector("[data-coach] style")!.textContent).toMatch(/max-width: 1023px.*\[data-read-back\] section.*display: none/);
+    expect(document.querySelector("[data-coach] style")!.textContent).toMatch(/max-width: 1023px.*\[data-read-back\] section.*\[data-chip\],.*display: none/);
   });
 
   const cell = (id: string) => document.querySelector(`[data-check-id="${id}"] .num`)!.textContent!;

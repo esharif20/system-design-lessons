@@ -3,7 +3,7 @@ import type { PublicReference } from "@/src/content/public";
 import { useEffect, useRef, useState } from "react";
 import type { CompareResult, DesignGraph, GradeResponse, SimResult } from "@/src/contracts";
 import type { ScenarioApi } from "./api";
-import { judgedRun } from "./judgedRun";
+import { gradedRun } from "./judgedRun";
 import { createSimClient, type SimClient } from "./simClient";
 import type { ScenarioView } from "./view";
 
@@ -23,7 +23,8 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
   const [state, setState] = useState<After>({ refs: null, mine: null, refResults: {}, compare: null, grade: null, error: null });
   const sim = useRef<SimClient | null>(null);
   const graphRef = useRef(graph);
-  graphRef.current = graph;
+  // Declared before the effect that reads it, so a submit in the same render runs the board as it stands.
+  useEffect(() => { graphRef.current = graph; }, [graph]);
 
   useEffect(() => {
     if (!submitted) return;
@@ -38,13 +39,16 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
         // out on the page from the references and the grade, so it skips straight to grading.
         const tc = scenario.testCases[0];
         if (tc) {
-          const so = { runs: 20, maxRequests: 4000 };
-          const runOf = (graph: DesignGraph) => judgedRun(sim.current!, graph, tc, so);
-          const mine = await runOf(graphRef.current);
+          // One graded run each, shown as it arrives. The middle of many varied runs read above limits the
+          // references meet. Only the share of wins below needs those.
+          set({ mine: await gradedRun(sim.current!, graphRef.current, tc) });
           const refResults: Record<string, SimResult> = {};
-          for (const r of references) refResults[r.id] = await runOf(r.graph);
+          for (const r of references) {
+            refResults[r.id] = await gradedRun(sim.current!, r.graph, tc);
+            set({ refResults: { ...refResults } });
+          }
           const compare = await sim.current!.run<CompareResult>({ kind: "compare", graph: [{ id: "mine", graph: graphRef.current }, ...references.map((r) => ({ id: r.id, graph: r.graph }))], testCase: tc, opts: { runs: 20 } });
-          set({ mine, refResults, compare });
+          set({ compare });
         }
       } catch (e) {
         set({ error: e });
