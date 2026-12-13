@@ -89,7 +89,7 @@ export type SubmitPort = {
 // never shrinks under it, and Escape or a press on empty board closes it (GH-121).
 // `tour` (GH-121): the boxes its step is about, which the view keeps clear of everything. The details
 // panel opens for a selection only.
-export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0, tour }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number; tour?: readonly string[] }) {
+export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0, tour, onCrowded }: { onCrowded?: () => boolean; scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number; tour?: readonly string[] }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -445,7 +445,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     <div ref={boardRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white/60">
       {/* The run panel sits under the board, not over it, so zoom and undo stay in reach. */}
       <div className="relative min-h-0 flex-1">
-      <WhiteboardLoader initial={initial} starter={port.starter} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} />
+      <WhiteboardLoader initial={initial} starter={port.starter} utilisation={bottleneck && step === "run" ? Object.fromEntries(Object.entries(util).map(([k, v]) => [k, { ...v, bottleneck: k === bottleneck }])) : util} bottleneckGlow={step === "run" && bottleneck !== null} pins={step === "review" ? pins : undefined} onGraph={onGraph} onSelect={setSelection} onDrill={startDrill} domain={domain} onEntity={setEntity} onHandle={onHandle} reducedMotion={reduced} locked={port.submitted} readBack={domain ? undefined : readBack.props} onCrowded={onCrowded} />
       </div>
       {step === "run" && domain && <ModelRun scenario={scenario} model={model?.model ?? null} warnings={model?.warnings ?? []} />}
       {step === "run" && scenario.testCases.length > 0 && <RunDrawer scenario={scenario} graph={graph} labelOf={label} boardWarnings={boardWarnings} onBottleneck={setBottleneck} onRan={() => { setRan(true); readBack.logRun(); handle.current?.reveal(); }} />}

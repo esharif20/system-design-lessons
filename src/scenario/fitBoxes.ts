@@ -8,14 +8,15 @@ const GAP = 12; // between what lies over the board and the space beside it
 
 // What can lie over the board: its own menu, tools and zoom, the list of paths, the tour's card and the
 // details panel. Found by what they are on the page, as half of them are Excalidraw's.
-const COVERS = [".App-toolbar", ".main-menu-trigger", ".zoom-actions", ".undo-redo-buttons", ".help-icon", ".mobile-misc-tools-container", ".App-bottom-bar .App-toolbar-content", "[data-board-tools]", "[data-read-back] section", "[data-coach]", "#inspector", "[data-sheet]"];
+export const PATHS = "[data-read-back] section"; // the list of paths
+const COVERS = [".App-toolbar", ".main-menu-trigger", ".zoom-actions", ".undo-redo-buttons", ".help-icon", ".mobile-misc-tools-container", ".App-bottom-bar .App-toolbar-content", "[data-board-tools]", PATHS, "[data-coach]", "#inspector", "[data-sheet]"];
 const CARD = 352; // the tour's card changes height from step to step: this much is kept for it, so the view holds still.
 // A narrow board cannot spare it.
 // In pixels from the board's corner, and only the part that is over the board.
-export function coversOf(board: HTMLElement): Rect[] {
+export function coversOf(board: HTMLElement, without = ""): Rect[] {
   const b = board.getBoundingClientRect();
   const free = Math.min(b.right, document.querySelector("#inspector")?.getBoundingClientRect().left || b.right) - b.left;
-  return COVERS.flatMap((sel) => [...document.querySelectorAll(sel)]).flatMap((el) => {
+  return COVERS.filter((sel) => sel !== without).flatMap((sel) => [...document.querySelectorAll(sel)]).flatMap((el) => {
     const r = el.getBoundingClientRect();
     const bottom = el.matches("[data-coach]") && free >= 900 ? Math.max(r.bottom, r.top + CARD) : r.bottom;
     const [x, y, x1, y1] = [Math.max(r.left, b.left), Math.max(r.top, b.top), Math.min(r.right, b.right), Math.min(bottom, b.bottom)];
@@ -43,6 +44,15 @@ export function fitBoxes(boxes: readonly Rect[], board: { width: number; height:
   if (zoomIn(best) < 0.12) best = all; // nowhere is of use: better partly covered than too small to see
   const zoom = Math.max(0.1, zoomIn(best));
   return { zoom, scrollX: (best.x + (best.w - w * zoom) / 2) / zoom - x0, scrollY: (best.y + pad.top + (best.h - pad.top - pad.bottom - h * zoom) / 2) / zoom - y0 };
+}
+
+// What gives way when the design does not fit at a readable size, `least`: the list of paths folds to its
+// title, then the results close. What the learner has just opened stays: `asked` for the list, and
+// results only close when the board got `narrower`, never as they open.
+export function makeRoom(zoom: { withList: number; without: number }, least: number, { asked, narrower }: { asked: boolean; narrower: boolean }): { list: boolean; results: boolean } {
+  if (zoom.withList >= least) return { list: true, results: true };
+  if (asked) return { list: true, results: false };
+  return { list: false, results: zoom.without >= least || !narrower };
 }
 
 // Every rectangle of the board between edges of what covers it that none of them reaches into.

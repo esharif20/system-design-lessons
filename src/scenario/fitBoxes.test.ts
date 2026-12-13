@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitBoxes, type Rect } from "./fitBoxes";
+import { fitBoxes, makeRoom, type Rect } from "./fitBoxes";
 
 const boxes = [{ x: 0, y: 265, w: 168, h: 94 }, { x: 1122, y: 0, w: 168, h: 94 }, { x: 546, y: 508, w: 168, h: 94 }];
 const around = (bs: readonly Rect[], v: { scrollX: number; scrollY: number; zoom: number }) => {
@@ -31,6 +31,14 @@ describe("the view that frames the drawing (GH-121, GH-123)", () => {
     expect(fitBoxes([boxes[0]], { width: 1340, height: 774 })!.zoom).toBe(1.25);
     expect(fitBoxes([], { width: 1340, height: 774 })).toBeNull();
     expect(fitBoxes(boxes, { width: 0, height: 774 })).toBeNull();
+  });
+  it("folds the list of paths first, then the results, and never what was just opened", () => {
+    const now = { asked: false, narrower: false };
+    expect(makeRoom({ withList: 0.5, without: 0.6 }, 0.4, now)).toEqual({ list: true, results: true });
+    expect(makeRoom({ withList: 0.3, without: 0.6 }, 0.4, { ...now, narrower: true })).toEqual({ list: false, results: true });
+    expect(makeRoom({ withList: 0.2, without: 0.3 }, 0.4, { ...now, narrower: true })).toEqual({ list: false, results: false });
+    expect(makeRoom({ withList: 0.2, without: 0.3 }, 0.4, now)).toEqual({ list: false, results: true });
+    expect(makeRoom({ withList: 0.2, without: 0.3 }, 0.4, { ...now, asked: true })).toEqual({ list: true, results: false });
   });
   it("still shows the drawing when the whole board is covered", () => {
     expect(fitBoxes(boxes, { width: 1340, height: 774 }, [{ x: 0, y: 0, w: 1340, h: 774 }])!.zoom).toBeGreaterThan(0.5);
