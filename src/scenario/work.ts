@@ -2,6 +2,7 @@
 // goes through `withWork` before it is run, marked or submitted; a probe, a lab run or a test that sets
 // a rate does so on the graph that comes out, so those still hold. Pure, so it runs under plain vitest.
 import type { ComponentType, DesignGraph, GraphNode, TestCase, Work } from "@/src/contracts";
+import { lruHitRate } from "@/src/labs/che";
 
 export type CacheTraffic = { keyspace: number; skew: number };
 export type WorkContext = {
@@ -101,11 +102,12 @@ export function hitsOf(graph: DesignGraph, { work, cases, traffic }: WorkContext
 }
 
 // A cache the learner gave a size, where the lab knows the keys: the rate the lab measured for it, else
-// the stated one, and never more than a cache of that size can answer. So a bigger one can earn more.
+// what an LRU cache of that size answers, up to the stated rate. So a bigger one can earn more.
 function earned(node: GraphNode, stated: Hit, traffic?: CacheTraffic): Hit {
   const { capacityKeys, hitRate } = node.params;
   if (node.type !== "cache" || !traffic || capacityKeys === undefined) return stated;
-  const rate = tidy(Math.min(hitRate ?? stated.rate, hitCeiling(traffic, capacityKeys)));
+  // A lab run may have used a better policy than LRU, so only the best possible holds it back.
+  const rate = tidy(hitRate !== undefined ? Math.min(hitRate, hitCeiling(traffic, capacityKeys)) : Math.min(stated.rate, lruHitRate(traffic, capacityKeys)));
   return rate === stated.rate ? stated : { rate, why: `It holds ${capacityKeys.toLocaleString("en-GB")} of ${traffic.keyspace.toLocaleString("en-GB")} keys`, measured: true };
 }
 

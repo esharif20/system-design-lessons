@@ -40,13 +40,12 @@ it("is off until the board has a client wired to something", () => {
 });
 
 it("replays the learner's board and puts the model beside the engines, in plain words", async () => {
-  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} traffic={{ keyspace: 100_000, skew: 1 }} labelOf={labelOf} />);
   const table = await screen.findByRole("table", {}, { timeout: 5000 });
   expect(document.querySelector("[data-design-replay]")).toBeTruthy();
   expect(table.textContent).toContain("Redis");
   expect(table.textContent).toMatch(/Redis answered \d+% of reads, not the 90% the model assumes/);
   expect(table.textContent).toMatch(/Postgres took/);
-  expect(screen.getByText(/Keys assumed: 100,000 keys/)).toBeTruthy();
   expect(screen.getByText(/model's p99 is/)).toBeTruthy();
 });
 
@@ -101,7 +100,7 @@ it("names boxes and operations as the person knows them", async () => {
   render(<DesignRunPanel size={SMALL} graph={bare} testCases={[named]} labelOf={labelOf} />);
   await screen.findByRole("table", {}, { timeout: 5000 });
   const text = document.querySelector("[data-design-run]")!.textContent!;
-  expect(text).toContain("Redis: no size set");
+  expect(text).toContain("Redis: the problem doesn't say how its keys are read");
   expect(text).toContain("for Save position");
   expect(text).not.toContain("save_position");
 });

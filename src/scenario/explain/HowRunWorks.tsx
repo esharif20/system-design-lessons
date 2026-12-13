@@ -78,7 +78,7 @@ export function HowRunWorks({ onClose }: { onClose?: () => void }) {
 type Engine = { box: string; types: ComponentType[]; how: "Real code runs" | "Limit applied" | "Counted, not run"; what: string };
 // Every kind of box but the client, as src/labs/design/run.ts treats it.
 export const ENGINES: Engine[] = [
-  { box: "Caches", types: ["cache"], how: "Real code runs", what: "Our own cache code, which stores and evicts keys for real, dropping the one unused for longest. Not a Redis server." },
+  { box: "Caches", types: ["cache"], how: "Real code runs", what: "Our own cache code, which stores and evicts keys for real, dropping the one unused for longest. Not a Redis server. Where a problem gives only a hit rate, the keys are picked to give that rate." },
   { box: "Queues", types: ["queue"], how: "Real code runs", what: `Our own message log, over ${QUEUE_SECONDS} simulated seconds. As in Kafka, one box reads each partition, at the speed your workers and the boxes behind them can manage. Not a Kafka server. In heavy traffic one message in the log stands for several.` },
   { box: "Rate limiters", types: ["rate_limiter"], how: "Limit applied", what: "Requests over the limit are turned away and go no further, by the same rule as the simulator." },
   { box: "App servers, workers, load balancers and API gateways", types: ["app_server", "worker", "load_balancer", "api_gateway"], how: "Counted, not run", what: "None of your code runs. The run shares requests out in turn between instances, or between the boxes behind a balancer, and counts them." },

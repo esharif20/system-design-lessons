@@ -30,9 +30,19 @@ describe("the URL shortener's reference", () => {
     expect(run.notes.join()).not.toContain("Code counter");
   });
 
+  it("answers the share of reads the problem states, on keys picked to give it", () => {
+    expect(of(run, "cache").cache!.modelHitRate).toBe(0.9);
+    expect(Math.abs(of(run, "cache").cache!.hitRate - 0.9)).toBeLessThan(0.02);
+    expect(run.notes).toContainEqual(expect.stringMatching(/^Hot links: the problem doesn't say how its keys are read/));
+  });
+
   it("only blames the box a cache's own misses go to", () => {
-    const blamed = findings(run, url.graph, names(url.graph)).filter((f) => f.line.includes("misses send"));
-    expect(blamed.every((f) => f.id === "cache" && f.line.includes("send Links"))).toBe(true);
+    // Known keys and a small cache, so there is a real shortfall to blame on something.
+    const g = { ...url.graph, nodes: url.graph.nodes.map((n) => (n.id === "cache" ? { ...n, params: { ...n.params, capacityKeys: 10_000 } } : n)) };
+    const small = runForReal(g, url.tc, 1, { ...opts, traffic: { keyspace: 100_000, skew: 1 } });
+    const blamed = findings(small, g, names(g)).filter((f) => f.line.includes("misses send"));
+    expect(blamed.map((f) => f.id)).toEqual(["cache"]);
+    expect(blamed[0].line).toMatch(/Its misses send Links 2\.\d× the reads the model expects\.$/);
   });
 
   it("keeps up with the clicks, as the model says, and falls behind with too few partitions", () => {

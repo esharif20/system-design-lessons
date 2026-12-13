@@ -7,17 +7,16 @@
 import type { DesignGraph, GraphEdge, GraphNode, Probe, SimResult, TestCase } from "@/src/contracts";
 import { getProfile, simulate } from "@/src/sim";
 import { failureTargets } from "@/src/sim/failures";
-import { exponential, stream } from "@/src/sim/rng";
+import { exponential, hash32, stream } from "@/src/sim/rng";
 import { make, zipfKeys, type Policy } from "../cache";
-import { DEFAULT_SHARE, modelHitRate, roundRate, type CacheTraffic } from "../measured";
+import { keysFor, sizeFor } from "../che";
+import { modelHitRate, roundRate, type CacheTraffic } from "../measured";
 import { buildModel, counterChecks, type ResolvedEdge } from "@/src/sim/model";
 import { QUEUE_LIMITS, runQueue } from "../queue";
 import { busy, drainOf, type Arrow, type Change, type Drain } from "./capacity";
 
 // 100,000 requests walk in well under a second in a Worker; the first half warms the caches up.
 export const DESIGN_REQUESTS = 100_000;
-// When the problem gives no traffic shape: a keyspace and skew that are common, and said to be assumed.
-export const DEFAULT_TRAFFIC: CacheTraffic = { keyspace: 100_000, skew: 1 };
 // The fault lands this far into the measured window, as in the Break it replay (src/scenario/breakScene.ts).
 export const FAULT_AT = 0.15;
 export const QUEUE_SECONDS = 30;
@@ -29,9 +28,12 @@ export type DesignFault =
   | { kind: "slow"; nodeId: string; factor?: number }
   | { kind: "spike"; multiplier?: number };
 
-export type Traffic = CacheTraffic & { assumed: boolean };
 export type Rates = { reads: number; writes: number }; // per second
-export type CacheRun = { hitRate: number; modelHitRate: number; evictions: number; capacity: number; capacityAssumed: boolean; policy: Policy };
+// Where a cache's keys and size came from. "size": the problem's keys and the size set on the box, so its
+// hit rate is a finding. "keys": the problem's keys, and the size that gives the model's rate. "rate":
+// nobody said what the keys are, so they were picked to give the model's rate.
+export type CacheBasis = "size" | "keys" | "rate";
+export type CacheRun = { hitRate: number; modelHitRate: number; capacity: number; keyspace: number; basis: CacheBasis; policy: Policy };
 export type QueueRun = {
   partitions?: number; // Kafka only
   boxes: number; // boxes that take messages
@@ -65,7 +67,6 @@ export type DesignRun = {
   seed: number;
   requests: number;
   rps: number;
-  traffic: Traffic;
   fault?: DesignFault;
   nodes: NodeRun[];
   edges: Record<string, number>; // calls a second along each edge, after the fault when one is set
@@ -102,17 +103,15 @@ function outGroups(edges: GraphEdge[], from: string, op: string): GraphEdge[][] 
 export type RunOptions = { traffic?: CacheTraffic; fault?: DesignFault; requests?: number; policy?: Partial<Record<string, Policy>>; onProgress?: (share: number) => void; simMaxRequests?: number };
 
 export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number, opts: RunOptions = {}): DesignRun {
-  const traffic: Traffic = opts.traffic ? { ...opts.traffic, assumed: false } : { ...DEFAULT_TRAFFIC, assumed: true };
+  const known = opts.traffic;
   const N = opts.requests ?? DESIGN_REQUESTS;
   const warm = Math.floor(N / 2);
   const faultFrom = warm + Math.floor((N - warm) * FAULT_AT);
   const fault = opts.fault;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const notes: string[] = [];
-  if (traffic.assumed) notes.push(`Keys assumed: ${traffic.keyspace.toLocaleString("en-GB")} keys, Zipf skew ${traffic.skew}.`);
 
   const ops = testCase.load.operations;
-  const keys = zipfKeys(traffic.keyspace, traffic.skew, N, seed, traffic.shiftEvery);
   const pickOp = stream(seed, "design:ops");
   const hitDraw = stream(seed, "design:cdn");
 
@@ -130,16 +129,26 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   };
   const counters = new Map(graph.nodes.flatMap((n) => { const c = counterOf(n); return c ? [[n.id, c] as const] : []; }));
 
-  // Real caches, one per cache node, at its size (a tenth of the keys when unset, as the cache lab does).
-  const caches = new Map<string, { access(k: number): boolean; evictions: number }>();
+  // Real caches, one per cache node. The problem's own keys are one stream that every cache sees. Picked
+  // keys are a stream for each, since each has a rate of its own to give. Both start with the most read
+  // keys held: a big cache would not fill in the first half of the run.
+  const shared = known && graph.nodes.some((n) => isCache(n) && !counters.has(n.id)) ? zipfKeys(known.keyspace, known.skew, N, seed, known.shiftEvery) : undefined;
+  const caches = new Map<string, { keys: Int32Array; access(k: number): boolean }>();
   const cacheRuns = new Map<string, CacheRun & { hits: number; reads: number }>();
   for (const n of graph.nodes.filter((n) => isCache(n) && !counters.has(n.id))) {
+    const rateOf = modelHitRate(n);
     const set = prm(n).capacityKeys;
-    const capacity = Math.min(traffic.keyspace, set ?? Math.max(1, Math.round(traffic.keyspace * DEFAULT_SHARE)));
+    const basis: CacheBasis = !known ? "rate" : set === undefined ? "keys" : "size";
+    const picked = known ? { keyspace: known.keyspace, size: Math.min(known.keyspace, set ?? sizeFor(known, rateOf)) } : keysFor(rateOf);
+    const keys = shared ?? zipfKeys(picked.keyspace, keysFor(rateOf).skew, N, hash32(n.id, seed));
     const policy = opts.policy?.[n.id] ?? "lru";
-    caches.set(n.id, make(policy, capacity, traffic.keyspace));
-    cacheRuns.set(n.id, { hitRate: 0, modelHitRate: modelHitRate(n), evictions: 0, capacity, capacityAssumed: set === undefined, policy, hits: 0, reads: 0 });
-    if (set === undefined) notes.push(`${n.label ?? n.id}: no size set, so it holds ${capacity.toLocaleString("en-GB")} keys (a tenth of them).`);
+    const real = make(policy, Math.max(1, picked.size), picked.keyspace);
+    for (let k = picked.size - 1; k >= 0; k--) real.access(k);
+    caches.set(n.id, { keys, access: (k) => picked.size > 0 && real.access(k) });
+    cacheRuns.set(n.id, { hitRate: 0, modelHitRate: rateOf, capacity: picked.size, keyspace: picked.keyspace, basis, policy, hits: 0, reads: 0 });
+    const held = `${picked.size.toLocaleString("en-GB")} of ${picked.keyspace.toLocaleString("en-GB")} keys`;
+    if (basis === "rate") notes.push(`${n.label ?? n.id}: the problem doesn't say how its keys are read, so the replay picked keys that give the model's ${pct(rateOf)}. It holds ${held}.`);
+    if (basis === "keys") notes.push(`${n.label ?? n.id}: no size set, so it holds ${held}, which gives the model's ${pct(rateOf)}. Set a size to see what that earns.`);
   }
 
   // Rate limiters run on the requests' own clock: random arrivals at the test's rate, as in the simulator.
@@ -197,7 +206,6 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     const phase = fault && i >= faultFrom ? 1 : 0;
     let u = pickOp();
     const op = ops.find((o) => (u -= o.share) < 0) ?? ops[ops.length - 1];
-    const key = keys[i];
     let caller = ""; // whose limit it counts against, where the load says how many callers there are
     if (limits.size) {
       clock += exponential(arrivals, 1 / perSecond[phase]);
@@ -235,7 +243,8 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
       let missed = false;
       if (isCache(n)) {
         if (op.kind === "read" && !down && caches.has(id)) {
-          const hit = caches.get(id)!.access(key);
+          const cache = caches.get(id)!;
+          const hit = cache.access(cache.keys[i]);
           const cr = cacheRuns.get(id)!;
           if (measured && phase === 0) {
             cr.reads++;
@@ -317,7 +326,7 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     const cr = cacheRuns.get(n.id);
     if (cr) {
       const { hits, reads, ...rest } = cr;
-      run.cache = { ...rest, hitRate: reads ? hits / reads : 0, evictions: caches.get(n.id)!.evictions };
+      run.cache = { ...rest, hitRate: reads ? hits / reads : 0 };
     }
     if (n.type === "queue") {
       const messages = total(run.after?.arrived ?? before.arrived);
@@ -346,7 +355,7 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   opts.onProgress?.(1);
 
   const edgeRates = (p: number) => Object.fromEntries(graph.edges.map((e) => [e.id, rate(p, edgeCounts[p].get(e.id) ?? 0)]));
-  return { seed, requests: N, rps, traffic, fault, nodes, edges: edgeRates(finalPhase), edgesBefore: edgeRates(0), model, measured: measuredResult, notes };
+  return { seed, requests: N, rps, fault, nodes, edges: edgeRates(finalPhase), edgesBefore: edgeRates(0), model, measured: measuredResult, notes };
 }
 
 // The real log at this queue's arrival rate. One consumer a box, as Kafka has it, and each finishes its
@@ -460,7 +469,7 @@ export function findings(run: DesignRun, graph: DesignGraph, labelOf: (id: strin
       add({
         model: `${pct(c.modelHitRate)} hits`,
         real: `${pct(c.hitRate)} hits`,
-        line: Math.abs(c.hitRate - c.modelHitRate) < 0.05 ? `${n.label} answered ${pct(c.hitRate)} of reads, as the model assumes.` : `${n.label} answered ${pct(c.hitRate)} of reads, not the ${pct(c.modelHitRate)} the model assumes.${tail}`,
+        line: c.basis === "rate" ? `${n.label} answered ${pct(c.hitRate)} of reads, on keys picked to match the model.` : Math.abs(c.hitRate - c.modelHitRate) < 0.05 ? `${n.label} answered ${pct(c.hitRate)} of reads, as the model assumes.` : `${n.label} answered ${pct(c.hitRate)} of reads, not the ${pct(c.modelHitRate)} the model assumes.${tail}`,
         level: c.hitRate + 0.05 < c.modelHitRate ? "warn" : "ok",
       });
     } else if (n.queue) {

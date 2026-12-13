@@ -27,7 +27,7 @@ describe("runForReal", () => {
     const b = runForReal(cached, tc(), 7, opts);
     expect(b.nodes).toEqual(a.nodes);
     expect(b.edges).toEqual(a.edges);
-    expect(runForReal(cached, tc(), 8, opts).nodes.find((n) => n.id === "cache")!.cache!.evictions).not.toBe(a.nodes.find((n) => n.id === "cache")!.cache!.evictions);
+    expect(runForReal(cached, tc(), 8, opts).nodes.find((n) => n.id === "cache")!.cache!.hitRate).not.toBe(a.nodes.find((n) => n.id === "cache")!.cache!.hitRate);
   });
 
   it("a cache in front of the database cuts the database's reads by the measured hit rate", () => {
@@ -40,16 +40,24 @@ describe("runForReal", () => {
     // Every read reaches the cache; only the misses go on to the database.
     expect(db.arrived.reads).toBeCloseTo(cache.arrived.reads * (1 - hit), 0);
     expect(db.arrived.writes).toBeCloseTo(cache.arrived.writes, 5);
-    expect(r.traffic.assumed).toBe(true);
-    expect(cache.cache!.capacityAssumed).toBe(false);
-    // The model is run again with the measured rate.
-    expect(r.measured.graphHash).not.toBe(r.model.graphHash);
+    // No keys were given, so they were picked to give the model's rate, and the run says so.
+    expect(cache.cache!.basis).toBe("rate");
+    expect(Math.abs(hit - cache.cache!.modelHitRate)).toBeLessThan(0.03);
+    expect(r.notes.join()).toContain("picked keys that give the model's 80%");
+  });
+
+  it("finds the size that gives the stated rate when the keys are known and the size is not", () => {
+    const unsized = { ...cached, nodes: cached.nodes.map((n) => (n.id === "cache" ? { ...n, params: {} } : n)) };
+    const c = runForReal(unsized, tc(), 1, { ...opts, traffic: { keyspace: 20_000, skew: 1 } }).nodes.find((n) => n.id === "cache")!.cache!;
+    expect(c.basis).toBe("keys");
+    expect(c.capacity).toBeGreaterThan(2_000);
+    expect(Math.abs(c.hitRate - 0.8)).toBeLessThan(0.03);
   });
 
   it("uses the problem's traffic when it has one, and more keys than the cache holds lowers the hit rate", () => {
     const narrow = runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 2000, skew: 1 } });
     const wide = runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 500_000, skew: 1 } });
-    expect(narrow.traffic.assumed).toBe(false);
+    expect(narrow.nodes.find((n) => n.id === "cache")!.cache!.basis).toBe("size");
     expect(narrow.nodes.find((n) => n.id === "cache")!.cache!.hitRate).toBeGreaterThan(wide.nodes.find((n) => n.id === "cache")!.cache!.hitRate);
   });
 
@@ -113,7 +121,7 @@ describe("runForReal", () => {
   });
 
   it("says what the model assumed and what the engines measured, in plain words", () => {
-    const f = findings(runForReal(cached, tc(), 1, opts), cached);
+    const f = findings(runForReal(cached, tc(), 1, { ...opts, traffic: { keyspace: 100_000, skew: 1 } }), cached);
     const cache = f.find((x) => x.id === "cache")!;
     expect(cache.line).toMatch(/^cache answered \d+% of reads, not the \d+% the model assumes\. Its misses send db/);
     expect(f.find((x) => x.id === "db")!.line).toMatch(/reads and .* writes a second/);
