@@ -141,8 +141,8 @@ export type Break = {
   points: LoadPoint[]; // every run made, by load
 };
 
-// When a check fails in the event run: a queue past 100% busy delays only the work behind it, so it
-// and its workers are to blame only where queue lag is that check. The steady state judges every box.
+// In the steady state a queue past 100% busy delays only the work behind it, so it and its workers can
+// go first only where queue lag is checked. A check the event run failed is blamed by `blame`, below.
 export const canGoFirst = (type: ComponentType | undefined, lagFails: boolean) => type !== undefined && type !== "client" && (lagFails || (type !== "queue" && type !== "worker"));
 
 // GH-113: DUEL_REQUESTS is a fraction of a second at these rates, so an overloaded box can end the run
@@ -275,7 +275,42 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
     return worst && worst.utilisation >= 1 ? worst : null;
   };
   const cannotKeepUp = (tc: TestCase, busy: Busy): SteadyMiss => ({ caseLabel: tc.label, label: `${labelOf(busy.nodeId)} can't keep up: work arrives faster than it finishes`, busy, hottest: busy });
-  return async (tc: TestCase, drains = false): Promise<SteadyMiss | null> => (await level(tc, drains)) ?? surge(tc);
+  // Follows one operation's calls from the client. `waited`: only those it waits for, so nothing made in the
+  // background and nothing behind a queue.
+  const walk = (op: string, waited: boolean): Set<string> => {
+    const seen = new Set(graph.nodes.filter((n) => n.type === "client").map((n) => n.id));
+    for (const at of seen) for (const e of graph.edges) {
+      if (e.from === at && (!e.ops || e.ops.includes(op)) && !(waited && (e.async || typeOf.get(at) === "queue"))) seen.add(e.to);
+    }
+    return seen;
+  };
+  // The part a check the event run failed is down to: the busiest of those the failing operations wait for,
+  // at the highest rate the case reaches. For late work it is the busiest of those that do the work later.
+  // Null where no part gave way: a bill goes over budget with every box keeping up.
+  const blame = async (tc: TestCase, check: TestCase["invariants"][number], r: SimResult): Promise<Busy | null> => {
+    if (check.kind === "monthly_cost_below") return null;
+    const late = check.kind === "queue_lag_below";
+    const names = tc.load.operations.map((o) => o.name);
+    const missed = names.filter((op) => (check.kind === "p99_below" ? (r.ops[op]?.p99Ms ?? 0) >= check.ms : check.kind === "error_rate_below" ? (r.ops[op]?.errorRate ?? 0) > 0 : true));
+    const failing = "op" in check && check.op ? [check.op] : missed.length ? missed : names;
+    const parts = new Set(failing.flatMap((op) => {
+      if (!late) return [...walk(op, true)];
+      const put = walk(op, false);
+      const later = new Set(graph.edges.flatMap((e) => (put.has(e.from) && (!e.ops || e.ops.includes(op)) && (e.async || typeOf.get(e.to) === "queue") ? [e.to] : [])));
+      for (const at of later) for (const e of graph.edges) if (e.from === at && (!e.ops || e.ops.includes(op))) later.add(e.to);
+      return [...later];
+    }));
+    let worst: Busy | null = null;
+    const at = phases(tc).map((p) => p.tc);
+    for (const phase of at.length ? at : [tc]) {
+      if (phase.load.rps <= 0) continue;
+      for (const [nodeId, n] of await nodesAt(late ? graph : front, phase)) {
+        if (typeOf.get(nodeId) !== "client" && parts.has(nodeId) && n.utilisation > (worst?.utilisation ?? 0)) worst = { nodeId, utilisation: n.utilisation };
+      }
+    }
+    return worst;
+  };
+  return Object.assign(async (tc: TestCase, drains = false): Promise<SteadyMiss | null> => (await level(tc, drains)) ?? surge(tc), { blame });
 
   // The rate the case states, held for its whole length.
   async function level(tc: TestCase, drains: boolean): Promise<SteadyMiss | null> {
@@ -328,7 +363,6 @@ export function loadPoints(graph: DesignGraph, cases: readonly TestCase[], run: 
     if (known) return known;
     let p99Ms = 0;
     let failed: FailedCheck | null = null;
-    let lag = false;
     let stuck: Busy | null = null;
     let nodes: SimResult["nodes"] = [];
     for (const tc of cases) {
@@ -336,11 +370,10 @@ export function loadPoints(graph: DesignGraph, cases: readonly TestCase[], run: 
       const r = await simulate(graph, scaleLoad(tc, x), DUEL_REQUESTS);
       if (tc === charted) p99Ms = limit?.op ? (r.ops[limit.op]?.p99Ms ?? 0) : side(r).p99Ms;
       const miss = firstFailed(tc, r);
-      // The busiest box is read from the case that failed, or from them all while every one holds.
       if (miss && !failed) {
         failed = miss;
-        lag = tc.invariants.some((i) => i.kind === "queue_lag_below" && r.invariants.find((x) => !x.pass)?.id === i.id);
-        nodes = r.nodes;
+        const check = tc.invariants.find((i) => i.id === r.invariants.find((x) => !x.pass)!.id);
+        stuck = check ? await steady.blame(scaleLoad(tc, x), check, r) : null;
       } else if (!failed) {
         nodes = [...nodes, ...r.nodes];
         const slow = await steady(scaleLoad(tc, x), true);
@@ -351,8 +384,9 @@ export function loadPoints(graph: DesignGraph, cases: readonly TestCase[], run: 
         }
       }
     }
-    const top = nodes.filter((n) => canGoFirst(typeOf.get(n.id), lag)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
-    const p: LoadPoint = { x, p99Ms, failed, hottest: stuck ?? (top && { nodeId: top.id, utilisation: top.utilisation }) };
+    // While every check holds, the busiest box of all the cases.
+    const top = nodes.filter((n) => canGoFirst(typeOf.get(n.id), false)).reduce<SimResult["nodes"][number] | null>((a, n) => (a && a.utilisation >= n.utilisation ? a : n), null);
+    const p: LoadPoint = { x, p99Ms, failed, hottest: failed ? stuck : (top && { nodeId: top.id, utilisation: top.utilisation }) };
     seen.set(x, p);
     return p;
   }

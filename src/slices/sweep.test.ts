@@ -4,7 +4,7 @@ import { loadScenario } from "@/src/content";
 import { analyse } from "@/src/sim";
 import { simulate } from "@/src/sim/des";
 import { oneBreak } from "./oneBreak";
-import { applyPatch } from "./patch";
+import { applyPatch, scaleLoad } from "./patch";
 import { BREAK, breakingPoint, breaksAt, duel, flipPoint, loadPoints, points, steadyJudge, winner, type SweepPoint, sharedBottleneck } from "./sweep";
 
 const s = loadScenario("slice.video-streaming.play-position.mid");
@@ -95,7 +95,7 @@ describe("breaking point", () => {
     const q = applyPatch(cached, [{ op: "add", nodeType: "queue", between: ["app_server", "database"], ops: ["create"], profile: "kafka", params: {} }], u.testCases);
     if (!q.ok) throw new Error(q.why);
     const roomy = { ...q.graph, nodes: q.graph.nodes.map((n) => (n.id === "b_worker" ? { ...n, params: { instances: 70 } } : n)) }; // so only the queue can fall behind
-    const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
+    const unlagged = u.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below" && i.kind !== "monthly_cost_below") })); // only speed and errors can fail
     // With enough consumers it drains. One that never drains is a break of its own (GH-113, below).
     const drained = { ...roomy, nodes: roomy.nodes.map((n) => (n.id === "b_queue" ? { ...n, params: { ...n.params, partitions: 32, consumers: 32 } } : n)) };
     const b = await breakingPoint(drained, unlagged, run.simulate);
@@ -196,4 +196,36 @@ describe("queues that share a full box", () => {
     const lag = (tc: TestCase) => simulate(full, tc, { maxRequests: 50_000 }).invariants[0].pass;
     expect([lag(tight("urgent")), lag(tight("send"))]).toEqual([true, false]);
   });
+});
+
+// The part a break is blamed on is one the failing operation waits for, read at the rate that broke it.
+describe("which part a failed check blames", () => {
+  const best = (id: string) => {
+    const x = loadScenario(id);
+    return { cases: x.testCases, graph: x.referenceSolutions.at(-1)!.graph };
+  };
+  const named = (g: DesignGraph, id?: string) => g.nodes.find((n) => n.id === id)?.label;
+  it.each([1, 2, 3])("blames the queue a slow send waits for, not the log behind it: notifications %i", async (v) => {
+    const { graph, cases } = best(`slice.notifications.sale-email.mid@${v}`);
+    const b = await breakingPoint(graph, cases, run);
+    expect(b.point.failed!.label).toMatch(/^Send: p99/);
+    expect(named(graph, b.point.hottest!.nodeId)).toBe("Send queue");
+    expect(b.point.hottest!.utilisation).toBeGreaterThan(0.9); // in the burst, not over the whole run
+    // And it is the cause: room in that queue mends the check, and a bigger log does not.
+    const at = (id: string, params: Record<string, number>) => simulate({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, ...params } } : n)) } as DesignGraph, scaleLoad(cases[0], b.at!), { maxRequests: 5000 }).invariants.find((i) => i.id === "send_p99")!.pass;
+    const { partitions } = graph.nodes.find((n) => n.id === "bulk")!.params as { partitions: number };
+    expect([at("bulk", { partitions: partitions * 2 }), at("log", { shards: 4 })]).toEqual([true, false]);
+  }, 60_000);
+  it("blames no part when only the bill is over", async () => {
+    const { graph, cases } = best("slice.ai-assistant.model-bill.mid");
+    const b = await breakingPoint(graph, cases, run);
+    expect(b.point.failed!.label).toMatch(/^Costs under/);
+    expect(b.point.hottest).toBeNull();
+  }, 60_000);
+  it("blames a box behind the queue when the failed check is how late the work is", async () => {
+    const { graph, cases } = best("slice.notifications.sale-email.mid");
+    const late = cases.slice(0, 1).map((tc) => ({ ...tc, invariants: [{ id: "lag", kind: "queue_lag_below" as const, op: "send", ms: 1 }] }));
+    const { pointAt } = loadPoints(graph, late, run);
+    expect(["Send queue", "Senders", "Notification log", "Opt-out list", "Sent already"]).toContain(named(graph, (await pointAt(1)).hottest?.nodeId));
+  }, 60_000);
 });
