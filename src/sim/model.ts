@@ -12,7 +12,8 @@ export const SECONDS_PER_MONTH = 730 * 3600; // the month cloud price lists use
 export const MAX_DEPTH = 32; // deeper call chains mean a cycle
 
 // Units of one class are interchangeable. A database has leaders (all writes, a share of reads) and
-// followers (reads only); every other node has one class.
+// followers (reads only); a worker pool some of whose boxes a Kafka queue cannot reach is split where
+// that changes (see readPartitions); every other node has one class.
 export type UnitClass = { first: number; count: number; readShare: number; writeShare: number };
 
 export type ResolvedNode = {
@@ -40,7 +41,10 @@ export type ResolvedNode = {
 // A hit answers here; only a miss (or any write) takes the node's outgoing arrows.
 export const isCacheLike = (type: string): boolean => type === "cache" || type === "cdn";
 
-export type ResolvedEdge = GraphEdge & { rttMs: number };
+// `boxes`: the first of the units this arrow's calls can reach, and how many, counting round from the
+// last to the first. Set only where that is fewer than all of them.
+export type Boxes = { first: number; count: number };
+export type ResolvedEdge = GraphEdge & { rttMs: number; boxes?: Boxes };
 
 export type Model = {
   nodes: Map<string, ResolvedNode>;
@@ -68,6 +72,40 @@ export function counterChecks(edges: readonly GraphEdge[], typeOf: (id: string) 
   }
   return out;
 }
+
+// One partition is read by one box of a pool at a time, so boxes past the partition count get nothing
+// from that queue: they sit idle, and cost what they cost. Only for queues that have partitions. Queues
+// feeding one pool each start where the last one's boxes end, as a rebalance would spread them.
+const PARTITIONED = new Set(["kafka"]);
+function readPartitions(graph: DesignGraph, nodes: Map<string, ResolvedNode>, out: Map<string, ResolvedEdge[]>, warnings: string[]): void {
+  const queues = graph.nodes.filter((n) => n.type === "queue" && PARTITIONED.has(n.profile));
+  for (const pool of nodes.values()) {
+    if (pool.type !== "worker" && pool.type !== "app_server") continue;
+    const cuts = new Set<number>();
+    let first = 0;
+    for (const q of queues) {
+      const arrows = (out.get(q.id) ?? []).filter((e) => e.to === pool.id);
+      const count = nodes.get(q.id)!.units;
+      if (!arrows.length || count >= pool.units) continue;
+      for (const e of arrows) e.boxes = { first, count };
+      warnings.push(`idle: ${pool.id} has ${pool.units} boxes, and ${q.id} has ${count} partition${count === 1 ? "" : "s"} for them to read, one box to each`);
+      cuts.add(first);
+      first = (first + count) % pool.units;
+      cuts.add(first);
+    }
+    if (!cuts.size) continue;
+    const starts = [...cuts.add(0)].sort((a, b) => a - b);
+    pool.classes = starts.map((from, i) => {
+      const count = (starts[i + 1] ?? pool.units) - from;
+      return { first: from, count, readShare: count / pool.units, writeShare: count / pool.units };
+    });
+  }
+}
+
+// Whether a call along an arrow with these boxes can reach a unit, and the share of its calls each
+// class of units takes.
+export const reachesUnit = (n: ResolvedNode, boxes: Boxes | undefined, unit: number): boolean => !boxes || (unit - boxes.first + n.units) % n.units < boxes.count;
+export const classShares = (n: ResolvedNode, boxes: Boxes): number[] => n.classes.map((c) => (reachesUnit(n, boxes, c.first) ? c.count / boxes.count : 0));
 
 export function buildModel(graph: DesignGraph, pick: Pick = typical): Model {
   const warnings: string[] = [];
@@ -101,6 +139,8 @@ export function buildModel(graph: DesignGraph, pick: Pick = typical): Model {
     list.push({ ...e, missOf, rttMs: pick(PROTOCOL_RTT_MS[e.protocol], `edge:${e.id}:rtt`) });
     out.set(e.from, list);
   }
+
+  readPartitions(graph, nodes, out, warnings);
 
   const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
   if (clients.length === 0) warnings.push("no client: nothing sends requests");
@@ -226,6 +266,7 @@ export const isHandoff = (model: Model, e: ResolvedEdge): boolean => e.async && 
 
 export type Flows = {
   calls: Map<string, { read: number; write: number }>; // calls per second arriving at each node
+  capped: Map<string, { read: number; write: number }[]>; // the part of them that came from a capped queue, by unit class
   consumed: Map<string, Map<string, number>>; // messages per second the consumers of each queue take, per operation
   offered: Map<string, Map<string, number>>; // requests per second arriving at each rate limiter, per operation
   visited: Map<string, Set<string>>; // per operation, nodes its sync path touches
@@ -272,6 +313,7 @@ export function computeFlows(model: Model, ops: OpLoad[]): Flows {
 
 function flowsOnce(model: Model, ops: OpLoad[]): Flows {
   const calls = new Map<string, { read: number; write: number }>();
+  const capped: Flows["capped"] = new Map();
   const consumed = new Map<string, Map<string, number>>();
   const offered = new Map<string, Map<string, number>>();
   const visited = new Map<string, Set<string>>();
@@ -290,12 +332,12 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
         if (isHandoff(model, e)) {
           const touched = new Set<string>();
           if (m > 0) handoffs.push({ op, edge: e, rate: m, touched });
-          visit(e.to, op, m, depth + 1, true, touched);
-        } else visit(e.to, op, m, depth + 1, sync && !e.async, vis);
+          visit(e.to, op, m, depth + 1, true, touched, e.boxes);
+        } else visit(e.to, op, m, depth + 1, sync && !e.async, vis, e.boxes);
       }
     }
   };
-  const visit = (nodeId: string, op: OpLoad, rate: number, depth: number, sync: boolean, vis: Set<string>) => {
+  const visit = (nodeId: string, op: OpLoad, rate: number, depth: number, sync: boolean, vis: Set<string>, boxes?: Boxes) => {
     if (rate <= 0) return;
     if (depth > MAX_DEPTH) {
       cycle = true;
@@ -303,6 +345,11 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     }
     const n = model.nodes.get(nodeId)!;
     calls.get(nodeId)![op.kind] += rate;
+    if (boxes) {
+      const by = capped.get(nodeId) ?? n.classes.map(() => ({ read: 0, write: 0 }));
+      classShares(n, boxes).forEach((share, i) => (by[i][op.kind] += rate * share));
+      capped.set(nodeId, by);
+    }
     if (sync) vis.add(nodeId);
     if (n.type === "queue") {
       const mine = consumed.get(nodeId) ?? new Map<string, number>();
@@ -326,7 +373,17 @@ function flowsOnce(model: Model, ops: OpLoad[]): Flows {
     for (const c of model.clients) seq(c, op, op.rate / model.clients.length, 0, true, vis);
     visited.set(op.name, vis);
   }
-  return { calls, consumed, offered, visited, handoffs, cycle };
+  return { calls, capped, consumed, offered, visited, handoffs, cycle };
+}
+
+// Calls a second reaching one unit of a class.
+export function unitCalls(flows: Flows, n: ResolvedNode, i: number): { read: number; write: number } {
+  const all = flows.calls.get(n.id)!;
+  const cl = n.classes[i];
+  const by = flows.capped.get(n.id);
+  const own = by?.[i] ?? { read: 0, write: 0 };
+  const rest = by ? { read: Math.max(0, all.read - by.reduce((s, c) => s + c.read, 0)), write: Math.max(0, all.write - by.reduce((s, c) => s + c.write, 0)) } : all;
+  return { read: (rest.read * cl.readShare + own.read) / cl.count, write: (rest.write * cl.writeShare + own.write) / cl.count };
 }
 
 export function monthlyCost(model: Model, flows: Flows): number {

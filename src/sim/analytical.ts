@@ -8,7 +8,7 @@ import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
 import { evaluateInvariants, histogramEdges, lagOps, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
-import { buildModel, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, passOf, typical, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
+import { buildModel, classShares, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, passOf, typical, unitCalls, type Boxes, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
 import { station, type Station } from "./queueing";
 
 const GRID_POINTS = 4096;
@@ -33,12 +33,10 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   // Stations: one per unit class.
   const stations = new Map<string, Station[]>();
   for (const n of model.nodes.values()) {
-    const calls = flows.calls.get(n.id)!;
     stations.set(
       n.id,
-      n.classes.map((cl) => {
-        const lr = (calls.read * cl.readShare) / cl.count;
-        const lw = (calls.write * cl.writeShare) / cl.count;
+      n.classes.map((_, i) => {
+        const { read: lr, write: lw } = unitCalls(flows, n, i);
         const lam = lr + lw;
         const meanMs = lam > 0 ? (lr * n.readMs + lw * n.writeMs) / lam : n.readMs;
         const e2 = lam > 0 ? (lr * n.readMs ** 2 + lw * n.writeMs ** 2) / lam * (1 + n.cv * n.cv) : 0;
@@ -88,15 +86,17 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   const traversal = (grid: D.Grid, waits: boolean) => {
     const zero = D.delta(grid, 0);
     const respMemo = new Map<string, D.Dist>();
-    const response = (n: ResolvedNode, kind: Kind): D.Dist => {
-      const k = `${n.id}|${kind}`;
+    const at = (boxes?: Boxes) => (boxes ? `|${boxes.first}+${boxes.count}` : ""); // a capped arrow meets only some units
+    const response = (n: ResolvedNode, kind: Kind, boxes?: Boxes): D.Dist => {
+      const k = `${n.id}|${kind}${at(boxes)}`;
       let d = respMemo.get(k);
       if (!d) {
         if (n.classes.length === 0) d = zero;
         else {
           const svc = D.serviceDist(grid, kind === "read" ? n.readMs : n.writeMs, n.cv);
           const st = stations.get(n.id)!;
-          d = D.mix(n.classes.map((cl, i) => [kind === "read" ? cl.readShare : cl.writeShare, D.convolve(grid, waits ? waitOf(grid, st[i]) : zero, svc)] as [number, D.Dist]));
+          const capped = boxes && classShares(n, boxes);
+          d = D.mix(n.classes.map((cl, i) => [capped ? capped[i] : kind === "read" ? cl.readShare : cl.writeShare, D.convolve(grid, waits ? waitOf(grid, st[i]) : zero, svc)] as [number, D.Dist]));
         }
         respMemo.set(k, d);
       }
@@ -104,12 +104,12 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     };
 
     const visitMemo = new Map<string, Visit>();
-    const visit = (nodeId: string, op: OpLoad, depth: number): Visit => {
-      const k = `${nodeId}|${op.name}`;
+    const visit = (nodeId: string, op: OpLoad, depth: number, boxes?: Boxes): Visit => {
+      const k = `${nodeId}|${op.name}${at(boxes)}`;
       const hit = visitMemo.get(k);
       if (hit) return hit;
       const n = model.nodes.get(nodeId)!;
-      const resp = response(n, op.kind);
+      const resp = response(n, op.kind, boxes);
       let v: Visit;
       if (depth > MAX_DEPTH) v = { d: zero, pMiss: 0, hitD: zero, missD: zero };
       else if (n.type === "queue") v = { d: resp, pMiss: 0, hitD: resp, missD: resp };
@@ -128,7 +128,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
 
     // One call along an edge with fanout k: the caller waits for the slowest of k copies.
     const edgeCall = (e: ResolvedEdge, op: OpLoad, depth: number): Visit => {
-      const v = visit(e.to, op, depth + 1);
+      const v = visit(e.to, op, depth + 1, e.boxes);
       const k = e.fanout;
       const d = D.shift(grid, D.maxOfCopies(v.d, k), e.rttMs);
       if (v.pMiss <= 0 || v.pMiss >= 1) return { d, pMiss: v.pMiss >= 1 ? 1 : 0, hitD: d, missD: d };

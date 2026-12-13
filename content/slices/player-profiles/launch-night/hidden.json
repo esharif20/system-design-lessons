@@ -5,7 +5,7 @@
     "Each login looks up about nine or ten profiles, the player's own and their friends': 300,000 / 32,000 logins = about 9.",
     "300,000 lookups a second / about 75 lookups per new player = about 4,000 new players a second.",
     "Cell: a tenth of the peak = 40,000 requests a second: 30,000 lookups, 5,600 pictures, 3,200 logins, 400 streaks, 400 new players and 400 edits.",
-    "Counting: 3,200 logins a second, 3 ms each = about 10 cores busy, so 4 workers of 4 cores run at about 60%. Twice the logins need 20 cores, so 8 workers.",
+    "Counting: 3,200 logins a second, 3 ms each = about 10 cores busy, so 4 workers of 4 cores run at about 60%. Twice the logins need 20 cores, so 8 workers. A partition is read by one worker at a time, so 8 workers need 8 partitions; on 4, the other 4 workers sit idle.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -83,10 +83,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $3,250 a month.",
+      "answer": "The cell you run must cost under $3,450 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $3,250 a month for the cell."
+      "assume": "Assume a budget of $3,450 a month for the cell."
     }
   ],
   "estimateBands": [
@@ -287,6 +287,17 @@
       },
       "question": "A streak worker dies after adding a login but before saying so. What does the player see?",
       "good": "The login is delivered again; keyed by player and day, adding it twice changes nothing.",
+      "level": "senior",
+      "rung": "L4"
+    },
+    {
+      "id": "fu_idle",
+      "trigger": {
+        "kind": "has_node",
+        "nodeType": "queue"
+      },
+      "question": "Logins double, so you double the streak workers, and the queue grows as fast as before. What did you miss?",
+      "good": "Each partition is read by one worker of a group at a time, so workers beyond the partition count sit idle. Add partitions along with the workers, and say what that does to the order of one player's logins.",
       "level": "senior",
       "rung": "L4"
     },

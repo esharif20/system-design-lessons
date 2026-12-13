@@ -196,6 +196,8 @@ ${dropped.length ? `\nLeft out: ${dropped.map((s) => `${perSecond(s.rate)} a sec
 How much of that gap is ours is estimated in two ways, and the table gives the larger. One takes out the load generator's own pauses of over half a millisecond and works the same requests through the line again. The other sends empty requests at the same rate, whose tail is all network, virtual machine and generator. Each misses something the other sees, so read the share as a rough floor.
 
 The slow tail here is waiting and not slow work. Across these steps the slowest read in a hundred held its connection for ${list(tested(knee).map((s) => s.held.p99 / s.held.mean))} times the average, where the simulator's draw gives 4.6. What makes the tail is a short pause somewhere, the line that builds behind it, and the time that line takes to clear. This run cannot say how often a production server pauses.
+
+**The simulator leaves pauses out, by design.** Below a third busy its p99 was the higher one, and above that much of the gap was this test's own doing, so nothing here shows that its p99 is too hopeful. Adding pauses would fail more designs on a guess about how often they happen. Real servers do pause, for garbage collection or a noisy neighbour, so leave room above a p99 the simulator gives for a box that is nearly full.
 ` : ""}${appends ? `
 ## What one Kafka partition takes
 

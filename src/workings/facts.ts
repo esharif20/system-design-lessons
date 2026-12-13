@@ -3,7 +3,7 @@
 import type { GraphNode } from "@/src/contracts/graph";
 import { getProfile, type Profile } from "@/src/sim/catalogue";
 import type { DesignGraph, TestCase } from "@/src/contracts";
-import { buildModel, computeFlows, opLoads } from "@/src/sim/model";
+import { buildModel, computeFlows, opLoads, unitCalls } from "@/src/sim/model";
 
 export type Source = { text: string; href?: string; site?: string };
 
@@ -144,9 +144,11 @@ export function groupsOf(graph: DesignGraph, tc: TestCase, result: { id: string;
   const model = buildModel(graph);
   const n = model.nodes.get(node.id)!;
   if (n.classes.length < 2) return [group("", u, f.slots)];
-  const calls = computeFlows(model, opLoads(tc)).calls.get(node.id)!;
-  const load = n.classes.map((c) => (calls.read * c.readShare * n.readMs + calls.write * c.writeShare * n.writeMs) / c.count);
+  const flows = computeFlows(model, opLoads(tc));
+  const load = n.classes.map((_, i) => { const c = unitCalls(flows, n, i); return c.read * n.readMs + c.write * n.writeMs; });
   const top = Math.max(...load);
+  // A worker pool is split where a queue has too few partitions to go round (src/sim/model.ts).
+  if (node.type !== "database") return n.classes.map((c, i) => group(`${c.count} ${load[i] > 0 ? "working" : "idle"}`, top > 0 ? (u * load[i]) / top : 0, c.count * n.servers));
   return n.classes.map((c, i) => {
     const name = i === 0 ? (c.count === 1 ? "leader" : "leaders") : c.count === 1 ? "follower" : "followers";
     return group(`${c.count} ${name}`, top > 0 ? (u * load[i]) / top : 0, c.count * n.servers);
