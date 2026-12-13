@@ -78,8 +78,8 @@ describe("the URL shortener's shift", () => {
     // Where no check looks at lag, the queue still has to keep up.
     const unlagged = x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "queue_lag_below") }));
     expect(await markFix(g, queued(g), unlagged, shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted", check: { label: "Queues keep up with what arrives" } });
-    // Consumers and workers to spare only move the wait to the full database behind them.
-    const wide = set(set(queued(g), "b_queue", { partitions: 2, consumers: 500 }), "b_worker", { instances: 70 });
+    // Consumers, and workers with a partition each, only move the wait to the full database behind them.
+    const wide = set(set(queued(g), "b_queue", { partitions: 70, consumers: 500 }), "b_worker", { instances: 70 });
     expect(await markFix(g, wide, x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })), shift, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted" });
   });
   it.each(["", "@2", "@3"])("is not held by a better hit rate, a bigger cache or more create servers (variant %s)", async (v) => {
