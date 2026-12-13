@@ -50,7 +50,7 @@ These decide whether a design passes, so a problem's text, references and checks
 - A read is served only by a box the caller waits for. One behind a queue or an async arrow does not count, as its answer never gets back.
 
 **Outages**
-- A failure can aim at the boxes an operation reaches (`op`), less the ones another operation reaches too (`notOp`), unless that is all of them. Arrows do not say read or write, so this is how a case takes down the log that `send` writes and not the preferences its workers only read.
+- A failure can aim at the boxes an operation reaches (`op`), less the ones another operation reaches too (`notOp`), unless that is all of them. Arrows do not say read or write, so this is how a case takes down the log that `send` writes and not the preferences its workers only read. With `fromQueue` it aims at the boxes a queue hands the operation to, a worker or an app server alike.
 
 **Limits and prices**
 - A rate limiter's `rps` is what one client may send, for an operation that says how many clients share its traffic (`Operation.clients`). Operations that leave it out share one limit between them. A refused request still takes the time of its check.

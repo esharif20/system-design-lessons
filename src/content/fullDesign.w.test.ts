@@ -210,9 +210,10 @@ describe("notifications' weaker designs, scaled up", () => {
   it.each([1, 2, 3])("one queue for everything keeps login codes waiting, however much is bought (variant %i)", (v) => {
     const x = at(v);
     const unpriced = x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
-    for (const shards of [1, 2, 4, 6]) for (const instances of [1, 2, 4, 6]) for (const seed of [1, 2, 3]) {
-      const g = set(set(set(five(graphOf(x, "full-design")), "log", { shards }), "sender", { instances }), "bulk", { partitions: 6, consumers: 200 });
-      expect(failed(g, unpriced.map((tc) => ({ ...tc, seed }))), `${shards} shards, ${instances} senders, seed ${seed}`).toContain("urgent_lag");
+    for (const shards of [1, 2, 4, 6]) for (const instances of [1, 2, 4, 6]) for (const type of ["worker", "app_server"] as const) for (const seed of [1, 2, 3]) {
+      const drawn = set(set(set(five(graphOf(x, "full-design")), "log", { shards }), "sender", { instances }), "bulk", { partitions: 6, consumers: 200 });
+      const g = { ...drawn, nodes: drawn.nodes.map((n) => (n.id === "sender" ? { ...n, type } : n)) };
+      expect(failed(g, unpriced.map((tc) => ({ ...tc, seed }))), `${shards} shards, ${instances} ${type} senders, seed ${seed}`).toContain("urgent_lag");
     }
   }, 120_000);
   it.each([1, 2, 3])("senders may read opt-outs from Preferences, and not checking them wins nothing (variant %i)", (v) => {

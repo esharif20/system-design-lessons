@@ -48,6 +48,9 @@ export const Failure = z.object({
   // not say read or write, so this tells the store `op` writes from one it only reads: "the log that send
   // writes, and not the preferences its workers read", with notOp the operation that changes preferences.
   notOp: z.string().min(1).optional(),
+  // With op, in place of nodeType: the boxes a queue hands this operation to, a worker or an app server
+  // alike. "The workers that send the sale", on any board.
+  fromQueue: z.literal(true).optional(),
   atS: z.number().nonnegative(),
   durationS: z.number().positive(),
   kind: z.enum(["down", "slow"]),

@@ -271,7 +271,7 @@
       "failures": [
         {
           "nodeId": "*",
-          "nodeType": "worker",
+          "fromQueue": true,
           "op": "send",
           "atS": 30,
           "durationS": 20,

@@ -130,7 +130,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   for (const fl of tc.failures) {
     const ids = failureTargets(graph, fl);
     if (ids.length === 0) {
-      warnings.push(`ignored failure: ${fl.op === undefined ? `unknown node ${fl.nodeId}` : `no ${fl.nodeType ?? "node"} takes ${fl.op}`}`);
+      warnings.push(`ignored failure: ${fl.fromQueue ? `no queue hands ${fl.op} to a box` : fl.op === undefined ? `unknown node ${fl.nodeId}` : `no ${fl.nodeType ?? "node"} takes ${fl.op}`}`);
       continue;
     }
     for (const id of ids) {

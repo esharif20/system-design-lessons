@@ -52,8 +52,9 @@ export function caseConflict(graph: DesignGraph, testCase: TestCase, probe: Prob
   if (probe.burst && testCase.load.burst) return "This test case already has a load spike";
   const typeOf = (f: TestCase["failures"][number]) => graph.nodes.find((n) => n.id === f.nodeId)?.type ?? f.nodeType;
   // Two failures on one type clash, unless one is aimed at an operation and they hit different boxes.
+  // One aimed at what a queue hands work to names no type, so only the boxes it hits can say.
   const clash = probe.failures.find((f) =>
-    testCase.failures.some((g) => typeOf(g) === f.nodeType && ((f.op ?? g.op) === undefined || failureTargets(graph, f).some((id) => failureTargets(graph, g).includes(id)))),
+    testCase.failures.some((g) => (g.fromQueue || typeOf(g) === f.nodeType) && ((f.op ?? g.op) === undefined || failureTargets(graph, f).some((id) => failureTargets(graph, g).includes(id)))),
   );
   return clash ? `This test case already has the ${typeName(clash.nodeType)} failing` : null;
 }

@@ -11,11 +11,18 @@ function carriers(graph: DesignGraph, op: string): Set<string> {
 }
 
 // A box named by `nodeId` is the target by itself. Otherwise every box of `nodeType`, or with `op`
-// only those the operation reaches, less the ones `notOp` reaches too, unless that is all of them.
-export function failureTargets(graph: DesignGraph, f: Pick<Failure, "nodeId" | "nodeType" | "op" | "notOp">): string[] {
+// only those the operation reaches, or with `fromQueue` those a queue hands it to; less the ones `notOp` reaches too, unless that is all of them.
+export function failureTargets(graph: DesignGraph, f: Pick<Failure, "nodeId" | "nodeType" | "op" | "notOp" | "fromQueue">): string[] {
   if (graph.nodes.some((n) => n.id === f.nodeId)) return [f.nodeId];
+  const { op } = f;
+  const reached = op === undefined ? undefined : carriers(graph, op);
+  if (f.fromQueue) {
+    if (op === undefined || !reached) return [];
+    const queues = new Set(graph.nodes.filter((n) => n.type === "queue" && reached.has(n.id)).map((n) => n.id));
+    const takers = new Set(graph.edges.filter((e) => queues.has(e.from) && (!e.ops || e.ops.includes(op))).map((e) => e.to));
+    return graph.nodes.filter((n) => takers.has(n.id)).map((n) => n.id);
+  }
   if (!f.nodeType) return [];
-  const reached = f.op === undefined ? undefined : carriers(graph, f.op);
   const hit = graph.nodes.filter((n) => n.type === f.nodeType && (!reached || reached.has(n.id))).map((n) => n.id);
   if (f.notOp === undefined) return hit;
   const shared = carriers(graph, f.notOp);
