@@ -27,6 +27,12 @@ describe("catalogue", () => {
       expect(r.low, path).toBeGreaterThanOrEqual(0);
     }
   });
+  // Confluent plans on 5 to 12 MB/s into one partition, by cluster type; messages here are 1 KB.
+  it("lets one Kafka partition take a published rate, about 10,000 messages a second", () => {
+    const { writeMs, defaults } = getProfile("queue", "kafka");
+    expect(writeMs.typical).toBe(2);
+    expect((defaults.concurrency / writeMs.typical) * 1000).toBe(10_000);
+  });
   it("makes generic profiles exponential with no cost, and inproc free", () => {
     for (const p of allProfiles().filter((p) => p.id === "generic")) {
       expect(p.serviceCv).toBe(1);

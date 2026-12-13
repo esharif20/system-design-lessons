@@ -41,7 +41,7 @@
   "testCases": [
     {
       "id": "sale-email",
-      "label": "The announcement lands: 10,000 sends a second for 10 seconds",
+      "label": "The announcement lands: 9,000 sends a second for 10 seconds",
       "load": {
         "rps": 200,
         "durationS": 90,
@@ -85,7 +85,7 @@
         {
           "atS": 20,
           "durationS": 10,
-          "rps": 10000,
+          "rps": 9000,
           "label": "the announcement lands",
           "op": "send"
         }
@@ -509,7 +509,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 3,
+              "partitions": 1,
               "consumers": 24
             },
             "label": "Send queue"
@@ -716,7 +716,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind a million sale emails, and a bad sale email that crashes the sale's workers does not stop them. Before each sale email a worker checks two fast lists: has this customer opted out, and has this one been sent already. Login codes skip both, because nobody can opt out of them and a repeat does no harm. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
+      "whyMd": "The service stores each send in a queue and answers at once. Workers deliver at the rate the log can take, so the burst becomes a short delay and not an error, and while the log is down the messages wait instead of being lost. Login codes have a queue and workers of their own, so they never stand behind hundreds of thousands of sale emails, and a bad sale email that crashes the sale's workers does not stop them. Before each sale email a worker checks two fast lists: has this customer opted out, and has this one been sent already. Login codes skip both, because nobody can opt out of them and a repeat does no harm. Customers' choices live in a database that sending never touches, so people can still change them while the log is down."
     }
   ],
   "probes": [
@@ -738,7 +738,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 10,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 9,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
   },
   "levels": {
     "mid": {
@@ -756,7 +756,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what happens to one notification from request to delivery.",
-      "costCapUsd": 1900
+      "costCapUsd": 1800
     },
     "senior": {
       "scopeMd": "Choose three use cases from accepting, delivering, retrying a failed delivery and user preferences, and say which one you will go deep on.",
@@ -775,7 +775,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your send path, what it costs, and why you chose yours.",
-      "costCapUsd": 1900
+      "costCapUsd": 1800
     },
     "staff": {
       "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
@@ -793,7 +793,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how late the last notification is, and what you chose not to build.",
-      "costCapUsd": 1900
+      "costCapUsd": 1800
     }
   },
   "pairs": [
@@ -822,7 +822,7 @@
           ],
           "profile": "kafka",
           "params": {
-            "partitions": 3,
+            "partitions": 2,
             "consumers": 8
           }
         },

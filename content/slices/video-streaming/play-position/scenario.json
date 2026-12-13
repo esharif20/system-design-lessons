@@ -954,7 +954,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 24,
+              "partitions": 8,
               "consumers": 128
             },
             "label": "Save log"
@@ -1240,7 +1240,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 6500
+      "costCapUsd": 5700
     }
   },
   "pairs": [
@@ -1269,7 +1269,7 @@
           ],
           "profile": "kafka",
           "params": {
-            "partitions": 24,
+            "partitions": 8,
             "consumers": 32
           }
         },

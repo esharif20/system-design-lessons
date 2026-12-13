@@ -19,6 +19,7 @@ const SITES: Record<string, string> = {
   "cassandra.apache.org": "Cassandra documentation",
   "kafka.apache.org": "Kafka documentation",
   "www.confluent.io": "Confluent benchmark",
+  "docs.confluent.io": "Confluent documentation",
   "artificialanalysis.ai": "Artificial Analysis benchmarks",
   "www.anthropic.com": "Anthropic pricing",
   "docs.anthropic.com": "Anthropic documentation",

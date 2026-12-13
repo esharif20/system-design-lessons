@@ -740,7 +740,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 48,
+              "partitions": 10,
               "consumers": 48
             },
             "label": "Ride requests"
@@ -1032,7 +1032,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how long the backlog takes to drain, and what a single hot zone does to it.",
-      "costCapUsd": 8000
+      "costCapUsd": 6100
     }
   },
   "pairs": [

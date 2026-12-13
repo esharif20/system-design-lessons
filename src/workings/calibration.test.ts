@@ -50,8 +50,8 @@ describe("the comparison", () => {
   it("sets what one Kafka partition took beside what the simulator gives it", () => {
     const kafka: Raw = { ...raw, engines: [{ engine: "kafka", ops: [], noop: phase(200, 0.1), appends: [{ conns: 1, perRequest: 1, perSecond: 900 }, { conns: 8, perRequest: 1, perSecond: 5000 }, { conns: 8, perRequest: 100, perSecond: 200_000 }] }] };
     const m = Measured.parse(compare(kafka));
-    expect(m.rows).toEqual([{ part: "rate", component: "Kafka", metric: "messages one partition takes, 8 senders", unit: "a second", simulated: 4000, measured: 5000 }]);
-    expect(markdown(kafka, m)).toContain("a partition 4,000 messages a second; with the same number in flight, this one took 5,000.");
+    expect(m.rows).toEqual([{ part: "rate", component: "Kafka", metric: "messages one partition takes, 8 senders", unit: "a second", simulated: 10_000, measured: 5000 }]);
+    expect(markdown(kafka, m)).toContain("a partition 10,000 messages a second, with 20 in flight; with 8 in flight, this one took 5,000.");
     expect(markdown(kafka, m)).toContain("| 8 | 100 | 200,000 |");
   });
 
