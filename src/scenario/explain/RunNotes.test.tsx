@@ -125,7 +125,7 @@ describe("how the run works", () => {
   it("names every engine Run for real imports", () => {
     const src = readFileSync("src/labs/design/run.ts", "utf8");
     const engines = [...src.matchAll(/from "\.\.\/(\w+)"/g)].map((m) => m[1]).sort();
-    expect(engines).toEqual(["cache", "measured", "queue"]);
+    expect(engines).toEqual(["cache", "che", "measured", "queue"]); // che and measured only work out rates
     expect(src).not.toMatch(/pglite/i);
   });
 });

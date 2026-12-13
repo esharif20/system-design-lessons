@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DesignGraph, TestCase } from "@/src/contracts";
-import { designFrame, lagAt } from "./replay";
-import { runForReal } from "./run";
+import { frameAndPlace } from "@/src/scene/labels";
+import { designFrame, pathTo, stageFor, widestFrame } from "./replay";
+import { runForReal, waitingAt } from "./run";
+import { storyOf } from "./story";
 
 const g = DesignGraph.parse({
   version: 1,
@@ -30,24 +32,56 @@ describe("designFrame", () => {
     const v = designFrame(g, run, 0.5);
     expect(v.flows.find((f) => f.link === "e1")!.perSecond).toBeCloseTo(400, 0);
     const replies = v.flows.find((f) => f.link === "e2" && f.op === "reply")!;
-    expect(replies.perSecond).toBeCloseTo(run.edges.e2 * run.nodes.find((n) => n.id === "cache")!.cache!.hitRate, 5);
-    expect(v.tags.cache).toMatch(/% hits$/);
+    expect(replies.perSecond).toBeCloseTo(run.phases[0].edges.e2 * run.nodes.find((n) => n.id === "cache")!.cache!.hitRate, 5);
   });
 
-  it("fills the queue with its real backlog and a store's capacity bar with its arrivals", () => {
-    const q = run.nodes.find((n) => n.id === "q")!;
-    expect(q.queue!.growing).toBe(true);
-    expect(lagAt(q, 1)).toBeGreaterThan(lagAt(q, 0.1));
+  it("fills the queue with its real backlog", () => {
+    const q = run.nodes.find((n) => n.id === "q")!.queue!;
+    expect(q.growing).toBe(true);
+    expect(waitingAt(q, 10)).toBeGreaterThan(waitingAt(q, 1));
     expect(designFrame(g, run, 1).queueFill!.q).toBe(5);
-    expect(designFrame(g, run, 1).util.db).toBeGreaterThan(0);
-    expect(designFrame(g, run, 1).tags.db).toMatch(/\/s of /);
+    expect(designFrame(g, run, 1).tags.q).toMatch(/^[\d,]+ waiting$/);
   });
 
-  it("cuts a killed node's edges after the fault, not before", () => {
-    const killed = runForReal(g, tc, 1, { requests: 20_000, fault: { kind: "kill", nodeId: "db" } });
-    expect(designFrame(g, killed, 0.05).links.e3).toBe("active");
-    const after = designFrame(g, killed, 0.5);
-    expect(after.links.e3).toBe("cut");
-    expect(after.down).toEqual(["db"]);
+  it("shows one number a box", () => {
+    for (const t of [0, 0.3, 1]) {
+      const v = designFrame(g, run, t);
+      for (const n of g.nodes.filter((n) => n.type !== "client")) {
+        const said = [v.util[n.id], v.tags[n.id], v.flags.find((f) => f.at === n.id)].filter((x) => x !== undefined);
+        expect(said, `${n.id} at ${t}`).toHaveLength(1);
+      }
+      expect(v.flows.every((f) => f.quiet)).toBe(true);
+    }
+  });
+
+  it("takes a box down for the test's own failure and brings it back", () => {
+    const failing = TestCase.parse({ ...tc, failures: [{ nodeId: "db", atS: 4, durationS: 3, kind: "down" }] });
+    const r = runForReal(g, failing, 1, { requests: 20_000 });
+    expect(designFrame(g, r, 0.2).links.e3).toBe("active");
+    expect(designFrame(g, r, 0.5)).toMatchObject({ down: ["db"], links: { e3: "cut" } });
+    expect(designFrame(g, r, 0.9)).toMatchObject({ down: [], links: { e3: "active" } });
+  });
+
+  // Neon's review: labels piled up, ran off the edge, and swapped in and out as it played.
+  it("places labels once for the whole run, inside the stage and clear of each other", () => {
+    const failing = TestCase.parse({ ...tc, failures: [{ nodeId: "w", atS: 4, durationS: 3, kind: "down" }] });
+    const r = runForReal(g, failing, 1, { requests: 20_000 });
+    for (const tall of [false, true]) {
+      const s = stageFor(g, r, storyOf(r, g), (id) => id, tall);
+      const stage = { w: tall ? 332 : 1088, h: s.height };
+      const { placed } = frameAndPlace({ entities: s.entities, links: s.links, view: s.placeFor, focus: s.placeFor.show, stage, blocksFirst: true });
+      const boxes = [...placed.labels.values()].filter((l) => !l.unplaced && !l.hidden).map((l) => l.box);
+      expect(boxes.length).toBeGreaterThan(3);
+      boxes.forEach((a, i) => {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.w <= stage.w && a.y + a.h <= stage.h).toBe(true);
+        for (const b of boxes.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+      });
+      // Nothing it says later is wider than what the labels were placed for.
+      expect(widestFrame(s.graph, r, s.entities).tags).toEqual(s.placeFor.tags);
+    }
+  });
+
+  it("draws the way to the boxes that matter on a phone", () => {
+    expect(pathTo(g, ["w"]).nodes.map((n) => n.id)).toEqual(["c", "app", "q", "w"]);
   });
 });

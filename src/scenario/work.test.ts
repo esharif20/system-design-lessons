@@ -6,6 +6,7 @@ import { listSlices } from "@/src/content/slices";
 import { loadProblems } from "@/src/problems/load";
 import { simulate } from "@/src/sim/des";
 import { editableFields } from "./board";
+import { lruHitRate } from "@/src/labs/che";
 import { hitCeiling, hitLine, hitsOf, withWork } from "./work";
 
 vi.mock("server-only", () => ({}));
@@ -63,6 +64,10 @@ describe("caches in line", () => {
     expect(at({ capacityKeys: 100, hitRate: 0.99 })).toBeCloseTo(hitCeiling(traffic, 100), 3);
     expect(at({ capacityKeys: 100, hitRate: 0.99 })).toBeLessThan(at({ capacityKeys: 1000, hitRate: 0.99 }));
     expect(at({ capacityKeys: 1000, hitRate: 0.61 })).toBe(0.61); // a lab run's own figure
+    // Sized but not measured: what LRU answers at that size, never above the stated rate.
+    expect(at({ capacityKeys: 1000 })).toBeCloseTo(lruHitRate(traffic, 1000), 3);
+    expect(at({ capacityKeys: 1000 })).toBeLessThan(hitCeiling(traffic, 1000) - 0.04);
+    expect(at({ capacityKeys: 9000 })).toBe(0.9);
     expect(at({ hitRate: 0.99 })).toBe(0.9); // no size, so nothing to have measured
   });
 });
