@@ -9,7 +9,8 @@
     "Play: 20 million viewers, one ten-second piece every ten seconds = 2 million pieces a second, 10,000 in the cell. An edge that has 95 in 100 of them leaves the store 500.",
     "Uploads: 10 pieces a second in the cell in the evening and 20 in the rush at night. Each takes about 0.4 s of a transcoder's core, so the rush keeps 8 cores busy: 3 transcoders of 4 cores run at about two thirds. Three times the uploads need 24 cores, so 6 would be full and 9 have room.",
     "Save log: a partition takes about 10,000 messages a second, so 10,000 saves with room need two. But a partition is read by one writer at a time, and there are 8 writers, so 8.",
-    "All figures are ours, for practice; none is a company figure."
+    "All figures are ours, for practice; none is a company figure.",
+    "Why £1,047,000: one cell of the full design costs about £4,300 a month at London prices, and there are 200. Machines are priced for the peak, and what is paid per use at a third of it, the average. Data sent out adds about £9,296. The dearest case comes to £869,306. Call it's fix needs about £1,016,261 before the extra data, so the budget is that and 3% more, rounded up to £500. Reply sizes in bytes are ours, for practice: save_position 100, resume 200, upload 200. A played piece has no size here, because sending the video is left out of the cost."
   ],
   "facts": [
     {
@@ -112,10 +113,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $5,700 a month.",
+      "answer": "The whole service must cost under £1,047,000 a month, not counting the video it sends out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $5,700 a month for the cell.",
+      "assume": "Assume a budget of £1,047,000 a month for the whole service.",
       "levels": [
         "staff"
       ]

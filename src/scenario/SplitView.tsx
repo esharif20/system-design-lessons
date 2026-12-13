@@ -6,6 +6,7 @@ import type { PublicReference } from "@/src/content/public";
 import { gbpMonth, inPounds } from "@/src/contracts/money";
 import type { CompareResult, DesignGraph, SimResult } from "@/src/contracts";
 import { extraLines, missingLines, settingLines, structuralDiff } from "./compare";
+import { useMedia } from "@/src/home/useMedia";
 import { columns, CELL } from "@/src/whiteboard/layout";
 import { ms, opOf, pct, ratePct } from "./runs";
 import { ReadOnlyLoader } from "./ReadOnlyLoader";
@@ -75,6 +76,10 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
     const half = window.innerWidth / 2 - 64;
     return window.innerWidth >= 1024 && half / (cols * (CELL.w + CELL.gapX) - CELL.gapX) >= READABLE ? "both" : "reference";
   });
+
+  // Whole where there is room for it. A phone or tablet keeps it readable, and it is dragged.
+  const wide = useMedia("(min-width: 1024px)");
+  const least = wide ? 0.1 : 0.75;
 
   const both = [mineResult, refResult].filter((r) => r !== null);
   const judged = both.find(served) ?? both[0];
@@ -148,11 +153,11 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
       <div className={`grid shrink-0 order-1 h-[52dvh] border-b border-grid-major sm:h-auto sm:min-h-0 sm:flex-1 sm:shrink sm:border-b-0 ${show === "both" ? "grid-cols-2 divide-x divide-grid-major" : ""}`}>
         <div className={`relative min-h-0 min-w-0 ${show === "reference" ? "hidden" : ""}`}>
           <p className={caption}>Your board{extraIds.length > 0 && " · blue outline: not in the reference"}</p>
-          <ReadOnlyLoader source={mine} marks={extraIds} minZoom={show === "both" ? 0.3 : 0.75} />
+          <ReadOnlyLoader source={mine} marks={extraIds} minZoom={least} />
         </div>
         <div className={`relative min-h-0 min-w-0 ${show === "mine" ? "hidden" : ""}`}>
-          <p className={caption}>Reference{missingIds.length > 0 && " · blue outline: not in yours"}{hasReview && " · dashed: checked by the review"}<span className="xl:hidden"> · drag to see the rest</span></p>
-          <ReadOnlyLoader key={reference.id} source={theirs} marks={missingIds} minZoom={show === "both" ? 0.3 : 0.75} explain={explain} />
+          <p className={caption}>Reference{missingIds.length > 0 && " · blue outline: not in yours"}{hasReview && " · dashed: checked by the review"}</p>
+          <ReadOnlyLoader key={reference.id} source={theirs} marks={missingIds} minZoom={least} explain={explain} />
         </div>
       </div>
     </div>

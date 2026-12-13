@@ -146,7 +146,7 @@ describe("simulate", () => {
       ],
       edges: [{ id: "e", from: "c", to: "app" }],
     });
-    expect(simulate(g, load(10, 10, 0)).monthlyCostUsd).toBeCloseTo(3 * 53, 6);
+    expect(simulate(g, load(10, 10, 0)).monthlyCostUsd).toBeCloseTo(3 * 0.0859 * 730, 1);
   });
 });
 

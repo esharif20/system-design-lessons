@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { canvasToGraph } from "@/src/whiteboard/toGraph";
 import type { CanvasElement } from "@/src/whiteboard/types";
-import { geoOf, ReadBackLayer, useBoardReadBack } from "./WhiteboardReadBack";
+import { place } from "./placement";
+import { geoOf, readBackItems, ReadBackLayer, useBoardReadBack } from "./WhiteboardReadBack";
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -23,7 +24,9 @@ const view = { scrollX: 0, scrollY: 0, zoom: 1 };
 it("shows chips, hatches what the run leaves out, and a card that applies the suggestion through patch", () => {
   const patched: CanvasElement[] = [];
   const { result } = renderHook(() => useBoardReadBack({ elements: els, graph, ops, board: "b", labelOf: (id) => id, patch: (id, fn) => patched.push(fn(els.find((e) => e.id === id)!)) }));
-  render(<ReadBackLayer readBack={result.current.props} geo={geoOf(els as never)} view={view} />);
+  const geo = geoOf(els as never);
+  const spots = place(readBackItems(result.current.props.marks, geo, new Map(), 1), { boxes: geo.filter((g) => !g.path).map((g) => ({ key: g.id, ...g })), lines: geo.flatMap((g) => g.lines ?? []) });
+  render(<ReadBackLayer readBack={result.current.props} geo={geo} view={view} spots={spots} />);
   expect(document.querySelector('[data-chip="app"]')!.textContent).toBe("App server");
   expect(document.querySelector('[data-ignored="r"]')).toBeTruthy();
   expect(screen.getByText(/How each request travels/)).toBeTruthy();

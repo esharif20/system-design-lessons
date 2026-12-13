@@ -5,17 +5,16 @@ import type { ScenarioHidden } from "@/src/contracts";
 import type { VariantSpec } from "./core";
 import { swap, words } from "./core";
 
-type Size = { rps: number; app: number; shards: number; usd: number };
+type Size = { rps: number; app: number; shards: number };
 // shards: how many sequences one per 4,000 commits a second needs to run under 20 ms (the gate sweep).
 const SIZES: Size[] = [
-  { rps: 20_000, app: 4, shards: 6, usd: 1500 },
-  { rps: 25_000, app: 5, shards: 8, usd: 1600 },
-  { rps: 30_000, app: 6, shards: 8, usd: 1700 },
+  { rps: 20_000, app: 4, shards: 6 },
+  { rps: 25_000, app: 5, shards: 8 },
+  { rps: 30_000, app: 6, shards: 8 },
 ];
 
 const RENEWALS = 2;
 
-const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 const edit = (h: ScenarioHidden, id: string, from: string, to: string) => {
   const f = h.facts.find((x) => x.id === id);
   if (!f || from === to) return;
@@ -36,9 +35,7 @@ export const orderIds: VariantSpec = {
         rps: now.rps + RENEWALS,
         operations: tc.load.operations.map((o) => ({ ...o, share: (o.name === "next_id" ? now.rps : RENEWALS) / (now.rps + RENEWALS) })),
       },
-      invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd: now.usd } : i)),
     }));
-    if (s.levels) for (const l of Object.values(s.levels)) l.costCapUsd = now.usd;
     s.simScale!.noteMd = say(s.simScale!.noteMd);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({
       ...r,
@@ -50,7 +47,6 @@ export const orderIds: VariantSpec = {
     const [was, now] = [SIZES[0], SIZES[k.size]];
     if (now === was) return h;
     edit(h, "f_peak", words(was.rps * 10), words(now.rps * 10));
-    edit(h, "f_cost", money(was.usd), money(now.usd));
     const f = now.rps / was.rps;
     h.estimateBands = h.estimateBands.map((b) => (b.id === "ids_per_s" ? { ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) } : b));
     h.rubric = h.rubric.map((r) => {

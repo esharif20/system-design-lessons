@@ -25,12 +25,12 @@ export const DRAWN: Partial<Record<Stage, Stage>> = { connect: "understood", wri
 export const READ: Partial<Record<Stage, Stage>> = { run: "p99", runWrite: "made", runCount: "lag" };
 export const isDraw = (s: Stage) => s in DRAWN;
 
-// GH-121: the boxes a step is about, which the view is fitted to. A phone has room for few at a size to
-// press, so it shows the two to join, or the ones the card names.
+// GH-121: the boxes the view is fitted to. With room for them all it is the whole drawing, which then holds
+// still from step to step. A phone shows the two to join, or the ones the card names, at a size to press.
 export function boxesOf(s: Stage, link: Link, phone: boolean): readonly PartId[] {
   if (phone && isDraw(s)) return [link.from, link.to];
   if (phone && (s === "follow" || s === "boxes" || s === "break" || s === "broken")) return ["app", "cache", "db"];
-  return s === "parts" ? (Object.keys(NAME) as PartId[]) : partsIn(chapterOf(s));
+  return s === "parts" || !phone ? (Object.keys(NAME) as PartId[]) : partsIn(chapterOf(s));
 }
 
 export type Pane = "board" | "runs";

@@ -25,7 +25,7 @@ const ids = listSlices().flatMap((s) => {
 }).filter((id) => loadScenario(id).referenceSolutions.some((r) => kafka(r.graph).length > 0));
 
 describe("partitions", () => {
-  it("are checked on every problem that has a Kafka queue", () => expect(new Set(ids.map((id) => id.split("@")[0])).size).toBe(10));
+  it("are checked on every problem that has a Kafka queue", () => expect(new Set(ids.map((id) => id.split("@")[0])).size).toBe(11));
   it.each(ids)("fit the load and the workers in %s", (id) => {
     const s = loadScenario(id);
     for (const r of s.referenceSolutions) for (const q of kafka(r.graph)) {

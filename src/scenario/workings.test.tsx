@@ -24,7 +24,7 @@ describe("the profile card", () => {
     const card = screen.getByRole("region", { name: "What the run assumes for Redis" });
     expect(card.textContent).toContain("Read: 0.01 ms typical, 0.005–0.05 ms");
     expect(card.textContent).toContain("3 instances × 1 at a time = 3 work slots");
-    expect(card.textContent).toContain("£264.37"); // 3 × $115 at 1.305
+    expect(card.textContent).toContain("£610.85"); // 3 primaries and 3 replicas × $0.182 × 730 hours at 1.305
     const link = within(card).getAllByRole("link", { name: /^Redis documentation/ })[0];
     expect(link.getAttribute("href")).toBe("https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/");
     expect(card.textContent).toContain("70k to 140k GET/s on one connection");
@@ -38,7 +38,7 @@ describe("the profile card", () => {
   });
 
   it("prices writes as the run does where they cost more than reads", () => {
-    for (const [profile, read, write] of [["s3", "31p", "£3.83"], ["gcs", "31p", "£3.83"]]) {
+    for (const [profile, read, write] of [["s3", "32p", "£4.06"], ["gcs", "31p", "£3.83"]]) {
       render(<NodeInspector node={box("object_store", profile)} onProfile={vi.fn()} onParam={vi.fn()} onDrill={vi.fn()} />);
       expect(screen.getByRole("region", { name: /What the run assumes/ }).textContent).toContain(`${read} per million reads, ${write} per million writes`);
       cleanup();

@@ -49,6 +49,7 @@
         "operations": [
           {
             "name": "send",
+            "replyBytes": 200,
             "share": 0.65,
             "kind": "write",
             "servedBy": [
@@ -57,6 +58,7 @@
           },
           {
             "name": "urgent",
+            "replyBytes": 200,
             "share": 0.15,
             "kind": "write",
             "servedBy": [
@@ -65,6 +67,7 @@
           },
           {
             "name": "set_preference",
+            "replyBytes": 200,
             "share": 0.1,
             "kind": "write",
             "servedBy": [
@@ -73,6 +76,7 @@
           },
           {
             "name": "open_settings",
+            "replyBytes": 1000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -145,6 +149,7 @@
         "operations": [
           {
             "name": "send",
+            "replyBytes": 200,
             "share": 0.65,
             "kind": "write",
             "servedBy": [
@@ -153,6 +158,7 @@
           },
           {
             "name": "urgent",
+            "replyBytes": 200,
             "share": 0.15,
             "kind": "write",
             "servedBy": [
@@ -161,6 +167,7 @@
           },
           {
             "name": "set_preference",
+            "replyBytes": 200,
             "share": 0.1,
             "kind": "write",
             "servedBy": [
@@ -169,6 +176,7 @@
           },
           {
             "name": "open_settings",
+            "replyBytes": 1000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -236,6 +244,7 @@
         "operations": [
           {
             "name": "send",
+            "replyBytes": 200,
             "share": 0.65,
             "kind": "write",
             "servedBy": [
@@ -244,6 +253,7 @@
           },
           {
             "name": "urgent",
+            "replyBytes": 200,
             "share": 0.15,
             "kind": "write",
             "servedBy": [
@@ -252,6 +262,7 @@
           },
           {
             "name": "set_preference",
+            "replyBytes": 200,
             "share": 0.1,
             "kind": "write",
             "servedBy": [
@@ -260,6 +271,7 @@
           },
           {
             "name": "open_settings",
+            "replyBytes": 1000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -738,7 +750,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 9,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 9,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -756,7 +768,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what happens to one notification from request to delivery.",
-      "costCapUsd": 1800
+      "costCapUsd": 42412.5
     },
     "senior": {
       "scopeMd": "Choose three use cases from accepting, delivering, retrying a failed delivery and user preferences, and say which one you will go deep on.",
@@ -775,7 +787,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your send path, what it costs, and why you chose yours.",
-      "costCapUsd": 1800
+      "costCapUsd": 42412.5
     },
     "staff": {
       "scopeMd": "You lead. Same use cases as senior: say what you would not build to stay inside the budget.",
@@ -793,7 +805,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how late the last notification is, and what you chose not to build.",
-      "costCapUsd": 1800
+      "costCapUsd": 42412.5
     }
   },
   "pairs": [
@@ -856,6 +868,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "Codes and alerts follow the hours people are awake", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "service": [
       {
         "type": "app_server",

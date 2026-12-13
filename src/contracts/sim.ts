@@ -21,6 +21,8 @@ export const Operation = z.object({
   // own. Absent: the limiter cannot tell callers apart, and every operation that leaves this out shares
   // one allowance, as at a waiting room or a limit on the whole service.
   clients: z.number().int().positive().optional(),
+  // What one reply weighs, for the data-transfer line of the bill (GH-124). Absent: not charged.
+  replyBytes: z.number().positive().optional(),
 });
 
 export const LoadProfile = z.object({
@@ -97,6 +99,11 @@ export const TestCase = z.object({
   startsAt: z.string().regex(/^\d\d:\d\d$/).optional(), // wall clock at 0 s ("09:00"), for the timeline's labels
   failures: z.array(Failure).default([]),
   invariants: z.array(Invariant).default([]),
+  // How many cells like the one that runs make up the whole service, so a bill is for all of it (GH-124).
+  // The loader sets it from simScale; absent is 1.
+  cells: z.number().int().positive().optional(),
+  // From the problem's work: how many times the average this load is, for what the bill charges per use.
+  peakToAverage: z.number().min(1).optional(),
   seed: z.number().int().nonnegative(),
 });
 export type TestCase = z.infer<typeof TestCase>;
@@ -129,7 +136,7 @@ export type SimResult = {
   seed: number;
   ops: Record<string, OpMetrics>; // keyed by Operation.name
   nodes: NodeMetrics[];
-  monthlyCostUsd: number; // estimate: instance costs plus per-call costs (e.g. LLM tokens)
+  monthlyCostUsd: number; // the whole service (every cell): see bill() in src/sim/bill.ts
   // How late work nobody waits for is done: a queue's messages, and async calls sent straight to another
   // box. Only when the graph has either.
   queueLagMs?: { p50Ms: number; p99Ms: number };

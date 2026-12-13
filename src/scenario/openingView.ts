@@ -6,7 +6,7 @@ export type Opening = { zoom: number; scrollX: number; scrollY: number };
 
 // `all`: the whole drawing. `parts`: its components. `minZoom`: it never opens smaller than this.
 export function openingView(all: Box, parts: readonly Box[], width: number, height: number, minZoom: number): Opening {
-  const [side, top, bottom] = [Math.min(32, width * 0.05), width < 640 ? 76 : 60, 24]; // the caption and a box's tag sit in the top margin
+  const [side, top, bottom] = [Math.min(32, width * 0.05), width < 640 ? 76 : 60, width < 640 ? 56 : 24]; // the caption and a box's tag sit in the top margin, a phone's hint to drag in the bottom one
   const room = { w: width - 2 * side, h: height - top - bottom };
   const zoom = Math.max(minZoom, Math.min(room.w / all.w, room.h / all.h, 1.1));
   const fits = all.w * zoom <= room.w + 0.5 && all.h * zoom <= room.h + 0.5;

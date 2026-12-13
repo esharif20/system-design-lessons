@@ -3,6 +3,7 @@
 // land says why in plain words rather than running something that is not B.
 import type { ComponentType, DesignGraph, GraphEdge, Pair, TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
+import { withBudgetFor } from "@/src/sim/bill";
 import { buildTimeline } from "@/src/sim/des/schedule";
 
 export type Patched = { ok: true; graph: DesignGraph; cases: TestCase[]; notes: string[]; added: string[] } | { ok: false; why: string; nodeIds: string[] };
@@ -15,7 +16,7 @@ export function scaleOp(tc: TestCase, op: string, factor: number): TestCase {
   const ops = tc.load.operations;
   const rates = ops.map((o) => tc.load.rps * o.share * (o.name === op ? factor : 1));
   const rps = rates.reduce((a, b) => a + b, 0);
-  return {
+  return withBudgetFor(tc, {
     ...tc,
     load: { ...tc.load, rps, operations: ops.map((o, i) => ({ ...o, share: rates[i] / rps })) },
     ...(tc.schedule && { schedule: tc.schedule.map((g) => {
@@ -23,15 +24,15 @@ export function scaleOp(tc: TestCase, op: string, factor: number): TestCase {
       const k = g.op === undefined ? rps / tc.load.rps : g.op === op ? factor : 1;
       return k === 1 ? g : { ...g, rps: g.rps * k, ...(g.toRps !== undefined && { toRps: g.toRps * k }) };
     }) }),
-  };
+  });
 }
 // The whole case at `factor` times its load: every rate moves together, so the shares stay.
 export function scaleLoad(tc: TestCase, factor: number): TestCase {
-  return {
+  return withBudgetFor(tc, {
     ...tc,
     load: { ...tc.load, rps: tc.load.rps * factor },
     ...(tc.schedule && { schedule: tc.schedule.map((g) => ({ ...g, rps: g.rps * factor, ...(g.toRps !== undefined && { toRps: g.toRps * factor }) })) }),
-  };
+  });
 }
 // The steady rate one operation runs at in a case.
 export const opRate = (tc: TestCase, op: string) => tc.load.rps * (tc.load.operations.find((o) => o.name === op)?.share ?? 0);

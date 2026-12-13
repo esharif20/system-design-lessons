@@ -214,6 +214,9 @@ export const OpHits = z.object({
   again: HitShare.default(0.1),
 });
 export const Work = z.object({
+  // How many times the average the peak is (GH-124). Machines are paid for at the peak, as they are
+  // there all month; what is paid per use, at the average. Absent: the bill's own default.
+  peakToAverage: z.object({ ratio: z.number().min(1), why: z.string().min(1), source: z.string().min(1) }).optional(),
   hits: z.record(z.string(), OpHits).default({}),
   service: z.array(z.object({ type: ComponentType, profile: z.string(), ms: z.number().positive() })).default([]),
 });

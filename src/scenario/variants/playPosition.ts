@@ -24,10 +24,6 @@ const cellPieces = (viewers: number) => Math.round(viewers / CELL / PIECE_S);
 const servers = (saves: number) => Math.ceil(saves / 2500);
 // A writer runs one save at a time, 0.5 ms each, so 1,250 a second keeps it under two thirds busy.
 const writers = (saves: number) => Math.max(2, Math.ceil(saves / 1250));
-// The staff budget follows the size, with room for three times the transcoders (the shift's fix) and a
-// partition of the log, 50 a month, for each writer.
-const budget = (viewers: number, saves: number) => Math.ceil((4100 + viewers / 16_000 + saves * 0.115) / 500) * 500 - 1200 + writers(saves) * 50;
-const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 
 export const playPosition: VariantSpec = {
   knobs: [
@@ -46,12 +42,9 @@ export const playPosition: VariantSpec = {
       return { ...tc.load, rps, operations: tc.load.operations.map((o) => ({ ...o, share: r[o.name] / rps })) };
     };
     const was = words(cellSaves(d.viewers, d.interval));
-    const usd = budget(k.viewers, saves);
-    if (s.levels?.staff.costCapUsd) s.levels.staff.costCapUsd = usd;
     s.briefMd = swap(s.briefMd, `about ${words(d.viewers)} people`, `about ${words(k.viewers)} people`);
     s.testCases = s.testCases.map((tc) => ({
       ...tc,
-      invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd } : i)),
       label: tc.label.includes(`${was} saves`) ? swap(tc.label, `${was} saves`, `${words(saves)} saves`) : tc.label,
       load: tc.id === "upload-rush" ? tc.load : at(tc), // a studio at night, whoever is watching
       // The 21:00 ramp scales with the case: saves with the save rate, starts with the viewers.
@@ -85,7 +78,6 @@ export const playPosition: VariantSpec = {
       f.answer = swap(f.answer, from, to);
       if (f.assume) f.assume = swap(f.assume, from, to);
     };
-    edit("f_cost", money(budget(d.viewers, cellSaves(d.viewers, d.interval))), money(budget(k.viewers, cellSaves(k.viewers, k.interval))));
     edit("f_viewers", words(d.viewers), words(k.viewers));
     edit("f_interval", `every ${d.interval} seconds`, `every ${k.interval} seconds`);
     edit("f_loss", `last ${d.interval} seconds`, `last ${k.interval} seconds`);

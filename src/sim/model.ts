@@ -2,7 +2,7 @@
 // the DES run on: units (separate queues), servers per unit, mean service times, routing classes,
 // costs and the outgoing edges per node and operation. Also computes expected call rates (flows).
 import type { DesignGraph, GraphEdge, TestCase } from "@/src/contracts";
-import { getProfile, PROTOCOL_RTT_MS, type Range } from "./catalogue";
+import { getProfile, PROTOCOL_RTT_MS, type Profile, type Range } from "./catalogue";
 
 // How a catalogue range becomes one number: `typical` for analytical and DES runs, a draw for Monte Carlo.
 export type Pick = (range: Range, key: string) => number;
@@ -15,6 +15,9 @@ export const MAX_DEPTH = 32; // deeper call chains mean a cycle
 // followers (reads only); a worker pool some of whose boxes a Kafka queue cannot reach is split where
 // that changes (see readPartitions); every other node has one class.
 export type UnitClass = { first: number; count: number; readShare: number; writeShare: number };
+
+// `count` of `unit` at `usd` each, every month.
+export type Rent = { product: string; unit: "machine" | "GB"; count: number; usd: number };
 
 export type ResolvedNode = {
   id: string;
@@ -33,7 +36,8 @@ export type ResolvedNode = {
   pass: number; // rate limiters: share of arrivals let through at this load (set by computeFlows); 1 elsewhere
   passes: Map<string, number>; // the same share for each operation, where they differ (see passOf)
   indexLagMs?: number; // search indexes: time until a write is searchable
-  usdPerMonth: number; // all units, plus storage for object stores
+  usdPerMonth: number; // everything in `rent`
+  rent: Rent[]; // what this box pays for by the month, whatever the load
   usdPerCall: number;
   usdPerWriteCall: number;
 };
@@ -200,6 +204,8 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
   // vCPUs do (the source beside usdPerInstanceMonth). The catalogue's price is for the smallest size.
   const size = n.type === "database" ? Math.max(1, servers / p.defaults.concurrency) : 1;
 
+  const rent = rentOf(n, p, units, size, (range, k) => pick(range, key(k)));
+
   return {
     id: n.id,
     type: n.type,
@@ -217,12 +223,27 @@ function resolveNode(n: DesignGraph["nodes"][number], pick: Pick): ResolvedNode 
     pass: 1,
     passes: new Map(),
     ...(p.indexLagMs ? { indexLagMs: pick(p.indexLagMs, key("indexLagMs")) } : {}),
-    usdPerMonth:
-      units * size * pick(p.usdPerInstanceMonth, key("usdPerMonth")) +
-      (p.usdPerGbMonth ? (prm.storedGb ?? p.storedGb ?? 0) * pick(p.usdPerGbMonth, key("usdPerGb")) : 0),
+    usdPerMonth: rent.reduce((t, l) => t + l.count * l.usd, 0),
+    rent,
     usdPerCall,
     usdPerWriteCall: p.usdPerWriteCall ? pick(p.usdPerWriteCall, key("usdPerWriteCall")) : usdPerCall,
   };
+}
+
+// The machines and disk behind a box: at least the smallest cluster of its kind, and its copies.
+function rentOf(n: DesignGraph["nodes"][number], p: Profile, units: number, size: number, pick: Pick): Rent[] {
+  const prm = n.params as Record<string, number | undefined>;
+  const out: Rent[] = [];
+  const each = pick(p.usdPerInstanceMonth, "usdPerMonth") * size;
+  const { min = 0, copies = 1, unitsPerMachine = 1 } = p.cluster ?? {};
+  // A database's read replicas are copies already.
+  const kept = n.type === "database" ? (units * Math.max(copies, prm.replicas ?? 1)) / (prm.replicas ?? 1) : units * copies;
+  const machines = units ? Math.max(min, Math.ceil(kept / unitsPerMachine)) : 0;
+  if (each > 0 && machines) out.push({ product: `${p.product ?? p.id}${size > 1 ? ` × ${+size.toFixed(2)} the size` : ""}`, unit: "machine", count: machines, usd: each });
+  if (p.disk && machines) out.push({ product: "Storage", unit: "GB", count: machines * p.disk.gb, usd: pick(p.disk.usdPerGbMonth, "usdPerDiskGb") });
+  const stored = prm.storedGb ?? p.storedGb ?? 0;
+  if (p.usdPerGbMonth && stored) out.push({ product: "Storage", unit: "GB", count: stored, usd: pick(p.usdPerGbMonth, "usdPerGb") });
+  return out;
 }
 
 // Outgoing edges an operation takes from a node, grouped by `order` ascending.
@@ -384,15 +405,6 @@ export function unitCalls(flows: Flows, n: ResolvedNode, i: number): { read: num
   const own = by?.[i] ?? { read: 0, write: 0 };
   const rest = by ? { read: Math.max(0, all.read - by.reduce((s, c) => s + c.read, 0)), write: Math.max(0, all.write - by.reduce((s, c) => s + c.write, 0)) } : all;
   return { read: (rest.read * cl.readShare + own.read) / cl.count, write: (rest.write * cl.writeShare + own.write) / cl.count };
-}
-
-export function monthlyCost(model: Model, flows: Flows): number {
-  let usd = 0;
-  for (const n of model.nodes.values()) {
-    const c = flows.calls.get(n.id)!;
-    usd += n.usdPerMonth + (c.read * n.usdPerCall + c.write * n.usdPerWriteCall) * SECONDS_PER_MONTH;
-  }
-  return usd;
 }
 
 export function opLoads(testCase: TestCase): OpLoad[] {

@@ -147,7 +147,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   const [called, setCalled] = useState(false); // opened once, the call keeps its state while it is put away
   const [tray, setTray] = useState(true);
   const [refit, setRefit] = useState(0); // bumped when the board's room changes
-  const [tourBoxes, setTourBoxes] = useState<{ boxes: readonly string[]; cardPx: number }>({ boxes: [], cardPx: 0 }); // what the tour's step is about
+  const [tourBoxes, setTourBoxes] = useState<readonly string[]>([]); // what the tour's step is about
   const showTray = (open: boolean) => { setTray(open); setRefit((n) => n + 1); };
   const [runs, setRuns] = useState(0); // each finished run folds the board's details panel
   const show = useRef<(nodeId: string) => void>(() => {});
@@ -272,7 +272,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <Guide
           tour={tour} graph={graph} elements={elements} board={board} cases={cases} maxRequests={MAX_REQUESTS} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
           onRun={run} onCall={openCall} onEnd={endTour}
-          onPane={setTab} onFit={(boxes, cardPx) => { setTourBoxes({ boxes, cardPx }); setRefit((n) => n + 1); }}
+          onPane={setTab} onFit={(boxes) => { setTourBoxes(boxes); setRefit((n) => n + 1); }}
         />
       )}
       {/* Phones: one pane at a time. */}
@@ -298,7 +298,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <div className={`${tab === "board" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col lg:flex`}>
           {/* The board reads the browser's storage as it starts, so it is drawn only in the browser. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-            {mounted ? <Lean on={wide}><BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} refit={refit} tour={tour.on ? tourBoxes : undefined} /></Lean> : <div className="flex-1 bg-white/60" aria-busy="true" />}
+            {mounted ? <Lean on={wide}><BoardScreen scenario={scenario} step="draw" port={port} compact foldDetails={runs} refit={refit} onCrowded={() => { if (!latest || !tray) return false; showTray(false); return true; }} tour={tour.on ? tourBoxes : undefined} /></Lean> : <div className="flex-1 bg-white/60" aria-busy="true" />}
             {!tour.on && graph.edges.length === 0 && (
               <p data-hint className="t-caption pointer-events-none absolute inset-x-0 bottom-48 z-30 lg:bottom-24 mx-auto w-fit max-w-[min(26rem,80%)] rounded-lg border border-grid-major bg-paper px-3 py-2 text-center">
                 Click a component to add it, then pick the arrow tool (press 5) and drag from one box to the next.

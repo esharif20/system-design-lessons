@@ -49,6 +49,7 @@
         "operations": [
           {
             "name": "view_page",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -58,6 +59,7 @@
           },
           {
             "name": "seat_map",
+            "replyBytes": 5000,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -67,6 +69,7 @@
           },
           {
             "name": "hold_seat",
+            "replyBytes": 300,
             "share": 0.625,
             "kind": "write",
             "servedBy": [
@@ -75,6 +78,7 @@
           },
           {
             "name": "confirm",
+            "replyBytes": 500,
             "share": 0.025,
             "kind": "write",
             "servedBy": [
@@ -132,6 +136,7 @@
         "operations": [
           {
             "name": "view_page",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -141,6 +146,7 @@
           },
           {
             "name": "seat_map",
+            "replyBytes": 5000,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -150,6 +156,7 @@
           },
           {
             "name": "hold_seat",
+            "replyBytes": 300,
             "share": 0.625,
             "kind": "write",
             "servedBy": [
@@ -158,6 +165,7 @@
           },
           {
             "name": "confirm",
+            "replyBytes": 500,
             "share": 0.025,
             "kind": "write",
             "servedBy": [
@@ -244,6 +252,7 @@
         "operations": [
           {
             "name": "view_page",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -253,6 +262,7 @@
           },
           {
             "name": "seat_map",
+            "replyBytes": 5000,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -262,6 +272,7 @@
           },
           {
             "name": "hold_seat",
+            "replyBytes": 300,
             "share": 0.625,
             "kind": "write",
             "servedBy": [
@@ -270,6 +281,7 @@
           },
           {
             "name": "confirm",
+            "replyBytes": 500,
             "share": 0.025,
             "kind": "write",
             "servedBy": [
@@ -332,6 +344,7 @@
         "operations": [
           {
             "name": "view_page",
+            "replyBytes": 10000,
             "share": 0.2581,
             "kind": "read",
             "servedBy": [
@@ -341,6 +354,7 @@
           },
           {
             "name": "seat_map",
+            "replyBytes": 5000,
             "share": 0.6452,
             "kind": "read",
             "servedBy": [
@@ -350,6 +364,7 @@
           },
           {
             "name": "hold_seat",
+            "replyBytes": 300,
             "share": 0.0323,
             "kind": "write",
             "servedBy": [
@@ -358,6 +373,7 @@
           },
           {
             "name": "confirm",
+            "replyBytes": 500,
             "share": 0.0644,
             "kind": "write",
             "servedBy": [
@@ -424,6 +440,7 @@
         "operations": [
           {
             "name": "view_page",
+            "replyBytes": 10000,
             "share": 0.2581,
             "kind": "read",
             "servedBy": [
@@ -433,6 +450,7 @@
           },
           {
             "name": "seat_map",
+            "replyBytes": 5000,
             "share": 0.6452,
             "kind": "read",
             "servedBy": [
@@ -442,6 +460,7 @@
           },
           {
             "name": "hold_seat",
+            "replyBytes": 300,
             "share": 0.0323,
             "kind": "write",
             "servedBy": [
@@ -450,6 +469,7 @@
           },
           {
             "name": "confirm",
+            "replyBytes": 500,
             "share": 0.0644,
             "kind": "write",
             "servedBy": [
@@ -1002,7 +1022,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "The waiting room admits 1,000 holds a second in the cell and tells everyone else to wait, keeping their place. The database runs at about a quarter of what it can commit however big the rush is, and the page and seat map come from the cache. The cost is that most buyers wait, and the room itself must be fair and must not fall over. Once a buyer has paid, the order goes onto a queue, so it is kept while the orders store is down and the ticket follows when it is back. When the seats store is down nobody can hold a seat, but the cache still shows the page and the last seat map.\n\nThere is no edge cache here, because it does not pay at this size. The page is a small share of the requests and the event service answers it with ease, while an edge that charges for every request would cost more than the rest of the design put together. It earns its place when buyers are far away, when the page is heavy, or when views outgrow the servers. An edge could also replace the cache, holding the seat map for a second or two: that is a sound design and passes the run, at several times the price."
+      "whyMd": "The waiting room admits 1,000 holds a second in the cell and tells everyone else to wait, keeping their place. The database runs at about a quarter of what it can commit however big the rush is, and the page and seat map come from the cache. The cost is that most buyers wait, and the room itself must be fair and must not fall over. Once a buyer has paid, the order goes onto a queue, so it is kept while the orders store is down and the ticket follows when it is back. When the seats store is down nobody can hold a seat, but the cache still shows the page and the last seat map.\n\nThere is no edge cache here, because the design holds without one. The page is a small share of the requests and the event service answers it with ease. An edge in front of it would add about 5 to 10% to the cost of the boxes. It earns its place when buyers are far away, when the page is heavy, or when views outgrow the servers. An edge could also replace the cache, holding the seat map for a second or two: that is a sound design and passes the run, for up to a quarter more on the boxes."
     }
   ],
   "probes": [
@@ -1040,7 +1060,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the rush: 50,000 buyers sending 20,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The seats of one event still sit on one database."
+    "noteMd": "The run is one cell, a tenth of the rush: 50,000 buyers sending 20,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. The seats of one event still sit on one database. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a twentieth of this peak."
   },
   "levels": {
     "mid": {
@@ -1094,7 +1114,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks if the rush is ten times larger, and what you chose not to build.",
-      "costCapUsd": 14000
+      "costCapUsd": 113535
     }
   },
   "pairs": [
@@ -1174,6 +1194,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 20, "why": "A large sale opens now and then; the low end of the range for events", "source": "https://ruchitsuthar.com/tools/capacity-calculator/ (20 to 100 for event-driven traffic such as ticket sales or live sport)" },
     "hits": {
       "view_page": {
         "why": "The page is the same for everyone",
