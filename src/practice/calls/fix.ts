@@ -3,6 +3,7 @@
 import type { DesignGraph, GraphEdge, GraphNode, ScenarioPublic, TestCase, Work } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { serviceLocked, withWork } from "@/src/scenario/work";
+import { getProfile } from "@/src/sim/catalogue";
 import { scaleOp } from "@/src/slices/patch";
 import { DUEL_REQUESTS, firstFailed, runnersOf, steadyJudge, type FailedCheck, type LabelOf, type Run, type Runners } from "@/src/slices/sweep";
 
@@ -111,6 +112,21 @@ export function fixDiff(before: DesignGraph, after: DesignGraph, labelOf: (id: s
     }
   }
   return out;
+}
+
+// How many of the workers a fix added have no partition to read. Each Kafka partition goes to one worker of
+// a box, so a box has no use for more workers than the partitions feeding it. Read from the board: the run
+// counts a queue's consumers and does not know this. A box that also gets work another way is left out.
+export function idleWorkers(before: DesignGraph, after: DesignGraph): number {
+  const count = (n: GraphNode | undefined, k: "instances" | "partitions") => n?.params[k] ?? (n ? getProfile(n.type, n.profile).defaults.instances : 0);
+  const was = new Map(pairUp(before, after).pairs.map(([b, a]) => [a.id, b]));
+  return after.nodes.filter((n) => n.type === "worker").reduce((total, n) => {
+    const feeds = after.edges.filter((e) => e.to === n.id).map((e) => after.nodes.find((x) => x.id === e.from));
+    if (!feeds.length || feeds.some((f) => f?.type !== "queue" || f.profile !== "kafka")) return total;
+    const partitions = [...new Set(feeds)].reduce((t, q) => t + count(q, "partitions"), 0);
+    const added = count(n, "instances") - count(was.get(n.id), "instances");
+    return total + Math.max(0, Math.min(added, count(n, "instances") - partitions));
+  }, 0);
 }
 
 export const shiftCases = (cases: readonly TestCase[], shift: Shift): TestCase[] => cases.map((tc) => ({ ...scaleOp(tc, shift.op, shift.factor), label: shift.label }));

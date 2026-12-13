@@ -11,7 +11,7 @@ describe("how busy each box on the board reads", () => {
     const u = boardLoad(graph, n.testCases);
     for (const id of ["gateway", "app", "bulk"]) expect(u[id].u).toBeGreaterThan(0.5);
     expect(u.log.u).toBeGreaterThan(0.2);
-    expect(u.log.u).toBeLessThan(0.6); // 10,000 a second is over twice what it commits, but the queue holds them
+    expect(u.log.u).toBeLessThan(0.6); // the burst is over twice what it commits, but the queue holds it
     expect(Object.values(u).filter((x) => x.u >= 1)).toEqual([]); // the reference meets every check
   });
   it("leaves a case with no burst as it was", () => {
@@ -22,8 +22,9 @@ describe("how busy each box on the board reads", () => {
   });
   it("holds a case at its peak and at its average", () => {
     const [tc] = n.testCases;
-    expect(peakOf(tc).load.rps).toBeCloseTo(10_070);
-    expect(averageOf(tc).load.rps).toBeCloseTo((10_070 * 10 + 200 * 80) / 90);
+    const peak = tc.schedule![0].rps + 70; // the sends, and the rest at their own rate
+    expect(peakOf(tc).load.rps).toBeCloseTo(peak);
+    expect(averageOf(tc).load.rps).toBeCloseTo((peak * 10 + 200 * 80) / 90);
     const burst = { ...tc, schedule: undefined, load: { ...tc.load, burst: { atS: 0, durationS: 45, multiplier: 3 } } };
     expect([peakOf(burst).load.rps, averageOf(burst).load.rps].map(Math.round)).toEqual([600, 400]);
   });

@@ -10,7 +10,7 @@ import { opRate, peakOf } from "@/src/slices/patch";
 import { BREAK, breakingPoint, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
-import { fixDiff, markFix, type FixVerdict, type Shift } from "./fix";
+import { fixDiff, idleWorkers, markFix, type FixVerdict, type Shift } from "./fix";
 import { biasLine, calibration, readCalls, recordCalls, scoreCall, type Call, type CallKind } from "./ledger";
 
 type Props = {
@@ -165,7 +165,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
 function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, record, calls }: PartProps) {
   const [from, setFrom] = useState<DesignGraph | null>(null); // the board that held, before the fix
   const [busy, setBusy] = useState(false);
-  const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string } | null>(null);
+  const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string; idle: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = cases[0];
   // At the case's busiest moment, which is the load its checks are about.
@@ -183,7 +183,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
     const hash = hashOf(graph);
     try {
       const v = await markFix(from, graph, cases, shift, run, labelOf, work);
-      setVerdict({ v, hash });
+      setVerdict({ v, hash, idle: idleWorkers(from, graph) });
       // A rejected fix was a call too: left out, the score would count only the last try.
       record([{ kind: "smallest_fix", predicted: v.changes.length, actual: shift.referenceDiff, missed: !v.ok }]);
     } catch (err) {
@@ -198,6 +198,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
   };
 
   const v = verdict?.v;
+  const idle = verdict && verdict.idle > 0 && <p className="t-ui"><span className="num">{verdict.idle}</span>{verdict.idle === 1 ? " of these workers has no partition to read, so it sits idle." : " of these workers have no partition to read, so they sit idle."}</p>;
   return (
     <div className="grid gap-4">
       <div className="grid gap-1">
@@ -224,6 +225,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
           <>
           <div className="grid gap-1">
             <p className="t-ui"><span className="font-semibold text-bad">{v.broke === "original" ? "Rejected: it breaks the original load." : "Not fixed yet."}</span> {missed(v.check)}.</p>
+            {idle}
             <p className="t-caption">This try scores <span className="num">0%</span>. Change the board and commit again.</p>
           </div>
           <Calibration calls={calls} />
@@ -235,6 +237,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
               <p className="t-title">{v.changes.length === 0 ? "It holds with nothing to count" : <>It holds with <span className="num">{v.changes.length}</span> {v.changes.length === 1 ? "change" : "changes"}</>}</p>
               <p className="t-ui">The reference fix needs <span className="num">{shift.referenceDiff}</span>, so yours scores <span className="num">{pct(scoreCall("smallest_fix", v.changes.length, shift.referenceDiff))}</span>.</p>
               {v.changes.length > 0 && <ul className="t-caption grid gap-0.5">{v.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+              {idle}
               {v.price && <p className="t-ui">{v.price}</p>}
               {v.changes.length > shift.referenceDiff && (
                 <p className="t-ui">{v.spare.length > 0 ? <>Extra: {v.spare.join("; ")}. It still holds without {v.spare.length === 1 ? "that one" : "any one of those"}.</> : "None of these can be dropped on its own. A smaller fix takes a different approach."}</p>

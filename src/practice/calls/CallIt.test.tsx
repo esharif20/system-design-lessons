@@ -168,7 +168,9 @@ describe("a case that bursts, and a bill", () => {
   it("states the shift at the burst's rate", () => {
     const n = loadScenario("slice.notifications.sale-email.mid");
     render(<CallIt graph={n.referenceSolutions.at(-1)!.graph} green cases={n.testCases} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />);
-    expect(screen.getByText(/Send goes from/).textContent).toMatch(/from 10,000 to 14,000 a second at the busiest moment\./);
+    const burst = n.testCases[0].schedule![0].rps;
+    const [from, to] = [burst, burst * n.shift!.factor].map((x) => Math.round(x).toLocaleString("en-GB"));
+    expect(screen.getByText(/Send goes from/).textContent).toContain(`from ${from} to ${to} a second at the busiest moment.`);
   });
   const a = loadScenario("slice.ai-assistant.model-bill.mid");
   const bot = a.referenceSolutions.at(-1)!.graph;
@@ -198,4 +200,31 @@ describe("a case that bursts, and a bill", () => {
     render(<CallIt graph={cached} green cases={s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }))} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
     expect([...first().options].map((o) => o.text)).not.toContain("The monthly bill");
   }, 60_000);
+});
+
+describe("workers with no partition to read", () => {
+  const n = loadScenario("slice.notifications.sale-email.mid");
+  const full = n.referenceSolutions.at(-1)!.graph;
+  const { partitions } = full.nodes.find((x) => x.id === "bulk")!.params as { partitions: number };
+  const unpriced = n.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })); // spare workers can also break the budget
+  const on = (graph: DesignGraph) => <CallIt graph={graph} green cases={unpriced} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />;
+  const commit = async (graph: DesignGraph, verdict: RegExp) => {
+    const view = render(on(full));
+    fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
+    view.rerender(on(graph));
+    fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
+    await waitFor(() => expect(screen.getByText(verdict)).toBeTruthy(), { timeout: 60_000 });
+  };
+  it("says how many sit idle, on a fix that fails and on one that holds", async () => {
+    await commit(set(full, "sender", { instances: partitions + 3 }), /^Not fixed yet|^Rejected/);
+    expect(screen.getByText(/no partition to read/).textContent).toBe("3 of these workers have no partition to read, so they sit idle.");
+    cleanup();
+    await commit(set(set(full, "bulk", { partitions: partitions + 1 }), "sender", { instances: partitions + 2 }), /^It holds with/);
+    expect(screen.getByText(/no partition to read/).textContent).toBe("1 of these workers has no partition to read, so it sits idle.");
+  }, 120_000);
+  it("says nothing when every worker has one", async () => {
+    await commit(set(full, "bulk", { partitions: partitions + 1 }), /^It holds with/);
+    expect(screen.queryByText(/no partition to read/)).toBeNull();
+  }, 120_000);
 });
