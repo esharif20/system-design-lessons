@@ -29,10 +29,11 @@ export function NodeSettings({ node, hit, onProfile, onParam }: { hit?: Hit; nod
   );
 }
 
-export function NodeInspector({ node, hit, util, onProfile, onParam, onDrill }: { hit?: Hit; node: GraphNode; util?: number; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void; onDrill: () => void }) {
+// `label`: the box's name on the board.
+export function NodeInspector({ node, label, hit, util, onProfile, onParam, onDrill }: { hit?: Hit; node: GraphNode; label?: string; util?: number; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void; onDrill: () => void }) {
   return (
     <div>
-      <Header type={node.type} title={TYPE_LABEL[node.type]} sub={node.id} />
+      <Header type={node.type} title={label ?? TYPE_LABEL[node.type]} sub={label && label !== TYPE_LABEL[node.type] ? TYPE_LABEL[node.type] : undefined} />
       {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
       <div className="mt-4"><NodeSettings node={node} hit={hit} onProfile={onProfile} onParam={onParam} /></div>
       <BoxRunNotes node={node} />
@@ -117,13 +118,13 @@ export function EdgeInspector({
   );
 }
 
-function Header({ type, title, sub }: { type: ComponentType; title: string; sub: string }) {
+function Header({ type, title, sub }: { type: ComponentType; title: string; sub?: string }) {
   return (
     <div className="flex items-center gap-2">
       <span className="text-[#004add]"><ComponentIcon type={type} size={24} /></span>
       <div>
         <p className="font-medium leading-tight">{title}</p>
-        <p className="font-mono text-[11px] text-neutral-500">{sub}</p>
+        {sub && <p className="text-[0.8125rem] text-neutral-600">{sub}</p>}
       </div>
     </div>
   );

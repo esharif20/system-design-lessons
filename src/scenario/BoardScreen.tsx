@@ -244,7 +244,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   }, []);
   // Picking a box opens the details panel over a compact board, which can cover that box.
   const picked = selection?.kind === "node" ? selection.elementId : null;
-  const coveredPx = fitted.inspector === "over" ? fitted.detailsPx : 0;
+  const coveredPx = desktop && fitted.inspector === "over" ? fitted.detailsPx : 0;
   useEffect(() => {
     if (tour || !(compact || coveredPx) || !desktop || !picked) return;
     let t: ReturnType<typeof setTimeout> | undefined;
@@ -391,7 +391,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
         ) : selNode ? (
           <>
             {domain && selNode.type === "database" && selEl && <div className="mb-4"><StoreKind kind={storeKindOf(selEl)} onKind={(k) => handle.current?.patch(selEl.id, (e) => patchStoreKind(e, k))} /></div>}
-            <NodeInspector node={selNode} hit={hits.get(selNode.id)} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
+            <NodeInspector node={selNode} label={label(selNode.id)} hit={hits.get(selNode.id)} util={util[selNode.id]?.u} onProfile={onNodeProfile(selNode.id)} onParam={onNodeParam(selNode.id)} onDrill={() => startDrill(selNode.id)} />
           </>
         ) : selEdge && selection ? (
           <EdgeInspector
@@ -481,7 +481,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const selected = drillNode ?? selNode ?? selEdge;
   const tablet = layout === "tablet";
   return (
-    <div className={`flex min-h-0 flex-1 ${tablet ? "flex-row" : "flex-col"} ${tour ? "relative overflow-hidden" : ""}`}>
+    <div className={`flex min-h-0 flex-1 ${tablet ? "flex-row" : "flex-col"} ${tour ? "relative overflow-clip" : ""}`}>
       {tablet && <Palette rail palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {board}
@@ -501,7 +501,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
             <h2 className="text-base font-semibold">{sheet === "add" ? "Add a component" : "Details"}</h2>
             <button type="button" onClick={() => { setSheet(null); if (tour) handle.current?.deselect?.(); }} className="min-h-11 min-w-11 rounded-lg px-3 text-base font-medium text-[#004add]">Done</button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="relative min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             {sheet === "add" ? <Palette sheet palette={scenario.palette} onAdd={(t) => { handle.current?.add(t); setSheet(null); }} /> : <div className="px-4 pb-4">{inspector}</div>}
           </div>
         </section>

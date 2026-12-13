@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GraphEdge } from "@/src/contracts/graph";
-import { EdgeInspector } from "./Inspector";
+import { GraphEdge, GraphNode } from "@/src/contracts/graph";
+import { EdgeInspector, NodeInspector } from "./Inspector";
 
 afterEach(cleanup);
 const edge = GraphEdge.parse({ id: "e", from: "app", to: "queue", protocol: "http1_json", async: false });
@@ -32,5 +32,15 @@ describe("the arrow panel (GH-121)", () => {
   it("shows them at once elsewhere", () => {
     show();
     expect(screen.queryByText("More settings")).toBeNull();
+  });
+});
+
+describe("the box panel", () => {
+  const node = GraphNode.parse({ id: "app_server_1pvgso", type: "app_server", profile: "node", params: {} });
+  const panel = (label?: string) => render(<NodeInspector node={node} label={label} onProfile={vi.fn()} onParam={vi.fn()} onDrill={vi.fn()} />).container;
+  it("names the box as the board does, with what kind it is, and never by its id", () => {
+    expect(panel("Redirect service").textContent).toMatch(/^Redirect serviceApp server/);
+    cleanup();
+    expect(panel("App server").textContent).not.toMatch(/App serverApp server|1pvgso/);
   });
 });
