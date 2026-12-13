@@ -1,12 +1,12 @@
 "use client";
 // Over a reference drawing (GH-120): what each arrow carries, and why a box is checked by the review
 // and not by the run. Short labels where they fit; the whole of it on hover, focus or tap.
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesignGraph } from "@/src/contracts";
 import { boxOf, isOutline, type Box, type El } from "@/src/whiteboard/outline";
 import { TYPE_LABEL } from "./componentMeta";
 import { flows, opWords, placeLabels, tagItems } from "./arrowLabels";
-import { arrowShape, zoomBox } from "./placement";
+import { arrowShape, zoomBox, type Spot } from "./placement";
 import { usePeek } from "./usePeek";
 
 export type Explain = { ops?: string[]; review?: Record<string, string> }; // review: box id to the reason
@@ -32,14 +32,24 @@ export function ReferenceNotes({ graph, elements, outlined, explain, view, onSho
     return { boxes, lines };
   }, [graph, elements, explain.ops]);
   const review = Object.entries(explain.review ?? {}).filter(([id]) => drawn.boxes.has(id));
+  // Words stay whole inside the view: they are placed for where the drawing last came to rest, so they
+  // hold still while it is dragged (as on the board, Whiteboard.tsx).
+  const [rest, setRest] = useState<{ view: BoardView; last?: ReadonlyMap<string, Spot> }>({ view });
+  const shown = useRef<ReadonlyMap<string, Spot>>(undefined);
+  useEffect(() => {
+    const t = setTimeout(() => setRest((r) => (r.view === view ? r : { view, ...(r.view.zoom === view.zoom && { last: shown.current }) })), 200);
+    return () => clearTimeout(t);
+  }, [view]);
+  const { view: from, last } = rest.view.zoom === z && rest.view.width === view.width && rest.view.height === view.height ? rest : { view, last: undefined };
   const { spots, tags } = useMemo(() => {
     // An outlined box takes its outline's room.
     const boxes = [...drawn.boxes].map(([key, b]) => ({ key, ...zoomBox(outlined.has(key) || explain.review?.[key] ? { x: b.x - 11, y: b.y - 11, w: b.w + 22, h: b.h + 22 } : b, z) }));
     const texts = elements.filter((e) => e.type === "text" && !boxesHold(drawn.boxes, boxOf([e]))).map((e) => zoomBox(boxOf([e]), z));
     const tagged = tagItems(boxes.filter((b) => explain.review?.[b.key]));
-    const { labels, others } = placeLabels(drawn.lines, { boxes, rects: texts }, z, tagged);
+    const { labels, others } = placeLabels(drawn.lines, { boxes, rects: texts }, z, tagged, { x: -from.scrollX * z, y: -from.scrollY * z, w: from.width, h: from.height }, last);
     return { spots: new Map(labels.map((s) => [s.key, s])), tags: others };
-  }, [drawn, elements, explain.review, outlined, z]);
+  }, [drawn, elements, explain.review, outlined, z, from, last]);
+  useEffect(() => { shown.current = new Map([...tags, ...[...spots].flatMap(([k, s]): [string, Spot][] => (s.kind === "label" ? [[k, { ...s, form: 0 }]] : []))]); });
 
   const px = (x: number) => (x + view.scrollX) * z;
   const py = (y: number) => (y + view.scrollY) * z;

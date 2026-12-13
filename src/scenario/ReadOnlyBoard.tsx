@@ -33,6 +33,7 @@ export default function ReadOnlyBoard({ source, marks, minZoom, explain }: { sou
   }, [source, marks, review]);
   const outlined = useMemo(() => new Set(marks), [marks]);
   const [view, setView] = useState<BoardView | null>(null);
+  const [opened, setOpened] = useState<{ zoom: number; scrollX: number; scrollY: number } | null>(null); // where the fit put it
   // Opened whole rather than at 100%, which on a phone shows a fragment of the design. The API arrives
   // before Excalidraw has mounted, so the fit waits for an effect.
   const [api, setApi] = useState<Api | null>(null);
@@ -45,6 +46,7 @@ export default function ReadOnlyBoard({ source, marks, minZoom, explain }: { sou
       const els = elements as readonly El[];
       const { zoom, scrollX, scrollY } = openingView(boxOf(els), els.filter(isOutline).map((e) => boxOf([e])), width, height, minZoom);
       api.updateScene({ appState: { zoom: { value: zoom }, scrollX, scrollY } } as never);
+      setOpened({ zoom, scrollX, scrollY });
     };
     const id = requestAnimationFrame(fit);
     const stop = refitOnFonts(api);
@@ -58,18 +60,30 @@ export default function ReadOnlyBoard({ source, marks, minZoom, explain }: { sou
     return () => { cancelAnimationFrame(id); stop(); ro?.disconnect(); window.clearTimeout(t); };
   }, [api, elements, minZoom]);
   const box = useRef<HTMLDivElement>(null);
+  // Some of the design is off to a side, and nobody has dragged or zoomed yet.
+  const more = useMemo(() => {
+    if (!minZoom || !opened || !view || Math.abs(view.zoom - opened.zoom) > 0.005 || Math.hypot(view.scrollX - opened.scrollX, view.scrollY - opened.scrollY) * view.zoom > 24) return false;
+    const all = boxOf((elements as readonly El[]).filter(isOutline));
+    return (all.x + all.w + view.scrollX) * view.zoom > view.width + 1 || (all.y + all.h + view.scrollY) * view.zoom > view.height + 1;
+  }, [elements, minZoom, opened, view]);
   return (
     // A half-width board gets Excalidraw's phone chrome, an empty bar along the bottom when read-only.
     // Its menu and help button have nothing for a board nobody can edit.
     <div ref={box} className="relative h-full [&_.App-bottom-bar]:hidden! [&_.main-menu-trigger]:hidden! [&_.help-icon]:hidden!">
     <Excalidraw
       viewModeEnabled
-      onChange={explain ? ((_: unknown, a: App) => setView((v) => (v && v.scrollX === a.scrollX && v.scrollY === a.scrollY && v.zoom === a.zoom.value && v.width === a.width && v.height === a.height ? v : { scrollX: a.scrollX, scrollY: a.scrollY, zoom: a.zoom.value, width: a.width, height: a.height }))) as never : undefined}
+      onChange={((_: unknown, a: App) => setView((v) => (v && v.scrollX === a.scrollX && v.scrollY === a.scrollY && v.zoom === a.zoom.value && v.width === a.width && v.height === a.height ? v : { scrollX: a.scrollX, scrollY: a.scrollY, zoom: a.zoom.value, width: a.width, height: a.height }))) as never}
       excalidrawAPI={setApi as never}
       initialData={{ elements: elements as never, scrollToContent: true, appState: { viewBackgroundColor: "transparent" } }}
       UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false, saveAsImage: false } }}
     />
     {explain && view && source.kind === "graph" && <ReferenceNotes graph={source.graph} elements={elements as readonly El[]} outlined={outlined} explain={explain} view={view} onShow={(x, y) => api?.updateScene({ appState: { scrollX: view.width / 2 / view.zoom - x, scrollY: view.height / 2 / view.zoom - y } } as never)} />}
+    {more && (
+      <p data-more className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-accent bg-paper px-3 text-[13px] font-medium text-accent shadow-[0_2px_8px_rgba(20,24,31,0.12)]">
+        Drag to see the rest
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 8h11M9 4l4 4-4 4" /></svg>
+      </p>
+    )}
     </div>
   );
 }

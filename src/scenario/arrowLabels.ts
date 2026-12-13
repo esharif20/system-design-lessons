@@ -74,12 +74,13 @@ export type LabelLine = { key: string; flow: Flow; path: readonly Pt[]; lines: r
 export type LabelSpot = Rect & { key: string; kind: "label" | "dot" | "none"; text: string };
 
 // `arrows` in scene units; the rest, and what comes back, in screen pixels without the pan. `first`: what
-// is placed before the labels (the review's tags), which comes back in `others`.
-export function placeLabels(arrows: readonly LabelLine[], blocked: Blocked, zoom: number, first: readonly Placeable[] = []): { labels: LabelSpot[]; others: Map<string, Spot> } {
+// is placed before the labels (the review's tags), which comes back in `others`. `view` and
+// `last` are place()'s: what is on screen, and what was placed before.
+export function placeLabels(arrows: readonly LabelLine[], blocked: Blocked, zoom: number, first: readonly Placeable[] = [], view?: Rect, last?: ReadonlyMap<string, Spot>): { labels: LabelSpot[]; others: Map<string, Spot> } {
   const at = arrows.map((a) => ({ key: a.key, flow: a.flow, path: zoomPath(a.path, zoom), lines: a.lines.map((l) => zoomLine(l, zoom)) }));
   // The shortest arrows have the fewest places to go.
   const items = [...at].sort((a, b) => lengthOf(a.path) - lengthOf(b.path)).map((a): Placeable => ({ key: a.key, kind: "arrow", apart: 12, forms: labelForms(a.flow), spots: (size) => beside(a.path, size) }));
-  const others = place([...first.map((f) => ({ ...f, priority: 1 })), ...items], { ...blocked, lines: [...(blocked.lines ?? []), ...at.flatMap((a) => a.lines)] });
+  const others = place([...first.map((f) => ({ ...f, priority: 1 })), ...items], { ...blocked, lines: [...(blocked.lines ?? []), ...at.flatMap((a) => a.lines)] }, view, last);
   const taken: Rect[] = [...others.values()];
   const labels = at.map((a): LabelSpot => {
     const spot = others.get(a.key);

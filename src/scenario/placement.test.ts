@@ -66,7 +66,7 @@ const designs = listSlices().flatMap((s) => s.referenceSolutions.map((r) => [`${
 function zooms(els: readonly El[], [width, height]: readonly [number, number]): number[] {
   const parts = els.filter(isOutline).map((e) => boxOf([e]));
   const whole = fitBoxes(parts, { width, height })!.zoom;
-  const reveal = [0.3, 0.75].map((min) => openingView(boxOf(els), parts, width, height, min).zoom);
+  const reveal = [0.1, 0.75].map((min) => openingView(boxOf(els), parts, width, height, min).zoom);
   return [...new Set([whole, Math.max(whole, 0.5), ...reveal, 1])];
 }
 

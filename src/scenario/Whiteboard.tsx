@@ -21,7 +21,7 @@ import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
 import { ConnectLayer, type Connecting } from "./ConnectLayer";
-import { coversOf, fitBoxes, glide } from "./fitBoxes";
+import { coversOf, fitBoxes, glide, makeRoom, PATHS } from "./fitBoxes";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
 import { geoOf, readBackItems, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
@@ -74,14 +74,23 @@ export type WhiteboardProps = {
   onHandle: (h: BoardHandle) => void;
   reducedMotion: boolean;
   locked?: boolean; // after submit the design is fixed
+  onCrowded?: () => boolean; // the design does not fit: the host closes something and says whether it did
   readBack?: ReadBackProps; // "What I understood" (GH-94): shown when the learner turns it on
 };
 
-export default function Whiteboard({ initial, starter, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity, readBack }: WhiteboardProps) {
+export default function Whiteboard({ initial, starter, utilisation, bottleneckGlow, pins = {}, onGraph, onSelect, onDrill, onHandle, reducedMotion, locked, domain, onEntity, readBack, onCrowded }: WhiteboardProps) {
   const [readOn, setReadOn] = useState(false);
   const [geo, setGeo] = useState<Geo[]>([]);
   const lastEls = useRef<readonly BoardElement[]>([]);
+  const [folded, setFolded] = useState(false); // the list of paths, down to its title
+  const asked = useRef(false); // the learner opened the list last, so it is not what folds
+  const narrower = useRef(false); // the board's last change of size took some of its width
+  const listAt = useRef<Rect | null>(null); // where the list was before it folded
+  const crowded = useRef(onCrowded);
+  useEffect(() => { crowded.current = onCrowded; }, [onCrowded]);
   const showRead = useCallback((on: boolean) => {
+    asked.current = on;
+    setFolded(false);
     setReadOn(on);
   }, []);
   const toggleRead = () => showRead(!readOn);
@@ -96,6 +105,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [connect, setConnect] = useState<Connecting | null>(null);
   const [missed, setMissed] = useState(0); // presses on empty board while an arrow is asked for
   const stopGlide = useRef(() => {});
+  const glideEnd = useRef(0); // until then the view is still on its way to the last fit
   const lastFit = useRef<{ go: () => void; to: View } | null>(null); // the last fit, and where it left the view
   useEffect(() => () => stopGlide.current(), []);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -136,8 +146,16 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const handle = useCallback((): BoardHandle => {
     const api = () => apiRef.current!;
     const els = () => api().getSceneElements() as unknown as BoardElement[];
+    // The list of paths in pixels from the board's corner, also while folded; null while it is off.
+    const listRect = (): Rect | null => {
+      const list = wrap.current!.querySelector(PATHS);
+      if (!list) return wrap.current!.querySelector("[data-paths-title]") ? listAt.current : null;
+      const [r, b] = [list.getBoundingClientRect(), wrap.current!.getBoundingClientRect()];
+      return (listAt.current = { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height });
+    };
     const moveTo = (to: View) => {
       const app = api().getAppState();
+      glideEnd.current = performance.now() + 350;
       stopGlide.current();
       stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
     };
@@ -185,11 +203,20 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
           const app = api().getAppState();
           if (!live.length || !app.width || !app.height) return null;
           const boxes = live.map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }));
-          const covers = coversOf(wrap.current!);
-          const all = fitBoxes(boxes, { width: app.width, height: app.height }, covers);
-          // With the list of paths open, all of the design beside it matters more than the size of its names.
-          const least = minZoom && Math.min(minZoom, wrap.current!.querySelector("[data-read-back] section") ? 0.25 : 1);
-          if (!least || (all && all.zoom >= least)) return all;
+          const size = { width: app.width, height: app.height };
+          const bare = coversOf(wrap.current!, PATHS);
+          const list = listRect();
+          const without = fitBoxes(boxes, size, bare);
+          const withList = list ? fitBoxes(boxes, size, [...bare, list]) : without;
+          let [all, covers] = [withList, list ? [...bare, list] : bare];
+          if (!minZoom || !all || !without) return all;
+          if (window.innerWidth >= 1024) {
+            const room = makeRoom({ withList: all.zoom, without: without.zoom }, minZoom, { asked: asked.current, narrower: narrower.current });
+            if (!room.results && crowded.current?.()) { narrower.current = false; return null; } // fitted once the board has its new size
+            if (list) setFolded(!room.list);
+            if (!room.list) [all, covers] = [without, bare];
+            if (all.zoom >= 0.25) return all; // small, but none of it cut off
+          } else if (all.zoom >= (list ? Math.min(minZoom, 0.25) : minZoom)) return all;
           // Too small to read once it all fits: keep the zoom readable and start from the design's left
           // edge, under any card there, so the first parts show and the rest is a pan away.
           const z = Math.min(minZoom, 1);
@@ -298,14 +325,21 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
 
   const unmoved = useCallback(() => {
     const [to, app] = [lastFit.current?.to, apiRef.current?.getAppState()];
+    if (performance.now() < glideEnd.current) return true;
     return !!to && !!app && Math.abs(app.zoom.value - to.zoom) < 0.005 && Math.abs(app.scrollX - to.scrollX) < 2 && Math.abs(app.scrollY - to.scrollY) < 2;
   }, []);
   // The board changed size, as when results open: fitted again, unless the learner has moved the view since.
   useEffect(() => {
     if (!wrap.current || typeof ResizeObserver === "undefined") return;
     let t: ReturnType<typeof setTimeout> | undefined;
+    let [w, h] = [0, 0]; // nothing while behind another tab
     let first = true;
     const seen = new ResizeObserver(() => {
+      const [w1, h1] = [wrap.current?.clientWidth ?? 0, wrap.current?.clientHeight ?? 0];
+      const seenBoth = w > 0 && w1 > 0;
+      narrower.current = seenBoth && w1 < w - 20;
+      if (narrower.current || (seenBoth && h1 < h - 20)) asked.current = false; // something else was opened since
+      [w, h] = [w1, h1];
       if (first) { first = false; return; }
       clearTimeout(t);
       t = setTimeout(() => {
@@ -320,7 +354,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   useEffect(() => {
     const closed = wasRead.current && !readOn;
     wasRead.current = readOn;
-    if (!readOn && !closed) return;
+    if (folded || (!readOn && !closed)) return;
     const t = setTimeout(() => {
       if (closed) {
         if (unmoved()) lastFit.current?.go();
@@ -336,7 +370,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       if (under) lastFit.current?.go();
     }, 60);
     return () => clearTimeout(t);
-  }, [readOn, unmoved]);
+  }, [readOn, folded, unmoved]);
 
   // The board as it last came to rest: its view, its size, and what lies over it, in pixels from its
   // corner (GH-123).
@@ -352,7 +386,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { clearTimeout(t); t = setTimeout(look, 200); });
     if (wrap.current) seen?.observe(wrap.current);
     return () => { clearTimeout(t); seen?.disconnect(); };
-  }, [view, chosen, arrow, readOn]);
+  }, [view, chosen, arrow, readOn, folded]);
 
   const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
   // The badges and the labels of "What I understood" are placed together, clear of every box, arrow and
@@ -435,12 +469,13 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       // pointer. Ours, handed on by drawFrom, are not trusted events.
       onPointerDownCapture={(e) => {
         stopGlide.current();
+        glideEnd.current = 0;
         if (connect && drawing && e.nativeEvent.isTrusted && e.button === 0 && (e.target as HTMLElement).matches("canvas.interactive")) {
           e.stopPropagation();
           setMissed((n) => n + 1);
         }
       }}
-      onWheelCapture={() => stopGlide.current()}
+      onWheelCapture={() => { stopGlide.current(); glideEnd.current = 0; }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const t = e.dataTransfer.getData(DRAG_TYPE) as ComponentType;
@@ -476,6 +511,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
           {readBack && (
             <button type="button" aria-pressed={readOn} onClick={toggleRead} className={`min-h-9 rounded-lg border px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 ${readOn ? "border-accent bg-accent text-paper" : "border-neutral-200 bg-white"}`}>
               What I understood{readBack.cards.length > 0 && <span className={`ms-1.5 rounded-full px-1.5 text-[11px] ${readOn ? "bg-paper text-accent" : "bg-accent text-paper"}`}>{readBack.cards.length}</span>}
+            </button>
+          )}
+          {readBack && readOn && folded && (
+            <button type="button" data-paths-title aria-expanded={false} onClick={() => { asked.current = true; setFolded(false); }} className="flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-grid-major bg-paper px-3 text-[0.8125rem] font-medium shadow-sm transition-colors hover:border-ink active:scale-[0.97]">
+              How each request travels
+              <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2.5 7.5 6 4l3.5 3.5" /></svg>
             </button>
           )}
           <button type="button" aria-pressed={styleOpen} onClick={() => setStyleOpen((o) => !o)} className="hidden min-h-9 rounded-lg border border-neutral-200 bg-white px-3 text-[0.8125rem] font-medium shadow-sm active:scale-[0.97] pointer-coarse:min-h-11 sm:block">
@@ -516,7 +557,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         {starter && boxes.map(({ key, sdmId, group: g }) => (
           <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />
         ))}
-        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} spots={spots} />}
+        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} spots={spots} folded={folded} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
