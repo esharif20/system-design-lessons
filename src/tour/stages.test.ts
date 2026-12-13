@@ -7,7 +7,7 @@ import { boardToGraph } from "@/src/scenario/board";
 import { buildBudget, buildCases } from "@/src/slices/doc";
 import type { El } from "@/src/whiteboard/outline";
 import { carry, connect, disconnect, starter, tidy } from "./board";
-import { place } from "./place";
+import { dock } from "./place";
 import { boardIn, CACHE_LINK, casesIn, factsOf, hasLink, LINKS, linksIn, NAME, nextLink, partsIn, say, sayTrace, strays, whyNot, type Chapter, type Link } from "./stages";
 
 const s = loadScenario(TOUR_SLICE);
@@ -144,13 +144,18 @@ describe("captions", () => {
 });
 
 describe("the coach card", () => {
-  it("takes the first side with room and stays on screen", () => {
-    const [card, view] = [{ w: 350, h: 200 }, { w: 1440, h: 900 }];
-    expect(place({ x: 600, y: 100, w: 200, h: 100 }, card, view).y).toBeGreaterThan(200);
-    expect(place({ x: 600, y: 700, w: 200, h: 150 }, card, view).y).toBeLessThan(500);
-    expect(place({ x: 0, y: 60, w: 400, h: 800 }, card, view).x).toBeGreaterThan(400);
-    expect(place({ x: 20, y: 600, w: 600, h: 40 }, card, view, "right").x).toBeGreaterThan(620);
-    const p = place({ x: 1400, y: 840, w: 30, h: 30 }, card, view);
-    expect(p.x + card.w).toBeLessThanOrEqual(view.w);
+  const card = { w: 320, h: 300 };
+  const boards = { 1024: { x: 100, y: 61, w: 924, h: 774 }, 1280: { x: 100, y: 61, w: 1180, h: 774 }, 1440: { x: 100, y: 61, w: 1340, h: 774 }, 2048: { x: 100, y: 61, w: 1948, h: 1000 } };
+  const inside = (p: { x: number; y: number }, view: { w: number; h: number }, c = card) => p.x >= 12 && p.y >= 12 && p.x + c.w <= view.w - 12 && p.y + c.h <= view.h - 12;
+  it.each(Object.entries(boards))("has its place at the top right of the board at %s, clear of the tools and the list of paths", (w, board) => {
+    const view = { w: Number(w), h: board.h + 126 };
+    const avoid = [{ x: board.x + board.w / 2 - 163, y: 77, w: 326, h: 45 }, { x: board.x + 12, y: 141, w: 448, h: 86 }, { x: board.x + 16, y: 77, w: 36, h: 36 }];
+    const p = dock(card, board, view, avoid);
+    expect(inside(p, view)).toBe(true);
+    expect(p.x + card.w).toBe(board.x + board.w - 16);
+    for (const a of avoid) expect(p.x < a.x + a.w && a.x < p.x + card.w && p.y < a.y + a.h && a.y < p.y + card.h).toBe(false);
+  });
+  it("stays on the screen when the window is small, or the board is off it", () => {
+    for (const view of [{ w: 700, h: 420 }, { w: 1024, h: 500 }]) for (const board of [boards[2048], { x: 0, y: 400, w: 200, h: 60 }]) expect(inside(dock(card, board, view), view)).toBe(true);
   });
 });

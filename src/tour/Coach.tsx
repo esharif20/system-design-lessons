@@ -1,10 +1,10 @@
 "use client";
-// A coach mark: a ring round what to look at, the rest of the screen dimmed, and a card beside it. On
-// a phone the card docks under the tabs instead, where it can cover neither the board nor the results.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// A coach mark: a ring round what to look at, the rest of the screen dimmed, and a card at the board's top
+// right. On a phone the card docks under the tabs instead, where it covers neither board nor results.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useMedia } from "@/src/home/useMedia";
 import SpotlightCard from "@/src/ui/bits/SpotlightCard";
-import { place, union, type Rect, type Side } from "./place";
+import { dock, union, type Rect } from "./place";
 
 const PAD = 8;
 const same = (a: readonly Rect[], b: readonly Rect[]) => a.length === b.length && a.every((r, i) => Math.abs(r.x - b[i].x) + Math.abs(r.y - b[i].y) + Math.abs(r.w - b[i].w) + Math.abs(r.h - b[i].h) < 1);
@@ -37,13 +37,23 @@ function onScreen(r: Rect | null): Rect | null {
 }
 
 const NONE: readonly string[] = [];
-const BAR = ["#component-bar"];
+const BOARD = ["canvas.interactive"];
 const PANEL = ["#inspector"]; // the details panel, while it is open over the board
+const AVOID = [".App-toolbar", ".main-menu-trigger", "[data-read-back] section"];
 
-export function Coach({ targets, beside, prefer, dim = true, path = false, done, reduced, children }: {
+// The window's size, so a card placed by it moves when the window changes.
+const onResize = (fn: () => void) => {
+  window.addEventListener("resize", fn);
+  return () => window.removeEventListener("resize", fn);
+};
+function useWindow(): { w: number; h: number } {
+  const size = useSyncExternalStore(onResize, () => `${window.innerWidth}x${window.innerHeight}`, () => "1440x900");
+  const [w, h] = size.split("x").map(Number);
+  return { w, h };
+}
+
+export function Coach({ targets, dim = true, path = false, done, reduced, children }: {
   targets: readonly string[];
-  beside?: readonly string[]; // what the card keeps clear of, where that is not the target itself
-  prefer?: Side;
   dim?: boolean;
   path?: boolean; // draw the way from the first target to the second
   done?: readonly string[]; // the two boxes of an arrow that has just gone in: its way, now solid
@@ -51,14 +61,15 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, done,
   children: ReactNode;
 }) {
   const wide = useMedia("(min-width: 1024px)");
+  const view = useWindow();
   const rects = useRects(targets);
-  const keep = union(useRects(beside ?? targets));
   const at = union(rects);
   const [doneA, doneB] = useRects(done ?? NONE);
-  const bar = useRects(BAR)[0];
+  const board = useRects(BOARD)[0];
   const panel = useRects(PANEL)[0];
+  const avoid = useRects(AVOID);
   const card = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 352, h: 220 });
+  const [size, setSize] = useState({ w: 320, h: 240 });
   useLayoutEffect(() => {
     const el = card.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -68,7 +79,8 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, done,
   }, []);
   const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
   const ring = onScreen(padded(at));
-  const pos = wide ? place(padded(keep), size, { x: bar ? bar.x + bar.w : 0, w: panel ? panel.x : window.innerWidth, h: window.innerHeight }, prefer) : null;
+  const room = board ?? { x: 0, y: 0, ...view };
+  const pos = wide ? dock(size, panel ? { ...room, w: Math.min(room.w, panel.x - room.x) } : room, view, avoid) : null;
   const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
   const [a, b] = rects;
   return (
@@ -77,8 +89,8 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, done,
       {ring && !path && <div aria-hidden data-spot className={`pointer-events-none fixed z-[61] rounded-xl ${ease}`} style={{ left: ring.x, top: ring.y, width: ring.w, height: ring.h, boxShadow: `0 0 0 2px var(--accent)${dim && !panel ? ", 0 0 0 9999px rgb(20 24 31 / 0.28)" : ""}` }} />}
       {path && !done && a && b && <Way key={targets.join()} a={a} b={b} reduced={reduced} />}
       {done && doneA && doneB && <Way a={doneA} b={doneB} reduced={reduced} solid />}
-      <div ref={card} data-coach className={wide ? `fixed z-[62] w-[22rem] ${ease}` : "relative z-[62] shrink-0 border-b border-grid-major bg-paper"} style={pos ? { left: pos.x, top: pos.y } : undefined}>
-        {wide ? <SpotlightCard theme="light" spotlightColor="rgba(0, 74, 221, 0.12)" className="rounded-xl p-5">{children}</SpotlightCard> : <div className="px-4 py-3">{children}</div>}
+      <div ref={card} data-coach className={wide ? "fixed z-[62] max-h-[calc(100dvh-2rem)] w-80 overflow-y-auto rounded-[10px] shadow-[0_1px_2px_rgba(20,24,31,0.06),0_16px_40px_-16px_rgba(20,24,31,0.28)]" : "relative z-[62] shrink-0 border-b border-grid-major bg-paper"} style={pos ? { left: pos.x, top: pos.y } : undefined}>
+        {wide ? <SpotlightCard theme="light" spotlightColor="rgba(0, 74, 221, 0.12)" className="rounded-[10px]" style={{ padding: "1.125rem 1.25rem 1.25rem" }}>{children}</SpotlightCard> : <div className="px-4 py-3">{children}</div>}
       </div>
     </>
   );
@@ -118,7 +130,9 @@ function Way({ a, b, reduced, solid = false }: { a: Rect; b: Rect; reduced: bool
   return (
     <svg aria-hidden data-way={solid ? "solid" : "ghost"} className="pointer-events-none fixed inset-0 z-[61] size-full">
       <defs><marker id={solid ? "way-done" : "way-head"} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--accent)" /></marker></defs>
-      <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} stroke="var(--accent)" strokeWidth={solid ? 4 : 3} strokeLinecap="round" strokeDasharray={solid ? undefined : "1 9"} markerEnd={`url(#${solid ? "way-done" : "way-head"})`} />
+      <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} stroke="var(--accent)" strokeWidth={solid ? 4 : 3} strokeLinecap="round" pathLength={solid ? 1 : undefined} strokeDasharray={solid ? "1 1" : "1 9"} markerEnd={`url(#${solid ? "way-done" : "way-head"})`}>
+        {solid && !reduced && <animate attributeName="stroke-dashoffset" from="1" to="0" dur="0.45s" calcMode="spline" keyTimes="0;1" keySplines="0.16 1 0.3 1" fill="freeze" />}
+      </line>
       {!solid && !reduced && (
         <g data-pointer opacity="0">
           <path d="M0 0v17l4.2-3.8 2.8 6.3 2.9-1.3-2.8-6.2h5.7z" fill="var(--ink)" stroke="var(--paper)" strokeWidth="1.5" strokeLinejoin="round" />

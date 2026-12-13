@@ -21,7 +21,7 @@ import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
 import { ConnectLayer, type Connecting } from "./ConnectLayer";
-import { fitBoxes, glide } from "./fitBoxes";
+import { coversOf, fitBoxes, glide } from "./fitBoxes";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
 import { geoOf, readBackItems, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
@@ -37,12 +37,11 @@ export type BoardHandle = {
   arrowTool?: (on: boolean) => void; // on: stays the arrow tool after each arrow
   edit?: (fn: (els: readonly El[]) => readonly El[]) => void; // one undoable change to the drawing
   showRead?: (on: boolean) => void; // opens or closes "What I understood"
-  // GH-121: brings these components (by node id) into view, clear of the tools and of `clear`, what a panel covers.
-  show?: (ids: readonly string[], clear?: Partial<Clear>) => void;
+  // GH-121: brings these components (by node id) into view, clear of whatever lies over the board.
+  show?: (ids: readonly string[]) => void;
   deselect?: () => void;
   connecting?: (c: Connecting | null) => void; // the arrow asked for, which a press on each box also makes
 };
-export type Clear = { right: number; bottom: number };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
 type View = { scrollX: number; scrollY: number; zoom: number };
@@ -136,6 +135,11 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const handle = useCallback((): BoardHandle => {
     const api = () => apiRef.current!;
     const els = () => api().getSceneElements() as unknown as BoardElement[];
+    const moveTo = (to: View) => {
+      const app = api().getAppState();
+      stopGlide.current();
+      stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
+    };
     return {
       add(t, at) {
         const size = SIZE[t];
@@ -170,17 +174,16 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         if (!live.length) return;
         const app = api().getAppState();
         const x0 = Math.min(...live.map((e) => e.x)), y0 = Math.min(...live.map((e) => e.y));
-        const bw = Math.max(...live.map((e) => e.x + e.width)) - x0, bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
-        // Clear of the drawing tools along the top, with a busy badge's height above the boxes, and of the
-        // bar a narrow board has along the bottom.
-        const clear = { top: 92, bottom: app.width < 730 ? 72 : 28, left: 0, right: 0 };
-        const tall = Math.max(app.height - clear.top - clear.bottom, 120);
-        const fit = Math.min((app.width / bw) * 0.9, tall / bh);
-        if (!minZoom || fit >= minZoom) {
-          const factor = fit / Math.min(app.width / bw, tall / bh);
-          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: factor, canvasOffsets: clear, animate: !reducedMotion, duration: 400 });
+        const bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
+        const all = fitBoxes(live.map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height })), { width: app.width, height: app.height }, coversOf(wrap.current!));
+        if (!minZoom || (all && all.zoom >= minZoom)) {
+          if (all) moveTo(all);
           return;
         }
+        // Clear of the drawing tools along the top, with a busy badge's height above the boxes, and of the
+        // bar a narrow board has along the bottom.
+        const clear = { top: 92, bottom: app.width < 730 ? 72 : 28 };
+        const tall = Math.max(app.height - clear.top - clear.bottom, 120);
         // Too small to read once it all fits: keep the zoom readable and start from the design's left
         // edge, so the first parts show and the rest is a pan away.
         const z = Math.min(minZoom, 1);
@@ -209,13 +212,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       deselect() {
         if (Object.values(api().getAppState().selectedElementIds).some(Boolean)) api().updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } });
       },
-      show(ids, clear) {
+      show(ids) {
         const app = api().getAppState();
         const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
-        const to = fitBoxes(boxes, { width: app.width, height: app.height }, clear);
+        const to = fitBoxes(boxes, { width: app.width, height: app.height }, coversOf(wrap.current!));
         if (!to) return;
-        stopGlide.current();
-        stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
+        moveTo(to);
       },
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
@@ -282,6 +284,16 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     const next = orderOutlines(snapArrows(reidCopies(all) as El[]), raised);
     if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
   }, [onGraph, refresh, locked]);
+
+  // What lies over the board, in pixels from its corner, once the view has come to rest (GH-123).
+  const [covers, setCovers] = useState<readonly Box[]>([]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = wrap.current ? coversOf(wrap.current) : [];
+      setCovers((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [view, chosen, arrow, readOn]);
 
   const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
   // The badges and the labels of "What I understood" are placed together, clear of every box, arrow and

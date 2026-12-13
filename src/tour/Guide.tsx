@@ -9,11 +9,12 @@ import type { BoardElement } from "@/src/scenario/board";
 import type { BoardHandle } from "@/src/scenario/Whiteboard";
 import { primary } from "@/src/ui/Button";
 import CountUp from "@/src/ui/bits/CountUp";
+import StepTransition from "@/src/ui/bits/StepTransition";
 import { pathPreview } from "@/src/whiteboard/read/readBack";
 import { runOf, traceRun } from "@/src/workings/traceRun";
 import { carry, connect, disconnect, tidy } from "./board";
 import { Coach } from "./Coach";
-import { boxesOf, CACHE_LINK, chapterOf, DRAW, DRAWN, early, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, whyNot, type Link, type Pane, type Stage } from "./stages";
+import { boxesOf, CACHE_LINK, chapterOf, DRAW, DRAWN, early, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, STAGES, whyNot, type Link, type Pane, type Stage } from "./stages";
 import type { Tour } from "./useTour";
 
 export type GuideProps = {
@@ -32,7 +33,7 @@ export type GuideProps = {
   onCall: () => void;
   onEnd: () => void;
   onPane: (pane: Pane) => void;
-  onFit: (boxes: readonly string[], cardPx: number) => void; // bring these into view, clear of any panel and of a strip for the card
+  onFit: (boxes: readonly string[]) => void; // bring these into view, clear of whatever lies over the board
 };
 
 const box = (id: string) => `[data-box="${id}"]`;
@@ -54,9 +55,6 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   broken: [box("db"), badge("db")],
   call: ["#call-it"],
 };
-const CARD_PX = 388; // the card and its margins
-// Where the card would otherwise cover a box the step is about, it goes under these instead.
-const BESIDE: Partial<Record<Stage, string[]>> = { parts: [], understood: [], break: [box("client"), box("lb")], lag: ["[data-results]"], cost: ["[data-results]"] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
 // The read-back's list of paths would cover the top boxes, and its chips are wider than the boxes, so
 // there the card says the paths itself and the boxes keep their names.
@@ -138,9 +136,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const fit = useRef(onFit);
   useEffect(() => { fit.current = onFit; }, [onFit]);
   const boxes = boxesOf(stage, done && isDraw(stage) ? done : link, phone).join(" ");
-  // These steps are about the whole board, so the card has a strip of its own beside it.
-  const strip = !phone && (stage === "parts" || stage === "understood") ? CARD_PX : 0;
-  useEffect(() => { if (ready) fit.current(boxes.split(" "), strip); }, [ready, stage, boxes, strip]);
+  useEffect(() => { if (ready) fit.current(boxes.split(" ")); }, [ready, stage, boxes]);
   // A panel opened on the last step is put away for the next.
   useEffect(() => board?.deselect?.(), [board, stage]);
 
@@ -216,7 +212,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const why = judged === undefined ? lastWhy : judged;
   // It also takes room from a phone's board, which is fitted again; never mid-drag, as it only changes after one.
   const told = !!why;
-  useEffect(() => { if (ready) fit.current(boxes.split(" "), strip); }, [ready, told, boxes, strip]);
+  useEffect(() => { if (ready) fit.current(boxes.split(" ")); }, [ready, told, boxes]);
   const rps = cases[0]?.load.rps.toLocaleString("en-GB");
   const rate = (op: string) => Math.round((cases[0]?.load.rps ?? 0) * (cases[0]?.load.operations.find((o) => o.name === op)?.share ?? 0)).toLocaleString("en-GB");
   const paths = pathPreview(graph, cases[0]?.load.operations ?? []);
@@ -271,7 +267,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   }
 
   return (
-    <Coach targets={targets} beside={isDraw(stage) ? [box(link.from), box(link.to)] : BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+    <Coach targets={targets} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
       <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">
@@ -282,7 +278,8 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
           <button type="button" onClick={onEnd} className="-my-2 min-h-11 shrink-0 px-1 text-[0.8125rem] font-medium text-muted underline underline-offset-4 hover:text-ink">Skip the tour</button>
         </div>
         <div aria-live="polite">
-          <h2 className="t-title mt-1.5">{TITLE[stage]}</h2>
+          <StepTransition at={STAGES.indexOf(stage) * 100 + Math.max(at, 0)} still={reduced}>
+          <h2 className="t-title mt-2">{TITLE[stage]}</h2>
           {said && <Figure text={said.figure} reduced={reduced} />}
           <p className="t-ui mt-1.5 text-pretty">{text}</p>
           {stage === "understood" && (
@@ -290,11 +287,12 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
               {paths.map((p) => <li key={p.op}><b>{p.op}</b>: {p.path}</li>)}
             </ul>
           )}
-          {why && <p data-why className="t-ui mt-2 border-s-2 border-accent ps-3 text-ink">{why}</p>}
+          </StepTransition>
+          {why && <p data-why className="t-ui mt-3 rounded-lg bg-accent-tint px-3 py-2 text-ink">{why}</p>}
           {error && <p className="t-ui mt-2 text-bad">{error}</p>}
         </div>
         {(action || error) && (
-          <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="mt-4 flex items-center justify-between gap-3">
             {isDraw(stage) ? <p className="t-caption">Arrow <span className="num">{Math.max(at, 0) + 1}</span> of <span className="num">{LINKS.length}</span></p> : <span />}
             {error ? <button type="button" onClick={onRun} disabled={busy} className={primary("md")}>Try again</button> : action}
           </div>
