@@ -302,14 +302,18 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   // The slowest box's glow reaches past it.
   const reach = new Map(boxes.map((b): [string, Rect] => { const g = zoomBox(b.group, z); return [b.key, bottleneckGlow && utilisation[b.sdmId]?.bottleneck ? { x: g.x - 10, y: g.y - 10, w: g.w + 20, h: g.h + 20 } : g]; }));
   const ignored = readOn && readBack ? readBack.marks.filter((m) => m.kind === "ignored").flatMap((m) => geo.filter((g) => g.id === m.elementId && !g.path)) : [];
+  // What lies over the board stays put as it is dragged, so it moves against what is placed.
+  const over = covers.map((c) => ({ ...c, x: c.x - view.scrollX * z, y: c.y - view.scrollY * z }));
+  // A box whose middle is under a card has nothing on screen to label.
+  const under = new Set(boxes.filter((b) => { const g = zoomBox(b.group, z); return over.some((c) => hits(c, { x: g.x + g.w / 2, y: g.y + g.h / 2, w: 0, h: 0 })); }).map((b) => b.key));
   const spots = place(
     [
       // An idle component has no load to show.
       ...badgeItems(boxes.flatMap((b) => {
         const u = utilisation[b.sdmId];
-        return u && u.u > 0 ? [{ key: `badge:${b.key}`, owner: b.key, group: reach.get(b.key)!, text: busyText(u.u), warn: isRed(u), busy: u.u }] : [];
+        return u && u.u > 0 && !under.has(b.key) ? [{ key: `badge:${b.key}`, owner: b.key, group: reach.get(b.key)!, text: busyText(u.u), warn: isRed(u), busy: u.u }] : [];
       })),
-      ...(readBack && readOn ? readBackItems(readBack.marks, geo, new Map(boxes.map((b) => [b.key, b.group])), z) : []),
+      ...(readBack && readOn ? readBackItems(readBack.marks.filter((m) => !under.has(m.elementId)), geo, new Map(boxes.map((b) => [b.key, b.group])), z) : []),
     ],
     {
       // A shape around other boxes, such as a region, holds their labels too.
@@ -318,6 +322,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       rects: [
         ...geo.filter((g) => g.text && !boxes.some((b) => hits(b.group, g))).map((g) => zoomBox(g, z)),
         ...boxes.filter((b) => !locked && b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * z - 50, y: (g.y + g.h) * z + 10, w: 100, h: 40 })),
+        ...over,
       ],
     },
   );
@@ -470,7 +475,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
             <div key={b.key}>
               {bottleneckGlow && u.bottleneck && <div style={{ left: (b.x + view.scrollX) * view.zoom, top: (b.y + view.scrollY) * view.zoom, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute"><div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" /></div>}
               {!badge ? (
-                <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className="absolute rounded-[3px] outline-2 outline-offset-1"><span className="sr-only">{words}</span></span>
+                <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className={`absolute rounded-[3px] ${over.some((c) => hits(c, spot)) ? "" : "outline-2 outline-offset-1"}`}><span className="sr-only">{words}</span></span>
               ) : (
                 <span
                   data-badge={b.sdmId}
