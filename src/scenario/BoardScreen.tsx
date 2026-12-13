@@ -398,6 +398,8 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
             edge={selEdge}
             fromLabel={label(selEdge.from)}
             toLabel={label(selEdge.to)}
+            fromType={node(selEdge.from)?.type}
+            toType={node(selEdge.to)?.type}
             inferred={inferredCacheAside(elements, graph).get(selEdge.id)}
             brief={touring}
             onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))}

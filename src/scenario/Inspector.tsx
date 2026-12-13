@@ -9,7 +9,8 @@ import { ComponentIcon, TYPE_LABEL } from "./componentMeta";
 import { ParamControl } from "./ParamControl";
 import type { Hit } from "./work";
 import { HitRate } from "./HitRate";
-import { ProfileCard } from "@/src/workings/ProfileCard";
+import { ArrowRunNotes, BoxRunNotes } from "./explain/RunNotes";
+import { PROTOCOL_NAME } from "./explain/words";
 
 
 export function NodeSettings({ node, hit, onProfile, onParam }: { hit?: Hit; node: GraphNode; onProfile: (p: string) => void; onParam: (k: string, v: number | undefined) => void }) {
@@ -34,7 +35,7 @@ export function NodeInspector({ node, hit, util, onProfile, onParam, onDrill }: 
       <Header type={node.type} title={TYPE_LABEL[node.type]} sub={node.id} />
       {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
       <div className="mt-4"><NodeSettings node={node} hit={hit} onProfile={onProfile} onParam={onParam} /></div>
-      <ProfileCard node={node} />
+      <BoxRunNotes node={node} />
       <button type="button" onClick={onDrill} className="mt-5 w-full border border-[#004add] px-3 py-2 text-sm text-[#004add]">Zoom in and add a note</button>
     </div>
   );
@@ -44,13 +45,13 @@ export function NodeInspector({ node, hit, util, onProfile, onParam, onDrill }: 
 function Told({ children, text }: { children: ReactNode; text: string }) {
   return <div>{children}<p className="mt-1 text-[0.8125rem] leading-snug text-neutral-600">{text}</p></div>;
 }
-const WIRE: Record<GraphEdge["protocol"], string> = { inproc: "Inside one program", http1_json: "HTTP with JSON", grpc: "gRPC" };
 
 // `brief` (the tour, GH-121): only whether the caller waits, with the rest under "More settings".
 export function EdgeInspector({
-  edge, fromLabel, toLabel, inferred, brief = false, onPatch,
+  edge, fromLabel, toLabel, fromType, toType, inferred, brief = false, onPatch,
 }: {
   edge: GraphEdge; fromLabel: string; toLabel: string;
+  fromType?: ComponentType; toType?: ComponentType; // what stands at each end, so the notes can say whether a queue holds the work
   inferred?: { on: boolean };
   brief?: boolean;
   onPatch: (patch: Record<string, unknown>) => void;
@@ -61,7 +62,7 @@ export function EdgeInspector({
       <Told text="How the two boxes talk. gRPC messages are smaller and quicker to read than JSON.">
         <div className="block text-sm">
           <span className="mb-1 block">Protocol</span>
-          <Listbox label="Protocol" value={edge.protocol} onChange={(p) => onPatch({ protocol: p })} options={PROTOCOLS.map((p) => ({ value: p, label: WIRE[p] }))} />
+          <Listbox label="Protocol" value={edge.protocol} onChange={(p) => onPatch({ protocol: p })} options={PROTOCOLS.map((p) => ({ value: p, label: PROTOCOL_NAME[p] }))} />
         </div>
       </Told>
       <Told text="How many calls one request makes along this arrow, all at the same time.">
@@ -98,7 +99,7 @@ export function EdgeInspector({
       </div>
       <fieldset className="grid gap-2 text-sm">
         <legend className="mb-1">What {fromLabel} does after it calls</legend>
-        {([[false, "Waits for the reply", "The request is held until the answer comes back."], [true, "Sends and moves on", "The request carries on at once, and this work happens later."]] as const).map(([async, label, text]) => (
+        {([[false, "Waits for the reply", "The request is held until the answer comes back."], [true, "Sends and moves on", "The request carries on at once, without an answer."]] as const).map(([async, label, text]) => (
           <label key={label} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${edge.async === async ? "border-accent bg-accent-tint" : "border-grid-major"}`}>
             <input type="radio" name={name} className="mt-0.5" checked={edge.async === async} onChange={() => onPatch({ async })} />
             <span><span className="block font-medium">{label}</span><span className="text-neutral-700">{text}</span></span>
@@ -111,6 +112,7 @@ export function EdgeInspector({
           <div className="pt-2">{more}</div>
         </details>
       ) : more}
+      <ArrowRunNotes key={edge.id} edge={edge} from={fromType && { type: fromType, label: fromLabel }} to={toType && { type: toType, label: toLabel }} open={!brief} />
     </div>
   );
 }

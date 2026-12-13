@@ -144,6 +144,17 @@ describe("the room a board has (GH-117)", () => {
     expect(view.overview).toHaveBeenCalledTimes(1); // the view the person left is kept
   });
 
+  it("opens the details over build mode's board, and Escape puts them away (GH-121)", () => {
+    width = 1400;
+    render(build);
+    resize(1400);
+    const open = screen.getByRole("button", { name: "Show details panel" });
+    fireEvent.click(open);
+    expect(document.getElementById("inspector")!.className).toContain("absolute");
+    fireEvent.keyDown(open, { key: "Escape" });
+    expect(document.getElementById("inspector")!.hidden).toBe(true);
+  });
+
   it("puts the details away to open the full component bar when there is no room for both", () => {
     width = 1100;
     render(board());
