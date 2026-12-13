@@ -4,6 +4,8 @@
 // each operation's path. Positioned in scene coordinates like the utilisation badges, so it follows
 // the camera. Pure layout: what to say comes from src/whiteboard/read/readBack.ts.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Box } from "./board";
+import { placeChips, type ChipIn } from "./chips";
 import type { DesignGraph } from "@/src/contracts";
 import type { CanvasElement } from "@/src/whiteboard/types";
 import { keyOf, readRejected, reject, shown } from "@/src/whiteboard/read/candidates";
@@ -15,7 +17,7 @@ import { aiSuggestions, sharedLabelReader, withAi, type LabelAnswer } from "@/sr
 // Long enough that typing a label sends it once, not letter by letter.
 const LABEL_WAIT_MS = 1500;
 
-export type Geo = { id: string; x: number; y: number; w: number; h: number; mx: number; my: number };
+export type Geo = { id: string; x: number; y: number; w: number; h: number; mx: number; my: number; ends?: [number, number, number, number] };
 export type FixCard = { key: string; elementId: string; title: string; verb: string; onAccept: () => void; onReject: () => void };
 export type ReadBackProps = { marks: readonly Mark[]; cards: readonly FixCard[]; paths: readonly PathLine[]; held?: string };
 type View = { scrollX: number; scrollY: number; zoom: number };
@@ -30,7 +32,7 @@ export function geoOf(els: readonly { id: string; type: string; isDeleted?: bool
       const ys = e.points.map((p) => y0 + p[1]);
       const mid = e.points[Math.floor(e.points.length / 2)];
       const midPrev = e.points[Math.max(0, Math.floor(e.points.length / 2) - (e.points.length % 2 ? 0 : 1))];
-      return { id: e.id, x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), mx: x0 + (mid[0] + midPrev[0]) / 2, my: y0 + (mid[1] + midPrev[1]) / 2 };
+      return { id: e.id, x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), mx: x0 + (mid[0] + midPrev[0]) / 2, my: y0 + (mid[1] + midPrev[1]) / 2, ends: [xs[0], ys[0], xs.at(-1)!, ys.at(-1)!] };
     }
     const w = e.width ?? 0;
     const h = e.height ?? 0;
@@ -40,10 +42,25 @@ export function geoOf(els: readonly { id: string; type: string; isDeleted?: bool
 
 const HATCH = "repeating-linear-gradient(135deg, rgba(194,65,12,0.16) 0 6px, transparent 6px 12px)";
 
-export function ReadBackLayer({ readBack, geo, view }: { readBack: ReadBackProps; geo: readonly Geo[]; view: View }) {
+// `boxes`: each component's whole drawing, by element. `taken`: what else the labels keep clear of, in
+// screen pixels without the pan (the busy badges).
+export function ReadBackLayer({ readBack, geo, view, boxes = new Map(), taken = [] }: { readBack: ReadBackProps; geo: readonly Geo[]; view: View; boxes?: ReadonlyMap<string, Box>; taken?: readonly Box[] }) {
   const at = new Map(geo.map((g) => [g.id, g]));
   const px = (x: number) => (x + view.scrollX) * view.zoom;
   const py = (y: number) => (y + view.scrollY) * view.zoom;
+  const z = view.zoom;
+  const scaled = (b: Box): Box => ({ x: b.x * z, y: b.y * z, w: b.w * z, h: b.h * z });
+  const spots = placeChips(
+    readBack.marks.flatMap((m): ChipIn[] => {
+      const g = at.get(m.elementId);
+      if (!g || m.kind === "ignored") return [];
+      if (m.kind === "node") return [{ key: m.elementId, text: m.text, box: scaled(boxes.get(m.elementId) ?? g) }];
+      const [x0, y0, x1, y1] = g.ends ?? [g.x, g.my, g.x + g.w, g.my];
+      return [{ key: m.elementId, text: m.text, line: [x0 * z, y0 * z, x1 * z, y1 * z] }];
+    }),
+    [...boxes.values()].map(scaled),
+    taken,
+  );
   return (
     <div data-read-back className="contents">
       {readBack.marks.map((m) => {
@@ -56,14 +73,17 @@ export function ReadBackLayer({ readBack, geo, view }: { readBack: ReadBackProps
             </div>
           );
         const node = m.kind === "node";
+        const spot = spots.get(m.elementId);
+        if (!spot) return null;
         return (
           <span
             key={`rb-${m.elementId}`}
             data-chip={m.elementId}
-            style={node ? { left: px(g.x + g.w / 2), top: py(g.y + g.h) + 6 } : { left: px(g.mx), top: py(g.my) }}
-            className={`absolute -translate-x-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium shadow-sm ${node ? "border-accent/40 bg-white text-accent" : "-translate-y-1/2 border-neutral-300 bg-white text-neutral-700"}`}
+            title={m.text}
+            style={{ left: view.scrollX * z + spot.x, top: view.scrollY * z + spot.y }}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium shadow-sm ${node ? "border-accent/40 bg-white text-accent" : "border-neutral-300 bg-white text-neutral-700"}`}
           >
-            {m.text}
+            {spot.text}
           </span>
         );
       })}
@@ -99,6 +119,10 @@ export function ReadBackLayer({ readBack, geo, view }: { readBack: ReadBackProps
 }
 
 const storage = () => (typeof window === "undefined" ? null : window.localStorage);
+const rejectedOn = (board: string): Set<string> => {
+  const s = storage();
+  return s ? readRejected(s, board) : new Set();
+};
 const targetOf = (s: Suggestion) => (s.kind === "node" || s.kind === "params" ? s.elementId : s.arrowId);
 
 // Everything the read-back needs, from the board's elements. A suggestion is applied only by its
@@ -114,11 +138,14 @@ export function useBoardReadBack<T extends CanvasElement>({ elements, graph, ops
   interview?: boolean;
   ran?: boolean;
 }) {
-  const [rejected, setRejected] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    const s = storage();
-    if (s) setRejected(readRejected(s, board));
-  }, [board]);
+  // Read as the state is made, and again while rendering if the board changes. The server has no storage
+  // and no drawing either, so there is no card for the two to differ on.
+  const [rejected, setRejected] = useState(() => rejectedOn(board));
+  const [readFor, setReadFor] = useState(board);
+  if (readFor !== board) {
+    setReadFor(board);
+    setRejected(rejectedOn(board));
+  }
   const opsKey = JSON.stringify(ops);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableOps = useMemo(() => ops, [opsKey]);
