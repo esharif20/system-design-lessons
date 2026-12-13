@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { allProfiles } from "@/src/sim/catalogue";
 import { parseSource } from "@/src/workings/facts";
 import { loadMeasured } from "@/src/workings/measured";
@@ -22,6 +22,17 @@ describe("the accuracy page", () => {
     for (const t of new Set(real.map((p) => p.type))) expect(screen.getByRole("heading", { name: TYPE_LABEL[t] })).toBeTruthy();
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     for (const p of real) expect(hrefs).toContain(parseSource(p.defaults.source).href);
+  });
+
+  it("says which products were measured and which rest on published figures, once there are results", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "accuracy-"));
+    mkdirSync(path.join(dir, "docs"));
+    writeFileSync(path.join(dir, "docs/accuracy.json"), JSON.stringify({ measuredOn: "12 December 2026", machine: "a laptop", rows: [{ part: "service", component: "Redis", profile: "cache/redis", metric: "GET", unit: "ms", simulated: 0.01, measured: 0.012 }] }));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
+    render(<AccuracyPage />);
+    cwd.mockRestore();
+    expect(screen.getByText("Measured", { selector: "p" }).parentElement!.textContent).toMatch(/^Redis/); // only the one
+    expect(screen.getByText(/S3/, { selector: "p" }).parentElement!.textContent).toContain("Published figures only");
   });
 
   it("reads the measured comparison when the file is there, and does without it when not", () => {
