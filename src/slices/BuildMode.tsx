@@ -17,7 +17,7 @@ import type { BoardElement } from "@/src/scenario/board";
 import { load, save } from "@/src/scenario/persist";
 import type { BoardHandle } from "@/src/scenario/Whiteboard";
 import { starter } from "@/src/tour/board";
-import { boardIn, canRun, casesIn, chapterOf, paneAfterRun } from "@/src/tour/stages";
+import { boardIn, canRun, casesIn, chapterOf, paneAfterRun, eventFirst, showsReplay } from "@/src/tour/stages";
 import { Guide } from "@/src/tour/Guide";
 import { useTour } from "@/src/tour/useTour";
 import { primary } from "@/src/ui/Button";
@@ -231,7 +231,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
       {!tour.on && scenario.pairs.length > 0 && (
         <button type="button" onClick={() => { closeCall(); setDrawer(bOpen ? null : "b"); }} aria-expanded={bOpen} aria-controls="what-about-b" disabled={!runnable} className="min-h-11 shrink-0 rounded-lg border border-grid-major bg-paper px-4 max-sm:px-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:opacity-50">What about B?</button>
       )}
-      {!tour.on && <DesignRunButton graph={graph} testCases={doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} />}
+      {(!tour.on || showsReplay(tour.stage)) && <span data-real className="contents"><DesignRunButton graph={graph} testCases={tour.on ? eventFirst(doc.cases) : doc.cases} probes={scenario.probes} labelOf={(id) => labelOf.current(id)} disabled={busy || !runnable} /></span>}
       <button type="button" data-run onClick={run} disabled={busy || !runnable || (tour.on && !canRun(tour.stage))} aria-label={busy || latest ? undefined : "Run the checks"} className={primary("md")}>{busy ? "Running" : latest ? "Run again" : <span>Run <span className="max-sm:hidden">the </span>checks</span>}</button>
     </div>
   );

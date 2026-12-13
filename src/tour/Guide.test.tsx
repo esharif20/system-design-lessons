@@ -41,7 +41,28 @@ vi.mock("@/src/scenario/BoardScreen", async () => {
     },
   };
 });
-vi.mock("@/src/practice/lab/DesignRun", () => ({ DesignRunButton: () => null }));
+// The real one runs 100,000 requests. This has its dialog and what the tour reads in it.
+let verdictIn: (head: string) => void = () => {};
+const played = vi.fn();
+vi.mock("@/src/practice/lab/DesignRun", async () => {
+  const { useRef, useState } = await import("react");
+  return {
+    DesignRunButton: ({ testCases }: { testCases: readonly { id: string }[] }) => {
+      const [open, setOpen] = useState(false);
+      const [head, setHead] = useState<string | null>(null);
+      const ref = useRef<HTMLDialogElement>(null);
+      verdictIn = setHead;
+      played(testCases[0].id);
+      const end = () => { setOpen(false); setHead(null); };
+      return (
+        <>
+          <button type="button" onClick={() => { setOpen(true); ref.current!.close = end; }}>Run for real</button>
+          <dialog ref={ref} open={open}>{open && <div data-design-run><button type="button" onClick={end}>Close replay</button>{head && <><div data-verdict="ok"><p>{head}</p></div><span data-event /></>}</div>}</dialog>
+        </>
+      );
+    },
+  };
+});
 const { loadHidden } = await import("@/src/content/hidden");
 const { GuidedBuild } = await import("./GuidedBuild");
 
@@ -167,6 +188,23 @@ describe("the guided first run", () => {
     click("Next");
     expect(figure()).toBe("12 of 12");
     click("Next");
+    expect(title()).toBe("Run it for real");
+    expect(coach().textContent).toContain("Step 7 of 9");
+    expect(played).toHaveBeenLastCalledWith(pub.testCases.find((tc) => tc.failures.length)!.id); // the case with an event
+    click("Run for real");
+    await at("Start with the verdict");
+    expect(coach().closest("dialog")).not.toBeNull(); // over the page, so a card outside it could not be pressed
+    expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true);
+    act(() => verdictIn("Holds"));
+    await waitFor(() => expect(coach().textContent).toContain("Yours says Holds."));
+    click("Next");
+    expect(title()).toBe("One number a box");
+    click("Next");
+    expect(title()).toBe("Before, during and after");
+    click("Close and go on");
+    await at("Break it");
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(coach().closest("dialog")).toBeNull();
     const p99 = cell("redirect_p99");
     click("Remove the cache arrow");
     await waitFor(() => expect(coach().textContent).toMatch(/times what it can serve/), { timeout: 20_000 });

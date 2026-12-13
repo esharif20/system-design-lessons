@@ -4,6 +4,7 @@
 // numbers. Nothing here calls a model.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DesignGraph, SimResult, TestCase } from "@/src/contracts";
+import { createPortal } from "react-dom";
 import { useMedia } from "@/src/home/useMedia";
 import type { BoardElement } from "@/src/scenario/board";
 import type { BoardHandle } from "@/src/scenario/Whiteboard";
@@ -14,7 +15,8 @@ import { pathPreview } from "@/src/whiteboard/read/readBack";
 import { runOf, traceRun } from "@/src/workings/traceRun";
 import { carry, connect, disconnect, tidy } from "./board";
 import { Coach } from "./Coach";
-import { boxesOf, CACHE_LINK, chapterOf, DRAW, DRAWN, early, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, STAGES, whyNot, type Link, type Pane, type Stage } from "./stages";
+import { boxesOf, CACHE_LINK, chapterOf, DRAW, DRAWN, early, factsOf, hasLink, IN_REPLAY, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, STAGES, whyNot, type Link, type Pane, type Stage } from "./stages";
+import { useReplay } from "./useReplay";
 import type { Tour } from "./useTour";
 
 export type GuideProps = {
@@ -51,6 +53,10 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   boxes: [box("db"), badge("db")],
   cost: ['[data-check="monthly_cost_below"]'],
   checks: ["[data-results]"],
+  real: ["[data-real] button"],
+  verdict: ["[data-verdict]"],
+  replay: ["[data-design-replay] > div"],
+  event: ["[data-design-replay] > figcaption"],
   break: [box("app"), box("cache"), badge("cache")],
   broken: [box("db"), badge("db")],
   call: ["#call-it"],
@@ -62,9 +68,9 @@ const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-con
 const TITLE: Record<Stage, string> = {
   parts: "The parts", connect: "Follow a click", understood: "What I understood", run: "Run it", p99: "How slow is slow?", follow: "Where did the time go?", boxes: "How busy is each box?",
   write: "Make a link", runWrite: "Run it again", made: "How long to make a link?", count: "Count the clicks", runCount: "Run all of it", lag: "How far behind are the counts?",
-  cost: "What does it cost?", checks: "Did it hold?", break: "Break it", broken: "Without the cache", mend: "Putting it back", call: "Call it",
+  cost: "What does it cost?", checks: "Did it hold?", real: "Run it for real", verdict: "Start with the verdict", replay: "One number a box", event: "Before, during and after", break: "Break it", broken: "Without the cache", mend: "Putting it back", call: "Call it",
 };
-const READS: ReadonlySet<Stage> = new Set(["p99", "follow", "boxes", "made", "lag", "cost", "checks", "break", "broken", "mend"]);
+const READS: ReadonlySet<Stage> = new Set(["p99", "follow", "boxes", "made", "lag", "cost", "checks", "real", "verdict", "replay", "event", "break", "broken", "mend"]);
 
 // True while a pointer is down: an arrow still being drawn is not yet right or wrong.
 function usePressing(): boolean {
@@ -100,6 +106,8 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const pressing = usePressing();
   const ready = board !== null && graph.nodes.length > 0;
   const { stage: saved, go } = tour;
+  const inReplay = IN_REPLAY.has(saved);
+  const replay = useReplay(saved === "real" || inReplay);
 
   // An arrow removed later sends the learner back to draw it, then on to where they were.
   const chapter = chapterOf(saved);
@@ -120,6 +128,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   }, [stage, ran, sims, graph, cases, maxRequests]);
   const said = stage === "follow" ? traced : facts && say(stage, facts, tour.base);
   const to = (s: Stage) => {
+    if (inReplay && !IN_REPLAY.has(s)) (replay?.dialog as HTMLDialogElement | undefined)?.close?.();
     go(s, s === "broken" ? (facts ?? undefined) : undefined);
     onPane(paneOf(s));
   };
@@ -182,6 +191,13 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     if (then && at < 0) go(then);
   }, [ready, pressing, at, board, saved, stage, go, links]);
 
+  // The replay's dialog is open: what it shows is read inside it. Closed, at any point, the tour goes on.
+  const opened = replay !== null;
+  useEffect(() => {
+    if (saved === "real" && opened) go("verdict");
+    else if (inReplay && !opened) go("break");
+  }, [saved, inReplay, opened, go]);
+
   // The board each stage runs, then the run. After a reload this is also how the numbers come back.
   useEffect(() => {
     if (!ready || isDraw(stage)) return;
@@ -197,12 +213,12 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   }, [ready, saved, stage, cached, fresh, ran, held, busy, error, board, go, onRun, onCall]);
 
   const targets = isDraw(stage) ? [box(link.from), box(link.to), "[data-connect-handle] > :last-child", "[data-connect-note]"] : (TARGETS[stage] ?? []);
-  const inPane = paneOf(stage) === "runs" && ran ? targets[0] : undefined;
+  const inPane = (paneOf(stage) === "runs" && ran) || (inReplay && replay?.head) ? targets[0] : undefined;
   useEffect(() => {
     if (!inPane) return;
-    const t = setTimeout(() => [...document.querySelectorAll(inPane)].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView?.({ block: "nearest" }), 60);
+    const t = setTimeout(() => [...document.querySelectorAll(inPane)].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView?.({ block: inReplay ? "start" : "nearest" }), 60);
     return () => clearTimeout(t);
-  }, [inPane]);
+  }, [inPane, inReplay]);
 
   // What was wrong with the last try stays up while the next is drawn. Taking it away then would
   // change the card's height, and on a phone move the board under the finger.
@@ -246,6 +262,22 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     case "runCount":
       text = busy ? waiting : <>Press <b>Run again</b>. This is the full problem: {rps} requests a second, one in eleven of them a message holding ten clicks.</>;
       break;
+    case "real":
+      text = <>The checks came from a model of your boxes. Press <b>Run for real</b>: your cache and your queue now run as real code, and the other boxes are counted. It plays the case where the click store goes down.</>;
+      action = <button type="button" onClick={() => to("break")} className="min-h-11 rounded-lg border border-grid-major bg-paper px-5 text-sm font-semibold text-ink transition-colors hover:border-ink">Not now</button>;
+      break;
+    case "verdict":
+      text = replay?.head ? <>Yours says <b>{replay.head}</b>. The line under it says what happened and what that did to your requests{replay.head === "Holds" && ", and which box came closest to full"}.</> : "Sending 100,000 requests through your design. The verdict comes first…";
+      action = next("Next", "replay", !replay?.head);
+      break;
+    case "replay":
+      text = "Your own design, played over the length of the test. Each box shows one number: how busy it is, how often a cache has the answer (hits), or how many messages wait in a queue. Red means the box is down or cannot keep up.";
+      action = next("Next", replay?.event ? "event" : "break", !replay?.head);
+      break;
+    case "event":
+      text = <>The orange bar marks when the click store is down. Drag the slider from before it, to during, to after, and watch <b>{NAME.queue}</b>: clicks pile up there while the store is away. Once it is back, the workers start on what is waiting.</>;
+      action = <button type="button" onClick={() => to("break")} className={primary("md")}>Close and go on</button>;
+      break;
     case "break":
       text = "Your design holds. Now see what the cache was doing: take its arrow away and send the same load.";
       action = next("Remove the cache arrow", "broken", !facts);
@@ -260,14 +292,14 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
       break;
     default: {
       text = said?.text ?? waiting;
-      const after: Partial<Record<Stage, [string, Stage]>> = { p99: ["Next", "follow"], follow: ["Next", "boxes"], boxes: ["Make a link", "write"], made: ["Count the clicks", "count"], lag: ["Next", "cost"], cost: ["Next", "checks"], checks: ["Next", "break"], broken: ["Put it back", "mend"] };
+      const after: Partial<Record<Stage, [string, Stage]>> = { p99: ["Next", "follow"], follow: ["Next", "boxes"], boxes: ["Make a link", "write"], made: ["Count the clicks", "count"], lag: ["Next", "cost"], cost: ["Next", "checks"], checks: ["Next", "real"], broken: ["Put it back", "mend"] };
       const [label, s] = after[stage]!;
       action = next(label, s, !said);
     }
   }
 
-  return (
-    <Coach targets={targets} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+  const coach = (
+    <Coach targets={targets} inDialog={inReplay} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call" && !inReplay} reduced={reduced}>
       <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">
@@ -300,4 +332,6 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
       </section>
     </Coach>
   );
+  // An open dialog is over everything outside it, so the card goes inside.
+  return inReplay && replay ? createPortal(coach, replay.dialog) : coach;
 }

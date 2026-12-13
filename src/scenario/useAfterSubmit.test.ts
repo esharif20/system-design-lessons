@@ -3,6 +3,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesignGraph } from "@/src/contracts";
 import { loadScenario } from "@/src/content";
+import { gbpMonth } from "@/src/contracts/money";
+import { billFor } from "@/src/sim/bill";
 import { createHandler, type WorkerRequest } from "@/src/sim/worker";
 import type { ScenarioApi } from "./api";
 import type { ScenarioView } from "./view";
@@ -52,5 +54,7 @@ describe("useAfterSubmit", () => {
     expect(reference.samples).toBeUndefined();
     expect(reference.ops.send.p99Ms).toBeLessThan(50); // its limit; the middle of varied runs was 326 ms
     for (const r of [result.current.mine!, reference]) expect(r.invariants.filter((i) => !i.pass)).toEqual([]);
+    // The cost beside each board is its itemised bill, to the pound, not the middle of runs at varied prices.
+    for (const r of [result.current.mine!, reference]) expect(gbpMonth(r.monthlyCostUsd)).toBe(gbpMonth(billFor(best.graph, scenario.testCases[0]).totalUsd));
   }, 90_000);
 });
