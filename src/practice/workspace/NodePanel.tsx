@@ -9,7 +9,7 @@ import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import type { Hit } from "@/src/scenario/work";
 import { HitRate } from "@/src/scenario/HitRate";
 import { Segmented } from "./Segmented";
-import { ProfileCard } from "@/src/workings/ProfileCard";
+import { BoxRunNotes } from "@/src/scenario/explain/RunNotes";
 
 export { profileName } from "@/src/scenario/componentMeta";
 import { profileName } from "@/src/scenario/componentMeta";
@@ -66,7 +66,7 @@ export function NodePanel({ node, hit, label, util, onProfile, onParam }: { hit?
         <p className="t-caption">Nothing to tune here: the client is the source of the load.</p>
       )}
       <HitRate node={node} hit={hit} />
-      <ProfileCard node={node} />
+      <BoxRunNotes node={node} />
     </div>
   );
 }
