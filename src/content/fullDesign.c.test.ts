@@ -181,7 +181,7 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
   }, 120_000);
 });
 
-// What ticketing's note says of an edge cache: it works, and it does not pay at this size.
+// What ticketing's note says of an edge cache: it works, for a little more, and the design holds without it.
 describe("an edge cache on ticketing", () => {
   const cost = (g: DesignGraph, tc: TestCase) => billFor(g, tc).cellsGbp; // the boxes; every design sends the same data out
   // The edge in front of the balancer, answering these reads.
@@ -194,14 +194,17 @@ describe("an edge cache on ticketing", () => {
       edges: [...g.edges.filter((e) => e !== reads), ...(left.length ? [{ ...reads, ops: left }] : []), { ...reads, id: "e_client_cdn", to: "cdn", ops }, { ...reads, id: "e_cdn_lb", from: "cdn", ops }],
     };
   };
-  it.each(Array.from({ length: 9 }, (_, i) => i + 1))("passes, and costs more than it saves (variant %i)", (v) => {
+  it.each(Array.from({ length: 9 }, (_, i) => i + 1))("passes, and adds a little to the cost (variant %i)", (v) => {
     const s = loadScenario(variantId(sliceId("ticketing", "event-page", "mid"), v));
     const full = s.referenceSolutions.find((r) => r.id === "full-design")!.graph;
     const [rush] = s.testCases;
     const page = edged(full, ["view_page"]);
     const instead = dropped(edged(full, ["view_page", "seat_map"]), "cache");
     for (const g of [page, instead]) expect(failed(g, s.testCases)).toEqual([]);
-    expect(cost(page, rush)).toBeGreaterThan(1.95 * cost(full, rush)); // about as much as the other boxes put together, or more
-    expect(cost(instead, rush)).toBeGreaterThan(3 * cost(full, rush)); // several times the price
+    const more = (g: DesignGraph) => cost(g, rush) / cost(full, rush) - 1;
+    expect(more(page)).toBeGreaterThan(0.045); // "about 5 to 10%"
+    expect(more(page)).toBeLessThan(0.105);
+    expect(more(instead)).toBeGreaterThan(0);
+    expect(more(instead)).toBeLessThan(0.25); // "up to a quarter more"
   }, 60_000);
 });

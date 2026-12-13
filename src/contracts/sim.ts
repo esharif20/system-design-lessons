@@ -102,6 +102,8 @@ export const TestCase = z.object({
   // How many cells like the one that runs make up the whole service, so a bill is for all of it (GH-124).
   // The loader sets it from simScale; absent is 1.
   cells: z.number().int().positive().optional(),
+  // From the problem's work: how many times the average this load is, for what the bill charges per use.
+  peakToAverage: z.number().min(1).optional(),
   seed: z.number().int().nonnegative(),
 });
 export type TestCase = z.infer<typeof TestCase>;

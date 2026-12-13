@@ -1201,7 +1201,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.005,
-    "noteMd": "The run is one cell, 1/200 of the service: 100,000 viewers sending 10,000 saves a second, each fetching a piece of video every ten seconds. Size your boxes for that cell. The full service is 200 such cells, and the cost shown is for all 200. It leaves out the price of sending the video itself, which is the same for every design and far larger than the rest."
+    "noteMd": "The run is one cell, 1/200 of the service: 100,000 viewers sending 10,000 saves a second, each fetching a piece of video every ten seconds. Size your boxes for that cell. The full service is 200 such cells, and the cost shown is for all 200. It leaves out the price of sending the video itself, which is the same for every design and far larger than the rest. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -1252,7 +1252,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 1662570
+      "costCapUsd": 1366335
     }
   },
   "pairs": [
@@ -1331,6 +1331,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "People watch in the evening, and little at night", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "hits": {
       "resume": {
         "why": "People mostly resume what they watched lately",

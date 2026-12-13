@@ -447,7 +447,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 20,000 IDs a second. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. The run counts time, errors and money. It cannot see two IDs that match, or a clock that steps back, so the review asks about those."
+    "noteMd": "The run is one cell, a tenth of the peak: 20,000 IDs a second. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. The run counts time, errors and money. It cannot see two IDs that match, or a clock that steps back, so the review asks about those. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -465,7 +465,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what each part of an ID is for and where a server's number comes from.",
-      "costCapUsd": 28710
+      "costCapUsd": 22185
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: what makes an ID unique, what time order costs you, or what a restart can break.",
@@ -483,7 +483,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your scheme, what it costs, and why you chose yours.",
-      "costCapUsd": 28710
+      "costCapUsd": 22185
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say what you would not build, and what you would do when a clock goes backwards.",
@@ -500,7 +500,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how many servers and IDs a millisecond your bits allow, and how long the clock lasts.",
-      "costCapUsd": 28710
+      "costCapUsd": 22185
     }
   },
   "pairs": [
@@ -537,6 +537,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "Orders follow the hours people are awake", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "service": [
       {
         "type": "app_server",

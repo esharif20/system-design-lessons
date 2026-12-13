@@ -1,4 +1,4 @@
-// GH-124: each budget is the full design's cost at London prices plus about 20%, with room for Call it's fix.
+// GH-124: each budget is the full design's cost at London prices plus about 20%, with the exceptions budgets.ts gives.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { USD_PER_GBP } from "@/src/contracts/money";
@@ -11,7 +11,8 @@ import { loadScenario } from "./index";
 import { listSlices } from "./slices";
 
 // Where Call it's fix costs more than the 20% leaves, the budget has to leave room for it.
-const ROOM_FOR_THE_FIX = new Set(["slice.ticketing.event-page", "slice.video-streaming.play-position", "slice.unique-id-generator.order-ids"]);
+const ROOM_FOR_THE_FIX = new Map([["slice.ticketing.event-page", 2.05], ["slice.unique-id-generator.order-ids", 1.4]]);
+const ASSISTANT = "slice.ai-assistant.model-bill"; // kept under what its wrong fix costs
 
 describe.each(listSlices().map((s) => s.id))("%s", (base) => {
   const id = `${base}.staff`;
@@ -36,9 +37,14 @@ describe.each(listSlices().map((s) => s.id))("%s", (base) => {
       const s = at(v);
       const cost = Math.max(...s.testCases.map((tc) => billFor(s.referenceSolutions.at(-1)!.graph, tc).totalGbp));
       const over = BUDGETS_GBP[base][v - 1] / cost;
-      expect(over, `variant ${v}`).toBeGreaterThanOrEqual(1.195);
-      expect(over, `variant ${v}`).toBeLessThan(ROOM_FOR_THE_FIX.has(base) ? 1.6 : 1.24);
+      expect(over, `variant ${v}`).toBeGreaterThanOrEqual(base === ASSISTANT ? 1.16 : 1.195);
+      expect(over, `variant ${v}`).toBeLessThan(ROOM_FOR_THE_FIX.get(base) ?? 1.24);
     }
+  });
+  it("says how far its peak is above its average, why, and where the figure is from", () => {
+    const { work, testCases } = at(1);
+    expect(work!.peakToAverage!.source).toMatch(/^https:\/\/\S+ \(.+\)$/);
+    for (const tc of testCases) expect(tc.peakToAverage).toBe(work!.peakToAverage!.ratio);
   });
   it("says in an author note how it was reached", () => {
     const [, product, slice] = base.split(".");

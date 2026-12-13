@@ -647,7 +647,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, each priced as if it had the loop. The limiter counts each client apart: its limit is what one client may send. The normal traffic comes from 500 clients, and the loop is one client. Here every client has the same limit; in a real system it comes with the client's plan. Refused requests count as errors in the run, so the case that checks no limit change is lost leaves the looping client out."
+    "noteMd": "The run is the one cell the looping client lands in: 55,000 requests a second. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, each priced as if it had the loop. The limiter counts each client apart: its limit is what one client may send. The normal traffic comes from 500 clients, and the loop is one client. Here every client has the same limit; in a real system it comes with the client's plan. Refused requests count as errors in the run, so the case that checks no limit change is lost leaves the looping client out. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -665,7 +665,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say which requests are refused, what the client is told and how a new limit takes effect.",
-      "costCapUsd": 101790
+      "costCapUsd": 58725
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: how a request is counted, where the refusal happens, or how a changed limit reaches every limiter.",
@@ -683,7 +683,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the other way to limit, what it costs, and why you chose yours.",
-      "costCapUsd": 101790
+      "costCapUsd": 58725
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -700,7 +700,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: where the counters live, what happens when they are lost, and what you chose not to build.",
-      "costCapUsd": 101790
+      "costCapUsd": 58725
     }
   },
   "pairs": [
@@ -730,6 +730,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "Clients call through the working day, and little at night", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "hits": {
       "normal": {
         "why": "Every request here has to read the database",

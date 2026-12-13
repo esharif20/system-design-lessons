@@ -993,7 +993,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.5,
-    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders and the drivers near them sending 16,000 requests a second. Size your boxes for that zone. The cost shown is for both zones and counts the surge as if it lasted all month, so use it to compare designs rather than as a bill."
+    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders and the drivers near them sending 16,000 requests a second. Size your boxes for that zone. The cost shown is for both zones, with the data they send out. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a twentieth of this peak."
   },
   "levels": {
     "mid": {
@@ -1047,7 +1047,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how long the backlog takes to drain, and what a single hot zone does to it.",
-      "costCapUsd": 21532.5
+      "costCapUsd": 19575
     }
   },
   "pairs": [
@@ -1089,6 +1089,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 20, "why": "A match ends now and then; the low end of the range for events", "source": "https://ruchitsuthar.com/tools/capacity-calculator/ (20 to 100 for event-driven traffic such as ticket sales or live sport)" },
     "hits": {
       "ride_status": {
         "why": "Waiting riders read the same status again and again",

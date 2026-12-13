@@ -750,7 +750,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 9,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out."
+    "noteMd": "The run is one cell, a tenth of the service: 200 requests a second, with 9,000 sends a second for 10 seconds when the announcement lands. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -868,6 +868,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "Codes and alerts follow the hours people are awake", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "service": [
       {
         "type": "app_server",

@@ -35,7 +35,7 @@ export function levelPublic(s: ScenarioPublic, level: Level): ScenarioPublic {
     id: `${s.id}.${level}`,
     level,
     // The bill and the budget are for the whole service, and the run is one cell of it.
-    testCases: s.testCases.map((tc) => ({ ...tc, cells: Math.round(1 / (s.simScale?.fraction ?? 1)), invariants: cap === undefined ? tc.invariants : [...tc.invariants, { id: "budget", kind: "monthly_cost_below" as const, usd: cap }] })),
+    testCases: s.testCases.map((tc) => ({ ...tc, cells: Math.round(1 / (s.simScale?.fraction ?? 1)), ...(s.work?.peakToAverage && { peakToAverage: s.work.peakToAverage.ratio }), invariants: cap === undefined ? tc.invariants : [...tc.invariants, { id: "budget", kind: "monthly_cost_below" as const, usd: cap }] })),
   };
 }
 

@@ -56,7 +56,7 @@ describe("cdn", () => {
   it("is priced per request", () => {
     const r = analyse(g, mix(1000));
     const perCall = getProfile("cdn", "cloudfront").usdPerCall.typical;
-    expect(r.monthlyCostUsd).toBeCloseTo(1000 * perCall * SECONDS_PER_MONTH, 0);
+    expect(r.monthlyCostUsd).toBeCloseTo((1000 / 3) * perCall * SECONDS_PER_MONTH, 0);
   });
 });
 
@@ -107,7 +107,7 @@ describe("api gateway", () => {
     const b = analyse(gated, mix(200));
     const p = getProfile("api_gateway", "aws_api_gateway");
     expect(b.ops.read.meanMs - a.ops.read.meanMs).toBeCloseTo(p.readMs.typical, 0);
-    expect(b.monthlyCostUsd - a.monthlyCostUsd).toBeCloseTo(200 * p.usdPerCall.typical * SECONDS_PER_MONTH, 0);
+    expect(b.monthlyCostUsd - a.monthlyCostUsd).toBeCloseTo((200 / 3) * p.usdPerCall.typical * SECONDS_PER_MONTH, 0);
   });
 });
 

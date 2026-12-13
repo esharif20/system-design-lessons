@@ -1,24 +1,25 @@
 // GH-124: the monthly budget of every problem, for the whole service, in round pounds: one for each seeded
-// variant, the authored one first. Each is the full design's cost at London prices plus about 20%, or what
-// Call it's fix costs plus 3% where that is more (ticketing, video streaming and two sizes of unique IDs),
-// rounded up to £500. content/budgets.test.ts holds them to that.
+// variant, the authored one first. Each is the full design's cost at London prices plus about 20%, rounded
+// to £500. Two exceptions. Where Call it's fix needs more, the budget is what that costs plus 3% (ticketing
+// and unique IDs). The AI assistant has about 17%: its wrong fix, paying for more calls at once, is turned
+// down by its price, which is only 20% over. content/budgets.test.ts holds them to that.
 import type { ScenarioHidden, ScenarioPublic } from "@/src/contracts";
 import { USD_PER_GBP } from "@/src/contracts/money";
 import { swap } from "./core";
 
 export const BUDGETS_GBP: Record<string, readonly number[]> = {
-  "slice.url-shortener.redirect-storm": [63_000, 67_000, 69_500],
-  "slice.rate-limiter.runaway-client": [78_000, 68_000, 83_000],
-  "slice.notifications.sale-email": [32_500, 39_500, 41_500],
-  "slice.consistent-hashing.write-wall": [85_500, 96_500, 114_000],
-  "slice.unique-id-generator.order-ids": [22_000, 25_000, 27_000],
-  "slice.metrics-monitoring.flush-burst": [51_000, 53_500, 63_500],
-  "slice.search-autocomplete.prefix-surge": [60_500, 63_000, 66_000],
-  "slice.ai-assistant.model-bill": [67_500, 83_500, 100_000],
-  "slice.ticketing.event-page": [133_500, 132_500, 134_500, 124_000, 123_500, 125_000, 161_500, 160_500, 163_500],
-  "slice.video-streaming.play-position": [1_274_000, 1_228_000, 1_406_000, 1_185_000, 1_145_000, 1_264_500, 1_450_000, 1_361_500, 1_644_000],
-  "slice.ride-hailing.stadium-requests": [16_500, 17_000, 17_500, 17_000, 17_500, 18_000, 17_500, 18_000, 19_500],
-  "slice.player-profiles.launch-night": [103_000, 112_500, 120_500],
+  "slice.url-shortener.redirect-storm": [49_000, 51_000, 52_000],
+  "slice.rate-limiter.runaway-client": [45_000, 42_000, 47_000],
+  "slice.notifications.sale-email": [32_500, 39_000, 41_500],
+  "slice.consistent-hashing.write-wall": [66_500, 73_500, 85_500],
+  "slice.unique-id-generator.order-ids": [17_000, 18_500, 20_000],
+  "slice.metrics-monitoring.flush-burst": [47_000, 49_500, 59_500],
+  "slice.search-autocomplete.prefix-surge": [49_000, 50_500, 51_500],
+  "slice.ai-assistant.model-bill": [23_000, 28_500, 34_000],
+  "slice.ticketing.event-page": [87_000, 87_000, 87_000, 86_000, 86_000, 86_000, 89_000, 88_500, 89_000],
+  "slice.video-streaming.play-position": [1_047_000, 1_004_500, 1_187_000, 989_000, 949_000, 1_070_500, 1_173_500, 1_077_500, 1_365_000],
+  "slice.ride-hailing.stadium-requests": [15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 15_000, 16_500],
+  "slice.player-profiles.launch-night": [59_000, 63_000, 66_000],
 };
 
 export const budgetUsd = (gbp: number) => Number((gbp * USD_PER_GBP).toFixed(2));

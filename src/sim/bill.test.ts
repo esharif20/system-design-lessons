@@ -17,8 +17,8 @@ const graph = DesignGraph.parse({
   ],
   edges: [{ id: "a", from: "c", to: "app" }, { id: "b", from: "app", to: "cache" }, { id: "d", from: "app", to: "files" }],
 });
-const tc = (rps: number, replyBytes?: number, cells?: number) =>
-  TestCase.parse({ id: "t", label: "t", seed: 1, load: { rps, durationS: 10, operations: [{ name: "get", share: 1, kind: "read", ...(replyBytes && { replyBytes }) }] }, invariants: [{ id: "b", kind: "monthly_cost_below", usd: 1000 }], ...(cells && { cells }) });
+const tc = (rps: number, replyBytes?: number, cells?: number, peakToAverage = 1) =>
+  TestCase.parse({ peakToAverage, id: "t", label: "t", seed: 1, load: { rps, durationS: 10, operations: [{ name: "get", share: 1, kind: "read", ...(replyBytes && { replyBytes }) }] }, invariants: [{ id: "b", kind: "monthly_cost_below", usd: 1000 }], ...(cells && { cells }) });
 
 describe("the bill", () => {
   it("adds up: each line, the cell, the cells, the data and the total", () => {
@@ -48,6 +48,17 @@ describe("the bill", () => {
     const usd = (t: TestCase) => (t.invariants[0].kind === "monthly_cost_below" ? t.invariants[0].usd : NaN);
     expect(usd(withBudgetFor(was, now))).toBeCloseTo(1000 + egressOf(now).usd - egressOf(was).usd, 6);
     expect(withBudgetFor(tc(100), tc(200))).toEqual(tc(200));
+  });
+  it("prices machines at the peak, and what is paid per use at the average", () => {
+    const [peak, avg, usual] = [1, 4, undefined].map((r) => billFor(graph, { ...tc(400, 1000, 10), peakToAverage: r }));
+    const rent = (b: typeof peak) => b.lines.filter((l) => l.unit !== "million calls");
+    expect(rent(avg)).toEqual(rent(peak));
+    const calls = (b: typeof peak) => b.lines.find((l) => l.unit === "million calls")!;
+    expect([calls(peak).averagePerS, calls(avg).averagePerS]).toEqual([400, 100]);
+    expect(calls(avg).totalGbp).toBeCloseTo(calls(peak).totalGbp / 4, 6);
+    expect([peak.egress.averagePerS, avg.egress.averagePerS]).toEqual([4000, 1000]); // all ten cells
+    expect(avg.egress.gb).toBeCloseTo(peak.egress.gb / 4, 6);
+    expect(usual.peakToAverage).toBe(3);
   });
   it("charges every design of a problem the same for its data, and prices every box but the client", () => {
     for (const s of listSlices()) {
