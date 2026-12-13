@@ -40,6 +40,7 @@ const SHIFTS: { id: string; best: string; fix: Fix; wrong: { why: string; fix: F
       { why: "more servers append to the same full partitions", fix: (g) => more(g, "app", { instances: 2 }) },
       { why: "more gateways leave the partitions as busy", fix: (g) => more(g, "gateway", { instances: 2 }) },
       { why: "another shard of the log is behind the queue too", fix: (g) => more(g, "log", { shards: 1 }) },
+      { why: "a shorter service time typed in describes the work, not the design", fix: (g) => more(g, "app", { serviceMs: -0.5 }) },
     ],
   },
   {

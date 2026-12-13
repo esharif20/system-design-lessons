@@ -39,7 +39,7 @@ export function checkLine(i: Invariant): string {
     case "monthly_cost_below":
       return `Costs under ${gbpMonth(i.usd)} a month`;
     case "queue_lag_below":
-      return `Queue lag p99 under ${i.ms} ms`;
+      return `${i.op ? `${opLabel(i.op)}: queue` : "Queue"} lag p99 under ${i.ms} ms`;
   }
 }
 export const opLabel = (op: string) => {

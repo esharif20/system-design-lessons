@@ -8,7 +8,7 @@
     "Gateway: the same 6,000 at 1 ms each; four servers have 16 workers, enough for normal traffic to double.",
     "The run must answer at least the normal traffic and a little of the loop: 5,000 + 500 = 5,500.",
     "Limit changes: about 55 a second, and a worker takes about 25 ms over each, so one worker with 8 at a time is under a quarter busy.",
-    "The loop doubled is 100,000 a second: the limiter still has room, and 16 API servers without one do not.",
+    "The loop doubled is 105,000 a second in all. One limiter makes 128,000 checks a second (64 at once, half a millisecond each), refusals included, so it still has room, and 16 API servers without one do not.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -31,10 +31,10 @@
     {
       "id": "f_normal",
       "topic": "how much traffic everyone else sends",
-      "answer": "About 5,000 requests a second in the cell it lands in.",
+      "answer": "About 5,000 requests a second in the cell it lands in, from about 500 clients.",
       "matters": true,
       "tag": "scale",
-      "assume": "Assume 5,000 normal requests a second in the cell."
+      "assume": "Assume 5,000 normal requests a second in the cell, from about 500 clients."
     },
     {
       "id": "f_speed",
@@ -259,7 +259,7 @@
         "kind": "always"
       },
       "question": "Pick one: a limit for each client, or one limit for the whole API. What does each do to a normal client while this one loops?",
-      "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too, although the run's numbers look the same.",
+      "good": "Per client: normal clients are untouched. Global: they share the bucket with the loop and are refused too.",
       "level": "senior",
       "rung": "L3"
     },

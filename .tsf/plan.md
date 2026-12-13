@@ -410,3 +410,7 @@ M18 status 12 Dec evening: GH-116 landed for b (ec57090) and c (e676980), review
 - w: lag-clock fix, then the queue-must-feed-a-worker rule (src/sim/noroute.ts), then the steady-model queue fix, then GH-116 for rate-limiter and notifications (unique-id-generator and metrics-monitoring moved to b).
 - b: repairs to video, player-profiles, message store.
 - c: ride-hailing variant fix, then search, assistant and ticketing repairs.
+
+M18 status 13 Dec 00:20: all 12 full designs on main (407f305), with reviews in .tsf/review/GH-116-*.md, all repaired. Sim rules landed: async loss, queue retry, Failure.op/notOp/fromQueue, lag scaling, queue feeds worker, read served only by a waited-for box, DB concurrency priced, per-client limits, op-scoped lag, refusal cost.
+Next: GH-118 full Docker run (w, alone), then catalogue decisions (Kafka partition rate, Cassandra per node), retunes if needed, finish.sh, owner release ask.
+Rule since 12 Dec 21:00: one heavy job at a time; builders run targeted tests only until the Lead says "go ready".

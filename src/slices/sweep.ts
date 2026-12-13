@@ -4,6 +4,7 @@
 import type { ComponentType, DesignGraph, Pair, SimResult, TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 import { analyse as analyseHere } from "@/src/sim";
+import { getProfile } from "@/src/sim/catalogue";
 import { buildTimeline } from "@/src/sim/des/schedule";
 import { checkLine } from "./doc";
 import { applyPatch, opRate, scaleLoad, scaleOp, type Patched } from "./patch";
@@ -185,7 +186,7 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
   const memo = new Map<string, Promise<SimResult>>();
   const nodesAt = async (g: DesignGraph, tc: TestCase) => {
     const { burst: _burst, ...load } = tc.load;
-    const key = `${g === front ? "front" : "all"}:${JSON.stringify(load)}`;
+    const key = `${g === front ? "front" : g === graph ? "all" : g.edges.map((e) => e.id).join()}:${JSON.stringify(load)}`;
     const r = memo.get(key) ?? analyse(g, { ...tc, load, schedule: undefined, failures: [], invariants: [] });
     memo.set(key, r);
     return new Map((await r).nodes.map((n) => [n.id, n]));
@@ -193,12 +194,19 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
   type Nodes = Map<string, SimResult["nodes"][number]>;
   // How many times over the work it can finish a queue is given: by its consumers, or by a box behind them
   // in what requests on the path leave it. More consumers cannot get past a full database.
-  const queueLoad = (q: string, onPath: Nodes, all: Nodes): number => {
+  // Queues that share a full box each hold a place in its line for every consumer, so each gets that share
+  // of it. One that needs less than its share is served in time, however far behind the other falls.
+  const consumersOf = new Map(graph.nodes.filter((n) => n.type === "queue").map((n) => [n.id, n.params.consumers ?? getProfile(n.type, n.profile).defaults.consumers]));
+  const alone = new Map(queues.map((q) => [q, { ...graph, edges: graph.edges.filter((e) => e.from === q || typeOf.get(e.from) !== "queue") }]));
+  const queueLoad = async (q: string, onPath: Nodes, all: Nodes, tc: TestCase): Promise<number> => {
     if ((all.get(q)?.throughputRps ?? 0) <= 0) return 0;
-    const busyOf = (id: string) => all.get(id)?.utilisation ?? 0;
-    return Math.max(busyOf(q), ...behind(q).map((id) => {
+    const own = queues.length > 1 ? await nodesAt(alone.get(q)!, tc) : all;
+    return Math.max(all.get(q)?.utilisation ?? 0, ...behind(q).map((id) => {
       const taken = onPath.get(id)?.utilisation ?? 0;
-      return (busyOf(id) - taken) / (1 - taken);
+      const load = (nodes: Nodes) => ((nodes.get(id)?.utilisation ?? 0) - taken) / (1 - taken);
+      const sharing = queues.filter((x) => x === q || behind(x).includes(id));
+      const share = consumersOf.get(q)! / sharing.reduce((t, x) => t + consumersOf.get(x)!, 0);
+      return load(all) > 1 && load(own) < share ? load(own) / share : load(all);
     }));
   };
   // The strictest p99 check on an operation that waits at this box.
@@ -216,10 +224,22 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
     reached.set(op, seen);
     return seen;
   };
+  // The strictest lag check on this queue's work: one that names no operation, or one put on this queue.
+  const puts = new Map<string, Set<string>>();
+  const onQueue = (op: string): Set<string> => {
+    const known = puts.get(op);
+    if (known) return known;
+    const seen = new Set(graph.nodes.filter((n) => n.type === "client").map((n) => n.id));
+    for (const at of seen) for (const e of graph.edges) if (e.from === at && (!e.ops || e.ops.includes(op))) seen.add(e.to);
+    puts.set(op, seen);
+    return seen;
+  };
+  type LagCheck = Extract<TestCase["invariants"][number], { kind: "queue_lag_below" }>;
+  const lagCheckOn = (tc: TestCase, q: string): LagCheck | undefined =>
+    tc.invariants.flatMap((i) => (i.kind === "queue_lag_below" && (!i.op || onQueue(i.op).has(q)) ? [i] : [])).sort((a, b) => a.ms - b.ms)[0];
   // Through a burst or a schedule, a box given more than it can finish builds up a wait, which drains when
   // the load falls. It is a miss once the wait passes a limit a check sets.
   const surge = async (tc: TestCase): Promise<SteadyMiss | null> => {
-    const lagCheck = tc.invariants.find((i) => i.kind === "queue_lag_below");
     const waits = new Map<string, number>();
     const build = (id: string, load: number, seconds: number): number => {
       const ms = Math.max(0, (waits.get(id) ?? 0) + (load - 1) * seconds * 1000);
@@ -239,10 +259,12 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
         if (build(n.id, utilisation, p.seconds) > waitLimit(tc, n.id) && utilisation > (worst?.utilisation ?? 1)) worst = { nodeId: n.id, utilisation };
       }
       if (worst) return cannotKeepUp(tc, worst);
-      if (!lagCheck || !queues.length) continue;
+      if (!queues.some((q) => lagCheckOn(tc, q))) continue;
       const all = await nodesAt(graph, p.tc);
       for (const q of queues) {
-        const load = queueLoad(q, onPath, all);
+        const lagCheck = lagCheckOn(tc, q);
+        if (!lagCheck) continue;
+        const load = await queueLoad(q, onPath, all, p.tc);
         if (build(q, load, p.seconds) >= lagCheck.ms) return { caseLabel: tc.label, label: checkLine(lagCheck), backlog: true, hottest: over([q, ...behind(q)], all) ?? { nodeId: q, utilisation: load } };
       }
     }
@@ -257,14 +279,15 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
 
   // The rate the case states, held for its whole length.
   async function level(tc: TestCase, drains: boolean): Promise<SteadyMiss | null> {
-    const lagCheck = tc.invariants.find((i) => i.kind === "queue_lag_below");
+    const lagged = tc.invariants.some((i) => i.kind === "queue_lag_below");
+    const judged = queues.some((q) => lagCheckOn(tc, q));
     const onPath = await nodesAt(front, tc);
-    const stuck = over(graph.nodes.filter((n) => canGoFirst(n.type, !!lagCheck || drains)).map((n) => n.id), onPath);
+    const stuck = over(graph.nodes.filter((n) => canGoFirst(n.type, lagged || drains)).map((n) => n.id), onPath);
     if (stuck) return cannotKeepUp(tc, stuck);
-    if (!queues.length || !(lagCheck || drains)) return null;
+    if (!queues.length || !(judged || drains)) return null;
 
     const all = await nodesAt(graph, tc);
-    if (!lagCheck) {
+    if (!judged) {
       const queue = over(queues, all);
       if (queue) return cannotKeepUp(tc, queue);
       const blocked = over(queues.flatMap(behind), all);
@@ -272,8 +295,13 @@ export function steadyJudge(graph: DesignGraph, analyse: Analyse, labelOf: Label
     }
     for (const q of queues) {
       const path = behind(q);
-      const load = queueLoad(q, onPath, all);
+      const load = await queueLoad(q, onPath, all, tc);
       if (load <= 1) continue;
+      const lagCheck = lagCheckOn(tc, q);
+      if (!lagCheck) {
+        if (drains) return cannotKeepUp(tc, { nodeId: q, utilisation: load });
+        continue;
+      }
       // The backlog at the end of the load, over the rate it drains at: how long the last message waits.
       const { durationS, burst } = tc.load;
       const extraS = burst ? (burst.multiplier - 1) * Math.max(0, Math.min(burst.durationS, durationS - burst.atS)) : 0;

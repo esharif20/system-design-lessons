@@ -42,6 +42,34 @@ describe("Failure.op", () => {
     expect(failureTargets(graph, down({ op: "redirect" }))).toEqual(["links"]);
     expect(failureTargets(graph, down({ op: "create" }))).toEqual([]);
   });
+  // The log that `send` writes, and the preferences its senders only read: the arrows look the same, so
+  // the operation that also changes the preferences tells them apart.
+  it("leaves out the boxes another operation reaches too, unless that is all of them", () => {
+    const both = DesignGraph.parse({ ...graph, edges: [...graph.edges, { id: "e5", from: "counter", to: "links", protocol: "inproc" }] });
+    const aim = down({ op: "click_event", notOp: "redirect" });
+    expect(Failure.parse(aim)).toEqual(aim);
+    expect(failureTargets(both, down({ op: "click_event" }))).toEqual(["links", "clicks"]);
+    expect(failureTargets(both, aim)).toEqual(["clicks"]);
+    const one = { ...both, nodes: both.nodes.filter((n) => n.id !== "clicks"), edges: both.edges.filter((e) => e.to !== "clicks") };
+    expect(failureTargets(one, aim)).toEqual(["links"]);
+  });
+  // Whatever the learner drew to take a queue's messages, it is the box that crashes on a bad one.
+  it("finds the box a queue hands the operation to, whatever its type", () => {
+    const aim = { nodeId: "*", fromQueue: true as const, op: "click_event", atS: 0, durationS: 30, kind: "down" as const };
+    expect(Failure.parse(aim)).toEqual(aim);
+    const queued = (type: string, ops?: string[]) => DesignGraph.parse({
+      ...graph,
+      nodes: [...graph.nodes.filter((n) => n.id !== "counter"), { id: "q", type: "queue", profile: "generic" }, { id: "counter", type, profile: "generic" }, { id: "other", type: "worker", profile: "generic" }],
+      edges: [...graph.edges.filter((e) => e.id !== "e3"), { id: "e5", from: "app", to: "q", protocol: "inproc", ops }, { id: "e6", from: "q", to: "counter", protocol: "inproc", ops: ["click_event"] }, { id: "e7", from: "q", to: "other", protocol: "inproc", ops: ["redirect"] }],
+    });
+    for (const type of ["worker", "app_server"]) for (const ops of [["click_event"], undefined]) expect(failureTargets(queued(type, ops), aim), type).toEqual(["counter"]);
+    expect(failureTargets(queued("worker", ["redirect"]), aim)).toEqual([]); // the queue never gets it
+    expect(failureTargets(graph, aim)).toEqual([]);
+    expect(simulate(graph, tc([aim])).warnings).toContain("ignored failure: no queue hands click_event to a box");
+    const workers = { failures: [{ ...down({}), nodeType: "worker" as const }], patch: [] };
+    expect(caseConflict(queued("worker"), tc([aim]), workers)).toBe("This test case already has the worker failing");
+    expect(caseConflict(graph, tc([aim]), workers)).toBeNull();
+  });
   it("leaves a failure that names a box by id as it was", () => {
     expect(failureTargets(graph, down({ nodeId: "links", op: "click_event" }))).toEqual(["links"]);
     expect(failureTargets(graph, down({ nodeId: "gone", nodeType: undefined }))).toEqual([]);

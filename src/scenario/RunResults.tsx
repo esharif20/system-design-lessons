@@ -31,7 +31,7 @@ function describe(r: InvariantResult, inv: Invariant | undefined): { expected: s
     case "monthly_cost_below":
       return { expected: `Expected monthly cost under ${gbpMonth(inv.usd)}`, got: `Got ${gbpMonth(r.actual)}` };
     case "queue_lag_below":
-      return { expected: `Expected queue lag p99 under ${ms(inv.ms)}`, got: `Got ${ms(r.actual)}` };
+      return { expected: `Expected ${inv.op ? `${inv.op.replaceAll("_", " ")} ` : ""}queue lag p99 under ${ms(inv.ms)}`, got: `Got ${ms(r.actual)}` };
     default:
       return { expected: inPounds(r.label), got: `Got ${Number(r.actual.toPrecision(3))}` };
   }

@@ -16,6 +16,11 @@ export const Operation = z.object({
   // Catalogue profile ids that can answer it, where the type alone is not enough: a hard question
   // needs a large model, not any llm_call (GH-102). Absent: any profile of a servedBy type will do.
   profiles: z.array(z.string().min(1)).min(1).optional(),
+  // How many distinct callers share this operation's traffic, evenly. A rate limiter then counts each
+  // of them apart: its `rps` is what one caller may send. 1 is a single caller with an allowance of its
+  // own. Absent: the limiter cannot tell callers apart, and every operation that leaves this out shares
+  // one allowance, as at a waiting room or a limit on the whole service.
+  clients: z.number().int().positive().optional(),
 });
 
 export const LoadProfile = z.object({
@@ -39,6 +44,13 @@ export const Failure = z.object({
   // With nodeType: only the boxes of that type this operation's arrows reach, so a case can name "the
   // database that takes click_event" on any board. Absent: every box of the type.
   op: z.string().min(1).optional(),
+  // With op: leave out the boxes this other operation reaches too, unless that would leave none. Arrows do
+  // not say read or write, so this tells the store `op` writes from one it only reads: "the log that send
+  // writes, and not the preferences its workers read", with notOp the operation that changes preferences.
+  notOp: z.string().min(1).optional(),
+  // With op, in place of nodeType: the boxes a queue hands this operation to, a worker or an app server
+  // alike. "The workers that send the sale", on any board.
+  fromQueue: z.literal(true).optional(),
   atS: z.number().nonnegative(),
   durationS: z.number().positive(),
   kind: z.enum(["down", "slow"]),
@@ -56,8 +68,9 @@ export const Invariant = z.discriminatedUnion("kind", [
   z.object({ id: z.string(), kind: z.literal("throughput_at_least"), rps: z.number().positive() }),
   z.object({ id: z.string(), kind: z.literal("monthly_cost_below"), usd: z.number().positive() }),
   // Judged on SimResult.queueLagMs.p99Ms. A design that puts nothing off has no lag to judge and passes;
-  // the latency checks still hold it to account.
-  z.object({ id: z.string(), kind: z.literal("queue_lag_below"), ms: z.number().positive() }),
+  // the latency checks still hold it to account. With `op`, judged on that operation's own wait
+  // (SimResult.opLagMs), which one p99 over all the queued work can hide.
+  z.object({ id: z.string(), kind: z.literal("queue_lag_below"), op: z.string().min(1).optional(), ms: z.number().positive() }),
 ]);
 export type Invariant = z.infer<typeof Invariant>;
 
@@ -120,6 +133,8 @@ export type SimResult = {
   // How late work nobody waits for is done: a queue's messages, and async calls sent straight to another
   // box. Only when the graph has either.
   queueLagMs?: { p50Ms: number; p99Ms: number };
+  // The same for one operation's work. Only operations a lag check names, and only where something puts them off.
+  opLagMs?: Record<string, { p50Ms: number; p99Ms: number }>;
   invariants: InvariantResult[];
   bands?: Record<string, Band>; // monte_carlo only; keys "<op>.p99Ms", "monthlyCostUsd", ...
   samples?: Record<string, number[]>; // monte_carlo only; one value per run, same keys, for histograms

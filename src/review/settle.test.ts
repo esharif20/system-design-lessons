@@ -124,7 +124,7 @@ describe("settlers for the other slices (GH-112)", () => {
   it("fails a limiter with a way round it", () => {
     const s = open("rate-limiter.runaway-client");
     const g = s.graph("full-design");
-    const around = { ...g, edges: g.edges.map((e) => (e.from === "lb" ? { ...e, ops: undefined } : e)) };
+    const around = { ...g, edges: [...g.edges, { ...g.edges.find((e) => e.from === "lb")!, id: "around", to: "gateway" }] };
     expect(s.verdict(around, "r_limit")).toMatchObject({ pass: false });
   });
   it("fails a save that goes to the queue and waits for the store as well", () => {
@@ -140,6 +140,16 @@ describe("settlers for the other slices (GH-112)", () => {
     const g = n.graph("inline");
     const loose = { ...g, edges: g.edges.map((e) => (g.nodes.find((x) => x.id === e.to)!.type === "database" ? { ...e, async: true } : e)) };
     expect(n.verdict(loose, "r_queue")).toBeUndefined();
+  });
+  it("fails sending that never meets a customer's choices, and leaves the rest to the grader", () => {
+    for (const v of ["", "@2", "@3"]) {
+      const s = open("notifications.sale-email", v);
+      const g = s.graph("full-design");
+      const off = (d: DesignGraph, id: string) => ({ ...d, nodes: d.nodes.filter((n) => n.id !== id), edges: d.edges.filter((e) => e.from !== id && e.to !== id) });
+      expect(s.verdict(g, "r_settings")).toBeUndefined(); // the list is there; what it is for is in the words
+      expect(s.verdict(off(g, "optouts"), "r_settings")).toBeUndefined(); // the other list might hold them
+      expect(s.verdict(off(off(g, "optouts"), "seen"), "r_settings")).toMatchObject({ pass: false, component: "log" });
+    }
   });
   it("does not pass a hard question sent to the small model", () => {
     const s = open("ai-assistant.model-bill");

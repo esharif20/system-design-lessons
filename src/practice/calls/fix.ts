@@ -130,7 +130,7 @@ async function firstMiss(graph: DesignGraph, cases: readonly TestCase[], { simul
     const r = await simulate(graph, tc, DUEL_REQUESTS);
     const miss = firstFailed(tc, r);
     if (miss) return miss;
-    const lagJudged = tc.invariants.some((i) => i.kind === "queue_lag_below");
+    const lagJudged = tc.invariants.some((i) => i.kind === "queue_lag_below" && !i.op);
     if (drains && !lagJudged && r.nodes.some((n) => queues.has(n.id) && n.utilisation >= 1)) return { caseLabel: tc.label, label: "Queues keep up with what arrives" };
     const slow = await steady(tc, drains);
     if (slow) return { caseLabel: slow.caseLabel, label: slow.label, ...(slow.busy && { busy: slow.busy }) };

@@ -3,13 +3,13 @@
 // src/contracts/graph.ts: order groups in sequence, parallel calls within a group, fanout, async
 // fire-and-forget (lost or late where no queue holds the work), cache misses, missOf for cache-aside,
 // queues replying after enqueue with consumers draining later (queue lag) and retrying what fails on a
-// box that is down, maxQueue rejections, rate limiters (a token bucket: requests without a token fail at
-// once), CDN misses paying the origin trip, bursts and failures.
+// box that is down, maxQueue rejections, rate limiters (a token bucket: requests without a token fail
+// once they have been checked), CDN misses paying the origin trip, bursts and failures.
 import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
-import { emptyOp, evaluateInvariants, histogramFromSorted, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
+import { emptyOp, evaluateInvariants, histogramFromSorted, lagOps, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { failureTargets } from "../failures";
-import { buildModel, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
+import { buildModel, counterChecks, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 import { fullLengthLag, type LagSample } from "./lag";
@@ -29,7 +29,7 @@ type Unit = { busy: number; q: (Job | undefined)[]; qh: number };
 // `began`: when its first try started; until then it stood in the queue's own line.
 type Msg = { t0: number; op: Op; depth: number; tries: number; began?: number };
 // `span`: set only on a request being traced (opts.trace); each call then gets its own copy of the op.
-type Op = { name: string; kind: "read" | "write"; share: number; index: number; span?: Span; req?: Req; attempt?: Attempt };
+type Op = { name: string; kind: "read" | "write"; share: number; index: number; clients?: number; caller?: number; span?: Span; req?: Req; attempt?: Attempt };
 // One try at a queued message: whether a box it called, at any depth, was down.
 type Attempt = { down: boolean };
 // One request whose async work can be lost after (or before) its caller is answered. Kept only on
@@ -49,8 +49,9 @@ type NodeState = {
   consumerWork: number; // service ms (no downstream station waits) of messages enqueued in the window
   // `lost`: unit indexes out of service (a failure of some instances); the node keeps serving.
   windows: { from: number; to: number; down: boolean; factor: number; lost?: Set<number> }[];
-  tokens: number; // rate limiters: the bucket
-  refilledAt: number;
+  // Rate limiters: a bucket for each caller of an operation that says how many it has, and one shared by
+  // the rest, under "". Made when first needed.
+  buckets: Map<string, { tokens: number; refilledAt: number }>;
   offered: number; // rate limiters: arrivals in the window, and those turned away
   rejected: number;
   writes: number; // search indexes: writes in the window (for the index-lag note)
@@ -120,8 +121,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       free: n.consumers,
       consumerWork: 0,
       windows: [],
-      tokens: Number.isFinite(n.limitRps) ? bucketOf(n) : 0,
-      refilledAt: 0,
+      buckets: new Map(),
       offered: 0,
       rejected: 0,
       writes: 0,
@@ -130,7 +130,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   for (const fl of tc.failures) {
     const ids = failureTargets(graph, fl);
     if (ids.length === 0) {
-      warnings.push(`ignored failure: ${fl.op === undefined ? `unknown node ${fl.nodeId}` : `no ${fl.nodeType ?? "node"} takes ${fl.op}`}`);
+      warnings.push(`ignored failure: ${fl.fromQueue ? `no queue hands ${fl.op} to a box` : fl.op === undefined ? `unknown node ${fl.nodeId}` : `no ${fl.nodeType ?? "node"} takes ${fl.op}`}`);
       continue;
     }
     for (const id of ids) {
@@ -183,16 +183,18 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         if (w.lost) lost = lost ? new Set([...lost, ...w.lost]) : w.lost;
       }
     }
+    let refused = false;
     if (Number.isFinite(n.limitRps)) {
-      s.tokens = Math.min(bucketOf(n), s.tokens + ((now - s.refilledAt) * n.limitRps) / 1000);
-      s.refilledAt = now;
+      const key = op.clients === undefined ? "" : `${op.index}:${op.caller ?? 0}`;
+      let b = s.buckets.get(key);
+      if (!b) s.buckets.set(key, (b = { tokens: bucketOf(n), refilledAt: 0 }));
+      b.tokens = Math.min(bucketOf(n), b.tokens + ((now - b.refilledAt) * n.limitRps) / 1000);
+      b.refilledAt = now;
       if (inWindow(now)) s.offered++;
-      if (s.tokens < 1) {
-        if (inWindow(now)) s.rejected++;
-        cb(false, false, false, 0); // HTTP 429: fails at once, no service time
-        return;
-      }
-      s.tokens -= 1;
+      // HTTP 429. Saying no takes the same check as saying yes, so it waits its turn and is served below.
+      refused = b.tokens < 1;
+      if (!refused) b.tokens -= 1;
+      else if (inWindow(now)) s.rejected++;
     }
     if (n.type === "search_index" && op.kind === "write" && inWindow(now)) s.writes++;
     if (n.units === 0) {
@@ -245,7 +247,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         op.span.waitMs = Math.max(0, now - arrived - svc);
         op.span.workMs = svc;
       }
-      afterService(s, op, depth, cb, svc);
+      if (refused) cb(false, false, false, svc);
+      else afterService(s, op, depth, cb, svc);
     };
     if (u.busy < n.servers) start(u, svc, after);
     else if (n.maxQueue !== undefined && u.q.length - u.qh >= n.maxQueue) cb(false, false, false, 0);
@@ -304,7 +307,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           return;
         }
         if (inWindow(m.t0)) s.consumerWork += ms;
-        lagSamples.push({ t0: m.t0, ms: now - m.t0, retryMs: tried - began, waits: [{ line: s.n.id, ms: began - m.t0 }, { line: `${s.n.id}/${m.op.name}`, ms: Math.max(0, now - tried - ms) }] });
+        lagSamples.push({ op: m.op.name, t0: m.t0, ms: now - m.t0, retryMs: tried - began, waits: [{ line: s.n.id, ms: began - m.t0 }, { line: `${s.n.id}/${m.op.name}`, ms: Math.max(0, now - tried - ms) }] });
         ser?.drain(nodeIndex.get(s.n.id)!, m.t0, ms / s.n.consumers);
         s.free++;
         consume(s);
@@ -364,10 +367,16 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         return;
       }
       if (!isHandoff(model, e)) return;
-      lagSamples.push({ t0: sent, ms: now - sent, retryMs: 0, waits: [{ line: `${e.id}/${op.name}`, ms: Math.max(0, now - sent - ms) }] });
+      lagSamples.push({ op: op.name, t0: sent, ms: now - sent, retryMs: 0, waits: [{ line: `${e.id}/${op.name}`, ms: Math.max(0, now - sent - ms) }] });
     });
   };
   // `cb`'s `ms`: the groups' wait-free time, each group its slowest synchronous call (see Done).
+  const checks = new Map<string, Set<string>>();
+  const checksFor = (op: string): Set<string> => {
+    let c = checks.get(op);
+    if (!c) checks.set(op, (c = counterChecks([...model.out.values()].flat().filter((e) => !e.ops || e.ops.includes(op)), (id) => model.nodes.get(id)?.type)));
+    return c;
+  };
   const runSeq = (nodeId: string, op: Op, depth: number, cb: (ok: boolean, ms: number) => void) => {
     const groups = groupsFor(model, nodeId, op.name);
     if (groups.length === 0) {
@@ -378,7 +387,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     let hits: Map<string, boolean> | undefined;
     // Edges a later cache-aside edge depends on: if the cache on one is down, the read goes to the
     // miss edge's target instead of failing, as cache-aside code falls back to the store (GH-66).
-    const lookups = new Set(groups.flat().map((e) => e.missOf).filter((x): x is string => !!x));
+    // A limiter whose counters are down is excused the same way: it goes on with its own count.
+    const lookups = new Set([...groups.flat().map((e) => e.missOf).filter((x): x is string => !!x), ...checksFor(op.name)]);
     let gi = 0;
     const next = () => {
       if (gi >= groups.length) {
@@ -425,6 +435,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
   const tracer = opts.trace ? newTracer(ops.map((o) => Math.min(expected, maxRequests) * o.share)) : undefined;
   const arrivalRng = stream(seed, "arrivals");
   const mixRng = stream(seed, "mix");
+  const callerRng = stream(seed, "callers"); // drawn from only where an operation has several
   const baseRate = load.rps / 1000; // per ms
   let arrivals = 0;
   let lastArrival = 0;
@@ -455,6 +466,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
         }
         r -= o.share;
       }
+    if (op.clients !== undefined && op.clients > 1) op = { ...op, caller: Math.floor(callerRng() * op.clients) };
     const client = model.clients.length > 1 ? model.clients[Math.floor(mixRng() * model.clients.length)] : model.clients[0];
     const t0 = now;
     const measured = inWindow(t0);
@@ -528,16 +540,21 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       return { id: gn.id, utilisation: round(util, 6), throughputRps: round(throughput), bottleneck: false };
     }),
   );
-  warnings.push(...limiterWarnings([...state.values()].map((s) => ({ n: s.n, offered: s.offered / windowS, rejected: s.rejected / windowS, writes: s.writes / windowS }))));
+  warnings.push(...limiterWarnings([...state.values()].map((s) => ({ n: s.n, offered: s.offered / windowS, rejected: s.rejected / windowS, writes: s.writes / windowS })), load.operations.some((o) => o.clients !== undefined)));
   warnings.push(...saturationWarnings(nodes));
 
   let queueLagMs: SimResult["queueLagMs"];
+  const opLagMs: NonNullable<SimResult["opLagMs"]> = {};
   const putsOff = sendsAsync || graph.nodes.some((n) => n.type === "queue");
   if (putsOff) {
     const lags = fullLengthLag(lagSamples, f, durationMs);
     lagSamples.forEach((x, i) => ser?.late(x.t0, lags[i]));
     const xs = Float64Array.from(lags.filter((_, i) => inWindow(lagSamples[i].t0))).sort();
     queueLagMs = { p50Ms: round(quantileSorted(xs, 0.5)), p99Ms: round(quantileSorted(xs, 0.99)) };
+    for (const op of lagOps(tc)) {
+      const own = Float64Array.from(lags.filter((_, i) => lagSamples[i].op === op && inWindow(lagSamples[i].t0))).sort();
+      if (own.length) opLagMs[op] = { p50Ms: round(quantileSorted(own, 0.5)), p99Ms: round(quantileSorted(own, 0.99)) };
+    }
   }
 
   const monthlyCostUsd = round(monthlyCost(model, computeFlows(model, opLoads(tc))), 2);
@@ -551,7 +568,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs),
+    ...(Object.keys(opLagMs).length ? { opLagMs } : {}),
+    invariants: evaluateInvariants(tc, opsOut, monthlyCostUsd, queueLagMs, opLagMs),
     ...(scaledDurationS !== undefined ? { scaledDurationS } : {}),
     ...(ser ? { series: ser.out(ops.map((o) => o.name), graph.nodes.map((n) => [n.id, nodeIndex.get(n.id)!] as const), putsOff) } : {}),
     warnings,

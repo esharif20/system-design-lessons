@@ -16,6 +16,7 @@
 import type { ComponentType, DesignGraph, SimResult, TestCase } from "@/src/contracts";
 import { ROLE } from "./catalogue";
 import { evaluateInvariants } from "./metrics";
+import { counterChecks } from "./model";
 
 export type Unserved = {
   op: string;
@@ -63,7 +64,10 @@ export function unservedOps(graph: DesignGraph, tc: TestCase): Unserved[] {
   const clients = graph.nodes.filter((n) => n.type === "client").map((n) => n.id);
   const out: Unserved[] = [];
   for (const o of tc.load.operations) {
-    const mine = edges.filter((e) => !e.ops || e.ops.includes(o.name));
+    // A limiter checking its counters serves nobody, so that arrow takes a request nowhere.
+    const drawn = edges.filter((e) => !e.ops || e.ops.includes(o.name));
+    const checks = counterChecks(drawn, (id) => type.get(id));
+    const mine = drawn.filter((e) => !checks.has(e.id));
     const waited = mine.filter((e) => !e.async && type.get(e.from) !== "queue");
     const next = (id: string, on = mine) => on.filter((e) => e.from === id);
     const reachFrom = (starts: string[], on = mine) => {
@@ -157,7 +161,7 @@ export function failUnrouted(graph: DesignGraph, tc: TestCase, r: SimResult): Si
   const ops = { ...r.ops };
   for (const op of bad) if (ops[op]) ops[op] = { ...ops[op], errorRate: 1, throughputRps: 0 };
   const errorShare = tc.load.operations.reduce((s, o) => s + o.share * (bad.includes(o.name) ? 1 : (ops[o.name]?.errorRate ?? 0)), 0);
-  const invariants = evaluateInvariants(tc, ops, r.monthlyCostUsd, r.queueLagMs).map((res, i) => {
+  const invariants = evaluateInvariants(tc, ops, r.monthlyCostUsd, r.queueLagMs, r.opLagMs).map((res, i) => {
     const inv = tc.invariants[i];
     if (inv.kind === "p99_below" && (inv.op ? bad.includes(inv.op) : true)) return { ...res, pass: false, label: `${res.label}: no requests got through` };
     if (inv.kind === "error_rate_below") return { ...res, actual: Math.round(errorShare * 1e6) / 1e6, pass: errorShare < inv.max };

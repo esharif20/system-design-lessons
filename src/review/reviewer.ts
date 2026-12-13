@@ -46,6 +46,7 @@ export function summariseRun(r: SimResult) {
     // A cost check's label and figure are in dollars; the learner's screen is in pounds.
     invariants: r.invariants.map((i) => ({ label: inPounds(i.label), pass: i.pass, actual: /\$\d/.test(i.label) ? gbpMonth(i.actual) : i.actual })),
     ...(r.queueLagMs ? { queueLagMs: r.queueLagMs } : {}),
+    ...(r.opLagMs ? { opLagMs: r.opLagMs } : {}),
     ...(r.scaledDurationS ? { scaledDurationS: r.scaledDurationS } : {}),
     warnings: r.warnings,
   };
