@@ -96,6 +96,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [connect, setConnect] = useState<Connecting | null>(null);
   const [missed, setMissed] = useState(0); // presses on empty board while an arrow is asked for
   const stopGlide = useRef(() => {});
+  const lastFit = useRef<{ go: () => void; to: View } | null>(null); // the last fit, and where it left the view
   useEffect(() => () => stopGlide.current(), []);
   const [hovered, setHovered] = useState<string | null>(null);
   // The arrow type control: null while no arrow is selected and the arrow tool is off.
@@ -140,6 +141,15 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       stopGlide.current();
       stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
     };
+    const fitTo = (find: () => View | null) => {
+      const go = () => {
+        const to = find();
+        if (!to) return;
+        lastFit.current = { go, to };
+        moveTo(to);
+      };
+      go();
+    };
     return {
       add(t, at) {
         const size = SIZE[t];
@@ -170,24 +180,25 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         if (el) api().scrollToContent(el, { fitToViewport: true, viewportZoomFactor: 0.3, animate: !reducedMotion, duration: 400 });
       },
       overview(minZoom) {
-        const live = api().getSceneElements().filter((e) => !e.isDeleted);
-        if (!live.length) return;
-        const app = api().getAppState();
-        const x0 = Math.min(...live.map((e) => e.x)), y0 = Math.min(...live.map((e) => e.y));
-        const bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
-        const all = fitBoxes(live.map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height })), { width: app.width, height: app.height }, coversOf(wrap.current!));
-        if (!minZoom || (all && all.zoom >= minZoom)) {
-          if (all) moveTo(all);
-          return;
-        }
-        // Clear of the drawing tools along the top, with a busy badge's height above the boxes, and of the
-        // bar a narrow board has along the bottom.
-        const clear = { top: 92, bottom: app.width < 730 ? 72 : 28 };
-        const tall = Math.max(app.height - clear.top - clear.bottom, 120);
-        // Too small to read once it all fits: keep the zoom readable and start from the design's left
-        // edge, so the first parts show and the rest is a pan away.
-        const z = Math.min(minZoom, 1);
-        api().updateScene({ appState: { zoom: { value: z as never }, scrollX: 16 / z - x0, scrollY: (clear.top + Math.max(0, (tall - bh * z) / 2)) / z - y0 } });
+        fitTo(() => {
+          const live = api().getSceneElements().filter((e) => !e.isDeleted);
+          const app = api().getAppState();
+          if (!live.length || !app.width || !app.height) return null;
+          const boxes = live.map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }));
+          const covers = coversOf(wrap.current!);
+          const all = fitBoxes(boxes, { width: app.width, height: app.height }, covers);
+          // With the list of paths open, all of the design beside it matters more than the size of its names.
+          const least = minZoom && Math.min(minZoom, wrap.current!.querySelector("[data-read-back] section") ? 0.25 : 1);
+          if (!least || (all && all.zoom >= least)) return all;
+          // Too small to read once it all fits: keep the zoom readable and start from the design's left
+          // edge, under any card there, so the first parts show and the rest is a pan away.
+          const z = Math.min(minZoom, 1);
+          const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
+          const bh = Math.max(...boxes.map((b) => b.y + b.h)) - y0;
+          const top = Math.max(92, ...covers.filter((c) => c.h > 60 && c.h < app.height / 2 && c.x < app.width / 4 && c.y < app.height / 2).map((c) => c.y + c.h + 36));
+          const tall = Math.max(app.height - top - (app.width < 730 ? 72 : 28), 120);
+          return { zoom: z, scrollX: 16 / z - x0, scrollY: (top + Math.max(0, (tall - bh * z) / 2)) / z - y0 };
+        });
       },
       keepClear(id, rightPx) {
         const el = api().getSceneElements().find((e) => e.id === id);
@@ -213,11 +224,11 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         if (Object.values(api().getAppState().selectedElementIds).some(Boolean)) api().updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } });
       },
       show(ids) {
-        const app = api().getAppState();
-        const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
-        const to = fitBoxes(boxes, { width: app.width, height: app.height }, coversOf(wrap.current!));
-        if (!to) return;
-        moveTo(to);
+        fitTo(() => {
+          const app = api().getAppState();
+          const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
+          return fitBoxes(boxes, { width: app.width, height: app.height }, coversOf(wrap.current!));
+        });
       },
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
@@ -284,6 +295,48 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     const next = orderOutlines(snapArrows(reidCopies(all) as El[]), raised);
     if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
   }, [onGraph, refresh, locked]);
+
+  const unmoved = useCallback(() => {
+    const [to, app] = [lastFit.current?.to, apiRef.current?.getAppState()];
+    return !!to && !!app && Math.abs(app.zoom.value - to.zoom) < 0.005 && Math.abs(app.scrollX - to.scrollX) < 2 && Math.abs(app.scrollY - to.scrollY) < 2;
+  }, []);
+  // The board changed size, as when results open: fitted again, unless the learner has moved the view since.
+  useEffect(() => {
+    if (!wrap.current || typeof ResizeObserver === "undefined") return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    const seen = new ResizeObserver(() => {
+      if (first) { first = false; return; }
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (wrap.current?.clientWidth && unmoved()) lastFit.current?.go();
+      }, 180);
+    });
+    seen.observe(wrap.current);
+    return () => { clearTimeout(t); seen.disconnect(); };
+  }, [unmoved]);
+  // The list of paths opened on top of a box: fitted again beside it. Closed: the space it had is used again.
+  const wasRead = useRef(false);
+  useEffect(() => {
+    const closed = wasRead.current && !readOn;
+    wasRead.current = readOn;
+    if (!readOn && !closed) return;
+    const t = setTimeout(() => {
+      if (closed) {
+        if (unmoved()) lastFit.current?.go();
+        return;
+      }
+      const [list, app] = [wrap.current?.querySelector("[data-read-back] section")?.getBoundingClientRect(), apiRef.current?.getAppState()];
+      if (!list || !app || !wrap.current) return;
+      const at = wrap.current.getBoundingClientRect(), z = app.zoom.value;
+      const under = overlayBoxes(lastEls.current).some(({ group: g }) => {
+        const x = at.left + (g.x + app.scrollX) * z, y = at.top + (g.y + app.scrollY) * z;
+        return x < list.right && x + g.w * z > list.left && y < list.bottom && y + g.h * z > list.top;
+      });
+      if (under) lastFit.current?.go();
+    }, 60);
+    return () => clearTimeout(t);
+  }, [readOn, unmoved]);
 
   // What lies over the board, in pixels from its corner, once the view has come to rest (GH-123).
   const [covers, setCovers] = useState<readonly Box[]>([]);

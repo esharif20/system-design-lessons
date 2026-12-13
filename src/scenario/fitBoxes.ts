@@ -8,7 +8,7 @@ const GAP = 12; // between what lies over the board and the space beside it
 
 // What can lie over the board: its own menu, tools and zoom, the list of paths, the tour's card and the
 // details panel. Found by what they are on the page, as half of them are Excalidraw's.
-const COVERS = [".App-toolbar", ".main-menu-trigger", ".zoom-actions", ".undo-redo-buttons", ".help-icon", "[data-board-tools]", "[data-read-back] section", "[data-coach]", "#inspector", "[data-sheet]"];
+const COVERS = [".App-toolbar", ".main-menu-trigger", ".zoom-actions", ".undo-redo-buttons", ".help-icon", ".mobile-misc-tools-container", ".App-bottom-bar .App-toolbar-content", "[data-board-tools]", "[data-read-back] section", "[data-coach]", "#inspector", "[data-sheet]"];
 const CARD = 352; // the tour's card changes height from step to step: this much is kept for it, so the view holds still.
 // A narrow board cannot spare it.
 // In pixels from the board's corner, and only the part that is over the board.

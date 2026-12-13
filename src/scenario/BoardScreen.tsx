@@ -199,7 +199,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     const t = setTimeout(() => { 
       if (!boardRef.current?.clientWidth) return;
       if (tourFit.current) tourFit.current();
-      else handle.current?.overview(desktop ? 0.5 : undefined);
+      else handle.current?.overview(desktop ? 0.4 : undefined);
     }, 150);
     return () => clearTimeout(t);
   }, [desktop]);
