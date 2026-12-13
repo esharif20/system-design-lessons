@@ -133,7 +133,7 @@ export default function AccuracyPage() {
                     <div key={p.id} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
                       <div className="t-ui">
                         <p className="font-medium">{profileName(p.id)}</p>
-                        {measured && <p className="t-caption">{isMeasured(measured, p) ? "Measured" : "Published figures only"}</p>}
+                        {measured && <p className="t-caption">{isMeasured(measured, p) ? "Measured" : "Worked out from published figures"}</p>}
                         {f.sameService ? <p>{ms(f.read)}</p> : <><p>Read {ms(f.read)}</p><p>Write {ms(f.write)}</p></>}
                       </div>
                       <ul className="t-caption grid content-start gap-1 [overflow-wrap:anywhere]">

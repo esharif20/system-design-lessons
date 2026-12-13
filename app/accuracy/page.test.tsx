@@ -32,7 +32,7 @@ describe("the accuracy page", () => {
     render(<AccuracyPage />);
     cwd.mockRestore();
     expect(screen.getByText("Measured", { selector: "p" }).parentElement!.textContent).toMatch(/^Redis/); // only the one
-    expect(screen.getByText(/S3/, { selector: "p" }).parentElement!.textContent).toContain("Published figures only");
+    expect(screen.getByText(/S3/, { selector: "p" }).parentElement!.textContent).toContain("Worked out from published figures");
   });
 
   it("reads the measured comparison when the file is there, and does without it when not", () => {
