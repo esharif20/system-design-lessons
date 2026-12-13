@@ -59,7 +59,7 @@ The slow tail here is waiting and not slow work. Across these steps the slowest 
 
 ## What one Kafka partition takes
 
-Every sender waits for its reply before it sends again. The simulator gives a partition 4,000 messages a second; with the same number in flight, this one took 37,691. The load generator is one program, so the partition may have had room for more. Against that, this is one broker that keeps no copies, and a cluster with three copies would take fewer from senders that wait.
+Every sender waits for its reply before it sends again. The simulator gives a partition 10,000 messages a second, with 20 in flight; with 8 in flight, this one took 37,691. The load generator is one program, so the partition may have had room for more. Against that, this is one broker that keeps no copies, and a cluster with three copies would take fewer from senders that wait.
 
 | Senders | Messages a request | Messages a second |
 | --- | --- | --- |

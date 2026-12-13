@@ -200,7 +200,9 @@ export const CATALOGUE: Record<ComponentType, Record<string, Profile>> = {
       serviceCv: 1,
       usdPerInstanceMonth: r(20, 50, 150, "https://aws.amazon.com/msk/pricing/ (a partition's share of a kafka.m7g.large broker)"),
       usdPerCall: FREE,
-      defaults: { instances: 1, concurrency: 8, consumers: 1, source: "https://kafka.apache.org/documentation/#producerconfigs_max.in.flight.requests.per.connection (several in-flight produce requests per partition)" },
+      // Not how many requests a producer keeps in flight: it is set so that one partition takes a published
+      // rate, 20 / 2 ms = 10,000 a second, which is 10 MB/s of 1 KB messages.
+      defaults: { instances: 1, concurrency: 20, consumers: 1, source: "https://docs.confluent.io/cloud/current/clusters/cluster-types.html (planning guidance for one partition: about 5 to 6 MB/s in on most cluster types and 12 on Dedicated; we take 10 MB/s of 1 KB messages)" },
     },
     sqs: {
       type: "queue",

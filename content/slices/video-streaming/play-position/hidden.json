@@ -8,6 +8,7 @@
     "Save on pause only: about one pause or stop per viewer every 20 minutes (1,200 s) = about 16,700 a second, 0.0083 of 2,000,000.",
     "Play: 20 million viewers, one ten-second piece every ten seconds = 2 million pieces a second, 10,000 in the cell. An edge that has 95 in 100 of them leaves the store 500.",
     "Uploads: 10 pieces a second in the cell in the evening and 20 in the rush at night. Each takes about 0.4 s of a transcoder's core, so the rush keeps 8 cores busy: 3 transcoders of 4 cores run at about two thirds. Three times the uploads need 24 cores, so 6 would be full and 9 have room.",
+    "Save log: a partition takes about 10,000 messages a second, so 10,000 saves with room need two. But a partition is read by one writer at a time, and there are 8 writers, so 8.",
     "All figures are ours, for practice; none is a company figure."
   ],
   "facts": [
@@ -111,10 +112,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $6,500 a month.",
+      "answer": "The cell you run must cost under $5,700 a month.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $6,500 a month for the cell.",
+      "assume": "Assume a budget of $5,700 a month for the cell.",
       "levels": [
         "staff"
       ]
