@@ -25,6 +25,8 @@ const refResult = result({ read: 20, write: 300 });
 const view = (over: Partial<Parameters<typeof SplitView>[0]> = {}) =>
   render(<SplitView mineElements={[]} mineGraph={mineGraph} mineResult={mineResult} reference={reference} refResult={refResult} testCaseLabel="Evening peak" onClose={() => {}} {...over} />);
 
+window.matchMedia ??= ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as never;
+
 describe("compare view", () => {
   it("marks the reference's missing parts and the learner's extras, and says them in words", () => {
     view();

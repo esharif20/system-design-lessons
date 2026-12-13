@@ -57,7 +57,8 @@ export function readBackItems(marks: readonly Mark[], geo: readonly Geo[], boxes
 export const chipKey = (elementId: string) => `chip:${elementId}`;
 
 // `spots`: where each label goes, from place() with the board's badges, boxes and arrows.
-export function ReadBackLayer({ readBack, geo, view, spots }: { readBack: ReadBackProps; geo: readonly Geo[]; view: View; spots: ReadonlyMap<string, Spot> }) {
+// `folded`: the list of paths is down to its title, which the board shows with its tools.
+export function ReadBackLayer({ readBack, geo, view, spots, folded = false }: { folded?: boolean; readBack: ReadBackProps; geo: readonly Geo[]; view: View; spots: ReadonlyMap<string, Spot> }) {
   const at = new Map(geo.map((g) => [g.id, g]));
   const px = (x: number) => (x + view.scrollX) * view.zoom;
   const py = (y: number) => (y + view.scrollY) * view.zoom;
@@ -109,8 +110,8 @@ export function ReadBackLayer({ readBack, geo, view, spots }: { readBack: ReadBa
           </div>
         );
       })}
-      {(readBack.paths.length > 0 || readBack.held) && (
-        <section aria-label="How each request travels" className="pointer-events-auto absolute start-4 top-[4.75rem] max-w-[min(26rem,calc(100%-2rem))] rounded-[10px] border border-grid-major bg-paper px-3.5 py-3 text-[0.8125rem] leading-snug shadow-[0_1px_2px_rgba(20,24,31,0.06),0_8px_24px_-12px_rgba(20,24,31,0.2)]">
+      {!folded && (readBack.paths.length > 0 || readBack.held) && (
+        <section aria-label="How each request travels" className="pointer-events-auto absolute start-4 top-[4.75rem] max-w-[min(26rem,calc(100%-4.25rem))] rounded-[10px] border border-grid-major bg-paper px-3.5 py-3 text-[0.8125rem] leading-snug shadow-[0_1px_2px_rgba(20,24,31,0.06),0_8px_24px_-12px_rgba(20,24,31,0.2)]">
           <h3 className="mb-1.5 text-sm font-semibold">How each request travels</h3>
           <ul className="grid gap-1">
             {readBack.paths.map((p) => (
