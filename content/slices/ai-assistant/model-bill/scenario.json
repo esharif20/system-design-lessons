@@ -50,6 +50,7 @@
         "operations": [
           {
             "name": "simple",
+            "replyBytes": 1500,
             "share": 0.64,
             "kind": "read",
             "servedBy": [
@@ -58,6 +59,7 @@
           },
           {
             "name": "hard",
+            "replyBytes": 1500,
             "share": 0.16,
             "kind": "read",
             "servedBy": [
@@ -69,6 +71,7 @@
           },
           {
             "name": "history",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -77,6 +80,7 @@
           },
           {
             "name": "handover",
+            "replyBytes": 300,
             "share": 0.1,
             "kind": "write"
           }
@@ -131,6 +135,7 @@
         "operations": [
           {
             "name": "simple",
+            "replyBytes": 1500,
             "share": 0.64,
             "kind": "read",
             "servedBy": [
@@ -139,6 +144,7 @@
           },
           {
             "name": "hard",
+            "replyBytes": 1500,
             "share": 0.16,
             "kind": "read",
             "servedBy": [
@@ -150,6 +156,7 @@
           },
           {
             "name": "history",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -158,6 +165,7 @@
           },
           {
             "name": "handover",
+            "replyBytes": 300,
             "share": 0.1,
             "kind": "write"
           }
@@ -729,7 +737,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say which model answers each kind of question and why, and what happens to a handover when the support desk is down.",
-      "costCapUsd": 85000
+      "costCapUsd": 88087.5
     },
     "senior": {
       "scopeMd": "The same four use cases. Choose one to go deep on, and say why that one.",
@@ -748,7 +756,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to routing, what it costs, and why you chose yours.",
-      "costCapUsd": 85000
+      "costCapUsd": 88087.5
     },
     "staff": {
       "scopeMd": "You lead. The same four use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -766,7 +774,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: cost per answer, the provider's limit, and how you would know the small model is good enough.",
-      "costCapUsd": 85000
+      "costCapUsd": 88087.5
     }
   },
   "pairs": [
@@ -799,7 +807,7 @@
     },
     {
       "label": "Anthropic: model pricing",
-      "url": "https://www.anthropic.com/pricing"
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "label": "Google: Gemini API pricing",

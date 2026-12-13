@@ -74,7 +74,7 @@ describe("object store", () => {
     expect(store).toBeCloseTo(1000 * p.usdPerGbMonth!.typical, 2);
     const reads = analyse(g(0), mix(100)).monthlyCostUsd;
     const writes = analyse(g(0), mix(100, 1)).monthlyCostUsd;
-    expect(writes / reads).toBeCloseTo(p.usdPerWriteCall!.typical / p.usdPerCall.typical, 6);
+    expect(writes / reads).toBeCloseTo(p.usdPerWriteCall!.typical / p.usdPerCall.typical, 2);
   });
 });
 

@@ -1,5 +1,5 @@
 // GH-101: the search autocomplete slice. One knob, the size of the typing surge (figures ours, for
-// practice). The budget and every box stay put: the full design holds each size here, and no smaller
+// practice). Every box stays put, and the budget moves only with the data sent out: the full design holds each size here, and no smaller
 // design does, however it is scaled (see fullDesign.c.test.ts).
 import type { VariantSpec } from "./core";
 import { swap, words } from "./core";

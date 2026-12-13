@@ -51,11 +51,13 @@
         "operations": [
           {
             "name": "save",
+            "replyBytes": 200,
             "share": 0.8,
             "kind": "write"
           },
           {
             "name": "load",
+            "replyBytes": 2000,
             "share": 0.09,
             "kind": "read",
             "servedBy": [
@@ -73,6 +75,7 @@
           },
           {
             "name": "photo",
+            "replyBytes": 30000,
             "share": 0.02,
             "kind": "read",
             "servedBy": [
@@ -82,6 +85,7 @@
           },
           {
             "name": "search",
+            "replyBytes": 2000,
             "share": 0.01,
             "kind": "read",
             "servedBy": [
@@ -139,11 +143,13 @@
         "operations": [
           {
             "name": "save",
+            "replyBytes": 200,
             "share": 0.8,
             "kind": "write"
           },
           {
             "name": "load",
+            "replyBytes": 2000,
             "share": 0.09,
             "kind": "read",
             "servedBy": [
@@ -161,6 +167,7 @@
           },
           {
             "name": "photo",
+            "replyBytes": 30000,
             "share": 0.02,
             "kind": "read",
             "servedBy": [
@@ -170,6 +177,7 @@
           },
           {
             "name": "search",
+            "replyBytes": 2000,
             "share": 0.01,
             "kind": "read",
             "servedBy": [
@@ -906,7 +914,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 22,500 requests a second, eight in ten of them saves. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. The run spreads load evenly over shards, so it cannot show one busy conversation landing on one shard."
+    "noteMd": "The run is one cell, a tenth of the service: 22,500 requests a second, eight in ten of them saves. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. The run spreads load evenly over shards, so it cannot show one busy conversation landing on one shard."
   },
   "levels": {
     "mid": {
@@ -924,7 +932,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say which box each message passes through and where it is stored.",
-      "costCapUsd": 5100
+      "costCapUsd": 111577.5
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: splitting the writes, adding a shard while people send, or a search index that never misses a message.",
@@ -942,7 +950,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your way of splitting the data, what it costs, and why you chose yours.",
-      "costCapUsd": 5100
+      "costCapUsd": 111577.5
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -959,7 +967,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: writes a database commits, shards bought, and what you chose not to build.",
-      "costCapUsd": 5100
+      "costCapUsd": 111577.5
     }
   },
   "pairs": [

@@ -104,7 +104,7 @@ describe("what a refusal costs the limiter", () => {
     const r = simulate(bigger(4), both4);
     expect(refused(r, "normal")).toBe(0);
     expect(refused(r, "noisy")).toBeCloseTo(0.9, 1);
-    expect(r.monthlyCostUsd - simulate(graph(), both4).monthlyCostUsd).toBeCloseTo(3 * 115, 0);
+    expect(r.monthlyCostUsd - simulate(graph(), both4).monthlyCostUsd).toBeCloseTo(3 * 2 * 0.182 * 730, 0);
   });
   const both4 = load([{ name: "normal", rps: 1000, clients: 50 }, { name: "noisy", rps: 1000, clients: 1 }]);
 });

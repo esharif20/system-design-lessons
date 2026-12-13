@@ -9,7 +9,8 @@
     "The run must answer at least the normal traffic and a little of the loop: 5,000 + 500 = 5,500.",
     "Limit changes: about 55 a second, and a worker takes about 25 ms over each, so one worker with 8 at a time is under a quarter busy.",
     "The loop doubled is 105,000 a second in all. One limiter makes 128,000 checks a second (64 at once, half a millisecond each), refusals included, so it still has room, and 16 API servers without one do not.",
-    "All figures are ours, for practice; none is a company figure."
+    "All figures are ours, for practice; none is a company figure.",
+    "Why £78,000: one cell of the full design costs about £3,001 a month at London prices, and there are 10. Data sent out adds about £17,010. The dearest case comes to £64,880. The budget is about 20% more than that, rounded up to £500. Reply sizes in bytes are ours, for practice: normal 1,000, noisy 200, change_limit 200."
   ],
   "facts": [
     {
@@ -101,10 +102,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $1,700 a month.",
+      "answer": "The whole service must cost under £78,000 a month, with the data it sends out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $1,700 a month for the cell."
+      "assume": "Assume a budget of £78,000 a month for the whole service."
     }
   ],
   "estimateBands": [

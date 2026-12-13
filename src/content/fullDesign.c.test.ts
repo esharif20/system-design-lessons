@@ -4,6 +4,7 @@
 // removal; and no weaker design is kept out by the budget alone.
 import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
+import { billFor } from "@/src/sim/bill";
 import { simulate } from "@/src/sim/des";
 import { variantId } from "@/src/scenario/variants/core";
 import { oneBreak } from "@/src/slices/oneBreak";
@@ -182,7 +183,7 @@ describe.each(ROWS)("the full design of $product", ({ product, slice, tested, ne
 
 // What ticketing's note says of an edge cache: it works, and it does not pay at this size.
 describe("an edge cache on ticketing", () => {
-  const cost = (g: DesignGraph, tc: TestCase) => simulate(g, tc, { maxRequests: 5000 }).monthlyCostUsd;
+  const cost = (g: DesignGraph, tc: TestCase) => billFor(g, tc).cellsGbp; // the boxes; every design sends the same data out
   // The edge in front of the balancer, answering these reads.
   const edged = (g: DesignGraph, ops: string[]): DesignGraph => {
     const reads = g.edges.find((e) => e.id === "e_client_lb")!;
@@ -200,7 +201,7 @@ describe("an edge cache on ticketing", () => {
     const page = edged(full, ["view_page"]);
     const instead = dropped(edged(full, ["view_page", "seat_map"]), "cache");
     for (const g of [page, instead]) expect(failed(g, s.testCases)).toEqual([]);
-    expect(cost(page, rush)).toBeGreaterThan(2 * cost(full, rush)); // more than the rest put together
+    expect(cost(page, rush)).toBeGreaterThan(2 * cost(full, rush)); // more than the other boxes put together
     expect(cost(instead, rush)).toBeGreaterThan(3 * cost(full, rush)); // several times the price
   }, 60_000);
 });

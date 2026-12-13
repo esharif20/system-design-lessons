@@ -9,7 +9,8 @@ import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, lagOps, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { failureTargets } from "../failures";
-import { buildModel, counterChecks, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Boxes, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
+import { bill } from "../bill";
+import { buildModel, counterChecks, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, opLoads, typical, type Boxes, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 import { fullLengthLag, type LagSample } from "./lag";
@@ -569,7 +570,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     }
   }
 
-  const monthlyCostUsd = round(monthlyCost(model, computeFlows(model, opLoads(tc))), 2);
+  const monthlyCostUsd = round(bill(model, computeFlows(model, opLoads(tc)), tc).totalUsd, 2);
   return {
     version: 1,
     method: "des",

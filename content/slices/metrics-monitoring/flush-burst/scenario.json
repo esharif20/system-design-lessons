@@ -49,11 +49,13 @@
         "operations": [
           {
             "name": "ingest",
+            "replyBytes": 100,
             "share": 0.823045,
             "kind": "write"
           },
           {
             "name": "query",
+            "replyBytes": 2000,
             "share": 0.123457,
             "kind": "read",
             "servedBy": [
@@ -63,6 +65,7 @@
           },
           {
             "name": "old_query",
+            "replyBytes": 5000,
             "share": 0.004033,
             "kind": "read",
             "servedBy": [
@@ -154,11 +157,13 @@
         "operations": [
           {
             "name": "ingest",
+            "replyBytes": 100,
             "share": 0.823045,
             "kind": "write"
           },
           {
             "name": "query",
+            "replyBytes": 2000,
             "share": 0.123457,
             "kind": "read",
             "servedBy": [
@@ -168,6 +173,7 @@
           },
           {
             "name": "old_query",
+            "replyBytes": 5000,
             "share": 0.004033,
             "kind": "read",
             "servedBy": [
@@ -253,11 +259,13 @@
         "operations": [
           {
             "name": "ingest",
+            "replyBytes": 100,
             "share": 0.823045,
             "kind": "write"
           },
           {
             "name": "query",
+            "replyBytes": 2000,
             "share": 0.123457,
             "kind": "read",
             "servedBy": [
@@ -267,6 +275,7 @@
           },
           {
             "name": "old_query",
+            "replyBytes": 5000,
             "share": 0.004033,
             "kind": "read",
             "servedBy": [
@@ -1340,7 +1349,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Dashboards, looks at old points, alert checks and roll-ups come on top. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10. Each point is one write: the run does not batch them."
+    "noteMd": "The run is one cell, a tenth of the service: 20,000 points a second, then 40,000 points a second for 10 seconds when the agents flush. Dashboards, looks at old points, alert checks and roll-ups come on top. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. Each point is one write: the run does not batch them."
   },
   "levels": {
     "mid": {
@@ -1358,7 +1367,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what happens to one point from the agent to the store, and to an alert.",
-      "costCapUsd": 3700
+      "costCapUsd": 66555
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: taking in the flush, fast questions over weeks of points, or alerts you can trust.",
@@ -1376,7 +1385,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative store, what it costs, and why you chose yours.",
-      "costCapUsd": 3700
+      "costCapUsd": 66555
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -1393,7 +1402,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: points a second, writes a node takes, and what you chose not to build.",
-      "costCapUsd": 3700
+      "costCapUsd": 66555
     }
   },
   "pairs": [

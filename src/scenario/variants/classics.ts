@@ -1,17 +1,12 @@
 // GH-100: the three classic slices. One knob each, the size of the spike (figures ours, for
-// practice); the budget and the app tier follow it, so the same lesson holds at every size.
+// practice); the app tier and the budget (budgets.ts) follow it, so the same lesson holds at every size.
 import type { ScenarioPublic } from "@/src/contracts";
 import type { VariantSpec } from "./core";
 import { swap, words } from "./core";
 
-type Size = { rps: number; app: number; usd: number };
+type Size = { rps: number; app: number };
 
 function resizeCell(s: ScenarioPublic, now: Size, was: Size) {
-  s.testCases = s.testCases.map((tc) => ({
-    ...tc,
-    invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd: now.usd } : i)),
-  }));
-  if (s.levels) for (const l of Object.values(s.levels)) l.costCapUsd = now.usd;
   s.referenceSolutions = s.referenceSolutions.map((r) => ({
     ...r,
     // Only the app tier a design already sized as the reference does; a "just add servers" design keeps its own.
@@ -19,20 +14,10 @@ function resizeCell(s: ScenarioPublic, now: Size, was: Size) {
   }));
 }
 
-const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
-
 function spec<S extends Size>(label: string, sizes: S[], of: (n: S) => string, rest: Pick<VariantSpec, "pub" | "hidden">): VariantSpec {
   return { knobs: [{ id: "size", label, values: sizes.map((s, i) => ({ value: i, label: of(s) })) }], ...rest };
 }
 
-// The budget is the one number every slice's facts carry.
-const budgetFact = (h: Parameters<VariantSpec["hidden"]>[0], from: number, to: number) => {
-  if (from === to) return;
-  for (const f of h.facts.filter((x) => x.id === "f_cost")) {
-    f.answer = swap(f.answer, money(from), money(to));
-    f.assume = swap(f.assume!, money(from), money(to));
-  }
-};
 const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string, to: string) => {
   const f = h.facts.find((x) => x.id === id);
   if (!f || from === to) return;
@@ -40,16 +25,15 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
   if (f.assume) f.assume = swap(f.assume, from, to);
 };
 
-// Each full design has its own budgets: the twin also serves pictures (GH-115, GH-116).
 const URL_SIZES = [
-  { rps: 40_000, app: 6, usd: 2800 },
-  { rps: 45_000, app: 7, usd: 2900 },
-  { rps: 50_000, app: 7, usd: 2900 },
+  { rps: 40_000, app: 6 },
+  { rps: 45_000, app: 7 },
+  { rps: 50_000, app: 7 },
 ];
 const LAUNCH_SIZES = [
-  { rps: 40_000, app: 6, usd: 3450 },
-  { rps: 45_000, app: 7, usd: 3650 },
-  { rps: 50_000, app: 7, usd: 3750 },
+  { rps: 40_000, app: 6 },
+  { rps: 45_000, app: 7 },
+  { rps: 50_000, app: 7 },
 ];
 const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => words(s.rps * 10), {
   pub(s, k) {
@@ -62,7 +46,6 @@ const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => wo
   hidden(h, k) {
     const [was, now] = [sizes[0], sizes[k.size]];
     edit(h, "f_peak", words(was.rps * 10), words(now.rps * 10));
-    budgetFact(h, was.usd, now.usd);
     const f = now.rps / was.rps;
     h.estimateBands = h.estimateBands.map((b) => ({ ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) }));
     h.rubric = h.rubric.map((r) => (r.id !== "r_numbers" || now === was ? r : { ...r, guide: swap(swap(r.guide, words(was.rps * 10), words(now.rps * 10)), words(was.rps), words(now.rps)) }));
@@ -75,9 +58,9 @@ export const launchNight = readStorm("Requests at the peak", LAUNCH_SIZES); // G
 // The loop is ten times the normal traffic of the cell; each client's bucket stays at 1,000 a second.
 // Every request is checked, so with the loop doubled the largest size keeps the one limiter 90% busy.
 const RL_SIZES = [
-  { rps: 55_000, app: 2, usd: 1700 },
-  { rps: 44_000, app: 2, usd: 1700 },
-  { rps: 60_500, app: 2, usd: 1700 },
+  { rps: 55_000, app: 2 },
+  { rps: 44_000, app: 2 },
+  { rps: 60_500, app: 2 },
 ];
 const normal = (s: Size) => s.rps / 11;
 export const runawayClient = spec("From the looping client", RL_SIZES, (s) => words(normal(s) * 10), {
@@ -109,9 +92,9 @@ export const runawayClient = spec("From the looping client", RL_SIZES, (s) => wo
 // Sized in the cell's burst rate. One partition takes 10,000 a second and a gateway or a server 4,000, so
 // each size has as many gateways as servers, and the queue is the first box to run out when the sends grow.
 const SALE_SIZES = [
-  { rps: 9_000, app: 4, partitions: 1, usd: 1800 },
-  { rps: 17_500, app: 7, partitions: 2, usd: 2300 },
-  { rps: 18_000, app: 8, partitions: 2, usd: 2500 },
+  { rps: 9_000, app: 4, partitions: 1 },
+  { rps: 17_500, app: 7, partitions: 2 },
+  { rps: 18_000, app: 8, partitions: 2 },
 ];
 export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => words(s.rps * 10), {
   pub(s, k) {
@@ -130,7 +113,6 @@ export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => 
   hidden(h, k) {
     const [was, now] = [SALE_SIZES[0], SALE_SIZES[k.size]];
     edit(h, "f_burst", words(was.rps * 10), words(now.rps * 10));
-    budgetFact(h, was.usd, now.usd);
     const f = now.rps / was.rps;
     h.estimateBands = h.estimateBands.map((b) => ({ ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) }));
     const sum = (rps: number) => `${words(rps)} a second arrive and the log takes about 4,000, so the backlog grows by ${words(rps - 4000)} a second. After 10 seconds that is ${words((rps - 4000) * 10)}, which takes about ${Math.round((rps - 4000) / 400)} seconds`;

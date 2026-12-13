@@ -6,7 +6,8 @@
     "Cell: a tenth of the peak = 30,000 requests a second: about 27,000 suggestions, 2,700 finished searches and 150 rebuild messages.",
     "150 messages a second x 20 lists x 3,600 seconds = about 11 million lists an hour in the cell, 110 million in the whole service.",
     "Counting: 2,700 finished searches a second, 3 ms each = about 8 cores busy, so 4 counters of 4 cores run at about half. Two and a half times the searches need 20 cores, and 27 at the largest size, so 10 counters. A partition is read by one counter at a time, so 10 counters need 10 partitions; on 4, the other 6 sit idle.",
-    "All figures are ours, for practice; none is a company figure."
+    "All figures are ours, for practice; none is a company figure.",
+    "Why £60,500: one cell of the full design costs about £3,401 a month at London prices, and there are 10. Data sent out adds about £16,246. The dearest case comes to £50,258. The budget is about 20% more than that, rounded up to £500. Reply sizes in bytes are ours, for practice: suggest 500, log_query 200, rebuild 200."
   ],
   "facts": [
     {
@@ -97,10 +98,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $3,200 a month.",
+      "answer": "The whole service must cost under £60,500 a month, with the data it sends out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $3,200 a month for the cell."
+      "assume": "Assume a budget of £60,500 a month for the whole service."
     }
   ],
   "estimateBands": [

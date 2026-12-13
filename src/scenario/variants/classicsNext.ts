@@ -4,21 +4,17 @@ import type { ScenarioHidden, ScenarioPublic } from "@/src/contracts";
 import type { VariantSpec } from "./core";
 import { swap, words } from "./core";
 
-type Size = { rps: number; usd: number };
+type Size = { rps: number };
 
-const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 const edit = (h: ScenarioHidden, id: string, from: string, to: string) => {
   const f = h.facts.find((x) => x.id === id);
   if (!f || from === to) return;
   f.answer = swap(f.answer, from, to);
   if (f.assume) f.assume = swap(f.assume, from, to);
 };
-const budgetFact = (h: ScenarioHidden, from: number, to: number) => edit(h, "f_cost", money(from), money(to));
 
 // Every design's app tier grows with the load, and the store grows where the slice names one.
 function resize(s: ScenarioPublic, now: Size, was: Size, store?: { id: string; param: string; was: number; now: number }) {
-  s.testCases = s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd: now.usd } : i)) }));
-  if (s.levels) for (const l of Object.values(s.levels)) l.costCapUsd = now.usd;
   s.referenceSolutions = s.referenceSolutions.map((r) => ({
     ...r,
     graph: {
@@ -43,9 +39,9 @@ const scaleBands = (h: ScenarioHidden, ids: string[], f: number) => {
 // the count that runs at about three quarters busy, the way the first size's six do.
 type ShardSize = Size & { shards: number };
 const SHARD_SIZES: ShardSize[] = [
-  { rps: 22_500, shards: 6, usd: 5100 },
-  { rps: 27_000, shards: 7, usd: 6000 },
-  { rps: 33_750, shards: 9, usd: 7400 },
+  { rps: 22_500, shards: 6 },
+  { rps: 27_000, shards: 7 },
+  { rps: 33_750, shards: 9 },
 ];
 const saves = (s: Size) => s.rps * 0.8;
 export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => words(saves(s) * 10)), {
@@ -59,7 +55,6 @@ export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => wor
   hidden(h, k) {
     const [was, now] = [SHARD_SIZES[0], SHARD_SIZES[k.size]];
     edit(h, "f_peak", words(saves(was) * 10), words(saves(now) * 10));
-    budgetFact(h, was.usd, now.usd);
     scaleBands(h, ["writes_per_s"], now.rps / was.rps);
     const full = saves(now) / 4000;
     h.rubric = h.rubric.map((r) =>
@@ -74,9 +69,9 @@ export const writeWall = spec("Messages at the peak", SHARD_SIZES.map((s) => wor
 // its writers grow with the flush, a partition for each writer; dashboards, alert checks and roll-ups stay as they are.
 type FlushSize = Size & { base: number; nodes: number; writers: number };
 const FLUSH_SIZES: FlushSize[] = [
-  { rps: 40_000, base: 20_000, nodes: 1, writers: 10, usd: 3700 },
-  { rps: 46_000, base: 23_000, nodes: 1, writers: 12, usd: 4000 },
-  { rps: 52_000, base: 26_000, nodes: 2, writers: 13, usd: 4250 },
+  { rps: 40_000, base: 20_000, nodes: 1, writers: 10 },
+  { rps: 46_000, base: 23_000, nodes: 1, writers: 12 },
+  { rps: 52_000, base: 26_000, nodes: 2, writers: 13 },
 ];
 export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((s) => words(s.rps * 10)), {
   pub(s, k) {
@@ -105,7 +100,6 @@ export const flushBurst = spec("Points a second in the flush", FLUSH_SIZES.map((
     const [was, now] = [FLUSH_SIZES[0], FLUSH_SIZES[k.size]];
     edit(h, "f_flush", words(was.rps * 10), words(now.rps * 10));
     edit(h, "f_usual", words(was.base * 10), words(now.base * 10));
-    budgetFact(h, was.usd, now.usd);
     scaleBands(h, ["flush_per_s"], now.rps / was.rps);
     const owed = Math.round(now.rps / 150) * 100; // a second, over the 15 seconds
     // What the queue does in front of one Postgres, and in front of the full design's own store.

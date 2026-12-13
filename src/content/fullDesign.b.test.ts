@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { DesignGraph, TestCase } from "@/src/contracts";
 import { withWork } from "@/src/scenario/work";
 import { variantId } from "@/src/scenario/variants/core";
+import { billFor } from "@/src/sim/bill";
 import { simulate } from "@/src/sim/des";
 import { breakingPoint } from "@/src/slices/sweep";
 import { dropped, failed, joined, merged, set } from "./designEdits";
@@ -155,7 +156,7 @@ describe("honest alternatives", () => {
     const on = (g: DesignGraph) => withWork(g, { work: s.work, cases: s.testCases });
     const replicas = set(joined(full.graph, "cache"), "db", { replicas: 4 });
     expect(failed(on(replicas), seeded(s.testCases))).toEqual([]);
-    const cost = (g: DesignGraph) => simulate(on(g), s.testCases[0], { maxRequests: 5000 }).monthlyCostUsd;
+    const cost = (g: DesignGraph) => billFor(on(g), s.testCases[0]).cellsGbp; // the boxes; the data sent out is the same
     expect(cost(replicas)).toBeGreaterThan(1.1 * cost(full.graph));
     expect(full.whyMd).toMatch(/replicas/);
   }, 120_000);

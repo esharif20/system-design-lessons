@@ -49,6 +49,7 @@
         "operations": [
           {
             "name": "request_ride",
+            "replyBytes": 300,
             "share": 0.5,
             "kind": "write",
             "servedBy": [
@@ -57,6 +58,7 @@
           },
           {
             "name": "ride_status",
+            "replyBytes": 500,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -66,6 +68,7 @@
           },
           {
             "name": "driver_ping",
+            "replyBytes": 100,
             "share": 0.25,
             "kind": "write",
             "servedBy": [
@@ -117,6 +120,7 @@
         "operations": [
           {
             "name": "request_ride",
+            "replyBytes": 300,
             "share": 0.5,
             "kind": "write",
             "servedBy": [
@@ -125,6 +129,7 @@
           },
           {
             "name": "ride_status",
+            "replyBytes": 500,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -134,6 +139,7 @@
           },
           {
             "name": "driver_ping",
+            "replyBytes": 100,
             "share": 0.25,
             "kind": "write",
             "servedBy": [
@@ -190,6 +196,7 @@
         "operations": [
           {
             "name": "request_ride",
+            "replyBytes": 300,
             "share": 0.5,
             "kind": "write",
             "servedBy": [
@@ -198,6 +205,7 @@
           },
           {
             "name": "ride_status",
+            "replyBytes": 500,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -207,6 +215,7 @@
           },
           {
             "name": "driver_ping",
+            "replyBytes": 100,
             "share": 0.25,
             "kind": "write",
             "servedBy": [
@@ -268,6 +277,7 @@
         "operations": [
           {
             "name": "request_ride",
+            "replyBytes": 300,
             "share": 0.5,
             "kind": "write",
             "servedBy": [
@@ -276,6 +286,7 @@
           },
           {
             "name": "ride_status",
+            "replyBytes": 500,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -285,6 +296,7 @@
           },
           {
             "name": "driver_ping",
+            "replyBytes": 100,
             "share": 0.25,
             "kind": "write",
             "servedBy": [
@@ -345,6 +357,7 @@
         "operations": [
           {
             "name": "request_ride",
+            "replyBytes": 300,
             "share": 0.5,
             "kind": "write",
             "servedBy": [
@@ -353,6 +366,7 @@
           },
           {
             "name": "ride_status",
+            "replyBytes": 500,
             "share": 0.25,
             "kind": "read",
             "servedBy": [
@@ -362,6 +376,7 @@
           },
           {
             "name": "driver_ping",
+            "replyBytes": 100,
             "share": 0.25,
             "kind": "write",
             "servedBy": [
@@ -978,7 +993,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.5,
-    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders and the drivers near them sending 16,000 requests a second. Size your boxes for that zone. The cost counts the surge as if it lasted all month, so multiply and compare rather than read it as a bill."
+    "noteMd": "The run is one of two pickup zones, half the crowd: 80,000 riders and the drivers near them sending 16,000 requests a second. Size your boxes for that zone. The cost shown is for both zones and counts the surge as if it lasted all month, so use it to compare designs rather than as a bill."
   },
   "levels": {
     "mid": {
@@ -1032,7 +1047,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: how long the backlog takes to drain, and what a single hot zone does to it.",
-      "costCapUsd": 6100
+      "costCapUsd": 21532.5
     }
   },
   "pairs": [

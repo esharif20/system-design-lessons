@@ -32,7 +32,7 @@ describe("the box section", () => {
     render(<BoxRunNotes node={box("database", "postgres")} />);
     expect(text()).toContain("Read: 0.5 ms typical, 0.1–2 ms");
     expect(text()).toContain("8 at a time");
-    expect(text()).toContain("£191.57");
+    expect(text()).toContain("£228.58");
     expect(text()).toMatch(/measured it on real software:.*Read by primary key.*0\.017 ms, against 0\.5 ms in the run/);
     expect(document.querySelector('a[href="/accuracy"]')).toBeTruthy();
     expect(text()).toContain("whether it stays correct, is for the review");

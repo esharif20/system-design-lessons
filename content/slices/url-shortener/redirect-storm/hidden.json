@@ -7,7 +7,8 @@
     "Cell: a tenth of the peak = 40,000 requests a second: 36,000 redirects, 3,600 click messages and 400 new links.",
     "Seven characters from 62 letters and digits = 62^7, about 3.5 trillion codes.",
     "Click queue: 3,600 messages a second fit in one partition, which takes about 10,000. But a partition is read by one counter at a time, and there are 4 counters, so 4.",
-    "All figures are ours, for practice; none is a company figure."
+    "All figures are ours, for practice; none is a company figure.",
+    "Why £63,000: one cell of the full design costs about £3,167 a month at London prices, and there are 10. Data sent out adds about £20,724. The dearest case comes to £52,395. The budget is about 20% more than that, rounded up to £500. Reply sizes in bytes are ours, for practice: redirect 500, create 500, click_event 200."
   ],
   "facts": [
     {
@@ -91,10 +92,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The cell you run must cost under $2,800 a month.",
+      "answer": "The whole service must cost under £63,000 a month, with the data it sends out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $2,800 a month for the cell."
+      "assume": "Assume a budget of £63,000 a month for the whole service."
     }
   ],
   "estimateBands": [
