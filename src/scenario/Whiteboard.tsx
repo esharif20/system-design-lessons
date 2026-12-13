@@ -298,6 +298,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     view.zoom,
   );
 
+  // What the labels of "What I understood" keep clear of: the badges, and the notes button under a chosen box.
+  const readTaken = [
+    ...spots.values(),
+    ...boxes.filter((b) => b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * view.zoom - 50, y: (g.y + g.h) * view.zoom + 10, w: 100, h: 40 })),
+  ];
+
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
   // The press lands on the box's edge, where the arrow belongs, wherever in the dot it was.
@@ -421,7 +427,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         {starter && boxes.map(({ key, sdmId, group: g }) => (
           <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />
         ))}
-        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} />}
+        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} boxes={new Map(boxes.map((b) => [b.key, b.group]))} taken={readTaken} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
