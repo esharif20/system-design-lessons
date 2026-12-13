@@ -65,6 +65,7 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
 // The read-back's list of paths would cover the top boxes, and its chips are wider than the boxes, so
 // there the card says the paths itself and the boxes keep their names.
 const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]", "[data-read-back] section", "[data-chip]", "div:has(> [data-read-back]) [data-badge]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } }`;
+const REPLAY = ["[data-design-replay]"]; // the drawing and the slider under it
 const TITLE: Record<Stage, string> = {
   parts: "The parts", connect: "Follow a click", understood: "What I understood", run: "Run it", p99: "How slow is slow?", follow: "Where did the time go?", boxes: "How busy is each box?",
   write: "Make a link", runWrite: "Run it again", made: "How long to make a link?", count: "Count the clicks", runCount: "Run all of it", lag: "How far behind are the counts?",
@@ -216,9 +217,19 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const inPane = (paneOf(stage) === "runs" && ran) || (inReplay && replay?.head) ? targets[0] : undefined;
   useEffect(() => {
     if (!inPane) return;
-    const t = setTimeout(() => [...document.querySelectorAll(inPane)].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView?.({ block: inReplay ? "start" : "nearest" }), 60);
+    const t = setTimeout(() => {
+      // The drawing stays in view over its slider. A phone has no room for all of it above the card, so
+      // there the slider sits on the card, with the boxes the event is about over it.
+      const [slider, card] = [document.querySelector(TARGETS.event![0]), document.querySelector("[data-coach]")];
+      if (stage === "event" && slider && card) {
+        if (phone) slider.closest("dialog")?.scrollBy?.({ top: slider.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 12 });
+        else slider.parentElement?.scrollIntoView?.({ block: "start" });
+        return;
+      }
+      [...document.querySelectorAll(inPane)].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView?.({ block: inReplay ? "start" : "nearest" });
+    }, 60);
     return () => clearTimeout(t);
-  }, [inPane, inReplay]);
+  }, [inPane, inReplay, stage, phone]);
 
   // What was wrong with the last try stays up while the next is drawn. Taking it away then would
   // change the card's height, and on a phone move the board under the finger.
@@ -299,7 +310,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   }
 
   const coach = (
-    <Coach targets={targets} inDialog={inReplay} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call" && !inReplay} reduced={reduced}>
+    <Coach targets={targets} inDialog={inReplay} clearOf={stage === "verdict" ? undefined : REPLAY} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call" && !inReplay} reduced={reduced}>
       <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">

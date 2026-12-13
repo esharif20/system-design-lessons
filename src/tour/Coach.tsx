@@ -52,8 +52,9 @@ function useWindow(): { w: number; h: number } {
   return { w, h };
 }
 
-export function Coach({ targets, dim = true, path = false, done, inDialog = false, reduced, children }: {
+export function Coach({ targets, dim = true, path = false, done, inDialog = false, clearOf = NONE, reduced, children }: {
   inDialog?: boolean; // drawn in an open dialog: placed by the window, clear of its targets
+  clearOf?: readonly string[]; // and of these
   targets: readonly string[];
   dim?: boolean;
   path?: boolean; // draw the way from the first target to the second
@@ -68,7 +69,7 @@ export function Coach({ targets, dim = true, path = false, done, inDialog = fals
   const [doneA, doneB] = useRects(done ?? NONE);
   const board = useRects(BOARD)[0];
   const panel = useRects(PANEL)[0];
-  const avoid = useRects(AVOID);
+  const avoid = useRects(inDialog ? clearOf : AVOID);
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 320, h: 240 });
   useLayoutEffect(() => {
@@ -81,7 +82,7 @@ export function Coach({ targets, dim = true, path = false, done, inDialog = fals
   const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
   const ring = onScreen(padded(at));
   const room = board ?? { x: 0, y: 0, ...view };
-  const pos = wide && inDialog ? dock(size, { x: 0, y: 0, ...view }, view, at ? [at] : []) : wide ? dock(size, panel ? { ...room, w: Math.min(room.w, panel.x - room.x) } : room, view, avoid) : null;
+  const pos = wide && inDialog ? dock(size, { x: 0, y: 0, ...view }, view, [...(at ? [at] : []), ...avoid]) : wide ? dock(size, panel ? { ...room, w: Math.min(room.w, panel.x - room.x) } : room, view, avoid) : null;
   const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
   const [a, b] = rects;
   return (
