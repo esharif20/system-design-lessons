@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DesignGraph, TestCase } from "@/src/contracts";
 import { DesignRunButton, DesignRunPanel } from "./DesignRun";
+import { DesignRunSection } from "./DesignRunCard";
+import { LABS } from "./LabsIndex";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -55,7 +57,7 @@ it("shows whole fault names and a table that stacks on phones", async () => {
   expect(table.className).not.toContain("min-w");
   // Each stacked value names its column, since the header row is hidden there.
   const cells = within(table).getAllByRole("cell").slice(0, 3);
-  expect(cells.map((c) => c.firstElementChild?.textContent)).toEqual(["Model assumed", "Real engines measured", "In plain words"]);
+  expect(cells.map((c) => c.firstElementChild?.textContent)).toEqual(["Model assumed", "Replay measured", "In plain words"]);
 });
 
 it("runs again with a fault and shows the after state", async () => {
@@ -102,4 +104,15 @@ it("names boxes and operations as the person knows them", async () => {
   expect(text).toContain("Redis: no size set");
   expect(text).toContain("for Save position");
   expect(text).not.toContain("save_position");
+});
+
+it("never says the whole design runs on real engines", async () => {
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
+  await screen.findByRole("table", {}, { timeout: 5000 });
+  expect(screen.getByRole("heading", { name: "Replay your design: real cache and queue code, the rest counted" })).toBeTruthy();
+  expect(document.body.innerHTML).not.toMatch(/real engines/i);
+  cleanup();
+  render(<DesignRunSection />);
+  expect(document.body.textContent).not.toMatch(/real engines|gets its engine/i);
+  expect(LABS.find((l) => l.id === "design")!.learn).not.toMatch(/real engines/i);
 });

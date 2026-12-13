@@ -2,14 +2,17 @@
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { COMPONENT_TYPES } from "@/src/contracts/components";
 import { GraphEdge, GraphNode } from "@/src/contracts/graph";
+import { RUN_REQUESTS } from "@/src/problems/feedback";
 import { allProfiles } from "@/src/sim";
+import { mulberry32, serviceDraw } from "@/src/sim/rng";
 import { isMeasured, loadMeasured } from "@/src/workings/measured";
 import { parseSource } from "@/src/workings/facts";
 import { noteInPounds } from "@/src/workings/SourceLink";
-import { HowRunWorks, HowRunWorksButton } from "./HowRunWorks";
+import { ENGINES, HowRunWorks, HowRunWorksButton, RealEngines } from "./HowRunWorks";
 import { ArrowRunNotes, BoxRunNotes } from "./RunNotes";
-import { LOOP_S, RIDES, sceneAt } from "./runScene";
+import { LOOP_S, PLACES, RIDES, sceneAt, TYPICAL_S } from "./runScene";
 import { timedRows } from "./words";
 
 beforeEach(() => {
@@ -128,10 +131,72 @@ describe("how the run works", () => {
 });
 
 describe("the scene", () => {
-  it("serves one at a time, in order, and makes the bunched ones wait past the limit", () => {
-    for (let t = 0; t < LOOP_S; t += 0.05) expect(sceneAt(t).dots.filter((d) => d.at === "box").length).toBeLessThanOrEqual(1);
-    expect(RIDES.filter((r) => r.late).length).toBeGreaterThan(0);
-    expect(RIDES.filter((r) => !r.late).length).toBeGreaterThan(RIDES.length / 2);
+  it("never works on more than its places, and only makes a request wait when they are all taken", () => {
+    for (let t = 0; t < LOOP_S; t += 0.05) {
+      const box = sceneAt(t).dots.filter((d) => d.at === "box");
+      expect(box.length).toBeLessThanOrEqual(PLACES);
+      expect(new Set(box.map((d) => d.slot)).size).toBe(box.length);
+      if (sceneAt(t).dots.some((d) => d.at === "line")) expect(box.length).toBe(PLACES);
+    }
+    expect(PLACES).toBeGreaterThan(1);
     expect(sceneAt(LOOP_S).done).toHaveLength(RIDES.length);
+  });
+
+  it("varies as the simulator's times do: most under the typical time, a few far over, and those miss the limit", () => {
+    const quick = RIDES.filter((r) => r.work < TYPICAL_S).length;
+    expect(quick).toBeGreaterThan(RIDES.length / 2);
+    expect(Math.max(...RIDES.map((r) => r.work))).toBeGreaterThan(3 * TYPICAL_S);
+    expect(RIDES.filter((r) => r.late).length).toBe(1);
+  });
+});
+
+// The review of GH-122 (.tsf/review/GH-122.md): each claim is held to the code it describes.
+describe("the claims match the code", () => {
+  it("1: says times vary a lot, as the simulator draws them", () => {
+    const rng = mulberry32(1);
+    const draws = Array.from({ length: 50_000 }, () => serviceDraw(rng, 1, 1));
+    expect(draws.filter((d) => d < 1).length / draws.length).toBeGreaterThan(0.6); // "most are quicker"
+    expect(draws.filter((d) => d > 3).length / draws.length).toBeCloseTo(0.05, 2); // "about 1 in 20 takes over three times as long"
+    render(<HowRunWorks />);
+    expect(text()).toContain("A box works on several at once");
+    expect(text()).toContain("a few take several times longer");
+    expect(text()).not.toContain("a little more or less");
+    for (const p of allProfiles().filter((x) => x.type !== "client")) {
+      cleanup();
+      render(<BoxRunNotes node={box(p.type, p.id)} />);
+      expect(text(), `${p.type}/${p.id}`).toContain(p.serviceCv === 1 ? "about 1 in 20 takes over three times as long" : "usually within a third of it");
+    }
+  });
+
+  it("2: says which run each figure comes from", () => {
+    render(<HowRunWorks />);
+    expect(text()).toContain("One run of about 5,000 requests");
+    expect(RUN_REQUESTS).toBe(5000);
+    expect(readFileSync("src/slices/BuildMode.tsx", "utf8")).toContain("const MAX_REQUESTS = 5000;");
+    expect(text()).toContain("one longer run of up to 50,000 requests");
+    expect(text()).toContain("the middle of 20 shorter runs that vary both");
+    const drawer = readFileSync("src/scenario/RunDrawer.tsx", "utf8");
+    expect(drawer).toContain("const RUNS = 20;");
+    expect(drawer).toContain("await judgedRun(sim.current!, graph, tc, opts)");
+  });
+
+  it("4: has a row for every kind of box", () => {
+    const named = ENGINES.flatMap((e) => e.types);
+    expect([...named].sort()).toEqual(COMPONENT_TYPES.filter((t) => t !== "client").sort());
+    render(<RealEngines />);
+    for (const e of ENGINES) expect(text()).toContain(e.box + e.how);
+    expect(text()).toContain("Requests over the limit are turned away");
+  });
+
+  it("5: says the client's arrow adds the usual trip, and only the internet is left out", () => {
+    render(<BoxRunNotes node={box("client", "browser")} />);
+    expect(text()).toContain("Its arrow adds the same short network trip as any other");
+    expect(text()).toContain("the real trip across the internet, often tens of milliseconds, is left out");
+  });
+
+  it("6: calls the times worked out, never published", () => {
+    render(<><HowRunWorks /><BoxRunNotes node={box("database", "postgres")} /><BoxRunNotes node={box("object_store", "s3")} /></>);
+    expect(text()).not.toMatch(/uses the published figure|come from published|Published figures only/);
+    expect(text().match(/worked out from published figures/gi)).toHaveLength(3);
   });
 });
