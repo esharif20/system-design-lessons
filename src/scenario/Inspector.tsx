@@ -34,10 +34,10 @@ export function NodeInspector({ node, label, hit, util, onProfile, onParam, onDr
   return (
     <div>
       <Header type={node.type} title={label ?? TYPE_LABEL[node.type]} sub={label && label !== TYPE_LABEL[node.type] ? TYPE_LABEL[node.type] : undefined} />
-      {util !== undefined && <p className="mt-2 font-mono text-xs text-neutral-600">Utilisation {Math.round(util * 100)}% at the busiest test case</p>}
+      {util !== undefined && <p className="t-caption mt-2"><span className="num">{Math.round(util * 100)}%</span> busy in the hardest test case</p>}
       <div className="mt-4"><NodeSettings node={node} hit={hit} onProfile={onProfile} onParam={onParam} /></div>
       <BoxRunNotes node={node} />
-      <button type="button" onClick={onDrill} className="mt-5 w-full border border-[#004add] px-3 py-2 text-sm text-[#004add]">Zoom in and add a note</button>
+      <button type="button" onClick={onDrill} className="mt-5 min-h-11 w-full rounded-lg border border-accent bg-paper px-3 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-paper">Zoom in and add a note</button>
     </div>
   );
 }
@@ -82,8 +82,8 @@ export function EdgeInspector({
         </label>
       </Told>
       {inferred && (
-        <label className="flex items-start gap-2 border border-[#004add]/40 bg-[#004add]/5 p-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={inferred.on} onChange={(e) => onPatch({ [CACHE_ASIDE_OFF]: e.target.checked ? undefined : true })} />
+        <label className="flex items-start gap-2 rounded-lg border border-grid-major bg-accent-tint p-2.5 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent" checked={inferred.on} onChange={(e) => onPatch({ [CACHE_ASIDE_OFF]: e.target.checked ? undefined : true })} />
           <span>
             <span className="block font-medium">Read through the cache first</span>
             <span className="text-neutral-700">Inferred: this call only runs when the cache misses. Untick to call it every time.</span>
@@ -95,14 +95,14 @@ export function EdgeInspector({
   return (
     <div data-board-keys className="space-y-4">
       <div>
-        <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
-        <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
+        <p className="font-semibold leading-tight">{fromLabel} → {toLabel}</p>
+        <p className="text-[0.8125rem] text-neutral-600">Arrow</p>
       </div>
       <fieldset className="grid gap-2 text-sm">
         <legend className="mb-1">What {fromLabel} does after it calls</legend>
         {([[false, "Waits for the reply", "The request is held until the answer comes back."], [true, "Sends and moves on", "The request carries on at once, without an answer."]] as const).map(([async, label, text]) => (
-          <label key={label} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${edge.async === async ? "border-accent bg-accent-tint" : "border-grid-major"}`}>
-            <input type="radio" name={name} className="mt-0.5" checked={edge.async === async} onChange={() => onPatch({ async })} />
+          <label key={label} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border p-2.5 transition-colors focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent ${edge.async === async ? "border-accent bg-accent-tint" : "border-grid-major hover:border-muted"}`}>
+            <input type="radio" name={name} className="mt-0.5 size-4 shrink-0 accent-accent" checked={edge.async === async} onChange={() => onPatch({ async })} />
             <span><span className="block font-medium">{label}</span><span className="text-neutral-700">{text}</span></span>
           </label>
         ))}
@@ -121,9 +121,9 @@ export function EdgeInspector({
 function Header({ type, title, sub }: { type: ComponentType; title: string; sub?: string }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[#004add]"><ComponentIcon type={type} size={24} /></span>
+      <span className="text-accent"><ComponentIcon type={type} size={24} /></span>
       <div>
-        <p className="font-medium leading-tight">{title}</p>
+        <p className="font-semibold leading-tight">{title}</p>
         {sub && <p className="text-[0.8125rem] text-neutral-600">{sub}</p>}
       </div>
     </div>

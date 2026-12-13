@@ -147,7 +147,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
   const [called, setCalled] = useState(false); // opened once, the call keeps its state while it is put away
   const [tray, setTray] = useState(true);
   const [refit, setRefit] = useState(0); // bumped when the board's room changes
-  const [tourBoxes, setTourBoxes] = useState<{ boxes: readonly string[]; cardPx: number }>({ boxes: [], cardPx: 0 }); // what the tour's step is about
+  const [tourBoxes, setTourBoxes] = useState<readonly string[]>([]); // what the tour's step is about
   const showTray = (open: boolean) => { setTray(open); setRefit((n) => n + 1); };
   const [runs, setRuns] = useState(0); // each finished run folds the board's details panel
   const show = useRef<(nodeId: string) => void>(() => {});
@@ -272,7 +272,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <Guide
           tour={tour} graph={graph} elements={elements} board={board} cases={cases} maxRequests={MAX_REQUESTS} sims={sims} fresh={latest !== undefined && !stale} held={green} busy={busy} error={error}
           onRun={run} onCall={openCall} onEnd={endTour}
-          onPane={setTab} onFit={(boxes, cardPx) => { setTourBoxes({ boxes, cardPx }); setRefit((n) => n + 1); }}
+          onPane={setTab} onFit={(boxes) => { setTourBoxes(boxes); setRefit((n) => n + 1); }}
         />
       )}
       {/* Phones: one pane at a time. */}

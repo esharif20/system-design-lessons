@@ -89,7 +89,7 @@ export type SubmitPort = {
 // never shrinks under it, and Escape or a press on empty board closes it (GH-121).
 // `tour` (GH-121): the boxes its step is about, which the view keeps clear of everything. The details
 // panel opens for a selection only.
-export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0, tour }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number; tour?: { boxes: readonly string[]; cardPx: number } }) {
+export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0, tour }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number; tour?: readonly string[] }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -257,18 +257,16 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const sheetUp = !desktop && sheet === "details";
   const chosenIds = [selNodeId, selArrow?.from, selArrow?.to].filter((x) => x != null);
   // Above a phone's sheet there is room for what is being set, and little else.
-  const tourIds = tour && [...new Set(sheetUp && chosenIds.length ? chosenIds : [...tour.boxes, ...chosenIds])].join(" ");
-  const cardPx = tour?.cardPx ?? 0; // a strip at the right kept for the tour's card
-  const sheetRef = useRef<HTMLElement>(null);
+  const tourIds = tour && [...new Set(sheetUp && chosenIds.length ? chosenIds : [...tour, ...chosenIds])].join(" ");
   useEffect(() => {
     tourFit.current = tourIds === undefined ? null : () => {
-      handle.current?.show?.(tourIds.split(" "), { right: coveredPx + cardPx, bottom: sheetUp ? (sheetRef.current?.offsetHeight ?? 0) : 0 });
+      handle.current?.show?.(tourIds.split(" "));
     };
     if (tourIds === undefined) return;
     let cancel = () => {};
     const off = released(() => { cancel = fitRef.current(); });
     return () => { off(); cancel(); };
-  }, [tourIds, coveredPx, cardPx, sheetUp, released]);
+  }, [tourIds, coveredPx, sheetUp, released]);
   const touring = tour !== undefined;
   useEffect(() => {
     if (!compact) return;
@@ -493,7 +491,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
       </div>}
       {sheet && (
         // In the tour it stays inside the board's own area, so it never reaches the card above.
-        <section ref={sheetRef} aria-label={sheet === "add" ? "Components" : "Inspector"} className={`starting:translate-y-full ${tour ? "absolute max-h-[62%]" : "fixed max-h-[65dvh]"} inset-x-0 bottom-0 z-40 flex flex-col rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-8px_30px_rgba(20,24,31,0.14)] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none`}>
+        <section data-sheet aria-label={sheet === "add" ? "Components" : "Inspector"} className={`starting:translate-y-full ${tour ? "absolute max-h-[62%]" : "fixed max-h-[65dvh]"} inset-x-0 bottom-0 z-40 flex flex-col rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-8px_30px_rgba(20,24,31,0.14)] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none`}>
           <div className="flex shrink-0 items-center justify-between px-4 pt-3">
             <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-neutral-300" />
           </div>

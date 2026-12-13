@@ -101,8 +101,8 @@ export function ReadBackLayer({ readBack, geo, view, boxes = new Map(), taken = 
         );
       })}
       {(readBack.paths.length > 0 || readBack.held) && (
-        <section aria-label="How each request travels" className="pointer-events-auto absolute start-3 top-16 max-w-[min(28rem,calc(100%-1.5rem))] rounded-lg border border-grid-major bg-paper/95 p-3 text-[13px] leading-snug shadow-sm">
-          <h3 className="mb-1 font-semibold">How each request travels</h3>
+        <section aria-label="How each request travels" className="pointer-events-auto absolute start-4 top-[4.75rem] max-w-[min(26rem,calc(100%-2rem))] rounded-[10px] border border-grid-major bg-paper px-3.5 py-3 text-[0.8125rem] leading-snug shadow-[0_1px_2px_rgba(20,24,31,0.06),0_8px_24px_-12px_rgba(20,24,31,0.2)]">
+          <h3 className="mb-1.5 text-sm font-semibold">How each request travels</h3>
           <ul className="grid gap-1">
             {readBack.paths.map((p) => (
               <li key={p.op}>
