@@ -163,3 +163,22 @@ describe("smallest fix", () => {
     expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 0% on average\.$/);
   }, 60_000);
 });
+
+describe("a case that bursts, and a bill", () => {
+  it("states the shift at the burst's rate", () => {
+    const n = loadScenario("slice.notifications.sale-email.mid");
+    render(<CallIt graph={n.referenceSolutions.at(-1)!.graph} green cases={n.testCases} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />);
+    expect(screen.getByText(/Send goes from/).textContent).toMatch(/from 10,000 to 14,000 a second at the busiest moment\./);
+  });
+  it("marks no part when only the bill is over, and leaves that half out of the score", async () => {
+    const a = loadScenario("slice.ai-assistant.model-bill.mid");
+    const g = a.referenceSolutions.at(-1)!.graph;
+    render(<CallIt graph={g} green cases={a.testCases} shift={a.shift!} problemId="slice.ai-assistant.model-bill" variant={1} labelOf={(id) => id} run={run} />);
+    fireEvent.change(times(), { target: { value: "2" } });
+    fireEvent.change(first(), { target: { value: g.nodes.find((x) => x.type !== "client")!.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+    await waitFor(() => expect(screen.getByText(/No part gave way/)).toBeTruthy(), { timeout: 30_000 });
+    expect(screen.queryByText("Wrong part.")).toBeNull();
+    expect(kept().map((c) => c.kind)).toEqual(["breaking_point"]);
+  }, 60_000);
+});

@@ -7,7 +7,7 @@ import { gbpMonth, inPounds } from "@/src/contracts/money";
 import type { CompareResult, DesignGraph, SimResult } from "@/src/contracts";
 import { extraLines, missingLines, settingLines, structuralDiff } from "./compare";
 import { columns, CELL } from "@/src/whiteboard/layout";
-import { median, ms, opOf, pct, ratePct, worstP99 } from "./runs";
+import { ms, opOf, pct, ratePct } from "./runs";
 import { ReadOnlyLoader } from "./ReadOnlyLoader";
 
 // No PDF pages in the browser (src/content/public.ts).
@@ -20,11 +20,9 @@ export function beatShare(cmp: CompareResult, refId: string, mineId: string, key
   return w.a === refId ? w.aBetterShare : 1 - w.aBetterShare;
 }
 
-// The reveal brings Monte Carlo runs (samples), practice one seeded run (ops).
-const worstKey = (r: SimResult) =>
-  worstP99(r.samples)?.key ?? (Object.entries(r.ops).sort((a, b) => b[1].p99Ms - a[1].p99Ms)[0]?.[0] ?? "") + ".p99Ms";
-const p99At = (r: SimResult, key: string) => (r.samples?.[key] ? median(r.samples[key]) : (r.ops[key.replace(/\.p99Ms$/, "")]?.p99Ms ?? NaN));
-const costOf = (r: SimResult) => median(r.samples?.monthlyCostUsd ?? [r.monthlyCostUsd]);
+// Both bring one seeded run each, the reveal the one the grade uses, so a number here agrees with its check.
+const worstKey = (r: SimResult) => (Object.entries(r.ops).sort((a, b) => b[1].p99Ms - a[1].p99Ms)[0]?.[0] ?? "") + ".p99Ms";
+const p99At = (r: SimResult, key: string) => r.ops[key.replace(/\.p99Ms$/, "")]?.p99Ms ?? NaN;
 const errorsAt = (r: SimResult, key: string) => r.ops[key.replace(/\.p99Ms$/, "")]?.errorRate ?? 0;
 
 // A request that fails is quick, so the p99 of a board that did not serve its requests says nothing.
@@ -48,11 +46,12 @@ const READABLE = 0.62; // board text is 16px, so about 10px
 const caption = "pointer-events-none absolute left-3 top-2 z-10 text-[13px] font-medium text-muted";
 const cell = "py-0.5 pe-4";
 
-export function SplitView({ mineElements, mineGraph, mineResult, reference, refResult, compare = null, testCaseLabel, why, status, showCost = true, onClose }: {
+export function SplitView({ mineElements, mineGraph, mineResult, reference, refResult, compare = null, testCaseLabel, why, status, note, showCost = true, onClose }: {
   mineElements: unknown[]; mineGraph: DesignGraph; mineResult: SimResult | null; reference: Ref; refResult: SimResult | null; compare?: CompareResult | null;
   testCaseLabel?: string;
   why?: ReactNode; // replaces reference.whyMd
   status?: string | null; // said where the numbers will be, while there are none
+  note?: string; // what run the numbers come from
   showCost?: boolean;
   onClose: () => void;
 }) {
@@ -92,7 +91,7 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
   const rows: [string, (r: SimResult) => string][] = [
     [`p99 (${opOf(key)})`, (r) => (served(r) ? ms(p99At(r, key)) : "n/a")],
     ...(errors ? [[`Errors (${opOf(errorKey)})`, (r: SimResult) => ratePct(errorsAt(r, errorKey))] as [string, (r: SimResult) => string]] : []),
-    ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => gbpMonth(costOf(r))] as [string, (r: SimResult) => string]] : []),
+    ...(showCost ? [["Estimated cloud bill a month", (r: SimResult) => gbpMonth(r.monthlyCostUsd)] as [string, (r: SimResult) => string]] : []),
   ];
 
   const tabs = TABS.map(([id, text]) => (
@@ -139,11 +138,10 @@ export function SplitView({ mineElements, mineGraph, mineResult, reference, refR
               </tbody>
             </table>
           ) : status && <p className="text-muted">{status}</p>}
-          {/* The bill can read above a budget the design met (see judgedRun). */}
-          {both.some((r) => r.samples) && <p className="t-caption mt-2">These are the middle of many runs that vary prices and speeds, so they can read above a limit the design met. Checks are judged on one run at typical values, the same run your grade uses.</p>}
+          {both.length > 0 && note && <p className="t-caption mt-2">{note}</p>}
           {sameLoad && testCaseLabel && <p className="t-caption mt-2">Same load for both: {testCaseLabel}</p>}
           {failures.map((f) => <p key={f} className="mt-2 font-medium text-bad">{f}</p>)}
-          {share !== null && <p className="mt-2">The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs.</p>}
+          {share !== null && <p className="mt-2">The reference beats yours on p99 in <strong className="font-mono">{pct(share)}</strong> of runs that vary prices and speeds.</p>}
         </section>
       </div>
       {/* On a phone a finger on the board pans it; the text under it scrolls the page. */}

@@ -1,11 +1,13 @@
 "use client";
 // The brief's load, drawn with the scene kit: a crowd sending the scenario's own request rate to an
-// API that is still "to be designed". The numbers come from the first test case, never from here.
+// API that is still "to be designed". The numbers come from the first test case at its busiest moment,
+// never from here.
 import { useMemo } from "react";
 import "@/src/scene/scene.css";
 import { Scene } from "@/src/scene/Scene";
 import type { Entity, Link, Op, View } from "@/src/scene/types";
 import { useReducedMotion } from "./useReducedMotion";
+import { peakOf } from "@/src/slices/patch";
 import type { ScenarioView } from "./view";
 
 const ENTITIES: Entity[] = [
@@ -16,8 +18,9 @@ const LINKS: Link[] = [{ id: "calls", from: "users", to: "api", ops: ["read", "w
 
 const group = new Intl.NumberFormat("en-GB");
 
-export function loadView(scenario: Pick<ScenarioView, "testCases">): { view: View; rps: number } {
-  const tc = scenario.testCases[0];
+export function loadView(scenario: Pick<ScenarioView, "testCases">): { view: View; rps: number; quietRps: number } {
+  const quietRps = scenario.testCases[0].load.rps;
+  const tc = peakOf(scenario.testCases[0]);
   const rps = tc.load.rps;
   const flows = tc.load.operations
     .map((o) => ({ link: "calls", op: (o.kind === "write" ? "write" : "read") as Op, perSecond: rps * o.share }))
@@ -38,7 +41,7 @@ export function loadView(scenario: Pick<ScenarioView, "testCases">): { view: Vie
     held: {},
     tags: { users: `${group.format(Math.round(rps))} requests/s` },
   };
-  return { view, rps };
+  return { view, rps, quietRps };
 }
 
 // A scenario graded by model has no load to simulate (ADR 0009): show what there is to store.
@@ -69,14 +72,14 @@ export function LoadScene({ scenario }: { scenario: ScenarioView }) {
 
 function LoadStage({ scenario }: { scenario: ScenarioView }) {
   const reduced = useReducedMotion();
-  const { view, rps } = useMemo(() => loadView(scenario), [scenario]);
+  const { view, rps, quietRps } = useMemo(() => loadView(scenario), [scenario]);
   return (
     <figure className="m-0 flex min-h-0 min-w-0 flex-col">
       {/* Beside the task (a wide pane) the stage takes the pane's height; stacked, it grows with the screen. */}
       <div className="relative h-[200px] overflow-hidden rounded-[10px] bg-paper sm:h-[240px] lg:h-[min(40dvh,26rem)] @4xl:h-auto @4xl:min-h-[320px] @4xl:flex-1">
         <Scene entities={ENTITIES} links={LINKS} view={view} focus={view.show} reduced={reduced} paused={false} replay={0} maxPackets={24} label={`The load to design for: about ${group.format(Math.round(rps))} requests a second from users, to your design`} />
       </div>
-      <figcaption className="t-caption px-1 pt-2">The peak load from the brief. The dashed box is yours to design.</figcaption>
+      <figcaption className="t-caption px-1 pt-2">The peak load from the brief.{rps > quietRps && <> The rest of the time it is about <span className="num">{group.format(Math.round(quietRps))}</span> requests a second.</>} The dashed box is yours to design.</figcaption>
     </figure>
   );
 }

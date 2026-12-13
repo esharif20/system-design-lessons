@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { graphHash, type DesignGraph, type SimResult, type TestCase, type Work } from "@/src/contracts";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
-import { opRate } from "@/src/slices/patch";
+import { opRate, peakOf } from "@/src/slices/patch";
 import { BREAK, breakingPoint, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
@@ -133,6 +133,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
             <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
               <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}${found.point.failed.backlog ? ", judged over the full load" : ""}.`}</p>
+              {!hot && found.at !== null && <p className="t-ui">No part gave way: every box still keeps up. Your choice of part is not scored.</p>}
               {hot && found.at !== null && (
                 <p className="t-ui">
                   <span className={`font-semibold ${right ? "text-good" : "text-bad"}`}>{right ? "Right part." : "Wrong part."}</span>{" "}
@@ -158,7 +159,10 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
   const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = cases[0];
-  const rate = (k: number) => (Math.round(opRate(base, shift.op) * k)).toLocaleString("en-GB");
+  // At the case's busiest moment, which is the load its checks are about.
+  const peakRate = opRate(peakOf(base), shift.op);
+  const bursts = peakRate > opRate(base, shift.op);
+  const rate = (k: number) => Math.round(peakRate * k).toLocaleString("en-GB");
   const changes = from ? fixDiff(from, graph, labelOf, work) : [];
   const done = verdict?.v.ok === true;
   const tried = verdict !== null && verdict.hash === hashOf(graph);
@@ -189,7 +193,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
     <div className="grid gap-4">
       <div className="grid gap-1">
         <p className="t-ui font-semibold">{shift.label}</p>
-        <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second. Change as little as you can so your design holds this load and the one it already held.</p>
+        <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second{bursts && " at the busiest moment"}. Change as little as you can so your design holds this load and the one it already held.</p>
         <p className="t-caption">Each box added or removed and each setting changed counts as one. Arrows are free. A queue you add has to keep up with what arrives.</p>
       </div>
       {!from && (green

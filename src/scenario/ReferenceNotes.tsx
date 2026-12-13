@@ -124,7 +124,7 @@ export function ReferenceNotes({ graph, elements, outlined, explain, view, onSho
           <button key={id} type="button" data-review={id} {...focus(`review:${id}`, b.x + b.w / 2, b.y + b.h / 2)} aria-label={`${name(id)}, checked by the review: ${reason}`}
             style={{ left: px(b.x) - 10 * z, top: py(b.y) - 10 * z - CHIP, width: (b.w + 20) * z, height: (b.h + 20) * z + CHIP }}
             className="absolute flex items-start text-[12px] font-medium leading-[18px] text-ink">
-            <span className="max-w-full truncate rounded-t bg-paper px-1">{(b.w + 20) * z >= 140 ? "checked by the review" : "review"}</span>
+            <span className="whitespace-nowrap rounded-t bg-paper px-1">{(b.w + 20) * z >= 110 ? "checked by the review" : "review"}</span>
           </button>
         );
       })}

@@ -13,6 +13,11 @@ describe("the brief's load scene", () => {
     expect(total).toBeCloseTo(rps);
     expect(view.flows.map((f) => f.op).sort()).toEqual(["read", "write"]);
   });
+  it("takes a burst's rate, and keeps the quiet one beside it", () => {
+    const { view, rps, quietRps } = loadView(toView(loadScenario("slice.notifications.sale-email.mid")));
+    expect([Math.round(rps), quietRps]).toEqual([10_070, 200]); // 10,000 sends, and the rest at their own rate
+    expect(view.tags.users).toBe("10,070 requests/s");
+  });
   it("draws your side as a dashed outline", () => {
     expect(loadView(s).view.ghost).toEqual(["api"]);
   });
