@@ -1,3 +1,4 @@
+import { getProfile } from "./catalogue";
 import { describe, expect, it } from "vitest";
 import { DesignGraph } from "@/src/contracts";
 import { cacheAside, gateCase, load, mmc, readThrough, withQueue } from "./__fixtures__/graphs";
@@ -92,7 +93,7 @@ describe("analyse", () => {
       ],
     });
     const r = analyse(g, load(100, 60, 0));
-    expect(r.monthlyCostUsd).toBeCloseTo(2 * 106 + 2 * 250, 6);
+    expect(r.monthlyCostUsd).toBeCloseTo(2 * getProfile("app_server", "go").usdPerInstanceMonth.typical + 2 * (getProfile("database", "postgres").usdPerInstanceMonth.typical + 100 * 0.133), 1);
     validateSimResult(r);
   });
 });

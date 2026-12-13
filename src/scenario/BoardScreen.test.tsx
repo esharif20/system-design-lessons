@@ -95,7 +95,7 @@ describe("a compact board keeps the design in view", () => {
   it("fits the design again when the window changes size, and only on a compact board", async () => {
     render(compact());
     fireEvent(window, new Event("resize"));
-    await waitFor(() => expect(view.overview).toHaveBeenCalledWith(0.5));
+    await waitFor(() => expect(view.overview).toHaveBeenCalledWith(0.4));
     cleanup();
     window.localStorage.clear(); // a saved board is fitted as it opens; this is about the resize
     view.overview.mockClear();

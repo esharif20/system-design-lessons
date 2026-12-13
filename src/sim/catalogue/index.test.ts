@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROFILES, PROTOCOLS, type ComponentType } from "@/src/contracts";
-import { CATALOGUE, PROTOCOL_RTT_MS, allProfiles, getProfile, type Range } from "./index";
+import { CATALOGUE, PROTOCOL_RTT_MS, allProfiles, EGRESS, getProfile, type Price, type Range } from "./index";
 
 const ranges = (o: unknown, path = ""): [string, Range][] =>
   o && typeof o === "object"
@@ -26,6 +26,20 @@ describe("catalogue", () => {
       expect(r.typical, path).toBeLessThanOrEqual(r.high);
       expect(r.low, path).toBeGreaterThanOrEqual(0);
     }
+  });
+  // GH-124: a price a learner can check has the page it came from and the day it was read.
+  it("gives every price a page and a date, and London's wherever the seller has one", () => {
+    const prices = [...allProfiles().flatMap((p) => ranges(p, `${p.type}/${p.id}`)), ["egress", EGRESS] as [string, Range]].filter(([path, r]) => /usd|egress/i.test(path) && r.high > 0) as [string, Price][];
+    expect(prices.length).toBeGreaterThan(25);
+    const everywhere = new Set<string>();
+    for (const [path, p] of prices) {
+      expect(p.source, path).toMatch(/^https:\/\/\S+ \(.+\)$/);
+      expect(p.checked, path).toMatch(/^2026-\d\d-\d\d$/);
+      expect(["London", "global"], path).toContain(p.region);
+      if (p.region === "global") everywhere.add(path.split(".")[0]);
+      if (p.region === "London") expect(p.source, path).toMatch(/aws\.amazon\.com|cloud\.google\.com/);
+    }
+    for (const path of everywhere) expect(path).toMatch(/^(llm_call\/|cdn\/cloudflare|object_store\/gcs)/);
   });
   // Confluent plans on 5 to 12 MB/s into one partition, by cluster type; messages here are 1 KB.
   it("lets one Kafka partition take a published rate, about 10,000 messages a second", () => {

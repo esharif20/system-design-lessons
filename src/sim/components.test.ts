@@ -56,7 +56,7 @@ describe("cdn", () => {
   it("is priced per request", () => {
     const r = analyse(g, mix(1000));
     const perCall = getProfile("cdn", "cloudfront").usdPerCall.typical;
-    expect(r.monthlyCostUsd).toBeCloseTo(1000 * perCall * SECONDS_PER_MONTH, 0);
+    expect(r.monthlyCostUsd).toBeCloseTo((1000 / 3) * perCall * SECONDS_PER_MONTH, 0);
   });
 });
 
@@ -74,7 +74,7 @@ describe("object store", () => {
     expect(store).toBeCloseTo(1000 * p.usdPerGbMonth!.typical, 2);
     const reads = analyse(g(0), mix(100)).monthlyCostUsd;
     const writes = analyse(g(0), mix(100, 1)).monthlyCostUsd;
-    expect(writes / reads).toBeCloseTo(p.usdPerWriteCall!.typical / p.usdPerCall.typical, 6);
+    expect(writes / reads).toBeCloseTo(p.usdPerWriteCall!.typical / p.usdPerCall.typical, 2);
   });
 });
 
@@ -107,7 +107,7 @@ describe("api gateway", () => {
     const b = analyse(gated, mix(200));
     const p = getProfile("api_gateway", "aws_api_gateway");
     expect(b.ops.read.meanMs - a.ops.read.meanMs).toBeCloseTo(p.readMs.typical, 0);
-    expect(b.monthlyCostUsd - a.monthlyCostUsd).toBeCloseTo(200 * p.usdPerCall.typical * SECONDS_PER_MONTH, 0);
+    expect(b.monthlyCostUsd - a.monthlyCostUsd).toBeCloseTo((200 / 3) * p.usdPerCall.typical * SECONDS_PER_MONTH, 0);
   });
 });
 

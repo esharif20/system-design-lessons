@@ -8,7 +8,8 @@ import { failUnrouted } from "./noroute";
 import { DesignGraph, TestCase, graphHash, type NodeMetrics, type OpMetrics, type SimResult } from "@/src/contracts";
 import * as D from "./dist";
 import { evaluateInvariants, histogramEdges, lagOps, limiterWarnings, markBottlenecks, round, saturationWarnings } from "./metrics";
-import { buildModel, classShares, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, monthlyCost, opLoads, passOf, typical, unitCalls, type Boxes, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
+import { bill } from "./bill";
+import { buildModel, classShares, computeFlows, groupsFor, isCacheLike, MAX_DEPTH, opLoads, passOf, typical, unitCalls, type Boxes, type OpLoad, type Pick, type ResolvedEdge, type ResolvedNode } from "./model";
 import { station, type Station } from "./queueing";
 
 const GRID_POINTS = 4096;
@@ -298,7 +299,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   warnings.push(...sat);
   if (sat.length) warnings.push("unstable: saturated queues grow without bound; latencies are a fluid estimate over the test window");
 
-  const monthlyCostUsd = round(monthlyCost(model, flows), 2);
+  const monthlyCostUsd = round(bill(model, flows, tc).totalUsd, 2);
   return {
     version: 1,
     method: "analytical",

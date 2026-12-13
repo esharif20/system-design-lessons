@@ -1,49 +1,43 @@
-// GH-121: where each "What I understood" label sits, so none covers a box, a busy badge or another
-// label, or sits so near another box that it reads as that one's. Works in screen pixels without the
-// pan, as the badges do (badges.ts).
-import type { Box } from "./board";
+// GH-121: the labels of "What I understood", as placement.ts takes them: short on the board, with the
+// whole of it on hover or tap.
+import { around, beside, lengthOf, type Form, type Placeable, type Pt, type Rect } from "./placement";
 
-// `box`: what a part's label belongs to. `line`: the two ends of an arrow's, which it slides along.
-export type ChipIn = { key: string; text: string } & ({ box: Box } | { line: readonly [number, number, number, number] });
-export type ChipSpot = { text: string; x: number; y: number; w: number; h: number }; // x, y: the middle
+// In screen pixels without the pan. `box`: what a part's label belongs to, with its key. `path`: the
+// arrow's line. `note`: why a shape is not in the run, which may take several lines.
+export type ChipIn = { key: string; text: string } & ({ box: Rect; owner: string; note?: boolean } | { path: readonly Pt[] });
 
-const H = 20;
-const GAP = 6;
-const NEAR = 10; // closer than this to another box, a label looks like it belongs there
-const widthOf = (text: string) => 20 + text.length * 5.6;
-const hits = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const rect = (s: ChipSpot, by = 0): Box => ({ x: s.x - s.w / 2 - by, y: s.y - s.h / 2 - by, w: s.w + 2 * by, h: s.h + 2 * by });
-const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
+const H = 22;
+const NOTE = { w: 224, line: 15 };
+const form = (text: string): Form => ({ text, w: Math.ceil(20 + text.length * 5.1), h: H });
+const LANGUAGE = new Set(["Go", "Node"]); // what a server is written in does not say what it is
 
-// Every part gets its short name first, then more of its label where that fits, so a long one never
-// takes a neighbour's place. One with no free spot at this zoom waits for a closer look: a box has its
-// own name on it, and the paths are listed beside the board.
-export function placeChips(chips: readonly ChipIn[], boxes: readonly Box[], badges: readonly Box[] = []): Map<string, ChipSpot> {
-  const out = new Map<string, ChipSpot>();
-  const free = (key: string, s: ChipSpot) => !boxes.some((b) => hits(rect(s), b)) && !badges.some((b) => hits(rect(s), b)) && ![...out].some(([k, o]) => k !== key && hits(rect(s), rect(o)));
-  const parts = chips.flatMap((c) => ("box" in c ? [c] : []));
-  const shorter = (text: string) => [text.split(" · ")[0].replace(/ \(.*\)$/, ""), text.split(" · ")[0], text];
-  for (const size of [0, 1, 2]) {
-    for (const c of parts) {
-      if (size && !out.has(c.key)) continue;
-      const text = shorter(c.text)[size];
-      const { x, y, w, h } = c.box;
-      const cw = widthOf(text);
-      const [below, above] = [y + h + GAP + H / 2, y - GAP - H / 2];
-      const at = [[x + w / 2, below], [x + cw / 2, below], [x + w - cw / 2, below], [x + cw / 2, above], [x + w / 2, above], [x + w - cw / 2, above], [x + w + GAP + cw / 2, y + h / 2], [x - GAP - cw / 2, y + h / 2]];
-      const others = boxes.filter((b) => !same(b, c.box));
-      const spot = at.map(([sx, sy]) => ({ text, x: sx, y: sy, w: cw, h: H })).find((s) => free(c.key, s) && !others.some((b) => hits(rect(s, NEAR), b)));
-      if (spot) out.set(c.key, spot);
-    }
-  }
-  for (const c of chips) {
-    if (!("line" in c)) continue;
-    const [x0, y0, x1, y1] = c.line;
-    const spot = [...new Set([c.text, c.text.split(" · ").at(-1)!])]
-      .flatMap((text) => ALONG.map((t) => ({ text, x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, w: widthOf(text), h: H })))
-      .find((s) => free(c.key, s));
-    if (spot) out.set(c.key, spot);
-  }
-  return out;
+// "Queue (Kafka) · ×4 partitions · ×32 consumers" is "Kafka · 4 partitions", then "Kafka".
+export function partForms(text: string): string[] {
+  const [head, count] = text.split(" · ");
+  const [, type, brand] = /^(.*?)(?: \((.*)\))?$/.exec(head)!;
+  const name = brand && !LANGUAGE.has(brand) ? brand : type;
+  return count ? [`${name} · ${count.replace("×", "")}`, name] : [name];
+}
+// "every request · on a cache miss" is "on a cache miss", then "on a miss"; "every request" is "all".
+export function arrowForms(text: string): string[] {
+  const parts = text.split(" · ");
+  const says = parts[0] === "every request" ? parts.slice(1) : parts;
+  if (!says.length) return [text, "all"];
+  const last = says[0] === "on a cache miss" ? ["on a miss"] : says[0].includes(", ") && parts[0] === says[0] ? [`${says[0].split(", ")[0]} +${says[0].split(", ").length - 1}`] : [];
+  return [...new Set([text, says.join(" · "), says[0], ...last])];
+}
+
+export function chipItems(chips: readonly ChipIn[]): Placeable[] {
+  const parts = chips.flatMap((c): Placeable[] => {
+    if (!("box" in c)) return [];
+    const note = { text: c.text, w: NOTE.w, h: 4 + NOTE.line * Math.ceil((c.text.length * 6.2) / (NOTE.w - 24)) };
+    return [{
+      key: c.key, kind: "chip", owner: c.owner, near: 10, priority: 1,
+      forms: c.note ? [note, form("Not in the run")] : partForms(c.text).map(form),
+      spots: (size) => around(c.box, size, 6, ["below", "above"], "mid"),
+    }];
+  });
+  // The shortest arrows have the fewest places to go.
+  const arrows = chips.flatMap((c) => ("path" in c ? [c] : [])).sort((a, b) => lengthOf(a.path) - lengthOf(b.path));
+  return [...parts, ...arrows.map((c): Placeable => ({ key: c.key, kind: "arrow", apart: 6, forms: arrowForms(c.text).map(form), spots: (size) => beside(c.path, size) }))];
 }

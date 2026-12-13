@@ -8,7 +8,8 @@
     "One default database commits about 4,000 writes a second (8 connections / 2 ms), half what the zone asks, so matching on the request path falls behind.",
     "With a queue, the backlog grows by about 4,000 a second for 10 seconds, about 40,000 requests, and drains in about 10 more.",
     "Request queue: a partition takes about 10,000 messages a second, so 8,000 requests with room need two. But a partition is read by one matcher at a time, and there are 10 matchers, so 10.",
-    "All figures are ours, for practice; none is a company figure."
+    "All figures are ours, for practice; none is a company figure.",
+    "Why £15,000: one cell of the full design costs about £6,076 a month at London prices, and there are 2. Machines are priced for the peak, and what is paid per use at a twentieth of it, the average. Data sent out adds about £81. The dearest case comes to £12,233. The budget is about 20% more than that, rounded up to £500. Reply sizes in bytes are ours, for practice: request_ride 300, ride_status 500, driver_ping 100."
   ],
   "facts": [
     {
@@ -109,10 +110,10 @@
     {
       "id": "f_cost",
       "topic": "the budget",
-      "answer": "The zone you run must cost under $6,100 a month.",
+      "answer": "The whole service must cost under £15,000 a month, with the data it sends out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume a budget of $6,100 a month for the zone.",
+      "assume": "Assume a budget of £15,000 a month for the whole service.",
       "levels": [
         "staff"
       ]

@@ -34,7 +34,7 @@
     },
     {
       "id": "big_bill",
-      "label": "Monthly bill if every question goes to the large model",
+      "label": "Monthly bill if every question goes to the large model, at average traffic",
       "unit": "$/month"
     }
   ],
@@ -50,6 +50,7 @@
         "operations": [
           {
             "name": "simple",
+            "replyBytes": 1500,
             "share": 0.64,
             "kind": "read",
             "servedBy": [
@@ -58,6 +59,7 @@
           },
           {
             "name": "hard",
+            "replyBytes": 1500,
             "share": 0.16,
             "kind": "read",
             "servedBy": [
@@ -69,6 +71,7 @@
           },
           {
             "name": "history",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -77,6 +80,7 @@
           },
           {
             "name": "handover",
+            "replyBytes": 300,
             "share": 0.1,
             "kind": "write"
           }
@@ -131,6 +135,7 @@
         "operations": [
           {
             "name": "simple",
+            "replyBytes": 1500,
             "share": 0.64,
             "kind": "read",
             "servedBy": [
@@ -139,6 +144,7 @@
           },
           {
             "name": "hard",
+            "replyBytes": 1500,
             "share": 0.16,
             "kind": "read",
             "servedBy": [
@@ -150,6 +156,7 @@
           },
           {
             "name": "history",
+            "replyBytes": 10000,
             "share": 0.1,
             "kind": "read",
             "servedBy": [
@@ -158,6 +165,7 @@
           },
           {
             "name": "handover",
+            "replyBytes": 300,
             "share": 0.1,
             "kind": "write"
           }
@@ -710,7 +718,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 1,
-    "noteMd": "The run is the whole service at its busiest hour: 20 questions a second, and with them a few opened conversations and handovers. A model is a time and a price per call here; the run cannot tell a good answer from a bad one."
+    "noteMd": "The run is the whole service at its busiest hour: 20 questions a second, and with them a few opened conversations and handovers. A model is a time and a price per call here; the run cannot tell a good answer from a bad one. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -729,7 +737,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say which model answers each kind of question and why, and what happens to a handover when the support desk is down.",
-      "costCapUsd": 85000
+      "costCapUsd": 30015
     },
     "senior": {
       "scopeMd": "The same four use cases. Choose one to go deep on, and say why that one.",
@@ -748,7 +756,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to routing, what it costs, and why you chose yours.",
-      "costCapUsd": 85000
+      "costCapUsd": 30015
     },
     "staff": {
       "scopeMd": "You lead. The same four use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -766,7 +774,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: cost per answer, the provider's limit, and how you would know the small model is good enough.",
-      "costCapUsd": 85000
+      "costCapUsd": 30015
     }
   },
   "pairs": [
@@ -778,7 +786,7 @@
       },
       "b": {
         "title": "The small model for everything",
-        "md": "One cheap, fast model. The bill falls to about a seventh of routing's and every answer is quick."
+        "md": "One cheap, fast model. The models' bill falls to about a seventh of routing's and every answer is quick."
       },
       "flipFact": "f_quality",
       "flipMd": "The run fails B, because this cell says only the large model answers hard questions well enough, and counts a hard question sent to the small one as unanswered. Here the small model gets refunds and disputes wrong about one time in five, and a wrong refund costs more than the call saved, so A is right. B suits a product whose hard questions the small model answers well enough, which you would show with an evaluation set; there it would pass, and more cheaply.",
@@ -799,7 +807,7 @@
     },
     {
       "label": "Anthropic: model pricing",
-      "url": "https://www.anthropic.com/pricing"
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "label": "Google: Gemini API pricing",
@@ -811,6 +819,7 @@
     }
   ],
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "Customers ask while they are awake", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "hits": {
       "simple": {
         "why": "Most questions are about the customer's own order, so few repeat",

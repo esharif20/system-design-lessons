@@ -5,16 +5,14 @@ import type { ScenarioHidden } from "@/src/contracts";
 import type { VariantSpec } from "./core";
 import { swap, words } from "./core";
 
-type Size = { rps: number; usd: number };
+type Size = { rps: number };
 // The run also opens conversations and hands customers over: five requests for every four questions.
 const PER_QUESTION = 1.25;
-// The full design costs about $71,800, $89,500 and $107,100; the budget is near 1.2 times that.
 const SIZES: Size[] = [
-  { rps: 20, usd: 85_000 },
-  { rps: 25, usd: 106_000 },
-  { rps: 30, usd: 127_000 },
+  { rps: 20 },
+  { rps: 25 },
+  { rps: 30 },
 ];
-const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 const edit = (h: ScenarioHidden, id: string, from: string, to: string) => {
   const f = h.facts.find((x) => x.id === id);
   if (!f || from === to) return;
@@ -32,9 +30,7 @@ export const modelBill: VariantSpec = {
       ...tc,
       label: say(tc.label),
       load: { ...tc.load, rps: now.rps * PER_QUESTION },
-      invariants: tc.invariants.map((i) => (i.kind === "monthly_cost_below" ? { ...i, usd: now.usd } : i)),
     }));
-    if (s.levels) for (const l of Object.values(s.levels)) l.costCapUsd = now.usd;
     s.simScale!.noteMd = say(s.simScale!.noteMd);
     return s;
   },
@@ -42,7 +38,6 @@ export const modelBill: VariantSpec = {
     const [was, now] = [SIZES[0], SIZES[k.size]];
     if (was === now) return h;
     edit(h, "f_peak", `${words(was.rps)} questions`, `${words(now.rps)} questions`);
-    edit(h, "f_cost", money(was.usd), money(now.usd));
     const f = now.rps / was.rps;
     h.estimateBands = h.estimateBands.map((b) => ({ ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) }));
     return h;

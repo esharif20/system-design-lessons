@@ -6,6 +6,7 @@ import { prefixSurge } from "./autocomplete";
 import { flushBurst, writeWall } from "./classicsNext";
 import { applyHidden, applyPublic, splitVariant, variantCount, type VariantSpec } from "./core";
 import { eventPage } from "./eventPage";
+import { budgetHidden, budgetPublic } from "./budgets";
 import { homeTimeline } from "./homeTimeline";
 import { llmLatency } from "./llmLatency";
 import { graphOrNot, profileStore, schemaEvolution } from "./modelScenarios";
@@ -56,7 +57,7 @@ export function variantPublic(id: string, authored: ScenarioPublic): ScenarioPub
     if (seed !== 1 || base !== id) throw new Error(`${base} has no variants`);
     return authored;
   }
-  return applyPublic(spec, authored, seed);
+  return budgetPublic(base, seed, applyPublic(spec, authored, seed));
 }
 export function variantHidden(id: string, authored: ScenarioHidden): ScenarioHidden {
   const { base, seed } = splitVariant(id);
@@ -65,5 +66,5 @@ export function variantHidden(id: string, authored: ScenarioHidden): ScenarioHid
     if (seed !== 1 || base !== id) throw new Error(`${base} has no variants`);
     return authored;
   }
-  return applyHidden(spec, authored, seed);
+  return budgetHidden(base, seed, applyHidden(spec, authored, seed));
 }

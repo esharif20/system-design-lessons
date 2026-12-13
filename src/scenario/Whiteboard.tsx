@@ -15,15 +15,16 @@ import { SIZE } from "@/src/whiteboard/kit";
 import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
-import { placeBadges } from "./badges";
+import { badgeItems, isFull } from "./badges";
+import { hits, place, zoomBox, zoomLine, type Rect, type Spot } from "./placement";
 import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
 import { ConnectLayer, type Connecting } from "./ConnectLayer";
-import { fitBoxes, glide } from "./fitBoxes";
+import { coversOf, fitBoxes, glide } from "./fitBoxes";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
-import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
+import { geoOf, readBackItems, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
 
 export type BoardHandle = {
   add: (t: ComponentType, at?: { clientX: number; clientY: number }) => void;
@@ -36,12 +37,11 @@ export type BoardHandle = {
   arrowTool?: (on: boolean) => void; // on: stays the arrow tool after each arrow
   edit?: (fn: (els: readonly El[]) => readonly El[]) => void; // one undoable change to the drawing
   showRead?: (on: boolean) => void; // opens or closes "What I understood"
-  // GH-121: brings these components (by node id) into view, clear of the tools and of `clear`, what a panel covers.
-  show?: (ids: readonly string[], clear?: Partial<Clear>) => void;
+  // GH-121: brings these components (by node id) into view, clear of whatever lies over the board.
+  show?: (ids: readonly string[]) => void;
   deselect?: () => void;
   connecting?: (c: Connecting | null) => void; // the arrow asked for, which a press on each box also makes
 };
-export type Clear = { right: number; bottom: number };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
 type View = { scrollX: number; scrollY: number; zoom: number };
@@ -81,10 +81,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [readOn, setReadOn] = useState(false);
   const [geo, setGeo] = useState<Geo[]>([]);
   const lastEls = useRef<readonly BoardElement[]>([]);
-  const readOnRef = useRef(false);
   const showRead = useCallback((on: boolean) => {
-    readOnRef.current = on;
-    if (on) setGeo(geoOf(lastEls.current as never));
     setReadOn(on);
   }, []);
   const toggleRead = () => showRead(!readOn);
@@ -99,6 +96,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [connect, setConnect] = useState<Connecting | null>(null);
   const [missed, setMissed] = useState(0); // presses on empty board while an arrow is asked for
   const stopGlide = useRef(() => {});
+  const lastFit = useRef<{ go: () => void; to: View } | null>(null); // the last fit, and where it left the view
   useEffect(() => () => stopGlide.current(), []);
   const [hovered, setHovered] = useState<string | null>(null);
   // The arrow type control: null while no arrow is selected and the arrow tool is off.
@@ -113,10 +111,8 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       // Excalidraw fires onChange on every update, so only set state when something moved.
       setBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       lastEls.current = els;
-      if (readOnRef.current) {
-        const g = geoOf(els as never);
-        setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
-      }
+      const g = geoOf(els as never);
+      setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g));
       const ids = Object.keys(app.selectedElementIds).filter((k) => app.selectedElementIds[k]);
       const types = new Set(els.filter((e) => !e.isDeleted && e.type === "arrow" && app.selectedElementIds[e.id]).map(typeOf));
       const type = types.size > 1 ? "mixed" : types.size === 1 ? [...types][0] : app.activeTool?.type === "arrow" ? (app.currentItemArrowType ?? "round") : null;
@@ -140,6 +136,20 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const handle = useCallback((): BoardHandle => {
     const api = () => apiRef.current!;
     const els = () => api().getSceneElements() as unknown as BoardElement[];
+    const moveTo = (to: View) => {
+      const app = api().getAppState();
+      stopGlide.current();
+      stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
+    };
+    const fitTo = (find: () => View | null) => {
+      const go = () => {
+        const to = find();
+        if (!to) return;
+        lastFit.current = { go, to };
+        moveTo(to);
+      };
+      go();
+    };
     return {
       add(t, at) {
         const size = SIZE[t];
@@ -170,25 +180,25 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         if (el) api().scrollToContent(el, { fitToViewport: true, viewportZoomFactor: 0.3, animate: !reducedMotion, duration: 400 });
       },
       overview(minZoom) {
-        const live = api().getSceneElements().filter((e) => !e.isDeleted);
-        if (!live.length) return;
-        const app = api().getAppState();
-        const x0 = Math.min(...live.map((e) => e.x)), y0 = Math.min(...live.map((e) => e.y));
-        const bw = Math.max(...live.map((e) => e.x + e.width)) - x0, bh = Math.max(...live.map((e) => e.y + e.height)) - y0;
-        // Clear of the drawing tools along the top, with a busy badge's height above the boxes, and of the
-        // bar a narrow board has along the bottom.
-        const clear = { top: 92, bottom: app.width < 730 ? 72 : 28, left: 0, right: 0 };
-        const tall = Math.max(app.height - clear.top - clear.bottom, 120);
-        const fit = Math.min((app.width / bw) * 0.9, tall / bh);
-        if (!minZoom || fit >= minZoom) {
-          const factor = fit / Math.min(app.width / bw, tall / bh);
-          api().scrollToContent(live, { fitToViewport: true, viewportZoomFactor: factor, canvasOffsets: clear, animate: !reducedMotion, duration: 400 });
-          return;
-        }
-        // Too small to read once it all fits: keep the zoom readable and start from the design's left
-        // edge, so the first parts show and the rest is a pan away.
-        const z = Math.min(minZoom, 1);
-        api().updateScene({ appState: { zoom: { value: z as never }, scrollX: 16 / z - x0, scrollY: (clear.top + Math.max(0, (tall - bh * z) / 2)) / z - y0 } });
+        fitTo(() => {
+          const live = api().getSceneElements().filter((e) => !e.isDeleted);
+          const app = api().getAppState();
+          if (!live.length || !app.width || !app.height) return null;
+          const boxes = live.map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }));
+          const covers = coversOf(wrap.current!);
+          const all = fitBoxes(boxes, { width: app.width, height: app.height }, covers);
+          // With the list of paths open, all of the design beside it matters more than the size of its names.
+          const least = minZoom && Math.min(minZoom, wrap.current!.querySelector("[data-read-back] section") ? 0.25 : 1);
+          if (!least || (all && all.zoom >= least)) return all;
+          // Too small to read once it all fits: keep the zoom readable and start from the design's left
+          // edge, under any card there, so the first parts show and the rest is a pan away.
+          const z = Math.min(minZoom, 1);
+          const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
+          const bh = Math.max(...boxes.map((b) => b.y + b.h)) - y0;
+          const top = Math.max(92, ...covers.filter((c) => c.h > 60 && c.h < app.height / 2 && c.x < app.width / 4 && c.y < app.height / 2).map((c) => c.y + c.h + 36));
+          const tall = Math.max(app.height - top - (app.width < 730 ? 72 : 28), 120);
+          return { zoom: z, scrollX: 16 / z - x0, scrollY: (top + Math.max(0, (tall - bh * z) / 2)) / z - y0 };
+        });
       },
       keepClear(id, rightPx) {
         const el = api().getSceneElements().find((e) => e.id === id);
@@ -213,13 +223,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       deselect() {
         if (Object.values(api().getAppState().selectedElementIds).some(Boolean)) api().updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } });
       },
-      show(ids, clear) {
-        const app = api().getAppState();
-        const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
-        const to = fitBoxes(boxes, { width: app.width, height: app.height }, clear);
-        if (!to) return;
-        stopGlide.current();
-        stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
+      show(ids) {
+        fitTo(() => {
+          const app = api().getAppState();
+          const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
+          return fitBoxes(boxes, { width: app.width, height: app.height }, coversOf(wrap.current!));
+        });
       },
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
@@ -287,22 +296,102 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     if (next !== all) api.updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.NEVER });
   }, [onGraph, refresh, locked]);
 
-  const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
-  // An idle component has no load to show.
-  const spots = placeBadges(
-    boxes.flatMap((b) => {
-      const u = utilisation[b.sdmId];
-      return u && u.u > 0 ? [{ key: b.key, group: b.group, chars: busyText(u.u).length, warn: isRed(u), busy: u.u }] : [];
-    }),
-    boxes.map((b) => b.group),
-    view.zoom,
-  );
+  const unmoved = useCallback(() => {
+    const [to, app] = [lastFit.current?.to, apiRef.current?.getAppState()];
+    return !!to && !!app && Math.abs(app.zoom.value - to.zoom) < 0.005 && Math.abs(app.scrollX - to.scrollX) < 2 && Math.abs(app.scrollY - to.scrollY) < 2;
+  }, []);
+  // The board changed size, as when results open: fitted again, unless the learner has moved the view since.
+  useEffect(() => {
+    if (!wrap.current || typeof ResizeObserver === "undefined") return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    const seen = new ResizeObserver(() => {
+      if (first) { first = false; return; }
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (wrap.current?.clientWidth && unmoved()) lastFit.current?.go();
+      }, 180);
+    });
+    seen.observe(wrap.current);
+    return () => { clearTimeout(t); seen.disconnect(); };
+  }, [unmoved]);
+  // The list of paths opened on top of a box: fitted again beside it. Closed: the space it had is used again.
+  const wasRead = useRef(false);
+  useEffect(() => {
+    const closed = wasRead.current && !readOn;
+    wasRead.current = readOn;
+    if (!readOn && !closed) return;
+    const t = setTimeout(() => {
+      if (closed) {
+        if (unmoved()) lastFit.current?.go();
+        return;
+      }
+      const [list, app] = [wrap.current?.querySelector("[data-read-back] section")?.getBoundingClientRect(), apiRef.current?.getAppState()];
+      if (!list || !app || !wrap.current) return;
+      const at = wrap.current.getBoundingClientRect(), z = app.zoom.value;
+      const under = overlayBoxes(lastEls.current).some(({ group: g }) => {
+        const x = at.left + (g.x + app.scrollX) * z, y = at.top + (g.y + app.scrollY) * z;
+        return x < list.right && x + g.w * z > list.left && y < list.bottom && y + g.h * z > list.top;
+      });
+      if (under) lastFit.current?.go();
+    }, 60);
+    return () => clearTimeout(t);
+  }, [readOn, unmoved]);
 
-  // What the labels of "What I understood" keep clear of: the badges, and the notes button under a chosen box.
-  const readTaken = [
-    ...spots.values(),
-    ...boxes.filter((b) => b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * view.zoom - 50, y: (g.y + g.h) * view.zoom + 10, w: 100, h: 40 })),
-  ];
+  // The board as it last came to rest: its view, its size, and what lies over it, in pixels from its
+  // corner (GH-123).
+  const [rest, setRest] = useState<{ view: View; w: number; h: number; covers: readonly Box[]; spots?: ReadonlyMap<string, Spot> } | null>(null);
+  const shown = useRef<ReadonlyMap<string, Spot>>(undefined);
+  useEffect(() => {
+    const look = () => {
+      if (!wrap.current) return;
+      const next = { view, w: wrap.current.clientWidth, h: wrap.current.clientHeight, covers: coversOf(wrap.current) };
+      setRest((prev) => (prev && JSON.stringify({ ...prev, spots: undefined }) === JSON.stringify(next) ? prev : { ...next, ...(prev?.view.zoom === view.zoom && { spots: shown.current }) }));
+    };
+    let t = setTimeout(look, 200);
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { clearTimeout(t); t = setTimeout(look, 200); });
+    if (wrap.current) seen?.observe(wrap.current);
+    return () => { clearTimeout(t); seen?.disconnect(); };
+  }, [view, chosen, arrow, readOn]);
+
+  const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
+  // The badges and the labels of "What I understood" are placed together, clear of every box, arrow and
+  // text, and of the notes button under a chosen box.
+  const z = view.zoom;
+  // The slowest box's glow reaches past it.
+  const reach = new Map(boxes.map((b): [string, Rect] => { const g = zoomBox(b.group, z); return [b.key, bottleneckGlow && utilisation[b.sdmId]?.bottleneck ? { x: g.x - 10, y: g.y - 10, w: g.w + 20, h: g.h + 20 } : g]; }));
+  const ignored = readOn && readBack ? readBack.marks.filter((m) => m.kind === "ignored").flatMap((m) => geo.filter((g) => g.id === m.elementId && !g.path)) : [];
+  // Labels are placed for where the board last came to rest, so they hold still as it is dragged and are
+  // placed again once it stops. A new zoom moves them all anyway, so there the view is the live one.
+  const { scrollX, scrollY } = rest?.view.zoom === z ? rest.view : view;
+  const screen = (c: Rect): Rect => ({ ...c, x: c.x - scrollX * z, y: c.y - scrollY * z });
+  const over = (rest?.covers ?? []).map(screen);
+  const visible = rest?.w && rest.h ? screen({ x: 0, y: 0, w: rest.w, h: rest.h }) : undefined;
+  // A box whose middle is under a card has nothing on screen to label.
+  const under = new Set(boxes.filter((b) => { const g = zoomBox(b.group, z); return over.some((c) => hits(c, { x: g.x + g.w / 2, y: g.y + g.h / 2, w: 0, h: 0 })); }).map((b) => b.key));
+  const spots = place(
+    [
+      // An idle component has no load to show.
+      ...badgeItems(boxes.flatMap((b) => {
+        const u = utilisation[b.sdmId];
+        return u && u.u > 0 && !under.has(b.key) ? [{ key: `badge:${b.key}`, owner: b.key, group: reach.get(b.key)!, text: busyText(u.u), warn: isRed(u), busy: u.u }] : [];
+      })),
+      ...(readBack && readOn ? readBackItems(readBack.marks.filter((m) => !under.has(m.elementId)), geo, new Map(boxes.map((b) => [b.key, b.group])), z) : []),
+    ],
+    {
+      // A shape around other boxes, such as a region, holds their labels too.
+      boxes: [...[...reach].map(([key, r]) => ({ key, ...r })), ...ignored.filter((g) => !boxes.some((b) => hits(b.group, g))).map((g) => ({ key: g.id, ...zoomBox(g, z) }))],
+      lines: geo.flatMap((g) => g.lines ?? []).map((l) => zoomLine(l, z)),
+      rects: [
+        ...geo.filter((g) => g.text && !boxes.some((b) => hits(b.group, g))).map((g) => zoomBox(g, z)),
+        ...boxes.filter((b) => !locked && b.sdmId === chosen).map(({ group: g }) => ({ x: (g.x + g.w / 2) * z - 50, y: (g.y + g.h) * z + 10, w: 100, h: 40 })),
+        ...over,
+      ],
+    },
+    visible,
+    rest?.view.zoom === z ? rest.spots : undefined,
+  );
+  useEffect(() => { shown.current = spots; });
 
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
@@ -427,7 +516,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         {starter && boxes.map(({ key, sdmId, group: g }) => (
           <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />
         ))}
-        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} boxes={new Map(boxes.map((b) => [b.key, b.group]))} taken={readTaken} />}
+        {readBack && readOn && <ReadBackLayer readBack={readBack} geo={geo} view={view} spots={spots} />}
         {boxes.filter((b) => pins[b.sdmId]).map((b) => (
           <div key={`pin-${b.key}`} style={{ left: (b.x + b.w + view.scrollX) * view.zoom + 8, top: (b.y + view.scrollY) * view.zoom }} className="pointer-events-auto absolute w-52 border border-[#9a6700] bg-[#fffaf0] p-2 text-xs leading-snug text-neutral-800 shadow-sm">
             {pins[b.sdmId]}
@@ -441,8 +530,9 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         ))}
         {boxes.map((b) => {
           const u = utilisation[b.sdmId];
-          const spot = spots.get(b.key);
-          if (!u || !spot) return null;
+          if (!u || u.u <= 0) return null;
+          const badge = spots.get(`badge:${b.key}`);
+          const spot = badge ?? reach.get(b.key)!;
           const red = isRed(u);
           const tone = red ? "#c2410c" : u.u >= 0.85 ? "#9a6700" : "#004add";
           const at = { left: view.scrollX * view.zoom + spot.x, top: view.scrollY * view.zoom + spot.y };
@@ -450,21 +540,21 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
           return (
             <div key={b.key}>
               {bottleneckGlow && u.bottleneck && <div style={{ left: (b.x + view.scrollX) * view.zoom, top: (b.y + view.scrollY) * view.zoom, width: b.w * view.zoom, height: b.h * view.zoom }} className="absolute"><div className="absolute -inset-2 rounded-2xl border-2 border-[#c2410c] bg-[#c2410c]/5 motion-safe:animate-pulse" /></div>}
-              {spot.kind === "ring" ? (
-                <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className="absolute rounded-[3px] outline-2 outline-offset-1"><span className="sr-only">{words}</span></span>
+              {!badge ? (
+                <span data-ring={b.sdmId} style={{ ...at, width: spot.w, height: spot.h, outlineColor: tone }} className={`absolute rounded-[3px] ${over.some((c) => hits(c, spot)) ? "" : "outline-2 outline-offset-1"}`}><span className="sr-only">{words}</span></span>
               ) : (
                 <span
                   data-badge={b.sdmId}
-                  className={`absolute flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border bg-white font-medium tabular-nums ${spot.kind === "full" ? "text-xs" : "text-[10px] leading-none"}`}
+                  className={`absolute flex items-center justify-center gap-[6px] whitespace-nowrap rounded-full border bg-white font-medium tabular-nums ${isFull(badge) ? "text-[12px] leading-none" : "text-[10px] leading-none"}`}
                   style={{ ...at, width: spot.w, height: spot.h, borderColor: tone, color: tone }}
                   title="Utilisation at the busiest test case"
                 >
-                  {spot.kind === "full" && (
-                    <span className="h-1.5 w-8 shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
+                  {isFull(badge) && (
+                    <span className="h-[6px] w-[32px] shrink-0 overflow-hidden rounded-full bg-neutral-200" aria-hidden>
                       <span className="block h-full rounded-full" style={{ width: `${Math.min(100, u.u * 100)}%`, background: tone }} />
                     </span>
                   )}
-                  {spot.kind === "full" && red && <span aria-hidden>⚠</span>}
+                  {isFull(badge) && red && <span aria-hidden>⚠</span>}
                   <span>{words}</span>
                 </span>
               )}

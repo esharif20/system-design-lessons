@@ -50,6 +50,7 @@
         "operations": [
           {
             "name": "lookup",
+            "replyBytes": 1000,
             "share": 0.75,
             "kind": "read",
             "servedBy": [
@@ -59,6 +60,7 @@
           },
           {
             "name": "picture",
+            "replyBytes": 4000,
             "share": 0.14,
             "kind": "read",
             "servedBy": [
@@ -68,21 +70,25 @@
           },
           {
             "name": "register",
+            "replyBytes": 300,
             "share": 0.01,
             "kind": "write"
           },
           {
             "name": "update",
+            "replyBytes": 300,
             "share": 0.01,
             "kind": "write"
           },
           {
             "name": "login_event",
+            "replyBytes": 200,
             "share": 0.08,
             "kind": "write"
           },
           {
             "name": "streak",
+            "replyBytes": 200,
             "share": 0.01,
             "kind": "read",
             "servedBy": [
@@ -153,6 +159,7 @@
         "operations": [
           {
             "name": "lookup",
+            "replyBytes": 1000,
             "share": 0.75,
             "kind": "read",
             "servedBy": [
@@ -162,6 +169,7 @@
           },
           {
             "name": "picture",
+            "replyBytes": 4000,
             "share": 0.14,
             "kind": "read",
             "servedBy": [
@@ -171,21 +179,25 @@
           },
           {
             "name": "register",
+            "replyBytes": 300,
             "share": 0.01,
             "kind": "write"
           },
           {
             "name": "update",
+            "replyBytes": 300,
             "share": 0.01,
             "kind": "write"
           },
           {
             "name": "login_event",
+            "replyBytes": 200,
             "share": 0.08,
             "kind": "write"
           },
           {
             "name": "streak",
+            "replyBytes": 200,
             "share": 0.01,
             "kind": "read",
             "servedBy": [
@@ -881,7 +893,7 @@
         ]
       },
       "ours": true,
-      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. Read replicas could do it too, and the run would pass: it takes three or four of them, for about a fifth more money. The cache buys the same speed for less, and spares the database the work. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door. If the streak store goes down, the queue keeps every login safe, but it cannot show anyone their streak: players who ask see an error until the store is back."
+      "whyMd": "A few profiles take most lookups, so a fast in-memory store answers nearly all of them. Read replicas could do it too, and the run would pass: it takes three or four of them, for about a tenth more on the machines. The cache buys the same speed for less, and spares the database the work. An edit writes the profile and then deletes the cached copy, so the next lookup reads the new one. Pictures never touch our servers: an edge near the player serves them from a file store. Registration checks nothing first. It inserts the player, and a unique key on the display name turns the second of two away. Logins go onto a queue, and workers add them to the streaks, so a streak can be a moment late without anyone waiting at the door. If the streak store goes down, the queue keeps every login safe, but it cannot show anyone their streak: players who ask see an error until the store is back."
     }
   ],
   "probes": [
@@ -903,7 +915,7 @@
   "concepts": [],
   "simScale": {
     "fraction": 0.1,
-    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Three in four look up a profile. The rest fetch pictures, report logins, read streaks, register players and save edits. Size your boxes for that cell. The whole service is 10 such cells, so multiply the cost by 10."
+    "noteMd": "The run is one cell, a tenth of the peak: 40,000 requests a second. Three in four look up a profile. The rest fetch pictures, report logins, read streaks, register players and save edits. Size your boxes for that cell. The whole service is 10 such cells, and the cost shown is for all 10, with the data they send out. Machines are priced for the peak, all month. What is paid per use is priced at average traffic, taken as a third of this peak."
   },
   "levels": {
     "mid": {
@@ -921,7 +933,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what each box does for a lookup, a registration and a login.",
-      "costCapUsd": 3450
+      "costCapUsd": 76995
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: names nobody shares, lookups that stay fast and fresh, or streaks you can trust.",
@@ -939,7 +951,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
-      "costCapUsd": 3450
+      "costCapUsd": 76995
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -956,7 +968,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 3450
+      "costCapUsd": 76995
     }
   },
   "pairs": [
@@ -996,6 +1008,7 @@
     "revealsAs": "slice.url-shortener.redirect-storm"
   },
   "work": {
+    "peakToAverage": { "ratio": 3, "why": "People play in the evening, and little at night", "source": "https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html (AWS plans with a peak-to-average ratio of 3:1)" },
     "hits": {
       "lookup": {
         "why": "A few well-known players take most lookups",
