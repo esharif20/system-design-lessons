@@ -36,12 +36,17 @@ function onScreen(r: Rect | null): Rect | null {
   return { x, y, w: Math.max(0, Math.min(r.x + r.w, window.innerWidth - 3) - x), h: Math.max(0, Math.min(r.y + r.h, window.innerHeight - 3) - y) };
 }
 
-export function Coach({ targets, beside, prefer, dim = true, path = false, reduced, children }: {
+const NONE: readonly string[] = [];
+const BAR = ["#component-bar"];
+const PANEL = ["#inspector"]; // the details panel, while it is open over the board
+
+export function Coach({ targets, beside, prefer, dim = true, path = false, done, reduced, children }: {
   targets: readonly string[];
   beside?: readonly string[]; // what the card keeps clear of, where that is not the target itself
   prefer?: Side;
   dim?: boolean;
   path?: boolean; // draw the way from the first target to the second
+  done?: readonly string[]; // the two boxes of an arrow that has just gone in: its way, now solid
   reduced: boolean;
   children: ReactNode;
 }) {
@@ -49,6 +54,9 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, reduc
   const rects = useRects(targets);
   const keep = union(useRects(beside ?? targets));
   const at = union(rects);
+  const [doneA, doneB] = useRects(done ?? NONE);
+  const bar = useRects(BAR)[0];
+  const panel = useRects(PANEL)[0];
   const card = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 352, h: 220 });
   useLayoutEffect(() => {
@@ -60,13 +68,15 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, reduc
   }, []);
   const padded = (r: Rect | null) => r && { x: r.x - PAD, y: r.y - PAD, w: r.w + 2 * PAD, h: r.h + 2 * PAD };
   const ring = onScreen(padded(at));
-  const pos = wide ? place(padded(keep), size, { w: window.innerWidth, h: window.innerHeight }, prefer) : null;
+  const pos = wide ? place(padded(keep), size, { x: bar ? bar.x + bar.w : 0, w: panel ? panel.x : window.innerWidth, h: window.innerHeight }, prefer) : null;
   const ease = reduced ? "" : "transition-[left,top,width,height] duration-300 ease-(--ease-out)";
   const [a, b] = rects;
   return (
     <>
-      {ring && <div aria-hidden data-spot className={`pointer-events-none fixed z-[61] rounded-xl ${ease}`} style={{ left: ring.x, top: ring.y, width: ring.w, height: ring.h, boxShadow: `0 0 0 2px var(--accent)${dim ? ", 0 0 0 9999px rgb(20 24 31 / 0.28)" : ""}` }} />}
-      {path && a && b && <Way a={a} b={b} reduced={reduced} />}
+      {path && <Pair rects={rects} dim={dim && !panel} />}
+      {ring && !path && <div aria-hidden data-spot className={`pointer-events-none fixed z-[61] rounded-xl ${ease}`} style={{ left: ring.x, top: ring.y, width: ring.w, height: ring.h, boxShadow: `0 0 0 2px var(--accent)${dim && !panel ? ", 0 0 0 9999px rgb(20 24 31 / 0.28)" : ""}` }} />}
+      {path && !done && a && b && <Way key={targets.join()} a={a} b={b} reduced={reduced} />}
+      {done && doneA && doneB && <Way a={doneA} b={doneB} reduced={reduced} solid />}
       <div ref={card} data-coach className={wide ? `fixed z-[62] w-[22rem] ${ease}` : "relative z-[62] shrink-0 border-b border-grid-major bg-paper"} style={pos ? { left: pos.x, top: pos.y } : undefined}>
         {wide ? <SpotlightCard theme="light" spotlightColor="rgba(0, 74, 221, 0.12)" className="rounded-xl p-5">{children}</SpotlightCard> : <div className="px-4 py-3">{children}</div>}
       </div>
@@ -74,8 +84,30 @@ export function Coach({ targets, beside, prefer, dim = true, path = false, reduc
   );
 }
 
-// From the edge of one box to the edge of the other, as the learner is asked to drag.
-function Way({ a, b, reduced }: { a: Rect; b: Rect; reduced: boolean }) {
+// A ring round each of the two boxes, not one round both: what lies between them is not the step's.
+function Pair({ rects, dim }: { rects: readonly Rect[]; dim: boolean }) {
+  // The two boxes, then the handle and any note, which are lit but not ringed.
+  const holes = rects.map((r, i) => {
+    const pad = i < 2 ? PAD : 2;
+    return { x: r.x - pad, y: r.y - pad, width: r.w + 2 * pad, height: r.h + 2 * pad, rx: i < 2 ? 12 : r.h / 2 + pad };
+  });
+  if (!holes.length) return null;
+  return (
+    <svg aria-hidden className="pointer-events-none fixed inset-0 z-[61] size-full">
+      {dim && (
+        <>
+          <mask id="pair-holes"><rect width="100%" height="100%" fill="#fff" />{holes.map((h, i) => <rect key={i} {...h} fill="#000" />)}</mask>
+          <rect width="100%" height="100%" fill="rgb(20 24 31 / 0.28)" mask="url(#pair-holes)" />
+        </>
+      )}
+      {holes.slice(0, 2).map((h, i) => <rect key={i} data-spot {...h} fill="none" stroke="var(--accent)" strokeWidth="2.5" />)}
+    </svg>
+  );
+}
+
+// The arrow to draw, from the edge of one box to the edge of the other: dotted until it is drawn, with a
+// pointer that drags along it once.
+function Way({ a, b, reduced, solid = false }: { a: Rect; b: Rect; reduced: boolean; solid?: boolean }) {
   const [ax, ay, bx, by] = [a.x + a.w / 2, a.y + a.h / 2, b.x + b.w / 2, b.y + b.h / 2];
   const [dx, dy] = [bx - ax, by - ay];
   const out = (r: Rect) => Math.min(dx ? r.w / 2 / Math.abs(dx) : Infinity, dy ? r.h / 2 / Math.abs(dy) : Infinity);
@@ -84,11 +116,16 @@ function Way({ a, b, reduced }: { a: Rect; b: Rect; reduced: boolean }) {
   const p = (t: number) => ({ x: ax + dx * t, y: ay + dy * t });
   const [s, e] = [p(t0), p(t1)];
   return (
-    <svg aria-hidden data-way className="pointer-events-none fixed inset-0 z-[61] size-full">
-      <defs><marker id="way-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--accent)" /></marker></defs>
-      <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} stroke="var(--accent)" strokeWidth="2.5" strokeDasharray="7 7" markerEnd="url(#way-head)">
-        {!reduced && <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.1s" repeatCount="indefinite" />}
-      </line>
+    <svg aria-hidden data-way={solid ? "solid" : "ghost"} className="pointer-events-none fixed inset-0 z-[61] size-full">
+      <defs><marker id={solid ? "way-done" : "way-head"} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--accent)" /></marker></defs>
+      <line x1={s.x} y1={s.y} x2={e.x} y2={e.y} stroke="var(--accent)" strokeWidth={solid ? 4 : 3} strokeLinecap="round" strokeDasharray={solid ? undefined : "1 9"} markerEnd={`url(#${solid ? "way-done" : "way-head"})`} />
+      {!solid && !reduced && (
+        <g data-pointer opacity="0">
+          <path d="M0 0v17l4.2-3.8 2.8 6.3 2.9-1.3-2.8-6.2h5.7z" fill="var(--ink)" stroke="var(--paper)" strokeWidth="1.5" strokeLinejoin="round" />
+          <animateMotion path={`M${s.x} ${s.y}L${e.x} ${e.y}`} begin="0.7s" dur="1.5s" calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.4 0 0.2 1" fill="freeze" />
+          <animate attributeName="opacity" begin="0.5s" dur="2.1s" values="0;1;1;0" keyTimes="0;0.1;0.85;1" fill="freeze" />
+        </g>
+      )}
     </svg>
   );
 }

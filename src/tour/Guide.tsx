@@ -13,7 +13,7 @@ import { pathPreview } from "@/src/whiteboard/read/readBack";
 import { runOf, traceRun } from "@/src/workings/traceRun";
 import { carry, connect, disconnect, tidy } from "./board";
 import { Coach } from "./Coach";
-import { CACHE_LINK, chapterOf, DRAW, DRAWN, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, whyNot, type Pane, type Stage } from "./stages";
+import { boxesOf, CACHE_LINK, chapterOf, DRAW, DRAWN, early, factsOf, hasLink, isDraw, LINKS, linksIn, NAME, nextLink, paneOf, READ, say, sayTrace, STEPS, stepOf, whyNot, type Link, type Pane, type Stage } from "./stages";
 import type { Tour } from "./useTour";
 
 export type GuideProps = {
@@ -32,7 +32,7 @@ export type GuideProps = {
   onCall: () => void;
   onEnd: () => void;
   onPane: (pane: Pane) => void;
-  onFit: () => void; // bring the whole drawing into view
+  onFit: (boxes: readonly string[], cardPx: number) => void; // bring these into view, clear of any panel and of a strip for the card
 };
 
 const box = (id: string) => `[data-box="${id}"]`;
@@ -54,9 +54,9 @@ const TARGETS: Partial<Record<Stage, string[]>> = {
   broken: [box("db"), badge("db")],
   call: ["#call-it"],
 };
-const BOX_CHIP = "[data-chip].text-accent"; // what a box was read as; the arrows' chips are grey
+const CARD_PX = 388; // the card and its margins
 // Where the card would otherwise cover a box the step is about, it goes under these instead.
-const BESIDE: Partial<Record<Stage, string[]>> = { parts: Object.keys(NAME).map(box), understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")], lag: ["[data-results]"], cost: ["[data-results]"] };
+const BESIDE: Partial<Record<Stage, string[]>> = { parts: [], understood: [], break: [box("client"), box("lb")], lag: ["[data-results]"], cost: ["[data-results]"] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
 // The read-back's list of paths would cover the top boxes, and its chips are wider than the boxes, so
 // there the card says the paths itself and the boxes keep their names.
@@ -97,6 +97,7 @@ function Figure({ text, reduced }: { text: string; reduced: boolean }) {
 }
 
 export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, fresh, held, busy, error, onRun, onCall, onEnd, onPane, onFit }: GuideProps) {
+  const phone = useMedia("(max-width: 1023px)");
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
   const pressing = usePressing();
   const ready = board !== null && graph.nodes.length > 0;
@@ -125,10 +126,23 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     onPane(paneOf(s));
   };
 
+  // The arrow that has just gone in, shown solid for a moment before the next one is asked for.
+  const [done, setDone] = useState<Link | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(null), 800);
+    return () => clearTimeout(t);
+  }, [done]);
+
   // The card's height and the results change the board's room from stage to stage.
   const fit = useRef(onFit);
   useEffect(() => { fit.current = onFit; }, [onFit]);
-  useEffect(() => { if (ready) fit.current(); }, [ready, stage]);
+  const boxes = boxesOf(stage, done && isDraw(stage) ? done : link, phone).join(" ");
+  // These steps are about the whole board, so the card has a strip of its own beside it.
+  const strip = !phone && (stage === "parts" || stage === "understood") ? CARD_PX : 0;
+  useEffect(() => { if (ready) fit.current(boxes.split(" "), strip); }, [ready, stage, boxes, strip]);
+  // A panel opened on the last step is put away for the next.
+  useEffect(() => board?.deselect?.(), [board, stage]);
 
   const drawing = ready && isDraw(stage);
   useEffect(() => {
@@ -136,6 +150,13 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     board.arrowTool?.(true);
     return () => board.arrowTool?.(false);
   }, [drawing, board]);
+  // Pressing one box and then another draws the arrow between them, right or wrong, as a drag does.
+  const { from, to: end } = link;
+  useEffect(() => {
+    if (!drawing || !board) return;
+    board.connecting?.({ from, to: end, nameOf: (id) => NAME[id as keyof typeof NAME] ?? "this box", onConnect: (a, b) => board.edit?.((els) => connect(els, LINKS.find((l) => l.from === a && l.to === b) ?? { from: a, to: b }, true)) });
+    return () => board.connecting?.(null);
+  }, [drawing, board, from, end]);
 
   const reading = ready && stage === "understood";
   useEffect(() => {
@@ -154,12 +175,16 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const was = useRef(at);
   useEffect(() => {
     if (!ready || pressing) return;
-    const landed = was.current >= 0 && (at < 0 || at > was.current);
+    const from = was.current;
+    const landed = from >= 0 && (at < 0 || at > from);
     was.current = at;
-    if (landed && stage !== "broken") board?.edit?.(tidy);
+    if (landed && stage !== "broken") {
+      setDone(links[from]);
+      board?.edit?.(tidy);
+    }
     const then = DRAWN[saved];
     if (then && at < 0) go(then);
-  }, [ready, pressing, at, board, saved, stage, go]);
+  }, [ready, pressing, at, board, saved, stage, go, links]);
 
   // The board each stage runs, then the run. After a reload this is also how the numbers come back.
   useEffect(() => {
@@ -175,7 +200,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     }
   }, [ready, saved, stage, cached, fresh, ran, held, busy, error, board, go, onRun, onCall]);
 
-  const targets = isDraw(stage) ? [box(link.from), box(link.to)] : (TARGETS[stage] ?? []);
+  const targets = isDraw(stage) ? [box(link.from), box(link.to), "[data-connect-handle] > :last-child", "[data-connect-note]"] : (TARGETS[stage] ?? []);
   const inPane = paneOf(stage) === "runs" && ran ? targets[0] : undefined;
   useEffect(() => {
     if (!inPane) return;
@@ -185,13 +210,13 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
 
   // What was wrong with the last try stays up while the next is drawn. Taking it away then would
   // change the card's height, and on a phone move the board under the finger.
-  const judged = drawing && !pressing ? whyNot(elements, link) : drawing ? undefined : null;
+  const judged = drawing && !pressing ? (whyNot(elements, link) ?? early(graph, links)) : drawing ? undefined : null;
   const [lastWhy, setLastWhy] = useState<string | null>(null);
   if (judged !== undefined && judged !== lastWhy) setLastWhy(judged);
   const why = judged === undefined ? lastWhy : judged;
   // It also takes room from a phone's board, which is fitted again; never mid-drag, as it only changes after one.
   const told = !!why;
-  useEffect(() => { if (ready) fit.current(); }, [ready, told]);
+  useEffect(() => { if (ready) fit.current(boxes.split(" "), strip); }, [ready, told, boxes, strip]);
   const rps = cases[0]?.load.rps.toLocaleString("en-GB");
   const rate = (op: string) => Math.round((cases[0]?.load.rps ?? 0) * (cases[0]?.load.operations.find((o) => o.name === op)?.share ?? 0)).toLocaleString("en-GB");
   const paths = pathPreview(graph, cases[0]?.load.operations ?? []);
@@ -209,7 +234,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
     case "connect":
     case "write":
     case "count":
-      text = <>{link.why} Press inside <b>{NAME[link.from]}</b> and drag to <b>{NAME[link.to]}</b>.</>;
+      text = <><b className="block">{NAME[link.from]} → {NAME[link.to]}</b>{link.why} Drag from the blue handle on <b>{NAME[link.from]}</b> to <b>{NAME[link.to]}</b>, or press one and then the other.</>;
       action = <button type="button" onClick={() => board?.edit?.((els) => connect(tidy(els), link))} className="min-h-11 rounded-lg border border-accent bg-paper px-5 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-paper">Show me</button>;
       break;
     case "understood":
@@ -246,7 +271,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   }
 
   return (
-    <Coach targets={targets} beside={BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
+    <Coach targets={targets} beside={isDraw(stage) ? [box(link.from), box(link.to)] : BESIDE[stage]} prefer={paneOf(stage) === "runs" ? "right" : "below"} path={drawing && !pressing} done={done ? [box(done.from), box(done.to)] : undefined} dim={stage !== "understood" && stage !== "call"} reduced={reduced}>
       <style>{ROOMY}</style>
       <section aria-label="Guided first run">
         <div className="flex items-center gap-3">
@@ -265,7 +290,7 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
               {paths.map((p) => <li key={p.op}><b>{p.op}</b>: {p.path}</li>)}
             </ul>
           )}
-          {why && <p data-why className="t-ui mt-2 border-s-2 border-bad ps-3 text-bad">{why}</p>}
+          {why && <p data-why className="t-ui mt-2 border-s-2 border-accent ps-3 text-ink">{why}</p>}
           {error && <p className="t-ui mt-2 text-bad">{error}</p>}
         </div>
         {(action || error) && (

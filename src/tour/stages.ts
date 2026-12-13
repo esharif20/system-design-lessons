@@ -25,6 +25,14 @@ export const DRAWN: Partial<Record<Stage, Stage>> = { connect: "understood", wri
 export const READ: Partial<Record<Stage, Stage>> = { run: "p99", runWrite: "made", runCount: "lag" };
 export const isDraw = (s: Stage) => s in DRAWN;
 
+// GH-121: the boxes a step is about, which the view is fitted to. A phone has room for few at a size to
+// press, so it shows the two to join, or the ones the card names.
+export function boxesOf(s: Stage, link: Link, phone: boolean): readonly PartId[] {
+  if (phone && isDraw(s)) return [link.from, link.to];
+  if (phone && (s === "follow" || s === "boxes" || s === "break" || s === "broken")) return ["app", "cache", "db"];
+  return s === "parts" ? (Object.keys(NAME) as PartId[]) : partsIn(chapterOf(s));
+}
+
 export type Pane = "board" | "runs";
 const IN_RESULTS: ReadonlySet<Stage> = new Set(["p99", "made", "lag", "cost", "checks"]);
 // Phones show one pane at a time: where each stage's target is.
@@ -48,16 +56,16 @@ export const partsIn = (c: Chapter): PartId[] => ([1, 2, 3] as const).filter((n)
 export type Link = { from: PartId; to: PartId; why: string; chapter: Chapter; ops?: readonly string[]; async?: boolean; always?: boolean };
 export const LINKS: readonly Link[] = [
   { chapter: 1, from: "client", to: "lb", why: "Every click starts with a visitor." },
-  { chapter: 1, from: "lb", to: "app", ops: ["redirect", "click_event"], why: "The load balancer shares the clicks between copies of the redirect service." },
-  { chapter: 1, from: "app", to: "cache", ops: ["redirect"], why: "The redirect service looks in memory first, where the hot links are kept." },
-  { chapter: 1, from: "app", to: "db", ops: ["redirect"], why: "When a link is not in memory, the service asks the links database." },
-  { chapter: 2, from: "lb", to: "gateway", ops: ["create"], why: "Now someone makes a link. That goes another way, past a gateway that checks who is asking." },
-  { chapter: 2, from: "gateway", to: "writer", ops: ["create"], why: "Making links has a service of its own, so it can be changed and released without touching the clicks." },
-  { chapter: 2, from: "writer", to: "codes", ops: ["create"], why: "The counter hands out numbers to turn into codes, so no two links get the same one." },
-  { chapter: 2, from: "writer", to: "db", ops: ["create"], always: true, why: "Then the new link is saved, where redirects will look for it." },
-  { chapter: 3, from: "app", to: "queue", ops: ["click_event"], async: true, why: "Owners want to see their clicks. The redirect service drops a message here and does not wait." },
-  { chapter: 3, from: "queue", to: "counter", ops: ["click_event"], why: "Workers take the messages when they can." },
-  { chapter: 3, from: "counter", to: "clicks", ops: ["click_event"], why: "They add each batch to the counts, in a store built for writes." },
+  { chapter: 1, from: "lb", to: "app", ops: ["redirect", "click_event"], why: "It shares the clicks between the copies of this service." },
+  { chapter: 1, from: "app", to: "cache", ops: ["redirect"], why: "It looks here first, as popular links are kept in memory." },
+  { chapter: 1, from: "app", to: "db", ops: ["redirect"], why: "When a link is not in memory, it looks the short code up here." },
+  { chapter: 2, from: "lb", to: "gateway", ops: ["create"], why: "Now someone makes a link. The gateway checks who is asking." },
+  { chapter: 2, from: "gateway", to: "writer", ops: ["create"], why: "Making links is a job of its own, kept apart from the clicks." },
+  { chapter: 2, from: "writer", to: "codes", ops: ["create"], why: "It takes a number here to turn into a code, so no two links match." },
+  { chapter: 2, from: "writer", to: "db", ops: ["create"], always: true, why: "It saves the new link here, where clicks will look for it." },
+  { chapter: 3, from: "app", to: "queue", ops: ["click_event"], async: true, why: "It leaves a message for each click here, and does not wait." },
+  { chapter: 3, from: "queue", to: "counter", ops: ["click_event"], why: "Workers take the messages from here when they can." },
+  { chapter: 3, from: "counter", to: "clicks", ops: ["click_event"], why: "They add each batch to the counts kept here." },
 ];
 export const CACHE_LINK = LINKS[2];
 export const linksIn = (c: Chapter) => LINKS.filter((l) => l.chapter <= c);
@@ -88,6 +96,13 @@ export function casesIn(cases: readonly TestCase[], c: Chapter): TestCase[] {
 export const hasLink = (g: DesignGraph, l: Link) => g.edges.some((e) => e.from === l.from && e.to === l.to);
 // The arrow to draw next: the first the read graph does not have. They may be drawn out of order.
 export const nextLink = (g: DesignGraph, links: readonly Link[] = LINKS): number => links.findIndex((l) => !hasLink(g, l));
+
+// An arrow drawn before its turn is kept, and said to be right. Null: none is ahead of the one asked for.
+export function early(g: DesignGraph, links: readonly Link[]): string | null {
+  const at = nextLink(g, links);
+  const ahead = at < 0 ? undefined : links.find((l, i) => i > at && hasLink(g, l));
+  return ahead ? `${NAME[ahead.from]} → ${NAME[ahead.to]} is right too, so it stays. This one goes from ${NAME[links[at].from]} to ${NAME[links[at].to]}.` : null;
+}
 
 type Arrow = { id: string; from?: string; to?: string };
 export function arrowsOf(elements: readonly CanvasElement[]): Arrow[] {
@@ -123,7 +138,7 @@ export function whyNot(elements: readonly CanvasElement[], want: Link): string |
   const [from, to] = [nameOf(a.from), nameOf(a.to)];
   if (a.from === a.to) return `That arrow starts and ends on ${from}. Let go inside ${NAME[want.to]}.`;
   if (a.from === want.to && a.to === want.from) return `I read that as ${from} → ${to}, which is the wrong way round. ${NAME[want.from]} makes this call, so start there.`;
-  if (a.from === "cache" && a.to === "db") return "I read that as Hot links → Links. Here the redirect service does the asking, so start at Redirect service.";
+  if (a.from === "cache" && a.to === "db") return "I read that as Hot links → Links. Here the redirect service does the asking, so start at Redirect service and end at Links.";
   if (LINKS.some((l) => l.from === a.from && l.to === a.to)) return `${from} → ${to} is already there. This one goes from ${NAME[want.from]} to ${NAME[want.to]}.`;
   return `I read that as ${from} → ${to}. This one goes from ${NAME[want.from]} to ${NAME[want.to]}.`;
 }

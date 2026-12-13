@@ -366,7 +366,7 @@ export function ProblemBoard({ problem, terms, frame, race }: { problem: Problem
             <CacheLabButton problem={problem} node={node} board={key} seed={seed || 1} onParams={(params) => edit(node.id, (e) => patchSdm(e, { params }))} />
           </>
         ) : edge && open ? (
-          <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(open.elementId, (e) => patchSdm(e, p))} />
+          <EdgeInspector edge={edge} fromLabel={label(edge.from)} toLabel={label(edge.to)} fromType={graph.nodes.find((n) => n.id === edge.from)?.type} toType={graph.nodes.find((n) => n.id === edge.to)?.type} inferred={inferredCacheAside(elements, graph).get(edge.id)} onPatch={(p) => handle.current?.patch(open.elementId, (e) => patchSdm(e, p))} />
         ) : null}
         inspectorLabel={edge ? "Arrow" : "Component"}
         onCloseInspector={() => setDismissed(open?.elementId ?? null)}

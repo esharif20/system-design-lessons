@@ -21,6 +21,8 @@ vi.mock("server-only", () => ({}));
 let draw: (fn: (els: readonly El[]) => readonly El[]) => void = () => {};
 const tool = vi.fn();
 const showRead = vi.fn();
+const connecting = vi.fn();
+const deselect = vi.fn();
 vi.mock("@/src/scenario/BoardScreen", async () => {
   const { useEffect, useState } = await import("react");
   return {
@@ -29,7 +31,7 @@ vi.mock("@/src/scenario/BoardScreen", async () => {
         const saved = load(window.localStorage, scenario.id).elements as El[];
         return saved.length ? saved : (port.starter as unknown as El[]);
       });
-      useEffect(() => { draw = setEls; port.onBoard?.({ edit: setEls, arrowTool: tool, showRead } as never); }, [port]);
+      useEffect(() => { draw = setEls; port.onBoard?.({ edit: setEls, arrowTool: tool, showRead, connecting, deselect } as never); }, [port]);
       useEffect(() => {
         window.localStorage.setItem(`sdm:scenario:${scenario.id}`, JSON.stringify({ elements: els }));
         port.onElements?.(els as never);
@@ -83,6 +85,37 @@ describe("the guided first run", () => {
     // Phones: the board's own list would cover the boxes, so it is hidden and the card says the paths.
     expect(coach().querySelector("[data-paths]")!.textContent).toContain("redirect: Visitors → Load balancer → Redirect service → (Hot links, then Links on a miss)");
     expect(document.querySelector("[data-coach] style")!.textContent).toMatch(/max-width: 1023px.*\[data-read-back\] section.*\[data-chip\],.*display: none/);
+  });
+
+  it("names the two boxes and why, and draws the arrow when one is pressed and then the other (GH-121)", () => {
+    open();
+    click("Start connecting");
+    const asked = () => connecting.mock.calls.at(-1)![0];
+    expect(asked()).toMatchObject({ from: "client", to: "lb" });
+    expect(coach().textContent).toContain("Visitors → Load balancer");
+    act(() => asked().onConnect("client", "app"));
+    expect(coach().querySelector("[data-why]")!.textContent).toBe("I read that as Visitors → Redirect service. This one goes from Visitors to Load balancer.");
+    act(() => asked().onConnect("client", "lb"));
+    expect(coach().textContent).toContain("Arrow 2 of 11");
+    expect(asked()).toMatchObject({ from: "lb", to: "app" });
+    act(() => asked().onConnect("client", "lb"));
+    expect(coach().querySelector("[data-why]")!.textContent).toMatch(/already there/);
+    act(() => asked().onConnect("app", "db")); // the fourth, drawn early
+    expect(coach().textContent).toContain("Arrow 2 of 11");
+  });
+
+  it("says an arrow drawn before its turn is right, and which comes first", () => {
+    open();
+    click("Start connecting");
+    act(() => draw((els) => connect(els, LINKS[3])));
+    expect(coach().querySelector("[data-why]")!.textContent).toBe("Redirect service → Links is right too, so it stays. This one goes from Visitors to Load balancer.");
+  });
+
+  it("puts an open panel away when the step changes", () => {
+    open();
+    deselect.mockClear();
+    click("Start connecting");
+    expect(deselect).toHaveBeenCalled();
   });
 
   const cell = (id: string) => document.querySelector(`[data-check-id="${id}"] .num`)!.textContent!;
