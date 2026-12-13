@@ -116,3 +116,19 @@ it("never says the whole design runs on real engines", async () => {
   expect(document.body.textContent).not.toMatch(/real engines|gets its engine/i);
   expect(LABS.find((l) => l.id === "design")!.learn).not.toMatch(/real engines/i);
 });
+
+it("shows the bill of the load it ran where the problem has a budget, and the same one with a fault", async () => {
+  const costed = TestCase.parse({ ...tc, invariants: [{ id: "cost", kind: "monthly_cost_below", usd: 1305 }] });
+  const { unmount } = render(<DesignRunPanel size={SMALL} graph={g} testCases={[tc]} labelOf={labelOf} />);
+  await screen.findAllByRole("table", {}, { timeout: 5000 });
+  expect(screen.queryByLabelText("Monthly bill")).toBeNull();
+  unmount();
+  render(<DesignRunPanel size={SMALL} graph={g} testCases={[costed]} labelOf={labelOf} />);
+  const bill = () => document.querySelector("[data-bill]")?.textContent;
+  await screen.findByLabelText("Monthly bill", {}, { timeout: 5000 });
+  const before = bill();
+  expect(before).toMatch(/^Monthly bill: £\d+(\.\d\d)? of a budget of £1,000/);
+  fireEvent.click(screen.getAllByRole("radio").at(-1)!);
+  await vi.waitFor(() => expect(document.querySelector("[aria-busy=true]")).toBeNull(), { timeout: 5000 });
+  expect(bill()).toBe(before);
+});

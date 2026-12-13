@@ -1,5 +1,6 @@
 import { gbpMonth, inPounds } from "@/src/contracts/money";
-import type { Invariant, InvariantResult, SimResult } from "@/src/contracts";
+import type { DesignGraph, Invariant, InvariantResult, SimResult, TestCase } from "@/src/contracts";
+import { Bill } from "./Bill";
 import { Histogram } from "./Histogram";
 import { grouped, median, ms, opOf, ratePct, worstP99 } from "./runs";
 
@@ -75,17 +76,12 @@ export function leadFor(warnings: string[], labelOf: (nodeId: string) => string 
 // requests served. A board with nothing behind its front door has no bill worth quoting.
 export const servedAnything = (mine: SimResult) => !mine.warnings.some(isUnserved) && Object.values(mine.ops).some((o) => o.errorRate < 1);
 
-export const COST_NOTE = "Worked out from list prices for each component instance (on-demand cloud prices in the simulator's catalogue, each with its source) and any per-call charges at this load. It is an estimate for the design you drew, not what this site costs to run.";
-
-// Generic-profile components carry no price in the catalogue, so the bill leaves them out; say which.
-export const unpricedLine = (names: string[]) =>
-  `Not included: ${names.join(", ")} ${names.length === 1 ? "uses" : "use"} the generic profile, which has no price. Pick a named profile in the inspector to include ${names.length === 1 ? "it" : "them"}.`;
-
 // The run drawer's contents. `refs` are the reference designs' results with no names or order.
 // `boardWarnings` are the board's own (shapes that are not components, loose arrows); `labelOf` lets
 // the unserved warnings name what the person drew instead of node ids. `showCost` false hides cost
-// where nothing is costed (practice problems with no cost check would read "0.0p").
-export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf, showCost = true, unpriced = [] }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string; showCost?: boolean; unpriced?: string[] }) {
+// where nothing is costed (practice problems with no cost check would read "0.0p"). `priced` is what ran,
+// for its bill.
+export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = [], labelOf, showCost = true, priced }: { mine: SimResult; refs: SimResult[]; testCaseLabel: string; checks?: Invariant[]; boardWarnings?: string[]; labelOf?: (nodeId: string) => string; showCost?: boolean; priced?: { graph: DesignGraph; testCase: TestCase } }) {
   const p99 = worstP99(mine.samples);
   const cost = mine.samples?.monthlyCostUsd ?? [mine.monthlyCostUsd];
   const thr = bestThroughput(mine.samples);
@@ -142,18 +138,12 @@ export function RunResults({ mine, refs, testCaseLabel, checks, boardWarnings = 
       )}
       {/* Shapes that are not components and loose arrows: worth knowing, never the headline. */}
       {boardWarnings.length > 0 && <p className="mt-2 text-xs text-neutral-600" aria-label="Ignored on your board">Not counted: {boardWarnings.map((w) => w.replace(/\.$/, "")).join("; ")}.</p>}
-      {costed && (
-        <p className="mt-3 text-sm">
-          Estimated cloud bill for this design: <span className="font-mono tabular-nums">{gbpMonth(median(cost))}</span> a month
-          <span className="mt-0.5 block text-xs text-neutral-600">{COST_NOTE}</span>
-          {unpriced.length > 0 && <span className="mt-0.5 block text-xs text-neutral-600">{unpricedLine(unpriced)}</span>}
-        </p>
-      )}
+      {costed && priced && <div className="mt-3"><Bill graph={priced.graph} cases={[priced.testCase]} labelOf={labelOf} /></div>}
       <details className="mt-2">
         <summary className="min-h-11 cursor-pointer py-2 text-sm text-[#004add]">Show the spread</summary>
         <div className="mt-2 grid gap-4 sm:grid-cols-3">
           {p99 && <Histogram title={`Slowest 1% (${opOf(p99.key)}), p99`} values={p99.values} mine={median(p99.values)} ticks={refMedian((r) => worstP99(r.samples)?.values)} format={ms} />}
-          {costed && <Histogram title="Estimated cloud bill a month" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={gbpMonth} />}
+          {costed && <Histogram title="Bill a month, as prices vary" values={cost.map((c) => c)} mine={median(cost)} ticks={refMedian((r) => r.samples?.monthlyCostUsd)} format={gbpMonth} />}
           {thr && <Histogram title="Throughput, requests/s" values={thr} mine={median(thr)} ticks={refMedian((r) => bestThroughput(r.samples))} format={(v) => `${Math.round(v)}/s`} />}
         </div>
         <p className="mt-2 text-xs text-neutral-600">
