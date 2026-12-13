@@ -1,0 +1,18 @@
+# Kong with the two plugins a gateway is usually there for: who is calling, and how often.
+_format_version: "3.0"
+services:
+  - name: origin
+    url: http://origin:8080
+    routes:
+      - { name: all, paths: ["/"] }
+    plugins:
+      - name: key-auth
+      - { name: rate-limiting, config: { second: 1000000, policy: local } }
+routes:
+  - name: ping
+    paths: ["/ping"]
+    plugins:
+      - { name: request-termination, config: { status_code: 200, message: ok } }
+consumers:
+  - username: load
+    keyauth_credentials: [{ key: sdm }]

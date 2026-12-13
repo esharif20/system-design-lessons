@@ -1,49 +1,11 @@
-// Just enough of three wire protocols to time one request per connection, with no driver in between
-// and nothing to install. Every client has `open`, and returns connections with the same shape:
+// Just enough of each wire protocol to time one request per connection, with no driver in between
+// and nothing to install. MySQL, Memcached, Kafka and HTTP are in protocols.mjs. Every client has `open`, and returns connections with the same shape:
 // run(op, key) resolves when the whole reply has arrived. The "noop" op is the cheapest round trip
 // the server offers, which shows how much of a timing is the network and the socket.
-import net from "node:net";
+import { go, kafka, kong, memcached, mysql, nginx, node, opensearch } from "./protocols.mjs";
+import { wire } from "./wire.mjs";
 
 const VALUE = "x".repeat(100);
-
-// One outstanding request per connection. `take(buffer)` returns the bytes a complete reply used, or
-// 0 to wait for more, and may throw the server's error.
-function wire(host, port, take) {
-  return new Promise((opened, failed) => {
-    const socket = net.connect({ host, port, noDelay: true });
-    let buf = Buffer.alloc(0);
-    let waiting = null;
-    const settle = (err, reply) => {
-      const w = waiting;
-      waiting = null;
-      if (w) return err ? w.reject(err) : w.resolve(reply);
-      if (err) failed(err);
-    };
-    socket.on("data", (d) => {
-      buf = buf.length ? Buffer.concat([buf, d]) : d;
-      let used = 0;
-      let err;
-      try {
-        used = take(buf);
-      } catch (e) {
-        err = e;
-        used = buf.length;
-      }
-      if (!used) return;
-      const reply = buf.subarray(0, used);
-      buf = buf.subarray(used);
-      settle(err, reply);
-    });
-    socket.on("error", settle);
-    socket.on("close", () => settle(new Error("connection closed")));
-    socket.on("connect", () =>
-      opened({
-        ask: (bytes) => new Promise((resolve, reject) => { waiting = { resolve, reject }; socket.write(bytes); }),
-        close: () => socket.destroy(),
-      }),
-    );
-  });
-}
 
 // --- Redis (RESP) ---
 export const resp = (...args) => Buffer.from(`*${args.length}\r\n${args.map((a) => `$${Buffer.byteLength(String(a))}\r\n${a}\r\n`).join("")}`);
@@ -60,6 +22,23 @@ async function redis(host) {
   const c = await wire(host, 6379, takeResp);
   const ping = resp("PING");
   return { close: c.close, run: (op, key) => c.ask(op === "noop" ? ping : op === "read" ? resp("GET", `k:${key}`) : resp("SET", `k:${key}`, VALUE)) };
+}
+
+// A token bucket per caller, as one script so that no other request can run between its steps.
+const BUCKET = `local now = redis.call("TIME")
+local t = now[1] * 1000 + now[2] / 1000
+local b = redis.call("HMGET", KEYS[1], "n", "t")
+local n = math.min(100, (tonumber(b[1]) or 100) + (t - (tonumber(b[2]) or t)) * 0.1)
+local ok = n >= 1
+if ok then n = n - 1 end
+redis.call("HSET", KEYS[1], "n", n, "t", t)
+redis.call("PEXPIRE", KEYS[1], 2000)
+return ok and 1 or 0`;
+async function redisTokenBucket() {
+  const c = await wire("redis", 6379, takeResp);
+  const sha = (await c.ask(resp("SCRIPT", "LOAD", BUCKET))).toString("latin1").split("\r\n")[1];
+  const ping = resp("PING");
+  return { close: c.close, run: (op, key) => c.ask(op === "noop" ? ping : resp("EVALSHA", sha, 1, `tb:${key}`)) };
 }
 
 // --- Postgres (protocol 3.0, prepared statements, text values) ---
@@ -119,7 +98,7 @@ async function cassandra(host) {
   const ids = {
     read: await prepare("select v from sdm.kv where id = ?"),
     fill: await prepare("insert into sdm.kv (id, v) values (?, ?)"),
-    write: await prepare("insert into sdm.entries (id, v) values (?, ?)"),
+    write: await prepare("insert into sdm.items (id, v) values (?, ?)"),
   };
   const value = (b) => Buffer.concat([int32(b.length), b]);
   const exec = (id, ...values) => cqlFrame(0x0a, Buffer.concat([id, int16(1), Buffer.from([1]), int16(values.length), ...values.map(value)])); // consistency ONE
@@ -127,4 +106,4 @@ async function cassandra(host) {
   return { close: c.close, run: (op, key) => c.ask(op === "noop" ? cqlFrame(0x05) : op === "read" ? exec(ids.read, int32(key)) : exec(ids[op], int32(key), text)) };
 }
 
-export const open = { redis, postgres, cassandra };
+export const open = { redis, redis_token_bucket: redisTokenBucket, postgres, cassandra, mysql, memcached, kafka, nginx, kong, node, go, opensearch };

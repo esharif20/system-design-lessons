@@ -3,8 +3,9 @@ import { num, range } from "@/src/workings/facts";
 import type { Measured } from "@/src/workings/measured";
 
 const PARTS = [
-  { part: "service", title: "One operation on an idle server", line: "The catalogue's typical time, with its range, against what the server itself reports." },
-  { part: "queueing", title: "One box under a rising load", line: "The same box given more and more requests. The simulator starts from the measured service time, so this tests how it handles waiting." },
+  { part: "service", title: "One operation on an idle server", line: "The catalogue's typical time, with its range, against what we measured. Each row says whose clock it was. Ours is a laptop with everything in memory, so a time under the range does not show that the range is wrong for production." },
+  { part: "queueing", title: "One box under a rising load", line: "The same box given more and more requests. The simulator starts from the measured service time, so this tests how it handles waiting. Near full, much of the slowest measured time is our own test machine pausing." },
+  { part: "rate", title: "The most it can take", line: "Senders that each wait for a reply before sending again, so this is a limit and not a usual load." },
 ] as const;
 
 // Which way the simulator misses: "40% over" means it says slower than the real thing.

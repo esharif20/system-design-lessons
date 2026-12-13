@@ -6,7 +6,7 @@ import { COMPONENT_TYPES } from "@/src/contracts/components";
 import { TYPE_LABEL, profileName } from "@/src/scenario/componentMeta";
 import { allProfiles, type Profile } from "@/src/sim/catalogue";
 import { factsFor, num, parseSource, range, type Service } from "@/src/workings/facts";
-import { loadMeasured } from "@/src/workings/measured";
+import { isMeasured, loadMeasured } from "@/src/workings/measured";
 import { SourceLink } from "@/src/workings/SourceLink";
 import { Comparison } from "./Comparison";
 
@@ -121,7 +121,7 @@ export default function AccuracyPage() {
           <Section id="sources" title="Where the numbers come from">
             <p>
               Each product has a low, typical and high value, set from the pages below. They are our estimates from
-              published documentation, benchmarks and price lists, not our own measurements. Cache hit rates depend on your traffic, so
+              published documentation, benchmarks and price lists, not our own measurements. {measured && "Where we have timed the product ourselves it says “Measured”, and the result is in the section above; the others rest on published figures alone, mostly because they are cloud services we cannot run. "}Cache hit rates depend on your traffic, so
               those are assumptions you can change on the box.
             </p>
             {COMPONENT_TYPES.filter((t) => profiles.some((p) => p.type === t)).map((t) => (
@@ -133,6 +133,7 @@ export default function AccuracyPage() {
                     <div key={p.id} className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
                       <div className="t-ui">
                         <p className="font-medium">{profileName(p.id)}</p>
+                        {measured && <p className="t-caption">{isMeasured(measured, p) ? "Measured" : "Published figures only"}</p>}
                         {f.sameService ? <p>{ms(f.read)}</p> : <><p>Read {ms(f.read)}</p><p>Write {ms(f.write)}</p></>}
                       </div>
                       <ul className="t-caption grid content-start gap-1 [overflow-wrap:anywhere]">
