@@ -23,7 +23,7 @@ const queued = (g: DesignGraph) => {
 };
 const sharded = (g: DesignGraph): DesignGraph => set(g, "db", { shards: 2 });
 const times = () => screen.getByLabelText("How many times this load breaks it?") as HTMLInputElement;
-const first = () => screen.getByLabelText("Which part goes first?") as HTMLSelectElement;
+const first = () => screen.getByLabelText("What goes first?") as HTMLSelectElement;
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
@@ -162,4 +162,69 @@ describe("smallest fix", () => {
     expect(kept()).toMatchObject([{ kind: "smallest_fix", score: 0 }]);
     expect(screen.getAllByText(/so far, scoring/).at(-1)!.textContent).toMatch(/^1 call so far, scoring 0% on average\.$/);
   }, 60_000);
+});
+
+describe("a case that bursts, and a bill", () => {
+  it("states the shift at the burst's rate", () => {
+    const n = loadScenario("slice.notifications.sale-email.mid");
+    render(<CallIt graph={n.referenceSolutions.at(-1)!.graph} green cases={n.testCases} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />);
+    const burst = n.testCases[0].schedule![0].rps;
+    const [from, to] = [burst, burst * n.shift!.factor].map((x) => Math.round(x).toLocaleString("en-GB"));
+    expect(screen.getByText(/Send goes from/).textContent).toContain(`from ${from} to ${to} a second at the busiest moment.`);
+  });
+  const a = loadScenario("slice.ai-assistant.model-bill.mid");
+  const bot = a.referenceSolutions.at(-1)!.graph;
+  const callBill = async (said: string) => {
+    render(<CallIt graph={bot} green cases={a.testCases} shift={a.shift!} problemId="slice.ai-assistant.model-bill" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
+    fireEvent.change(times(), { target: { value: "2" } });
+    fireEvent.change(first(), { target: { value: [...first().options].find((o) => o.text === said)!.value } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+    await waitFor(() => expect(screen.getByText(/^It broke at/)).toBeTruthy(), { timeout: 30_000 });
+    return kept().find((c) => c.kind === "first_to_fail")!;
+  };
+  it("marks the monthly bill right when it is what goes first", async () => {
+    expect((await callBill("The monthly bill")).score).toBe(1);
+    expect(screen.getByText("Right.").parentElement!.textContent).toBe("Right. The monthly bill went over its limit first.");
+  }, 60_000);
+  it("marks a part wrong when the bill goes first", async () => {
+    expect((await callBill("Box small")).score).toBe(0);
+    expect(screen.getByText("Wrong.").parentElement!.textContent).toBe("Wrong. The monthly bill went over its limit first. You said Box small.");
+  }, 60_000);
+  it("marks the bill wrong when a part goes first, and offers it only where a check is about cost", async () => {
+    const view = render(card(cached));
+    fireEvent.change(times(), { target: { value: "2" } });
+    fireEvent.change(first(), { target: { value: [...first().options].find((o) => o.text === "The monthly bill")!.value } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+    await waitFor(() => expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said the monthly bill\./), { timeout: 30_000 });
+    view.unmount();
+    render(<CallIt graph={cached} green cases={s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }))} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
+    expect([...first().options].map((o) => o.text)).not.toContain("The monthly bill");
+  }, 60_000);
+});
+
+describe("workers with no partition to read", () => {
+  const n = loadScenario("slice.notifications.sale-email.mid");
+  const full = n.referenceSolutions.at(-1)!.graph;
+  const { partitions } = full.nodes.find((x) => x.id === "bulk")!.params as { partitions: number };
+  const unpriced = n.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })); // spare workers can also break the budget
+  const on = (graph: DesignGraph) => <CallIt graph={graph} green cases={unpriced} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />;
+  const commit = async (graph: DesignGraph, verdict: RegExp) => {
+    const view = render(on(full));
+    fireEvent.click(screen.getByRole("button", { name: "Smallest fix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start from this board" }));
+    view.rerender(on(graph));
+    fireEvent.click(screen.getByRole("button", { name: "Commit this fix" }));
+    await waitFor(() => expect(screen.getByText(verdict)).toBeTruthy(), { timeout: 60_000 });
+  };
+  it("says how many sit idle, on a fix that fails and on one that holds", async () => {
+    await commit(set(full, "sender", { instances: partitions + 3 }), /^Not fixed yet|^Rejected/);
+    expect(screen.getByText(/no partition to read/).textContent).toBe("3 of these workers have no partition to read, so they sit idle.");
+    cleanup();
+    await commit(set(set(full, "bulk", { partitions: partitions + 1 }), "sender", { instances: partitions + 2 }), /^It holds with/);
+    expect(screen.getByText(/no partition to read/).textContent).toBe("1 of these workers has no partition to read, so it sits idle.");
+  }, 120_000);
+  it("says nothing when every worker has one", async () => {
+    await commit(set(full, "bulk", { partitions: partitions + 1 }), /^It holds with/);
+    expect(screen.queryByText(/no partition to read/)).toBeNull();
+  }, 120_000);
 });

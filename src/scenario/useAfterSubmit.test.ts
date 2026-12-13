@@ -35,12 +35,12 @@ describe("useAfterSubmit", () => {
     const scenario = { id: "ddia-1e.1.x", grading: "sim", testCases: [tc] } as unknown as ScenarioView;
     const { result } = renderHook(() => useAfterSubmit({ api, scenario, sessionId: "s1", graph, submitted: true }));
     await waitFor(() => expect(result.current.grade).toEqual(grade));
-    expect(run).toHaveBeenCalledTimes(5); // mine and one reference, each judged and repeated, then the comparison
+    expect(run).toHaveBeenCalledTimes(3); // mine and one reference, once each, then the comparison
     expect(result.current.mine).not.toBeNull();
   });
 
-  it("judges each board on the run that is graded, not on the medians of runs with drawn prices and speeds", async () => {
-    const scenario = loadScenario("slice.player-profiles.launch-night.mid");
+  it("shows each board the run that is graded, so a reference never reads above a limit it met", async () => {
+    const scenario = loadScenario("slice.notifications.sale-email.mid");
     const best = [...scenario.referenceSolutions].sort((a, b) => b.rank - a.rank)[0];
     const handle = createHandler();
     run.mockImplementation(async (req) => handle(req as WorkerRequest));
@@ -49,7 +49,8 @@ describe("useAfterSubmit", () => {
     const { result } = renderHook(() => useAfterSubmit({ api: own, scenario: view, sessionId: null, graph: best.graph, submitted: true }));
     await waitFor(() => expect(result.current.compare).not.toBeNull(), { timeout: 60_000 });
     const reference = result.current.refResults[best.id];
-    expect(reference.samples).toBeDefined(); // the spread is still there for the numbers
+    expect(reference.samples).toBeUndefined();
+    expect(reference.ops.send.p99Ms).toBeLessThan(50); // its limit; the middle of varied runs was 326 ms
     for (const r of [result.current.mine!, reference]) expect(r.invariants.filter((i) => !i.pass)).toEqual([]);
   }, 90_000);
 });

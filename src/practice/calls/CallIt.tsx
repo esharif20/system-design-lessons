@@ -6,11 +6,11 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import { graphHash, type DesignGraph, type SimResult, type TestCase, type Work } from "@/src/contracts";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import { opLabel } from "@/src/slices/doc";
-import { opRate } from "@/src/slices/patch";
+import { opRate, peakOf } from "@/src/slices/patch";
 import { BREAK, breakingPoint, runnersOf, type Break, type FailedCheck, type Run, type Runners } from "@/src/slices/sweep";
 import { primary } from "@/src/ui/Button";
 import { BreakChart } from "./BreakChart";
-import { fixDiff, markFix, type FixVerdict, type Shift } from "./fix";
+import { fixDiff, idleWorkers, markFix, type FixVerdict, type Shift } from "./fix";
 import { biasLine, calibration, readCalls, recordCalls, scoreCall, type Call, type CallKind } from "./ledger";
 
 type Props = {
@@ -27,6 +27,7 @@ type Props = {
 };
 type Claim = { kind: CallKind; predicted: number | string; actual: number | string; missed?: boolean }; // missed: scores 0 whatever the numbers
 type Mode = "break" | "fix";
+const BILL = "$bill"; // the one answer to "which goes first" that is not a box
 
 const store = () => {
   try {
@@ -71,20 +72,22 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   const [found, setFound] = useState<Break | null>(null);
   const [error, setError] = useState<string | null>(null);
   const parts = graph.nodes.filter((n) => n.type !== "client"); // a queue that never drains can go first too
+  const choices: [string, string][] = [...parts.map((p): [string, string] => [p.id, labelOf(p.id)]), ...(cases.some((tc) => tc.invariants.some((i) => i.kind === "monthly_cost_below")) ? [[BILL, "The monthly bill"] as [string, string]] : [])];
   const n = Number(times);
-  const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && parts.some((p) => p.id === first);
+  const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && choices.some(([id]) => id === first);
 
   async function commit(e: FormEvent) {
     e.preventDefault();
     if (!valid || !green || locked) return;
-    setLocked({ times: n, first, hash: hashOf(graph), names: Object.fromEntries(parts.map((p) => [p.id, labelOf(p.id)])) });
+    setLocked({ times: n, first, hash: hashOf(graph), names: Object.fromEntries(choices) });
     setError(null);
     try {
       const b = await breakingPoint(graph, cases, run, n, labelOf);
       setFound(b);
       const claims: Claim[] = [{ kind: "breaking_point", predicted: n, actual: b.at ?? BREAK.to }];
       // Nothing went first on a design that never broke, so that half of the call is not scored.
-      if (b.at !== null && b.point.hottest) claims.push({ kind: "first_to_fail", predicted: first, actual: b.point.hottest.nodeId });
+      const went = b.point.failed?.bill ? BILL : b.point.hottest?.nodeId;
+      if (b.at !== null && went) claims.push({ kind: "first_to_fail", predicted: first, actual: went });
       record(claims);
     } catch (err) {
       setError(why(err));
@@ -99,6 +102,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   };
 
   const hot = found?.point.hottest;
+  const bill = found?.at != null && found.point.failed?.bill === true;
   const right = found?.at != null && hot && locked?.first === hot.nodeId;
   return (
     <div className="grid gap-4">
@@ -114,11 +118,11 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
             <p id={`${ids}h`} className="t-caption">From {BREAK.from} to {BREAK.to}. It breaks when any check fails, or a part gets more work than it can finish.</p>
           </div>
           <div className="grid gap-1">
-            <label htmlFor={`${ids}f`} className="t-label">Which part goes first?</label>
+            <label htmlFor={`${ids}f`} className="t-label">What goes first?</label>
             <select id={`${ids}f`} value={first} onChange={(e) => setFirst(e.target.value)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-3 text-base text-ink disabled:bg-page">
-              <option value="">Choose a part</option>
+              <option value="">Choose one</option>
               {/* A locked call keeps the names it was made with, whatever the board does next. */}
-              {locked ? Object.entries(locked.names).map(([id, name]) => <option key={id} value={id}>{name}</option>) : parts.map((p) => <option key={p.id} value={p.id}>{labelOf(p.id)}</option>)}
+              {(locked ? Object.entries(locked.names) : choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
           {!locked && <button type="submit" disabled={!valid} className={primary("md")}>Lock it in and run</button>}
@@ -133,10 +137,16 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
             <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
               <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}${found.point.failed.backlog ? ", judged over the full load" : ""}.`}</p>
+              {bill && (
+                <p className="t-ui">
+                  <span className={`font-semibold ${locked.first === BILL ? "text-good" : "text-bad"}`}>{locked.first === BILL ? "Right." : "Wrong."}</span>{" "}
+                  The monthly bill went over its limit first.{locked.first !== BILL && ` You said ${locked.names[locked.first]}.`}
+                </p>
+              )}
               {hot && found.at !== null && (
                 <p className="t-ui">
                   <span className={`font-semibold ${right ? "text-good" : "text-bad"}`}>{right ? "Right part." : "Wrong part."}</span>{" "}
-                  {locked.names[hot.nodeId] ?? hot.nodeId} went first, <span className="num">{Math.round(hot.utilisation * 100)}%</span> busy.{!right && ` You said ${locked.names[locked.first]}.`}
+                  {locked.names[hot.nodeId] ?? hot.nodeId} went first, <span className="num">{Math.round(hot.utilisation * 100)}%</span> busy.{!right && ` You said ${locked.first === BILL ? "the monthly bill" : locked.names[locked.first]}.`}
                 </p>
               )}
             </div>
@@ -155,10 +165,13 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
 function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, record, calls }: PartProps) {
   const [from, setFrom] = useState<DesignGraph | null>(null); // the board that held, before the fix
   const [busy, setBusy] = useState(false);
-  const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string } | null>(null);
+  const [verdict, setVerdict] = useState<{ v: FixVerdict; hash: string; idle: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = cases[0];
-  const rate = (k: number) => (Math.round(opRate(base, shift.op) * k)).toLocaleString("en-GB");
+  // At the case's busiest moment, which is the load its checks are about.
+  const peakRate = opRate(peakOf(base), shift.op);
+  const bursts = peakRate > opRate(base, shift.op);
+  const rate = (k: number) => Math.round(peakRate * k).toLocaleString("en-GB");
   const changes = from ? fixDiff(from, graph, labelOf, work) : [];
   const done = verdict?.v.ok === true;
   const tried = verdict !== null && verdict.hash === hashOf(graph);
@@ -170,7 +183,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
     const hash = hashOf(graph);
     try {
       const v = await markFix(from, graph, cases, shift, run, labelOf, work);
-      setVerdict({ v, hash });
+      setVerdict({ v, hash, idle: idleWorkers(from, graph) });
       // A rejected fix was a call too: left out, the score would count only the last try.
       record([{ kind: "smallest_fix", predicted: v.changes.length, actual: shift.referenceDiff, missed: !v.ok }]);
     } catch (err) {
@@ -185,11 +198,12 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
   };
 
   const v = verdict?.v;
+  const idle = verdict && verdict.idle > 0 && <p className="t-ui"><span className="num">{verdict.idle}</span>{verdict.idle === 1 ? " of these workers has no partition to read, so it sits idle." : " of these workers have no partition to read, so they sit idle."}</p>;
   return (
     <div className="grid gap-4">
       <div className="grid gap-1">
         <p className="t-ui font-semibold">{shift.label}</p>
-        <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second. Change as little as you can so your design holds this load and the one it already held.</p>
+        <p className="t-ui">{opLabel(shift.op)} goes from <span className="num">{rate(1)}</span> to <span className="num">{rate(shift.factor)}</span> a second{bursts && " at the busiest moment"}. Change as little as you can so your design holds this load and the one it already held.</p>
         <p className="t-caption">Each box added or removed and each setting changed counts as one. Arrows are free. A queue you add has to keep up with what arrives.</p>
       </div>
       {!from && (green
@@ -211,6 +225,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
           <>
           <div className="grid gap-1">
             <p className="t-ui"><span className="font-semibold text-bad">{v.broke === "original" ? "Rejected: it breaks the original load." : "Not fixed yet."}</span> {missed(v.check)}.</p>
+            {idle}
             <p className="t-caption">This try scores <span className="num">0%</span>. Change the board and commit again.</p>
           </div>
           <Calibration calls={calls} />
@@ -222,6 +237,7 @@ function FixCall({ graph, green, cases, shift, work, labelOf, onBoard, run, reco
               <p className="t-title">{v.changes.length === 0 ? "It holds with nothing to count" : <>It holds with <span className="num">{v.changes.length}</span> {v.changes.length === 1 ? "change" : "changes"}</>}</p>
               <p className="t-ui">The reference fix needs <span className="num">{shift.referenceDiff}</span>, so yours scores <span className="num">{pct(scoreCall("smallest_fix", v.changes.length, shift.referenceDiff))}</span>.</p>
               {v.changes.length > 0 && <ul className="t-caption grid gap-0.5">{v.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+              {idle}
               {v.price && <p className="t-ui">{v.price}</p>}
               {v.changes.length > shift.referenceDiff && (
                 <p className="t-ui">{v.spare.length > 0 ? <>Extra: {v.spare.join("; ")}. It still holds without {v.spare.length === 1 ? "that one" : "any one of those"}.</> : "None of these can be dropped on its own. A smaller fix takes a different approach."}</p>

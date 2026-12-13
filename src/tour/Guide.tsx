@@ -58,9 +58,9 @@ const BOX_CHIP = "[data-chip].text-accent"; // what a box was read as; the arrow
 // Where the card would otherwise cover a box the step is about, it goes under these instead.
 const BESIDE: Partial<Record<Stage, string[]>> = { parts: Object.keys(NAME).map(box), understood: [box("client"), BOX_CHIP], break: [box("client"), box("lb")], lag: ["[data-results]"], cost: ["[data-results]"] };
 // Excalidraw's phone toolbars lie over the small board. The tour picks the tool, so they wait for it to end.
-// The read-back's list of paths would cover the top boxes, so there the card says the paths
-// itself, and only the boxes' own chips are shown.
-const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]", "[data-read-back] section", "[data-chip]:not(.text-accent)", "div:has(> [data-read-back]) [data-badge]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } [data-touring] [data-chip] { font-size: 10px; padding: 0 5px; } }`;
+// The read-back's list of paths would cover the top boxes, and its chips are wider than the boxes, so
+// there the card says the paths itself and the boxes keep their names.
+const ROOMY = `@media (max-width: 1023px) { ${[".App-toolbar", ".App-toolbar-container", ".App-bottom-bar", ".mobile-misc-tools-container", ".HintViewer", "[data-board-tools]", "[data-read-back] section", "[data-chip]", "div:has(> [data-read-back]) [data-badge]"].map((c) => `[data-touring] ${c}`).join(", ")} { display: none !important; } }`;
 const TITLE: Record<Stage, string> = {
   parts: "The parts", connect: "Follow a click", understood: "What I understood", run: "Run it", p99: "How slow is slow?", follow: "Where did the time go?", boxes: "How busy is each box?",
   write: "Make a link", runWrite: "Run it again", made: "How long to make a link?", count: "Count the clicks", runCount: "Run all of it", lag: "How far behind are the counts?",

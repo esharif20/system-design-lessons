@@ -19,7 +19,8 @@ const SHIFTS = [
     id: "slice.search-autocomplete.prefix-surge.mid", best: "full-design", other: "suggest",
     breaks: /^Queue lag p99 under /,
     // As many more search counters as there are searches, so the line behind the queue drains at every size.
-    fix: (g: DesignGraph) => tune(g, "counter", { instances: 10 }),
+    // A partition is read by one counter at a time, so each new counter needs one.
+    fix: (g: DesignGraph) => tune(tune(g, "counter", { instances: 10 }), "queue", { partitions: 10 }),
     // A wider queue hands the work over no faster: the counters are the busy box.
     wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8, consumers: 128 }),
     wrongBreaks: /^Queue lag p99 under /,
@@ -37,7 +38,8 @@ const SHIFTS = [
     id: "slice.player-profiles.launch-night.mid", best: "full-design", other: "lookup",
     breaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
     // The queue keeps the logins safe, but only more workers count them any faster.
-    fix: (g: DesignGraph) => tune(g, "streaks", { instances: 8 }),
+    // Each needs a partition to read.
+    fix: (g: DesignGraph) => tune(tune(g, "streaks", { instances: 8 }), "queue", { partitions: 8 }),
     // More partitions hold more logins and count no more of them.
     wrong: (g: DesignGraph) => tune(g, "queue", { partitions: 8 }),
     wrongBreaks: /^(Queue lag p99 under 2000 ms$|(queue|streaks) can't keep up)/,
@@ -107,6 +109,15 @@ describe.each(SHIFTS)("$id", ({ id, best, other, breaks, fix, wrong, wrongBreaks
     expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(BREAK.step + 1e-9);
   }, 60_000);
 });
+
+// The classic mistake: a partition is read by one worker of a group at a time, so workers past the
+// partition count sit idle, and the queue grows as fast as before.
+it.each([["slice.search-autocomplete.prefix-surge.mid", "counter", [10, 20, 64]], ["slice.player-profiles.launch-night.mid", "streaks", [8, 16, 64]]].flatMap(([id, box, counts]) => ["", "@2", "@3"].flatMap((v) => (counts as number[]).map((n) => ({ id: `${id}${v}`, box: box as string, n })))))("$id: $n workers on the same partitions is not a fix", async ({ id, box, n }) => {
+  const s = loadScenario(id);
+  const g = s.referenceSolutions.at(-1)!.graph;
+  const unpriced = s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") })); // it must fail on the load, not on its price
+  expect(await markFix(g, tune(g, box, { instances: n }), unpriced, s.shift!, run, name, s.work)).toMatchObject({ ok: false, broke: "shifted", check: { label: expect.stringMatching(/^(Queue lag p99 under |(queue|streaks|counter) can't keep up)/) } });
+}, 60_000);
 
 // Video has two knobs, so nine sizes, and the smallest has the tightest budget.
 it.each([4, 5, 6, 7, 8, 9])("video: three times the transcoders is enough, and needed, at size %i", async (v) => {
