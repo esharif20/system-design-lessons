@@ -29,7 +29,7 @@ describe("queue_lag_below in the checks UI", () => {
 
   it("gives the slice run bar its number and a lower-is-better verdict", () => {
     const c = caseResult(tc, r);
-    expect(checkValue(inv, c, 0)).toBe(r.queueLagMs!.p99Ms);
+    expect(checkValue(inv, c)).toBe(r.queueLagMs!.p99Ms);
     expect(fmt("queue_lag_below", 1234)).toMatch(/ms|s$/);
     expect(invariantVerdict(inv, r.invariants[0])).toBe("fail");
   });
@@ -42,6 +42,6 @@ describe("queue_lag_below in the checks UI", () => {
     expect(screen.getByText("Expected next code queue lag p99 under 500 ms")).toBeTruthy();
     expect(requirementChips([t2])[1].label).toBe("next code queue lag p99 under 500 ms");
     expect(checkLine(own)).toBe("Next code: queue lag p99 under 500 ms");
-    expect(checkValue(own, caseResult(t2, r2), 0)).toBe(r2.opLagMs!.next_code.p99Ms);
+    expect(checkValue(own, caseResult(t2, r2))).toBe(r2.opLagMs!.next_code.p99Ms);
   });
 });

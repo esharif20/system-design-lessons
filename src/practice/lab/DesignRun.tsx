@@ -10,6 +10,7 @@ import { faultChoices, faultFromProbe, type DesignFault, type DesignRun } from "
 import { opName, storyOf, type Row, type Story } from "@/src/labs/design/story";
 import { useMedia } from "@/src/home/useMedia";
 import { Scene } from "@/src/scene/Scene";
+import { Bill, budgetOf } from "@/src/scenario/Bill";
 import { ms } from "@/src/scenario/runs";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
 import { HowRunWorksButton, RealEngines } from "@/src/scenario/explain/HowRunWorks";
@@ -141,7 +142,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
         <Progress share={state.status === "running" ? state.progress : 0} />
       ) : (
         <div className={`grid grid-cols-[minmax(0,1fr)] gap-5 transition-opacity duration-200 motion-reduce:transition-none ${state.status === "running" ? "opacity-60" : ""}`} aria-busy={state.status === "running"}>
-          <Result graph={snap} run={run} labelOf={labelOf} />
+          <Result graph={snap} run={run} testCase={testCases.find((t) => t.id === caseId) ?? testCases[0]} labelOf={labelOf} />
         </div>
       )}
       <details data-where>
@@ -152,7 +153,7 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
   );
 }
 
-function Result({ graph, run, labelOf }: { graph: DesignGraph; run: DesignRun; labelOf: (id: string) => string }) {
+function Result({ graph, run, testCase, labelOf }: { graph: DesignGraph; run: DesignRun; testCase: TestCase; labelOf: (id: string) => string }) {
   const story = useMemo(() => storyOf(run, graph, labelOf), [run, graph, labelOf]);
   return (
     <>
@@ -165,6 +166,8 @@ function Result({ graph, run, labelOf }: { graph: DesignGraph; run: DesignRun; l
       <DesignReplay key={runKey(run)} graph={graph} run={run} story={story} labelOf={labelOf} />
       <Findings story={story} />
       <Latency run={run} />
+      {/* The test's own load: a fault added here changes what breaks, not what is paid. */}
+      {budgetOf(testCase) !== undefined && <Bill graph={graph} cases={[testCase]} labelOf={labelOf} />}
       <ul className="t-caption grid max-w-[75ch] gap-1 text-muted">
         {run.notes.map((n) => <li key={n}>{named(n, graph, labelOf)}</li>)}
         <li>This looks at load only. The checks on your board also judge waiting time and cost, and your grade comes from them.</li>

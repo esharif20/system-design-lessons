@@ -38,20 +38,32 @@ describe("check values", () => {
     const v = makeVersion(1, graph("cache-and-log"), s.testCases, run(graph("cache-and-log")));
     const tc = s.testCases[0];
     const c = v.cases[0];
-    expect(checkValue(tc.invariants.find((i) => i.id === "resume_p99")!, c, v.costUsd)).toBe(c.p99Ms.resume);
-    expect(checkValue({ id: "b", kind: "monthly_cost_below", usd: 1 }, c, v.costUsd)).toBe(v.costUsd);
+    expect(checkValue(tc.invariants.find((i) => i.id === "resume_p99")!, c)).toBe(c.p99Ms.resume);
+    expect(checkValue({ id: "b", kind: "monthly_cost_below", usd: 1 }, c)).toBe(c.costUsd);
   });
 });
 
 it("keeps the served rate, so the throughput check shows a number", () => {
   const c = caseResult({ id: "t", invariants: [] } as never, { invariants: [], ops: { a: { p99Ms: 1, errorRate: 0, throughputRps: 700 }, b: { p99Ms: 1, errorRate: 0, throughputRps: 300 } } } as never);
-  expect(checkValue({ id: "x", kind: "throughput_at_least", rps: 900 }, c, 0)).toBe(1000);
+  expect(checkValue({ id: "x", kind: "throughput_at_least", rps: 900 }, c)).toBe(1000);
 });
 
 it("prints the error rate its check was judged on, not the worst operation's", () => {
   const inv = { id: "errors", kind: "error_rate_below" as const, max: 0.01 };
   const ops = { lookup: { p99Ms: 1, errorRate: 0, throughputRps: 990 }, streak: { p99Ms: 1, errorRate: 0.413, throughputRps: 6 } };
   const c = caseResult({ id: "t", invariants: [inv] } as never, { invariants: [{ id: "errors", pass: true, actual: 0.0046, threshold: 0.01, label: "" }], ops } as never);
-  expect(checkValue(inv, c, 0)).toBe(0.0046);
+  expect(checkValue(inv, c)).toBe(0.0046);
   expect(c.pass).toBe(true);
+});
+
+// Loads differ, so bills do: build mode printed the dearest one beside every case.
+it("gives each case its own cost, and the version the dearest", () => {
+  const x = loadScenario("slice.rate-limiter.runaway-client.staff");
+  const g = x.referenceSolutions.at(-1)!.graph;
+  const sims = x.testCases.map((tc) => simulate(g, tc, { maxRequests: 500 }));
+  const v = makeVersion(1, g, x.testCases, sims);
+  const costs = v.cases.map((c) => checkValue({ id: "b", kind: "monthly_cost_below", usd: 1 }, c));
+  expect(costs).toEqual(sims.map((r) => r.monthlyCostUsd));
+  expect(new Set(costs.map(Math.round)).size).toBe(3);
+  expect(v.costUsd).toBe(Math.max(...costs));
 });
