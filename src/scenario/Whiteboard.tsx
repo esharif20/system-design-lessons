@@ -19,6 +19,8 @@ import { placeBadges } from "./badges";
 import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
+import { ConnectLayer, type Connecting } from "./ConnectLayer";
+import { fitBoxes, glide } from "./fitBoxes";
 import { DRAG_TYPE } from "./Palette";
 import { firstPerComponent, overlayBoxes, type OverlayBox } from "./WhiteboardBoxes";
 import { geoOf, ReadBackLayer, type Geo, type ReadBackProps } from "./WhiteboardReadBack";
@@ -34,7 +36,12 @@ export type BoardHandle = {
   arrowTool?: (on: boolean) => void; // on: stays the arrow tool after each arrow
   edit?: (fn: (els: readonly El[]) => readonly El[]) => void; // one undoable change to the drawing
   showRead?: (on: boolean) => void; // opens or closes "What I understood"
+  // GH-121: brings these components (by node id) into view, clear of the tools and of `clear`, what a panel covers.
+  show?: (ids: readonly string[], clear?: Partial<Clear>) => void;
+  deselect?: () => void;
+  connecting?: (c: Connecting | null) => void; // the arrow asked for, which a press on each box also makes
 };
+export type Clear = { right: number; bottom: number };
 export type Selection = Selected;
 export type EntitySelection = ReturnType<typeof resolveEntitySelection>;
 type View = { scrollX: number; scrollY: number; zoom: number };
@@ -89,6 +96,10 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   const [chosen, setChosen] = useState<string | null>(null); // the one selected component
   const card = useRef<string | null>(null);
   const [drawing, setDrawing] = useState(false); // the arrow tool is on
+  const [connect, setConnect] = useState<Connecting | null>(null);
+  const [missed, setMissed] = useState(0); // presses on empty board while an arrow is asked for
+  const stopGlide = useRef(() => {});
+  useEffect(() => () => stopGlide.current(), []);
   const [hovered, setHovered] = useState<string | null>(null);
   // The arrow type control: null while no arrow is selected and the arrow tool is off.
   const [arrow, setArrow] = useState<{ type: ArrowType | "mixed" } | null>(null);
@@ -198,6 +209,18 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         if (next !== now) api().updateScene({ elements: next as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       },
       showRead,
+      connecting: setConnect,
+      deselect() {
+        if (Object.values(api().getAppState().selectedElementIds).some(Boolean)) api().updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } });
+      },
+      show(ids, clear) {
+        const app = api().getAppState();
+        const boxes = overlayBoxes(els()).filter((b) => ids.includes(b.sdmId)).map((b) => b.group);
+        const to = fitBoxes(boxes, { width: app.width, height: app.height }, clear);
+        if (!to) return;
+        stopGlide.current();
+        stopGlide.current = glide({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value }, to, reducedMotion ? 0 : 300, (v) => api().updateScene({ appState: { scrollX: v.scrollX, scrollY: v.scrollY, zoom: { value: v.zoom as never } } }));
+      },
       reveal() {
         const live = api().getSceneElements().filter((e) => !e.isDeleted);
         const app = api().getAppState();
@@ -279,15 +302,19 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   // once Excalidraw has the new tool and the outlines are on top.
   // The press lands on the box's edge, where the arrow belongs, wherever in the dot it was.
   function startArrow(e: React.PointerEvent, edge: { x: number; y: number }) {
-    const canvas = wrap.current!.querySelector("canvas.interactive");
-    if (!canvas || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.preventDefault();
+    drawFrom(e, edge);
+  }
+  function drawFrom(e: Pick<React.PointerEvent, "pointerId" | "pointerType">, edge: { x: number; y: number }) {
+    const canvas = wrap.current!.querySelector("canvas.interactive");
+    if (!canvas) return;
     const rect = wrap.current!.getBoundingClientRect();
     const press = { bubbles: true, cancelable: true, clientX: rect.left + edge.x, clientY: rect.top + edge.y, button: 0, buttons: 1, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: true };
     let released = false;
     const up = () => (released = true);
     window.addEventListener("pointerup", up, { once: true });
-    apiRef.current!.setActiveTool({ type: "arrow" });
+    apiRef.current!.setActiveTool({ type: "arrow", locked: connect !== null });
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         window.removeEventListener("pointerup", up);
@@ -309,6 +336,16 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         setHovered(hit?.sdmId ?? null);
       }}
       onPointerLeave={() => setHovered(null)}
+      // While an arrow is asked for, a press that misses both boxes would leave a line stuck to the
+      // pointer. Ours, handed on by drawFrom, are not trusted events.
+      onPointerDownCapture={(e) => {
+        stopGlide.current();
+        if (connect && drawing && e.nativeEvent.isTrusted && e.button === 0 && (e.target as HTMLElement).matches("canvas.interactive")) {
+          e.stopPropagation();
+          setMissed((n) => n + 1);
+        }
+      }}
+      onWheelCapture={() => stopGlide.current()}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const t = e.dataTransfer.getData(DRAG_TYPE) as ComponentType;
@@ -363,7 +400,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
       {/* Utilisation badges follow their component as the camera moves. */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden={false}>
         {/* Where an arrow can start or end. Over the canvas while the arrow tool is on, so presses go through. */}
-        {!locked && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ key, sdmId, group: g }) =>
+        {!locked && !connect && boxes.filter((b) => drawing || b.sdmId === hovered).flatMap(({ key, sdmId, group: g }) =>
           DOTS.map(([fx, fy]) => {
             const corner = { x: (g.x + view.scrollX) * view.zoom, y: (g.y + view.scrollY) * view.zoom };
             const dot = connectionDot(g, view.zoom, fx, fy);
@@ -379,6 +416,7 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
             </span>;
           }),
         )}
+        {!locked && connect && <ConnectLayer connect={connect} boxes={firstPerComponent(boxes)} view={view} missed={missed} reducedMotion={reducedMotion} onDrag={drawFrom} />}
         {/* Where each box is on screen, for a host that points at one. */}
         {starter && boxes.map(({ key, sdmId, group: g }) => (
           <span key={`at-${key}`} data-box={sdmId} aria-hidden className="absolute" style={{ left: (g.x + view.scrollX) * view.zoom, top: (g.y + view.scrollY) * view.zoom, width: g.w * view.zoom, height: g.h * view.zoom }} />

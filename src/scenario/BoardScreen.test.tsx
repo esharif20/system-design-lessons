@@ -89,7 +89,7 @@ describe("a compact board keeps the design in view", () => {
   it("pans a picked box clear of the details panel it opens", async () => {
     render(compact());
     fireEvent.click(screen.getByRole("button", { name: "Pick the database" }));
-    await waitFor(() => expect(view.keepClear).toHaveBeenCalledWith("el_db", 0));
+    await waitFor(() => expect(view.keepClear).toHaveBeenCalledWith("el_db", 320));
     expect(view.overview).not.toHaveBeenCalled(); // the zoom the person chose stays
   });
   it("fits the design again when the window changes size, and only on a compact board", async () => {
@@ -142,6 +142,17 @@ describe("the room a board has (GH-117)", () => {
     resize(390);
     await new Promise((r) => setTimeout(r, 200));
     expect(view.overview).toHaveBeenCalledTimes(1); // the view the person left is kept
+  });
+
+  it("opens the details over build mode's board, and Escape puts them away (GH-121)", () => {
+    width = 1400;
+    render(build);
+    resize(1400);
+    const open = screen.getByRole("button", { name: "Show details panel" });
+    fireEvent.click(open);
+    expect(document.getElementById("inspector")!.className).toContain("absolute");
+    fireEvent.keyDown(open, { key: "Escape" });
+    expect(document.getElementById("inspector")!.hidden).toBe(true);
   });
 
   it("puts the details away to open the full component bar when there is no room for both", () => {

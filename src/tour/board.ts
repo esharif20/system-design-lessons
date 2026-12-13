@@ -30,7 +30,7 @@ export function starter(graph: DesignGraph, wide: boolean): Skeleton[] {
 const rand = () => Math.floor(Math.random() * 2 ** 31);
 
 // What an arrow carries, as the board stores it. Nothing: it carries every request.
-const carries = (l: Link) => l.ops && { ops: [...l.ops], ...(l.async && { async: true }), ...(l.always && { order: 1, [CACHE_ASIDE_OFF]: true }) };
+const carries = (l: Pick<Link, "ops" | "async" | "always">) => l.ops && { ops: [...l.ops], ...(l.async && { async: true }), ...(l.always && { order: 1, [CACHE_ASIDE_OFF]: true }) };
 
 // Arrows the learner drew, marked with the requests they carry.
 export function carry<T extends El>(elements: readonly T[]): readonly T[] {
@@ -43,8 +43,9 @@ export function carry<T extends El>(elements: readonly T[]): readonly T[] {
 }
 
 // The arrow the learner would have drawn. Centre to centre, then landed on the two outlines.
-export function connect<T extends El>(elements: readonly T[], link: Link): readonly T[] {
-  if (arrowsOf(elements as never).some((a) => a.from === link.from && a.to === link.to)) return elements; // already drawn
+// `again`: a second copy too, so that one drawn twice is told so.
+export function connect<T extends El>(elements: readonly T[], link: Pick<Link, "ops" | "async" | "always"> & { from: string; to: string }, again = false): readonly T[] {
+  if (!again && arrowsOf(elements as never).some((a) => a.from === link.from && a.to === link.to)) return elements; // already drawn
   const ring = (id: string) => elements.find((e) => !e.isDeleted && isOutline(e) && (e.customData?.sdmPart as { of?: string }).of === id);
   const [a, b] = [ring(link.from), ring(link.to)];
   if (!a || !b) return elements;
