@@ -33,7 +33,7 @@ const SHIFTS: { id: string; best: string; fix: Fix; wrong: { why: string; fix: F
     id: "notifications.sale-email",
     best: "full-design",
     // Accepting a send is one append to the queue, so a bigger burst needs more partitions to append to.
-    fix: (g) => more(g, "bulk", { partitions: 2 }),
+    fix: (g) => more(g, "bulk", { partitions: 1 }),
     wrong: [
       { why: "more consumers empty the queue faster and take in no more", fix: (g) => more(g, "bulk", { consumers: 40 }) },
       { why: "more senders work behind the queue, where no caller waits", fix: (g) => more(g, "sender", { instances: 2 }) },

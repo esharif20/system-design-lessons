@@ -599,7 +599,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 14,
+              "partitions": 10,
               "consumers": 256
             },
             "label": "Point queue"
@@ -1081,7 +1081,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 14,
+              "partitions": 10,
               "consumers": 256
             },
             "label": "Point queue"
@@ -1358,7 +1358,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what happens to one point from the agent to the store, and to an alert.",
-      "costCapUsd": 3900
+      "costCapUsd": 3700
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: taking in the flush, fast questions over weeks of points, or alerts you can trust.",
@@ -1376,7 +1376,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative store, what it costs, and why you chose yours.",
-      "costCapUsd": 3900
+      "costCapUsd": 3700
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -1393,7 +1393,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: points a second, writes a node takes, and what you chose not to build.",
-      "costCapUsd": 3900
+      "costCapUsd": 3700
     }
   },
   "pairs": [

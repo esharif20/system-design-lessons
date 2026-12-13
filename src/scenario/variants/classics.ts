@@ -42,9 +42,9 @@ const edit = (h: Parameters<VariantSpec["hidden"]>[0], id: string, from: string,
 
 // Each full design has its own budgets: the twin also serves pictures (GH-115, GH-116).
 const URL_SIZES = [
-  { rps: 40_000, app: 6, usd: 2700 },
-  { rps: 45_000, app: 7, usd: 2800 },
-  { rps: 50_000, app: 7, usd: 2800 },
+  { rps: 40_000, app: 6, usd: 2800 },
+  { rps: 45_000, app: 7, usd: 2900 },
+  { rps: 50_000, app: 7, usd: 2900 },
 ];
 const LAUNCH_SIZES = [
   { rps: 40_000, app: 6, usd: 3250 },
@@ -106,12 +106,12 @@ export const runawayClient = spec("From the looping client", RL_SIZES, (s) => wo
   },
 });
 
-// Sized in the cell's burst rate. The largest has four partitions and six gateways, so the queue is
-// still the first box to run out when the sends grow.
+// Sized in the cell's burst rate. One partition takes 10,000 a second and a gateway or a server 4,000, so
+// each size has as many gateways as servers, and the queue is the first box to run out when the sends grow.
 const SALE_SIZES = [
-  { rps: 10_000, app: 4, usd: 1900 },
-  { rps: 11_000, app: 4, usd: 1900 },
-  { rps: 15_000, app: 6, usd: 2300 },
+  { rps: 9_000, app: 4, partitions: 1, usd: 1800 },
+  { rps: 17_500, app: 7, partitions: 2, usd: 2300 },
+  { rps: 18_000, app: 8, partitions: 2, usd: 2500 },
 ];
 export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => words(s.rps * 10), {
   pub(s, k) {
@@ -121,9 +121,9 @@ export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => 
     // Only the first case carries the burst; the outage comes on an ordinary day.
     s.testCases = s.testCases.map((tc) => (tc.schedule ? { ...tc, label: say(tc.label), schedule: tc.schedule.map((g) => ({ ...g, rps: now.rps })) } : tc));
     s.simScale!.noteMd = say(s.simScale!.noteMd);
-    if (now.rps > 12_000) {
-      s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (n.id === "bulk" ? { ...n, params: { ...n.params, partitions: 4 } } : n.id === "gateway" ? { ...n, params: { ...n.params, instances: 6 } } : n)) } }));
-      s.pairs = s.pairs.map((p) => ({ ...p, patch: p.patch.map((x) => (x.op === "add" && x.nodeType === "queue" ? { ...x, params: { ...x.params, partitions: 5 } } : x)) }));
+    if (now !== was) {
+      s.referenceSolutions = s.referenceSolutions.map((r) => ({ ...r, graph: { ...r.graph, nodes: r.graph.nodes.map((n) => (n.id === "bulk" ? { ...n, params: { ...n.params, partitions: now.partitions } } : n.id === "gateway" ? { ...n, params: { ...n.params, instances: now.app } } : n)) } }));
+      s.pairs = s.pairs.map((p) => ({ ...p, patch: p.patch.map((x) => (x.op === "add" && x.nodeType === "queue" ? { ...x, params: { ...x.params, partitions: now.partitions + 1 } } : x)) }));
     }
     return s;
   },
@@ -133,7 +133,8 @@ export const saleEmail = spec("Sends a second in the burst", SALE_SIZES, (s) => 
     budgetFact(h, was.usd, now.usd);
     const f = now.rps / was.rps;
     h.estimateBands = h.estimateBands.map((b) => ({ ...b, low: Math.round(b.low * f), high: Math.round(b.high * f) }));
-    h.rubric = h.rubric.map((r) => (r.id !== "r_lag" || now === was ? r : { ...r, guide: swap(r.guide, "6,000", words(now.rps - 4000)) }));
+    const sum = (rps: number) => `${words(rps)} a second arrive and the log takes about 4,000, so the backlog grows by ${words(rps - 4000)} a second. After 10 seconds that is ${words((rps - 4000) * 10)}, which takes about ${Math.round((rps - 4000) / 400)} seconds`;
+    h.rubric = h.rubric.map((r) => (r.id !== "r_lag" || now === was ? r : { ...r, guide: swap(r.guide, sum(was.rps), sum(now.rps)) }));
     return h;
   },
 });

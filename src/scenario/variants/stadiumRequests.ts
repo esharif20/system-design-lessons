@@ -80,6 +80,9 @@ export const stadiumRequests: VariantSpec = {
     edit("f_surge", `${d.window} seconds`, `${k.window} seconds`);
     const asked = (riders: number, window: number) => round2(riders / window);
     h.estimateBands = h.estimateBands.map((b) => scaleBand(b, b.id === "requests_per_s" ? (k.riders / k.window) / (d.riders / d.window) : k.riders / d.riders));
+    // Against one default database; the full design's is larger for the bigger crowds.
+    const sum = (requests: number, window: number) => `${words(requests)} requests arrive, so the backlog grows by ${words(requests - 4000)} a second. After ${window} seconds that is ${words((requests - 4000) * window)}, which takes about ${Math.round(((requests - 4000) * window) / 4000)} seconds`;
+    h.rubric = h.rubric.map((r) => (r.id !== "r_queue" ? r : { ...r, guide: swap(r.guide, sum(zoneLoad(d.riders, d.window).requests, d.window), sum(zoneLoad(k.riders, k.window).requests, k.window)) }));
     h.rubric = h.rubric.map((r) =>
       r.id !== "r_numbers" ? r : {
         ...r,
