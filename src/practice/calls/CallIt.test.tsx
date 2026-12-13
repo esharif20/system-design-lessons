@@ -23,7 +23,7 @@ const queued = (g: DesignGraph) => {
 };
 const sharded = (g: DesignGraph): DesignGraph => set(g, "db", { shards: 2 });
 const times = () => screen.getByLabelText("How many times this load breaks it?") as HTMLInputElement;
-const first = () => screen.getByLabelText("Which part goes first?") as HTMLSelectElement;
+const first = () => screen.getByLabelText("What goes first?") as HTMLSelectElement;
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
@@ -170,15 +170,32 @@ describe("a case that bursts, and a bill", () => {
     render(<CallIt graph={n.referenceSolutions.at(-1)!.graph} green cases={n.testCases} shift={n.shift!} problemId="slice.notifications.sale-email" variant={1} labelOf={(id) => id} run={run} />);
     expect(screen.getByText(/Send goes from/).textContent).toMatch(/from 10,000 to 14,000 a second at the busiest moment\./);
   });
-  it("marks no part when only the bill is over, and leaves that half out of the score", async () => {
-    const a = loadScenario("slice.ai-assistant.model-bill.mid");
-    const g = a.referenceSolutions.at(-1)!.graph;
-    render(<CallIt graph={g} green cases={a.testCases} shift={a.shift!} problemId="slice.ai-assistant.model-bill" variant={1} labelOf={(id) => id} run={run} />);
+  const a = loadScenario("slice.ai-assistant.model-bill.mid");
+  const bot = a.referenceSolutions.at(-1)!.graph;
+  const callBill = async (said: string) => {
+    render(<CallIt graph={bot} green cases={a.testCases} shift={a.shift!} problemId="slice.ai-assistant.model-bill" variant={1} labelOf={(id) => `Box ${id}`} run={run} />);
     fireEvent.change(times(), { target: { value: "2" } });
-    fireEvent.change(first(), { target: { value: g.nodes.find((x) => x.type !== "client")!.id } });
+    fireEvent.change(first(), { target: { value: [...first().options].find((o) => o.text === said)!.value } });
     fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
-    await waitFor(() => expect(screen.getByText(/No part gave way/)).toBeTruthy(), { timeout: 30_000 });
-    expect(screen.queryByText("Wrong part.")).toBeNull();
-    expect(kept().map((c) => c.kind)).toEqual(["breaking_point"]);
+    await waitFor(() => expect(screen.getByText(/^It broke at/)).toBeTruthy(), { timeout: 30_000 });
+    return kept().find((c) => c.kind === "first_to_fail")!;
+  };
+  it("marks the monthly bill right when it is what goes first", async () => {
+    expect((await callBill("The monthly bill")).score).toBe(1);
+    expect(screen.getByText("Right.").parentElement!.textContent).toBe("Right. The monthly bill went over its limit first.");
+  }, 60_000);
+  it("marks a part wrong when the bill goes first", async () => {
+    expect((await callBill("Box small")).score).toBe(0);
+    expect(screen.getByText("Wrong.").parentElement!.textContent).toBe("Wrong. The monthly bill went over its limit first. You said Box small.");
+  }, 60_000);
+  it("marks the bill wrong when a part goes first, and offers it only where a check is about cost", async () => {
+    const view = render(card(cached));
+    fireEvent.change(times(), { target: { value: "2" } });
+    fireEvent.change(first(), { target: { value: [...first().options].find((o) => o.text === "The monthly bill")!.value } });
+    fireEvent.click(screen.getByRole("button", { name: "Lock it in and run" }));
+    await waitFor(() => expect(screen.getByText("Wrong part.").parentElement!.textContent).toMatch(/Box app went first, \d+% busy\. You said the monthly bill\./), { timeout: 30_000 });
+    view.unmount();
+    render(<CallIt graph={cached} green cases={s.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }))} shift={s.shift!} problemId={PROBLEM} variant={1} labelOf={(id) => id} run={run} />);
+    expect([...first().options].map((o) => o.text)).not.toContain("The monthly bill");
   }, 60_000);
 });

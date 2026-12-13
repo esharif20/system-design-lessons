@@ -125,12 +125,13 @@ const gridX = (i: number) => Number((BREAK.from + i * BREAK.step).toFixed(1));
 // `busy`: no check failed in the short run, but this box gets more work than it can finish.
 export type Busy = { nodeId: string; utilisation: number };
 // `backlog`: the lag check fails on the full load's backlog, which the short run ends too soon to show.
-export type FailedCheck = { caseLabel: string; label: string; busy?: Busy; backlog?: true };
+// `bill`: the check is the monthly cost, so no box gave way.
+export type FailedCheck = { caseLabel: string; label: string; busy?: Busy; backlog?: true; bill?: true };
 // The first check a run missed, in the words the results list uses.
 export function firstFailed(tc: TestCase, r: SimResult): FailedCheck | null {
   const miss = r.invariants.find((i) => !i.pass);
   const inv = miss && tc.invariants.find((i) => i.id === miss.id);
-  return miss ? { caseLabel: tc.label, label: inv ? checkLine(inv) : miss.label } : null;
+  return miss ? { caseLabel: tc.label, label: inv ? checkLine(inv) : miss.label, ...(inv?.kind === "monthly_cost_below" && { bill: true as const }) } : null;
 }
 // p99Ms is the p99 of the check the chart follows, so the curve and its limit line are one number.
 export type LoadPoint = { x: number; p99Ms: number; failed: FailedCheck | null; hottest: Busy | null };

@@ -27,6 +27,7 @@ type Props = {
 };
 type Claim = { kind: CallKind; predicted: number | string; actual: number | string; missed?: boolean }; // missed: scores 0 whatever the numbers
 type Mode = "break" | "fix";
+const BILL = "$bill"; // the one answer to "which goes first" that is not a box
 
 const store = () => {
   try {
@@ -71,20 +72,22 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   const [found, setFound] = useState<Break | null>(null);
   const [error, setError] = useState<string | null>(null);
   const parts = graph.nodes.filter((n) => n.type !== "client"); // a queue that never drains can go first too
+  const choices: [string, string][] = [...parts.map((p): [string, string] => [p.id, labelOf(p.id)]), ...(cases.some((tc) => tc.invariants.some((i) => i.kind === "monthly_cost_below")) ? [[BILL, "The monthly bill"] as [string, string]] : [])];
   const n = Number(times);
-  const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && parts.some((p) => p.id === first);
+  const valid = times.trim() !== "" && n >= BREAK.from && n <= BREAK.to && choices.some(([id]) => id === first);
 
   async function commit(e: FormEvent) {
     e.preventDefault();
     if (!valid || !green || locked) return;
-    setLocked({ times: n, first, hash: hashOf(graph), names: Object.fromEntries(parts.map((p) => [p.id, labelOf(p.id)])) });
+    setLocked({ times: n, first, hash: hashOf(graph), names: Object.fromEntries(choices) });
     setError(null);
     try {
       const b = await breakingPoint(graph, cases, run, n, labelOf);
       setFound(b);
       const claims: Claim[] = [{ kind: "breaking_point", predicted: n, actual: b.at ?? BREAK.to }];
       // Nothing went first on a design that never broke, so that half of the call is not scored.
-      if (b.at !== null && b.point.hottest) claims.push({ kind: "first_to_fail", predicted: first, actual: b.point.hottest.nodeId });
+      const went = b.point.failed?.bill ? BILL : b.point.hottest?.nodeId;
+      if (b.at !== null && went) claims.push({ kind: "first_to_fail", predicted: first, actual: went });
       record(claims);
     } catch (err) {
       setError(why(err));
@@ -99,6 +102,7 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
   };
 
   const hot = found?.point.hottest;
+  const bill = found?.at != null && found.point.failed?.bill === true;
   const right = found?.at != null && hot && locked?.first === hot.nodeId;
   return (
     <div className="grid gap-4">
@@ -114,11 +118,11 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
             <p id={`${ids}h`} className="t-caption">From {BREAK.from} to {BREAK.to}. It breaks when any check fails, or a part gets more work than it can finish.</p>
           </div>
           <div className="grid gap-1">
-            <label htmlFor={`${ids}f`} className="t-label">Which part goes first?</label>
+            <label htmlFor={`${ids}f`} className="t-label">What goes first?</label>
             <select id={`${ids}f`} value={first} onChange={(e) => setFirst(e.target.value)} className="min-h-11 rounded-lg border border-grid-major bg-paper px-3 text-base text-ink disabled:bg-page">
-              <option value="">Choose a part</option>
+              <option value="">Choose one</option>
               {/* A locked call keeps the names it was made with, whatever the board does next. */}
-              {locked ? Object.entries(locked.names).map(([id, name]) => <option key={id} value={id}>{name}</option>) : parts.map((p) => <option key={p.id} value={p.id}>{labelOf(p.id)}</option>)}
+              {(locked ? Object.entries(locked.names) : choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
           {!locked && <button type="submit" disabled={!valid} className={primary("md")}>Lock it in and run</button>}
@@ -133,11 +137,16 @@ function BreakCall({ graph, green, cases, labelOf, run, record, calls }: PartPro
             <div ref={intoView} className="grid gap-2">
               <p className="t-title">{found.at === null ? `It still held at ×${BREAK.to}` : <>It broke at <span className="num">×{found.at}</span></>}</p>
               <p className="t-ui">You said <span className="num">×{locked.times}</span>, which scores <span className="num">{pct(scoreCall("breaking_point", locked.times, found.at ?? BREAK.to))}</span>.{found.point.failed?.busy && ` ${found.point.failed.label}${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}. Left running, the wait only grows.`}{found.point.failed && !found.point.failed.busy && ` The first check to fail was “${found.point.failed.label}”${cases.length > 1 ? `, in “${found.point.failed.caseLabel}”` : ""}${found.point.failed.backlog ? ", judged over the full load" : ""}.`}</p>
-              {!hot && found.at !== null && <p className="t-ui">No part gave way: every box still keeps up. Your choice of part is not scored.</p>}
+              {bill && (
+                <p className="t-ui">
+                  <span className={`font-semibold ${locked.first === BILL ? "text-good" : "text-bad"}`}>{locked.first === BILL ? "Right." : "Wrong."}</span>{" "}
+                  The monthly bill went over its limit first.{locked.first !== BILL && ` You said ${locked.names[locked.first]}.`}
+                </p>
+              )}
               {hot && found.at !== null && (
                 <p className="t-ui">
                   <span className={`font-semibold ${right ? "text-good" : "text-bad"}`}>{right ? "Right part." : "Wrong part."}</span>{" "}
-                  {locked.names[hot.nodeId] ?? hot.nodeId} went first, <span className="num">{Math.round(hot.utilisation * 100)}%</span> busy.{!right && ` You said ${locked.names[locked.first]}.`}
+                  {locked.names[hot.nodeId] ?? hot.nodeId} went first, <span className="num">{Math.round(hot.utilisation * 100)}%</span> busy.{!right && ` You said ${locked.first === BILL ? "the monthly bill" : locked.names[locked.first]}.`}
                 </p>
               )}
             </div>

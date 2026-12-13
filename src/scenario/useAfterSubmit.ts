@@ -23,7 +23,8 @@ export function useAfterSubmit(opts: { api: ScenarioApi; scenario: ScenarioView;
   const [state, setState] = useState<After>({ refs: null, mine: null, refResults: {}, compare: null, grade: null, error: null });
   const sim = useRef<SimClient | null>(null);
   const graphRef = useRef(graph);
-  graphRef.current = graph;
+  // Declared before the effect that reads it, so a submit in the same render runs the board as it stands.
+  useEffect(() => { graphRef.current = graph; }, [graph]);
 
   useEffect(() => {
     if (!submitted) return;
