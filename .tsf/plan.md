@@ -415,3 +415,8 @@ M18 status 13 Dec 00:20: all 12 full designs on main (407f305), with reviews in 
 Next: GH-118 full Docker run (w, alone), then catalogue decisions (Kafka partition rate, Cassandra per node), retunes if needed, finish.sh, owner release ask.
 Rule since 12 Dec 21:00: one heavy job at a time; builders run targeted tests only until the Lead says "go ready".
 Ownership 13 Dec 01:50: sweep.ts and CallIt.tsx moved from lane c to lane b (Call it blame fix). w: partition cap in src/sim model/des/analytical. c: catalogue Kafka plus content resize.
+
+## M19 (owner 13 Dec): easier tour, explaining panels
+lane b: GH-121 (src/tour/**, src/slices/BuildMode.tsx, palette/layout UI, src/scenario/Inspector.tsx tour mode and arrow fields)
+lane c: GH-122 (new src/scenario/explain/** for the box and arrow sections, src/practice/lab/DesignRun.tsx, run bar "How the run works")
+Inspector.tsx is b's. c adds its sections as components in src/scenario/explain/; b mounts them in Inspector (one line each). Contract: `<BoxRunNotes node={...} />` and `<ArrowRunNotes edge={...} />`.
