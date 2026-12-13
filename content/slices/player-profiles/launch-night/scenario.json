@@ -921,7 +921,7 @@
       ],
       "help": "on",
       "passMd": "The run passes inside the budget, and you can say what each box does for a lookup, a registration and a login.",
-      "costCapUsd": 3250
+      "costCapUsd": 3450
     },
     "senior": {
       "scopeMd": "The same three use cases. Choose one to go deep on, and say why that one: names nobody shares, lookups that stay fast and fresh, or streaks you can trust.",
@@ -939,7 +939,7 @@
       ],
       "help": "request",
       "passMd": "The run passes inside the budget, and you name the alternative to your read path, what it costs, and why you chose yours.",
-      "costCapUsd": 3250
+      "costCapUsd": 3450
     },
     "staff": {
       "scopeMd": "You lead. The same three use cases: say where this design breaks first, and what you would not build to stay inside the budget.",
@@ -956,7 +956,7 @@
       ],
       "help": "off",
       "passMd": "The run passes inside the budget, and every choice is tied to a number from this round: what breaks at ten times the load, and what you chose not to build.",
-      "costCapUsd": 3250
+      "costCapUsd": 3450
     }
   },
   "pairs": [
@@ -980,7 +980,7 @@
     "label": "The servers restart and players come back at once: logins double",
     "op": "login_event",
     "factor": 2,
-    "referenceDiff": 1
+    "referenceDiff": 2
   },
   "sources": [
     {

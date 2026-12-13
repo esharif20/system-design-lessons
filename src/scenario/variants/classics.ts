@@ -47,9 +47,9 @@ const URL_SIZES = [
   { rps: 50_000, app: 7, usd: 2900 },
 ];
 const LAUNCH_SIZES = [
-  { rps: 40_000, app: 6, usd: 3250 },
-  { rps: 45_000, app: 7, usd: 3450 },
-  { rps: 50_000, app: 7, usd: 3550 },
+  { rps: 40_000, app: 6, usd: 3450 },
+  { rps: 45_000, app: 7, usd: 3650 },
+  { rps: 50_000, app: 7, usd: 3750 },
 ];
 const readStorm = (label: string, sizes: Size[]) => spec(label, sizes, (s) => words(s.rps * 10), {
   pub(s, k) {
