@@ -98,7 +98,10 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
   const [faultId, setFaultId] = useState<string>("none");
   const { state, run, start, retry } = useDesignRun();
   const latest = useRef({ choices, testCases, traffic, size });
-  latest.current = { choices, testCases, traffic, size };
+  // Before the effect that starts a run, so it reads this render's values.
+  useEffect(() => {
+    latest.current = { choices, testCases, traffic, size };
+  });
 
   useEffect(() => {
     const { choices, testCases, traffic } = latest.current;
@@ -187,16 +190,18 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
   const reduced = useReducedMotion();
   const [t, setT] = useState(reduced ? 1 : 0);
   const [playing, setPlaying] = useState(!reduced);
-  const raf = useRef(0);
-  const { entities, links } = useMemo(() => layout(graph, labelOf), [graph, labelOf]);
-  const view = useMemo(() => designFrame(graph, run, t), [graph, run, t]);
-
-  useEffect(() => {
+  // Reduced motion turned on mid-play goes to the end; pressing Play after that still plays.
+  const [wasReduced, setWasReduced] = useState(reduced);
+  if (reduced !== wasReduced) {
+    setWasReduced(reduced);
     if (reduced) {
       setT(1);
       setPlaying(false);
     }
-  }, [reduced]);
+  }
+  const raf = useRef(0);
+  const { entities, links } = useMemo(() => layout(graph, labelOf), [graph, labelOf]);
+  const view = useMemo(() => designFrame(graph, run, t), [graph, run, t]);
 
   useEffect(() => {
     if (!playing) return;
