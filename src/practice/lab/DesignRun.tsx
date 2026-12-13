@@ -12,6 +12,7 @@ import { Scene } from "@/src/scene/Scene";
 import { ms } from "@/src/scenario/runs";
 import { layout } from "@/src/scenario/breakScene";
 import { useReducedMotion } from "@/src/scenario/useReducedMotion";
+import { HowRunWorksButton, RealEngines } from "@/src/scenario/explain/HowRunWorks";
 import { Segmented } from "../workspace/Segmented";
 import { useDesignRun } from "./DesignRunState";
 import { LeftOutNote, type LeftOutItem } from "./DesignRunLeftOut";
@@ -60,10 +61,11 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
         onClick={() => setOpen(true)}
         disabled={disabled || !ready}
         title={ready ? "Replay your whole design on real engines" : "Draw a client and connect it first"}
-        className="min-h-11 shrink-0 rounded-lg border border-accent px-3 text-sm font-semibold text-accent transition-colors duration-150 hover:bg-accent hover:text-paper disabled:border-grid-major disabled:text-faint disabled:hover:bg-transparent motion-reduce:transition-none"
+        className="min-h-11 shrink-0 rounded-lg border border-accent px-3 max-sm:px-1.5 text-sm font-semibold text-accent transition-colors duration-150 hover:bg-accent hover:text-paper disabled:border-grid-major disabled:text-faint disabled:hover:bg-transparent motion-reduce:transition-none"
       >
         Run for real
       </button>
+      <HowRunWorksButton />
       <dialog
         ref={dialog}
         onClose={() => setOpen(false)}
@@ -116,6 +118,10 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
         </div>
         {onClose && <button type="button" onClick={onClose} className={`${BTN} shrink-0`}>Close</button>}
       </header>
+      <details className="group" data-where>
+        <summary className="t-label min-h-11 cursor-pointer content-center text-accent">What runs, and where</summary>
+        <div className="pb-2 pt-1"><RealEngines /></div>
+      </details>
       <LeftOutNote items={leftOut} onShow={onShowElement} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         {testCases.length > 1 && (
