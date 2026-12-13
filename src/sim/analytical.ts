@@ -171,23 +171,28 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     };
     return { seq, edgeCall };
   };
-  const { seq, edgeCall } = traversal(grid, true);
+  // The boxes a call waits for, from a box or along one arrow. Each operation is timed on a grid sized
+  // by these and no others, so a slow box elsewhere cannot make the steps wider than what is measured.
+  const waitsFor = (id: string, op: OpLoad, reached = new Set<string>(), depth = 0): Set<string> => {
+    if (depth > MAX_DEPTH) return reached;
+    for (const e of groupsFor(model, id, op.name).flat()) if (!e.async) alongArrow(e, op, reached, depth);
+    return reached;
+  };
+  const alongArrow = (e: ResolvedEdge, op: OpLoad, reached = new Set<string>(), depth = 0): Set<string> => {
+    const again = reached.has(e.to);
+    reached.add(e.to);
+    return again || model.nodes.get(e.to)!.type === "queue" ? reached : waitsFor(e.to, op, reached, depth + 1);
+  };
+  const timed = new Map<number, { g: D.Grid } & ReturnType<typeof traversal>>();
+  const timing = (reached: Set<string>) => {
+    const g = gridFor(true, reached);
+    let t = timed.get(g.dt);
+    if (!t) timed.set(g.dt, (t = { g, ...traversal(g, true) }));
+    return t;
+  };
   // A queue consumer's service demand for one operation: the first two moments of the work behind it.
-  // The grid is sized by the boxes that operation reaches from this queue and no others, so a slow box
-  // elsewhere cannot make the steps wider than the work being measured.
   const demand = (queueId: string, op: OpLoad): { mean: number; second: number } => {
-    const reached = new Set<string>();
-    const walk = (id: string, depth: number) => {
-      if (depth > MAX_DEPTH) return;
-      for (const e of groupsFor(model, id, op.name).flat()) {
-        if (e.async) continue;
-        const again = reached.has(e.to);
-        reached.add(e.to);
-        if (!again && model.nodes.get(e.to)!.type !== "queue") walk(e.to, depth + 1);
-      }
-    };
-    walk(queueId, 0);
-    const g = gridFor(false, reached);
+    const g = gridFor(false, waitsFor(queueId, op));
     const d = traversal(g, false).seq(queueId, op, 0);
     return { mean: D.mean(g, d), second: D.secondMoment(g, d) };
   };
@@ -198,6 +203,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   const opsOut: Record<string, OpMetrics> = {};
   const opDists = new Map<string, D.Dist>();
   for (const op of ops) {
+    const { g: grid, seq } = timing(model.clients.reduce((r, c) => waitsFor(c, op, r), new Set<string>()));
     const d = model.clients.length ? D.mix(model.clients.map((c) => [1 / model.clients.length, seq(c, op, 0)] as [number, D.Dist])) : zero;
     opDists.set(op.name, d);
     const vis = flows.visited.get(op.name)!;
@@ -239,7 +245,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
   // The same, for each operation a lag check names: its own work, behind the whole queue's line.
   const ownLag = new Map<string, LagPart[]>(lagOps(tc).map((op) => [op, []]));
   const mixed = (parts: LagPart[]) => {
-    const g = parts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), grid);
+    const g = parts.reduce<D.Grid>((acc, p) => (p.g.dt > acc.dt ? p.g : acc), parts[0]?.g ?? grid);
     const wsum = parts.reduce((s, p) => s + p.w, 0);
     const lag = wsum > 0 ? D.mix(parts.map((p) => [p.w / wsum, D.rebin(p.g, p.d, g)])) : zero;
     return { p50Ms: round(D.quantile(g, lag, 0.5)), p99Ms: round(D.quantile(g, lag, 0.99)) };
@@ -253,6 +259,7 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     // A consumer's service is the downstream service demand (no downstream station waits), so a
     // saturated node downstream shows as its own utilisation, not the queue's. The lag still uses the
     // full downstream response, waits included.
+    const { g: grid, seq } = timing(mine.reduce((r, { op }) => waitsFor(n.id, op, r), new Set<string>()));
     const down = mine.length ? D.mix(mine.map(({ op, share }) => [share, seq(n.id, op, 0)] as [number, D.Dist])) : zero;
     const work = mine.map(({ op, share }) => ({ share, ...demand(n.id, op) }));
     const m = work.reduce((s, w) => s + w.share * w.mean, 0);
@@ -266,7 +273,8 @@ export function analyseRaw(graphIn: DesignGraph, testCaseIn: TestCase, pick: Pic
     for (const { op, share } of mine) ownLag.get(op.name)?.push({ w: share * rate, g: lagGrid, d: D.convolve(lagGrid, waitOf(lagGrid, st), D.rebin(grid, seq(n.id, op, 0), lagGrid)) });
   }
   for (const h of flows.handoffs) {
-    const part = { w: h.rate / h.edge.fanout, g: grid, d: edgeCall(h.edge, h.op, 0).d };
+    const { g, edgeCall } = timing(alongArrow(h.edge, h.op));
+    const part = { w: h.rate / h.edge.fanout, g, d: edgeCall(h.edge, h.op, 0).d };
     lagParts.push(part);
     ownLag.get(h.op.name)?.push(part);
   }
