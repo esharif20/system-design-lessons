@@ -96,10 +96,12 @@ export function compare(raw: Raw): Measured {
     }
   }
   for (const e of raw.engines) {
-    // The catalogue's own assumption is so many requests in flight, each carrying one message.
+    // What the catalogue gives one partition, beside the run with the most senders that is no kinder than
+    // its own assumption: so many requests in flight, each carrying one message.
     const p = getProfile(ENGINE[e.engine].type, e.engine);
-    for (const a of e.appends?.filter((x) => x.perRequest === 1 && x.conns === p.defaults.concurrency) ?? [])
-      rows.push({ part: "rate", component: ENGINE[e.engine].name, metric: `messages one partition takes, ${a.conns} senders`, unit: "a second", simulated: (a.conns / p.writeMs.typical) * 1000, measured: a.perSecond });
+    const fair = e.appends?.filter((x) => x.perRequest === 1 && x.conns <= p.defaults.concurrency).sort((a, b) => b.conns - a.conns)[0];
+    for (const a of fair ? [fair] : [])
+      rows.push({ part: "rate", component: ENGINE[e.engine].name, metric: `messages one partition takes, ${a.conns} senders`, unit: "a second", simulated: (p.defaults.concurrency / p.writeMs.typical) * 1000, measured: a.perSecond });
   }
   return { measuredOn: raw.measuredOn, machine: raw.machine, rows };
 }
@@ -199,7 +201,7 @@ The slow tail here is waiting and not slow work. Across these steps the slowest 
 ` : ""}${appends ? `
 ## What one Kafka partition takes
 
-Every sender waits for its reply before it sends again. ${rate ? `The simulator gives a partition ${perSecond(rate.simulated)} messages a second; with the same number in flight, this one took ${perSecond(rate.measured)}. ` : ""}The load generator is one program, so the partition may have had room for more. Against that, this is one broker that keeps no copies, and a cluster with three copies would take fewer from senders that wait.
+Every sender waits for its reply before it sends again. ${rate ? `The simulator gives a partition ${perSecond(rate.simulated)} messages a second, with ${getProfile("queue", "kafka").defaults.concurrency} in flight; with ${appends.find((a) => a.perRequest === 1 && a.perSecond === rate.measured)!.conns} in flight, this one took ${perSecond(rate.measured)}. ` : ""}The load generator is one program, so the partition may have had room for more. Against that, this is one broker that keeps no copies, and a cluster with three copies would take fewer from senders that wait.
 
 ${table(["Senders", "Messages a request", "Messages a second"], appends.map((a) => [String(a.conns), String(a.perRequest), perSecond(a.perSecond)]))}
 ` : ""}

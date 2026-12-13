@@ -406,7 +406,7 @@
             "type": "queue",
             "profile": "kafka",
             "params": {
-              "partitions": 8,
+              "partitions": 4,
               "consumers": 16
             },
             "label": "Write queue"

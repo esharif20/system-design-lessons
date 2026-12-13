@@ -363,7 +363,7 @@
       "component": "Kafka",
       "metric": "messages one partition takes, 8 senders",
       "unit": "a second",
-      "simulated": 4000,
+      "simulated": 10000,
       "measured": 37691
     }
   ]

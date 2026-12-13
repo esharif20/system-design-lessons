@@ -24,8 +24,9 @@ const cellPieces = (viewers: number) => Math.round(viewers / CELL / PIECE_S);
 const servers = (saves: number) => Math.ceil(saves / 2500);
 // A writer runs one save at a time, 0.5 ms each, so 1,250 a second keeps it under two thirds busy.
 const writers = (saves: number) => Math.max(2, Math.ceil(saves / 1250));
-// The staff budget follows the size, with room for three times the transcoders (the shift's fix).
-const budget = (viewers: number, saves: number) => Math.ceil((4100 + viewers / 16_000 + saves * 0.115) / 500) * 500;
+// The staff budget follows the size, with room for three times the transcoders (the shift's fix) and a
+// partition of the log, 50 a month, for each writer.
+const budget = (viewers: number, saves: number) => Math.ceil((4100 + viewers / 16_000 + saves * 0.115) / 500) * 500 - 1200 + writers(saves) * 50;
 const money = (n: number) => `$${n.toLocaleString("en-GB")}`;
 
 export const playPosition: VariantSpec = {
@@ -69,7 +70,7 @@ export const playPosition: VariantSpec = {
       },
       patch: p.patch.map((x) => (x.op === "load" ? { ...x, factor: Number((k.interval / PAUSE_S).toFixed(4)) } : x)),
     }));
-    const size = (n: DesignGraph["nodes"][number]) => (n.id === "app" ? { ...n, params: { ...n.params, instances: servers(saves) } } : n.id === "worker" ? { ...n, params: { ...n.params, instances: writers(saves) } } : n);
+    const size = (n: DesignGraph["nodes"][number]) => (n.id === "app" ? { ...n, params: { ...n.params, instances: servers(saves) } } : n.id === "worker" ? { ...n, params: { ...n.params, instances: writers(saves) } } : n.id === "queue" ? { ...n, params: { ...n.params, partitions: writers(saves) } } : n);
     s.referenceSolutions = s.referenceSolutions.map((r) => ({
       ...r,
       graph: { ...r.graph, nodes: r.graph.nodes.map(size) },
