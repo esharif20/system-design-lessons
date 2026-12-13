@@ -1,0 +1,354 @@
+{
+  "measuredOn": "13 December 2026",
+  "machine": "Apple M1 Pro, 16 GB of memory",
+  "rows": [
+    {
+      "part": "service",
+      "component": "Redis",
+      "profile": "cache/redis",
+      "metric": "GET (processor time)",
+      "unit": "ms",
+      "simulated": 0.01,
+      "range": {
+        "low": 0.005,
+        "high": 0.05
+      },
+      "measured": 0.013505480337415545
+    },
+    {
+      "part": "service",
+      "component": "Redis",
+      "profile": "cache/redis",
+      "metric": "SET (processor time)",
+      "unit": "ms",
+      "simulated": 0.012,
+      "range": {
+        "low": 0.005,
+        "high": 0.06
+      },
+      "measured": 0.013908490025452748
+    },
+    {
+      "part": "service",
+      "component": "Memcached",
+      "profile": "cache/memcached",
+      "metric": "get (processor time)",
+      "unit": "ms",
+      "simulated": 0.01,
+      "range": {
+        "low": 0.005,
+        "high": 0.05
+      },
+      "measured": 0.015584903586039632
+    },
+    {
+      "part": "service",
+      "component": "Memcached",
+      "profile": "cache/memcached",
+      "metric": "set (processor time)",
+      "unit": "ms",
+      "simulated": 0.012,
+      "range": {
+        "low": 0.005,
+        "high": 0.06
+      },
+      "measured": 0.016250419770525444
+    },
+    {
+      "part": "service",
+      "component": "Redis token bucket",
+      "profile": "rate_limiter/redis_token_bucket",
+      "metric": "one check (seen by the client)",
+      "unit": "ms",
+      "simulated": 0.5,
+      "range": {
+        "low": 0.2,
+        "high": 2
+      },
+      "measured": 0.1075
+    },
+    {
+      "part": "service",
+      "component": "Postgres",
+      "profile": "database/postgres",
+      "metric": "read by primary key (the engine's mean)",
+      "unit": "ms",
+      "simulated": 0.5,
+      "range": {
+        "low": 0.1,
+        "high": 2
+      },
+      "measured": 0.018444543238896487
+    },
+    {
+      "part": "service",
+      "component": "Postgres",
+      "profile": "database/postgres",
+      "metric": "single-row insert (the engine's mean)",
+      "unit": "ms",
+      "simulated": 2,
+      "range": {
+        "low": 0.5,
+        "high": 10
+      },
+      "measured": 0.18051398824693804
+    },
+    {
+      "part": "service",
+      "component": "MySQL",
+      "profile": "database/mysql",
+      "metric": "read by primary key (the engine's mean)",
+      "unit": "ms",
+      "simulated": 0.5,
+      "range": {
+        "low": 0.1,
+        "high": 2
+      },
+      "measured": 0.05522562538661388
+    },
+    {
+      "part": "service",
+      "component": "MySQL",
+      "profile": "database/mysql",
+      "metric": "single-row insert (the engine's mean)",
+      "unit": "ms",
+      "simulated": 2,
+      "range": {
+        "low": 0.5,
+        "high": 10
+      },
+      "measured": 0.9320281114685142
+    },
+    {
+      "part": "service",
+      "component": "Cassandra",
+      "profile": "database/cassandra",
+      "metric": "single-partition read (the engine's mean)",
+      "unit": "ms",
+      "simulated": 2,
+      "range": {
+        "low": 0.5,
+        "high": 5
+      },
+      "measured": 0.13382073487566506
+    },
+    {
+      "part": "service",
+      "component": "Cassandra",
+      "profile": "database/cassandra",
+      "metric": "single-partition write (the engine's mean)",
+      "unit": "ms",
+      "simulated": 0.5,
+      "range": {
+        "low": 0.1,
+        "high": 2
+      },
+      "measured": 0.11802523815415064
+    },
+    {
+      "part": "service",
+      "component": "Kafka",
+      "profile": "queue/kafka",
+      "metric": "one message stored (seen by the client)",
+      "unit": "ms",
+      "simulated": 2,
+      "range": {
+        "low": 1,
+        "high": 10
+      },
+      "measured": 0.20051
+    },
+    {
+      "part": "service",
+      "component": "OpenSearch",
+      "profile": "search_index/opensearch",
+      "metric": "one-word search (the engine's mean)",
+      "unit": "ms",
+      "simulated": 10,
+      "range": {
+        "low": 2,
+        "high": 50
+      },
+      "measured": 0.3267351230978597
+    },
+    {
+      "part": "service",
+      "component": "OpenSearch",
+      "profile": "search_index/opensearch",
+      "metric": "one document indexed (the engine's mean)",
+      "unit": "ms",
+      "simulated": 5,
+      "range": {
+        "low": 1,
+        "high": 20
+      },
+      "measured": 0.03587776815538785
+    },
+    {
+      "part": "service",
+      "component": "NGINX",
+      "profile": "load_balancer/nginx",
+      "metric": "one request passed on (processor time)",
+      "unit": "ms",
+      "simulated": 0.05,
+      "range": {
+        "low": 0.02,
+        "high": 0.2
+      },
+      "measured": 0.050117570311199865
+    },
+    {
+      "part": "service",
+      "component": "Kong",
+      "profile": "api_gateway/kong",
+      "metric": "one request passed on, with a key check and a rate limit (processor time)",
+      "unit": "ms",
+      "simulated": 1,
+      "range": {
+        "low": 0.3,
+        "high": 5
+      },
+      "measured": 0.2827850232970935
+    },
+    {
+      "part": "service",
+      "component": "Node",
+      "profile": "app_server/node",
+      "metric": "one query, JSON out (processor time)",
+      "unit": "ms",
+      "simulated": 5,
+      "range": {
+        "low": 1,
+        "high": 20
+      },
+      "measured": 0.11949612027158107
+    },
+    {
+      "part": "service",
+      "component": "Node",
+      "profile": "app_server/node",
+      "metric": "a read, an update, JSON out (processor time)",
+      "unit": "ms",
+      "simulated": 8,
+      "range": {
+        "low": 2,
+        "high": 30
+      },
+      "measured": 0.17325205008376685
+    },
+    {
+      "part": "service",
+      "component": "Go",
+      "profile": "app_server/go",
+      "metric": "one query, JSON out (processor time)",
+      "unit": "ms",
+      "simulated": 2,
+      "range": {
+        "low": 0.5,
+        "high": 10
+      },
+      "measured": 0.09642005768804082
+    },
+    {
+      "part": "service",
+      "component": "Go",
+      "profile": "app_server/go",
+      "metric": "a read, an update, JSON out (processor time)",
+      "unit": "ms",
+      "simulated": 4,
+      "range": {
+        "low": 1,
+        "high": 15
+      },
+      "measured": 0.13628571111604176
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 23,600 a second, p50",
+      "unit": "ms",
+      "simulated": 0.1224,
+      "measured": 0.10672
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 23,600 a second, p99",
+      "unit": "ms",
+      "simulated": 0.6597,
+      "measured": 1.7658
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 27,000 a second, p50",
+      "unit": "ms",
+      "simulated": 0.1619,
+      "measured": 0.1285
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 27,000 a second, p99",
+      "unit": "ms",
+      "simulated": 0.8303,
+      "measured": 3.8417
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 30,300 a second, p50",
+      "unit": "ms",
+      "simulated": 0.2703,
+      "measured": 0.19485
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 30,300 a second, p99",
+      "unit": "ms",
+      "simulated": 1.4742,
+      "measured": 12.826
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 33,700 a second, p50",
+      "unit": "ms",
+      "simulated": 14.7557,
+      "measured": 130
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 33,700 a second, p99",
+      "unit": "ms",
+      "simulated": 39.4689,
+      "measured": 211.9
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 40,500 a second, p50",
+      "unit": "ms",
+      "simulated": 2533.332,
+      "measured": 2408.2
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 40,500 a second, p99",
+      "unit": "ms",
+      "simulated": 3981.4227,
+      "measured": 3855.7
+    },
+    {
+      "part": "rate",
+      "component": "Kafka",
+      "metric": "messages one partition takes, 8 senders",
+      "unit": "a second",
+      "simulated": 4000,
+      "measured": 37691
+    }
+  ]
+}

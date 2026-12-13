@@ -151,7 +151,7 @@ ${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n
 ${raw.failed?.length ? `\nNot measured, because it would not run: ${raw.failed.map((f) => `${f.engine} (${f.why})`).join("; ")}.\n` : ""}${appends ? `
 ## What one Kafka partition takes
 
-Every sender waits for its reply before it sends again. ${rate ? `The simulator gives a partition ${perSecond(rate.simulated)} messages a second; with the same number in flight, this one took ${perSecond(rate.measured)}. ` : ""}One broker on a laptop keeps no copies, so this is the most a partition here can take and not what a cluster with three copies would.
+Every sender waits for its reply before it sends again. ${rate ? `The simulator gives a partition ${perSecond(rate.simulated)} messages a second; with the same number in flight, this one took ${perSecond(rate.measured)}. ` : ""}The load generator is one program, so the partition may have had room for more. Against that, this is one broker that keeps no copies, and a cluster with three copies would take fewer from senders that wait.
 
 ${table(["Senders", "Messages a request", "Messages a second"], appends.map((a) => [String(a.conns), String(a.perRequest), perSecond(a.perSecond)]))}
 ` : ""}${knee ? `
