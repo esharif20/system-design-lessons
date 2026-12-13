@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { GraphEdge, GraphNode } from "@/src/contracts/graph";
 import type { ComponentType } from "@/src/contracts/components";
 import { profileName } from "@/src/scenario/componentMeta";
-import { PROTOCOL_RTT_MS } from "@/src/sim/catalogue";
+import { getProfile, PROTOCOL_RTT_MS } from "@/src/sim/catalogue";
 import { num, parseSource, range } from "@/src/workings/facts";
 import { ProfileCard } from "@/src/workings/ProfileCard";
 import { SourceLink } from "@/src/workings/SourceLink";
@@ -39,10 +39,10 @@ function TimeFrom({ node }: { node: GraphNode }) {
   if (node.profile === "generic") return <>A round number for teaching. It stands for no product.</>;
   const rows = timedRows(node);
   const all = <Link href="/accuracy" className={LINK}>{rows.length ? "See every measurement" : "See what we have measured"}</Link>;
-  if (!rows.length) return <>Published figures only. We haven&apos;t timed {profileName(node.profile)} ourselves. {all}</>;
+  if (!rows.length) return <>Worked out from published figures. We haven&apos;t timed {profileName(node.profile)} ourselves. {all}</>;
   return (
     <>
-      The run uses the published figure. We also measured it on real software:
+      The run uses a time worked out from published figures. We also measured it on real software:
       <span className="my-1 grid gap-0.5">
         {rows.map((r) => <span key={r.metric} className="block">{r.metric.charAt(0).toUpperCase() + r.metric.slice(1)}: <N>{num(r.measured)} {r.unit}</N>, against <N>{num(r.simulated)} {r.unit}</N> in the run</span>)}
       </span>
@@ -57,7 +57,7 @@ export function BoxRunNotes({ node, review, open }: { node: GraphNode; review?: 
   if (node.type === "client") {
     return (
       <Notes title={title} open={open}>
-        <p className="t-ui pb-2">The run starts here. It sends requests at random moments, at the rate the problem sets. It costs nothing, and the trip across the internet to your front door is left out.</p>
+        <p className="t-ui pb-2">The run starts here. It sends requests at random moments, at the rate the problem sets. It costs nothing. Its arrow adds the same short network trip as any other; the real trip across the internet, often tens of milliseconds, is left out.</p>
       </Notes>
     );
   }
@@ -66,6 +66,9 @@ export function BoxRunNotes({ node, review, open }: { node: GraphNode; review?: 
       <div className="[&>section]:mt-1 [&>section]:border-t-0 [&>section]:pt-0"><ProfileCard node={node} /></div>
       <dl>
         <Item term="Where the time comes from"><TimeFrom node={node} /></Item>
+        <Item term="How much it varies">{getProfile(node.type, node.profile).serviceCv === 1
+          ? "A lot. Each request's time is drawn at random around the typical one: most are quicker, and about 1 in 20 takes over three times as long. Any range above is how far off the typical time itself may be."
+          : "A little. Each answer's time is drawn at random around the typical one, usually within a third of it. Any range above is how far off the typical time itself may be."}</Item>
         <Item term="Checked by the run">{review ? "Its speed, how busy it gets and its cost. Every check passes without it." : "Its speed, how busy it gets and its cost."}</Item>
         <Item term="Left for the review">{review ?? LEFT_FOR_REVIEW[node.type]}</Item>
       </dl>

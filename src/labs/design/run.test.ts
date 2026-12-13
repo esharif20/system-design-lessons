@@ -126,3 +126,55 @@ describe("runForReal", () => {
     expect(faultChoices(cached)[0].fault).toEqual({ kind: "kill", nodeId: "app", instances: 1 });
   });
 });
+
+// A limiter used to count requests and let every one through (GH-122 review).
+describe("a rate limiter in Run for real", () => {
+  const limited = (params = { rps: 100 }) => graph(
+    [node("c", "client", {}, "browser"), node("rl", "rate_limiter", params), node("app", "app_server", { instances: 4 }), node("db", "database")],
+    [edge("e1", "c", "rl"), edge("e2", "rl", "app"), edge("e3", "app", "db")],
+  );
+  const of = (r: ReturnType<typeof runForReal>, id: string) => r.nodes.find((n) => n.id === id)!;
+  const arrived = (r: ReturnType<typeof runForReal>, id: string) => of(r, id).arrived.reads + of(r, id).arrived.writes;
+
+  it("turns away what is over its limit, so the boxes behind it get only the rest", () => {
+    const r = runForReal(limited(), tc(400), 1, opts);
+    expect(arrived(r, "rl")).toBeCloseTo(400, 0);
+    expect(arrived(r, "app") / 100).toBeCloseTo(1, 1);
+    expect(arrived(r, "db")).toBeCloseTo(arrived(r, "app"), 5);
+    expect(of(r, "rl").refused).toBeCloseTo(400 - arrived(r, "app"), 5);
+    expect(findings(r).find((f) => f.id === "rl")).toMatchObject({ level: "warn", model: "limit of 100/s", line: expect.stringMatching(/^rl refused \d+ of 400 requests a second; the rest went on\.$/) });
+  });
+
+  it("refuses the share the simulator does", () => {
+    for (const rps of [60, 110, 250]) {
+      const r = runForReal(limited(), tc(rps), 3, opts);
+      const sim = simulate(limited(), { ...tc(rps), load: { ...tc(rps).load, durationS: 100 } }, { seed: 3, maxRequests: 20_000 });
+      const failed = sim.ops.get.errorRate * 0.9 + sim.ops.put.errorRate * 0.1;
+      expect(Math.abs((of(r, "rl").refused ?? 0) / rps - failed), `${rps}/s`).toBeLessThan(0.03);
+    }
+  });
+
+  it("gives each caller a limit of their own where the load counts callers", () => {
+    const load = tc(400);
+    const many = TestCase.parse({ ...load, load: { ...load.load, operations: [{ name: "get", share: 1, kind: "read", clients: 20 }] } });
+    expect(of(runForReal(limited(), many, 1, opts), "rl").refused).toBe(0); // 20 a second each
+    const one = TestCase.parse({ ...load, load: { ...load.load, operations: [{ name: "get", share: 1, kind: "read", clients: 1 }] } });
+    expect(of(runForReal(limited(), one, 1, opts), "rl").refused! / 300).toBeCloseTo(1, 1);
+  });
+
+  it("stops a refused request when the app asks the limiter before the database", () => {
+    const inline = graph(
+      [node("c", "client", {}, "browser"), node("app", "app_server"), node("rl", "rate_limiter", { rps: 100 }), node("db", "database")],
+      [edge("e1", "c", "app"), edge("e2", "app", "rl"), edge("e3", "app", "db", { order: 1 })],
+    );
+    const r = runForReal(inline, tc(400), 1, opts);
+    expect(arrived(r, "db")).toBeCloseTo(400 - of(r, "rl").refused!, 5);
+  });
+
+  it("holds a spike back from the database", () => {
+    const r = runForReal(limited(), tc(90), 1, { ...opts, fault: { kind: "spike", multiplier: 10 } });
+    const db = of(r, "db").after!.arrived;
+    expect((db.reads + db.writes) / 100).toBeCloseTo(1, 1);
+    expect(of(r, "rl").after!.refused).toBeGreaterThan(700);
+  });
+});

@@ -1,5 +1,5 @@
 "use client";
-// "Run for real" (GH-92): the learner's whole board on real engines, opened from the run bar. The
+// "Run for real" (GH-92): the learner's board replayed with real cache and queue code and the rest counted, from the run bar. The
 // replay plays on their own nodes and edges; under it, what the model assumed beside what the engines
 // measured, node by node. A learning view: nothing here changes the board or the grade.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { Segmented } from "../workspace/Segmented";
 import { useDesignRun } from "./DesignRunState";
 import { LeftOutNote, type LeftOutItem } from "./DesignRunLeftOut";
 
+export const REPLAY_TITLE = "Replay your design: real cache and queue code, the rest counted";
 const PLAY_MS = 6000;
 const BTN = "min-h-11 rounded-lg border border-grid-major bg-paper px-3 text-sm font-medium transition-colors duration-150 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none";
 const LEVEL = { ok: "text-ink", warn: "text-[#9a3412]", bad: "text-bad" } as const;
@@ -60,7 +61,7 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled || !ready}
-        title={ready ? "Replay your whole design on real engines" : "Draw a client and connect it first"}
+        title={ready ? REPLAY_TITLE : "Draw a client and connect it first"}
         className="min-h-11 shrink-0 rounded-lg border border-accent px-3 max-sm:px-1.5 text-sm font-semibold text-accent transition-colors duration-150 hover:bg-accent hover:text-paper disabled:border-grid-major disabled:text-faint disabled:hover:bg-transparent motion-reduce:transition-none"
       >
         Run for real
@@ -69,7 +70,7 @@ export function DesignRunButton({ graph, testCases, traffic, probes, seed = 1, l
       <dialog
         ref={dialog}
         onClose={() => setOpen(false)}
-        aria-label="Your design on real engines"
+        aria-label={REPLAY_TITLE}
         className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-[12px] bg-transparent p-0 backdrop:bg-ink/40 transition-[opacity,translate] duration-200 ease-[var(--ease-out)] starting:open:translate-y-3 starting:open:opacity-0 motion-reduce:transition-none"
       >
         {open && <DesignRunPanel graph={graph} testCases={testCases} traffic={traffic} probes={probes} leftOut={leftOut} onShowElement={onShowElement ? (id) => { setOpen(false); onShowElement(id); } : undefined} seed={seed} labelOf={labelOf} onClose={() => setOpen(false)} />}
@@ -114,9 +115,9 @@ export function DesignRunPanel({ graph, testCases, traffic, probes, seed = 1, la
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 bg-paper p-5 sm:p-6" data-design-run>
       <header className="flex items-start justify-between gap-4">
         <div className="grid gap-1">
-          <h2 className="t-title">Your design on real engines</h2>
+          <h2 className="t-title">{REPLAY_TITLE}</h2>
           <p className="t-ui text-muted">
-            Caches run real eviction, queues a real partitioned log; stores count what reaches them. The model still gives the latency. Your grade doesn&apos;t change.
+            Caches really evict keys, queues keep a real log, and rate limiters turn requests away. Every other box only counts what reaches it. The simulator still gives the latency. Your grade doesn&apos;t change.
           </p>
         </div>
         {onClose && <button type="button" onClick={onClose} className={`${BTN} shrink-0`}>Close</button>}
@@ -225,7 +226,7 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
   return (
     <figure className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" data-design-replay>
       <div className="relative h-[260px] overflow-hidden border border-grid-major bg-white sm:h-[340px]">
-        <Scene entities={entities} links={links} view={view} focus={view.show} reduced={reduced} paused={!playing && t < 1} replay={0} maxPackets={32} label={`Your design on real engines, ${phase.toLowerCase()}`} />
+        <Scene entities={entities} links={links} view={view} focus={view.show} reduced={reduced} paused={!playing && t < 1} replay={0} maxPackets={32} label={`Your design replayed, ${phase.toLowerCase()}`} />
       </div>
       <figcaption className="flex flex-wrap items-center gap-2">
         <button type="button" className={BTN} onClick={() => { if (t >= 1) setT(0); setPlaying((p) => !p || t >= 1); }}>{playing ? "Pause" : t >= 1 ? "Replay" : "Play"}</button>
@@ -237,14 +238,14 @@ export function DesignReplay({ graph, run, labelOf }: { graph: DesignGraph; run:
   );
 }
 
-// Model assumed against real engines measured, one row a node with something to say.
-const COLUMNS = ["Component", "Model assumed", "Real engines measured", "In plain words"];
+// Model assumed against what the replay measured, one row a node with something to say.
+const COLUMNS = ["Component", "Model assumed", "Replay measured", "In plain words"];
 
 export function Findings({ run, labelOf }: { run: DesignRun; labelOf: (id: string) => string }) {
   const rows = findings(run, labelOf);
   if (!rows.length) return <p className="t-ui text-muted">No cache, queue or store on this board to measure.</p>;
   return (
-    <section aria-label="Model against real engines" className="grid gap-3">
+    <section aria-label="Model against replay" className="grid gap-3">
       <ul className="grid gap-1.5">
         {rows.filter((r) => r.level !== "ok").slice(0, 3).map((r) => <li key={r.id} className={`t-ui border-s-2 ps-3 ${r.level === "bad" ? "border-bad" : "border-[#c2410c]"}`}>{r.line}</li>)}
       </ul>

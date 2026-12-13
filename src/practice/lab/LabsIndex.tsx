@@ -52,7 +52,7 @@ export const LABS = [
   { id: "indexes", title: "Indexes", learn: "Why one index turns a read of the whole table into a read of a few pages, and when Postgres ignores it." },
   { id: "storage", title: "Storage engines", learn: "What an LSM-tree costs for its fast writes: bytes rewritten by merges, and disk reads for every get." },
   { id: "queues", title: "Queues", learn: "How far consumers fall behind when one dies or a key runs hot, and what a poison message does to a partition." },
-  { id: "design", title: "Your design", learn: "Your whole drawing on real engines: what your cache really answers, how far your queue falls behind, what reaches your database." },
+  { id: "design", title: "Your design", learn: "Your whole drawing replayed with real cache and queue code, and the rest counted: what your cache really answers, how far your queue falls behind, what reaches your database." },
 ] as const;
 type LabId = (typeof LABS)[number]["id"];
 const isLab = (h: string): h is LabId => LABS.some((l) => l.id === h);
