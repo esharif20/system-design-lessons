@@ -56,7 +56,6 @@ const redisCpuMs = () => {
 // 2. The engine's own statistics: see each engine's `inside`.
 // 3. From the client: for figures the catalogue itself takes from there.
 const trip = (engine, op, light) => light.held.mean;
-const lessEmptyTrip = (engine, op, light, noop) => light.held.mean - noop.held.mean;
 
 const psql = (sql, box = "postgres") => inBox(box, "psql", "-U", "postgres", "-qAt", "-c", sql).trim();
 const pgTables = (box) => {
@@ -127,7 +126,9 @@ const ENGINES = {
       inBox("kafka", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "127.0.0.1:9092", "--create", "--topic", "entries", "--partitions", "1", "--replication-factor", "1");
       warmUp("kafka", ["write"], 2000);
     },
-    inside: lessEmptyTrip,
+    // The catalogue cites what a producer waits. An empty request is not taken off: Kafka's cheapest
+    // one lists every call it knows, and takes as long as storing a message.
+    inside: trip,
     // How many messages one partition takes in a second, each sender waiting for its reply. Eight
     // senders with one message each is what the catalogue assumes of a partition.
     appends: [[1, 1], [8, 1], [64, 1], [8, 100]],
@@ -196,7 +197,7 @@ function measure(engine) {
     const ops = (e.ops ?? BOTH).map((op) => {
       e.reset?.(op);
       const r = load({ engine, op, ...LIGHT });
-      const insideMs = e.inside(engine, op, r, noop);
+      const insideMs = e.inside(engine, op, r);
       if (!(insideMs > 0)) throw new Error(`${engine} gave no time for ${op}: ${insideMs}`);
       console.error(`  ${op}: p50 ${r.latency.p50} ms, p99 ${r.latency.p99} ms, one operation ${insideMs} ms`);
       return { op, insideMs, ...r };

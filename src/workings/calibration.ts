@@ -23,6 +23,7 @@ export type Raw = {
     knee?: { serviceMs: number; conns: number; steps: Phase[] };
     appends?: { conns: number; perRequest: number; perSecond: number }[]; // messages one partition took
   }[];
+  note?: string; // anything a reader should know about how this set of results came about
   failed?: { engine: string; why: string }[]; // engines that would not run: their rows are missing
 };
 
@@ -40,7 +41,7 @@ const ENGINE = {
   postgres: { type: "database", name: "Postgres", read: "read by primary key", write: "single-row insert", clock: "mean", how: "`pg_stat_statements`, plus the log's write and flush for an insert. It leaves out reading the request and sending the reply" },
   mysql: { type: "database", name: "MySQL", read: "read by primary key", write: "single-row insert", clock: "mean", how: "its statement summary, which includes the commit" },
   cassandra: { type: "database", name: "Cassandra", read: "single-partition read", write: "single-partition write", clock: "mean", how: "its running totals for client requests. They leave out reading the request and sending the reply" },
-  kafka: { type: "queue", name: "Kafka", write: "one message stored", clock: "client", how: "the round trip of a produce request less an empty one. There is one broker, so it never waits for a copy on another, which a real cluster does" },
+  kafka: { type: "queue", name: "Kafka", write: "one message stored", clock: "client", how: "the whole round trip of a produce request, because the catalogue cites what a producer waits. There is one broker, so it never waits for a copy on another, which a real cluster does" },
   opensearch: { type: "search_index", name: "OpenSearch", read: "one-word search", write: "one document indexed", clock: "mean", how: "its search and indexing statistics. They leave out parsing the request and flushing the log" },
   nginx: { type: "load_balancer", name: "NGINX", read: "one request passed on", clock: "cpu", how: "its processor time, shared over the requests" },
   kong: { type: "api_gateway", name: "Kong", read: "one request passed on, with a key check and a rate limit", clock: "cpu", how: "its processor time, shared over the requests" },
@@ -109,7 +110,17 @@ export function markdown(raw: Raw, measured: Measured): string {
   const misses = service.filter((r) => r.measured < r.range!.low || r.measured > r.range!.high);
   const queueing = measured.rows.filter((r) => r.part === "queueing");
   const dropped = raw.engines.flatMap((e) => e.knee?.steps.filter((s) => !usable(s)) ?? []);
+  // Short of full: where a design that works would run.
+  const before = (knee?: { serviceMs: number; conns: number; steps: Phase[] }) => (knee?.steps ?? []).filter((s) => usable(s) && (s.rate * knee!.serviceMs) / 1000 / knee!.conns < 0.95)
+    .map((s) => { const p = predict(knee!.serviceMs, knee!.conns, s); return { p50: p.p50Ms / s.latency.p50, p99: s.latency.p99 / p.p99Ms }; });
   const worst = queueing.length ? queueing.reduce((a, b) => (Math.abs(Math.log(b.simulated / b.measured)) > Math.abs(Math.log(a.simulated / a.measured)) ? b : a)) : null;
+  // An engine's own clock can leave work out, and what the client waited leaves nothing out. A miss is
+  // only beyond doubt if the client's wait misses the range too.
+  const waited = (r: Measured["rows"][number]) => {
+    const o = raw.engines.flatMap((e) => e.ops.map((x) => ({ x, metric: `${opName(e.engine, x.op)} (${CLOCK[ENGINE[e.engine].clock]})`, name: ENGINE[e.engine].name }))).find((x) => x.name === r.component && x.metric === r.metric)!;
+    const p50 = o.x.latency.p50;
+    return p50 < r.range!.low ? `The client waited ${num(p50)} ms in all (p50), also under the range.` : `The client waited ${num(p50)} ms in all (p50), which is not under the range, so this one is less certain.`;
+  };
   const appends = raw.engines.find((e) => e.appends)?.appends;
   const rate = measured.rows.find((r) => r.part === "rate");
   const images = Object.entries(raw.images).map(([k, v]) => `${k} \`${v}\``).join(", ");
@@ -126,7 +137,8 @@ To repeat it: \`node scripts/calibrate/run.mjs --full\`.
 - One operation's time comes from the clock nearest to what the catalogue counts. Where a clock leaves part of the work out, a figure a little below the range is not proof that the range is wrong:
 ${raw.engines.map((e) => `  - ${ENGINE[e.engine].name}: ${ENGINE[e.engine].how}.`).join("\n")}
 - This is a laptop, in a virtual machine. Disk flushes in particular are not those of a cloud server.
-
+- The data is small (100,000 short rows or documents) and always in memory, and each operation is the simplest of its kind. Real queries take longer.
+${raw.note ? `- ${raw.note}\n` : ""}
 ## Service time at a light load
 
 ${table(["Operation", "Catalogue (low–high)", "Measured", "Inside the range?"], service.map((r) => [`${r.component}, ${r.metric}`, `${num(r.simulated)} ms (${range(r.range!)})`, `${num(r.measured)} ms`, misses.includes(r) ? "No" : "Yes"]))}
@@ -135,7 +147,7 @@ Seen from the client, network included. The empty round trip is the cheapest req
 
 ${table(["Operation", "p50", "p99", "Empty round trip, p50"], raw.engines.flatMap((e) => e.ops.map((o) => [`${ENGINE[e.engine].name}, ${opName(e.engine, o.op)}`, `${num(o.latency.p50)} ms`, `${num(o.latency.p99)} ms`, `${num(e.noop.latency.p50)} ms`])))}
 
-${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n${misses.map((r) => `- ${r.component}, ${r.metric}: measured ${num(r.measured)} ms, range ${range(r.range!)} ms. The typical value is ${times(r.simulated, r.measured)}.`).join("\n")}` : "Every service time fell inside the catalogue's range."}
+${misses.length ? `Outside the catalogue's range, for the Lead to decide on:\n\n${misses.map((r) => `- ${r.component}, ${r.metric}: measured ${num(r.measured)} ms, range ${range(r.range!)} ms. The typical value is ${times(r.simulated, r.measured)}. ${waited(r)}`).join("\n")}` : "Every service time fell inside the catalogue's range."}
 ${raw.failed?.length ? `\nNot measured, because it would not run: ${raw.failed.map((f) => `${f.engine} (${f.why})`).join("; ")}.\n` : ""}${appends ? `
 ## What one Kafka partition takes
 
@@ -151,5 +163,5 @@ ${table(["Requests a second", "p50 simulated", "p50 measured", "p99 simulated", 
     const p = predict(knee.serviceMs, knee.conns, s);
     return [perSecond(s.rate), ...[p.p50Ms, s.latency.p50, p.p99Ms, s.latency.p99].map((v) => `${num(v)} ms`)];
   }))}
-${worst ? `\nFurthest off: ${worst.component} ${worst.metric}, where the simulator says ${num(worst.simulated)} ms and the real one took ${num(worst.measured)} ms.\n` : ""}${dropped.length ? `\nLeft out, because the load generator fell behind or requests were still unfinished a minute after the load stopped: ${dropped.map((s) => `${perSecond(s.rate)} a second`).join(", ")}.\n` : ""}` : ""}`;
+${before(knee).length ? `\nShort of full, the simulated p50 was ${num(Math.min(...before(knee).map((b) => b.p50)))} to ${num(Math.max(...before(knee).map((b) => b.p50)))} times the measured one, but the real p99 was ${num(Math.min(...before(knee).map((b) => b.p99)))} to ${num(Math.max(...before(knee).map((b) => b.p99)))} times the simulated one.${Math.min(...before(knee).map((b) => b.p99)) > 1.5 ? " The simulator is too hopeful about the slowest request in a hundred." : ""}\n` : ""}${worst ? `\nFurthest off: ${worst.component} ${worst.metric}, where the simulator says ${num(worst.simulated)} ms and the real one took ${num(worst.measured)} ms.\n` : ""}${dropped.length ? `\nLeft out, because the load generator fell behind or requests were still unfinished a minute after the load stopped: ${dropped.map((s) => `${perSecond(s.rate)} a second`).join(", ")}.\n` : ""}` : ""}`;
 }
