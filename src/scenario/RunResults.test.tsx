@@ -3,9 +3,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadScenario } from "@/src/content";
 import { DesignGraph } from "@/src/contracts";
-import { analyse, monteCarlo } from "@/src/sim";
-import { formatGbp } from "@/src/contracts/money";
-import { COST_NOTE, leadFor, RunResults, unpricedLine } from "./RunResults";
+import { analyse, monteCarlo, simulate } from "@/src/sim";
+import { formatGbp, gbpMonth } from "@/src/contracts/money";
+import { leadFor, RunResults } from "./RunResults";
 import { anyInView } from "./board";
 
 afterEach(cleanup);
@@ -79,23 +79,22 @@ describe("a lone load balancer (GH-72)", () => {
 
 describe("a design that passes (GH-72)", () => {
   const mine = monteCarlo(hybrid, tc, { runs: 3, maxRequests: 2000 });
-  it("shows an estimated cloud bill in pounds with what it is, and the run count only inside the spread", () => {
-    render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} />);
+  const priced = { graph: hybrid, testCase: tc };
+  it("shows the bill its cost check judges, and the run count only inside the spread", () => {
+    render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} priced={priced} />);
     expect(screen.queryByRole("group", { name: "What to do next" })).toBeNull();
-    const costLine = screen.getByText(/^Estimated cloud bill for this design:/);
-    expect(costLine.textContent).toMatch(/Estimated cloud bill for this design: (£[\d,]+(\.\d\d)?|[\d.]+p) a month/);
-    expect(costLine.textContent).toContain(COST_NOTE);
-    expect(COST_NOTE).toContain("not what this site costs");
+    const judged = simulate(hybrid, tc, { maxRequests: 500 }).monthlyCostUsd;
+    expect(screen.getByLabelText("Monthly bill").textContent).toContain(`Monthly bill: ${gbpMonth(judged)}`);
     const summary = screen.getByText("Show the spread");
     expect(summary.tagName).toBe("SUMMARY");
     expect(summary.closest("details")!.textContent).toContain("From 3 seeded runs.");
     expect(document.body.textContent).not.toMatch(/across \d+ runs/);
   });
 
-  it("names the components the bill leaves out", () => {
-    render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} checks={tc.invariants} unpriced={["App servers", "Tweet store"]} />);
-    expect(screen.getByText(unpricedLine(["App servers", "Tweet store"]))).toBeTruthy();
-    expect(unpricedLine(["App servers"])).toBe("Not included: App servers uses the generic profile, which has no price. Pick a named profile in the inspector to include it.");
+  it("shows no bill where nothing is costed or nothing was served", () => {
+    render(<RunResults mine={mine} refs={[]} testCaseLabel={tc.label} priced={priced} showCost={false} />);
+    render(<RunResults mine={{ ...mine, warnings: ["unserved: a stops at b: c"] }} refs={[]} testCaseLabel={tc.label} priced={priced} />);
+    expect(screen.queryByLabelText("Monthly bill")).toBeNull();
   });
 
   it("converts the simulator's dollars to pounds at the budget's rate", () => {

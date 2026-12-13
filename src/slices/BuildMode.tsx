@@ -10,7 +10,9 @@ import { CallIt } from "@/src/practice/calls/CallIt";
 import { LeanBoard } from "@/src/practice/workspace/parts";
 import { createScenarioApi } from "@/src/scenario/api";
 import { BoardScreen } from "@/src/scenario/BoardScreen";
+import { Bill, budgetOf } from "@/src/scenario/Bill";
 import { ms } from "@/src/scenario/runs";
+import { servedAnything } from "@/src/scenario/RunResults";
 import { createSimClient, type SimClient } from "@/src/scenario/simClient";
 import type { ScenarioView } from "@/src/scenario/view";
 import type { BoardElement } from "@/src/scenario/board";
@@ -69,8 +71,8 @@ function Results({ doc, now, before }: { doc: BuildDoc; now: Version; before?: V
                   return (
                     <tr key={inv.id} data-check={inv.kind} data-check-id={inv.id} className="border-t border-grid-fine">
                       <td className="py-1.5 pe-3"><span aria-hidden className={`me-2 inline-block size-2 rounded-full ${pass ? "bg-good" : "bg-bad"}`} /><span className="sr-only">{pass ? "Met: " : "Not met: "}</span>{checkLine(inv)}</td>
-                      <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c, now.costUsd))}</td>
-                      <td className="num w-20 py-1.5 text-end text-faint">{g && before && !(inv.kind === "p99_below" && inv.op && !(inv.op in g.p99Ms)) ? fmt(inv.kind, checkValue(inv, g, before.costUsd)) : ""}</td>
+                      <td className="num py-1.5 text-end font-medium">{fmt(inv.kind, checkValue(inv, c))}</td>
+                      <td className="num w-20 py-1.5 text-end text-faint">{g && before && !(inv.kind === "p99_below" && inv.op && !(inv.op in g.p99Ms)) ? fmt(inv.kind, checkValue(inv, g)) : ""}</td>
                     </tr>
                   );
                 })}
@@ -251,6 +253,7 @@ export function BuildMode({ doc, scenario: given, interviewHref, guided = false 
         <section aria-labelledby={`results-title-${at}`}>
           <h2 id={`results-title-${at}`} className="t-title">v<span className="num">{latest.n}</span>{before && <span className="t-caption font-normal"> against v<span className="num">{before.n}</span>, in grey</span>}</h2>
           <div className="mt-3"><Results doc={{ ...doc, cases: ranCases }} now={latest} before={before} /></div>
+          {sims.some(servedAnything) && ranCases.some((tc) => budgetOf(tc) !== undefined) && <div className="mt-4"><Bill graph={latest.graph} cases={ranCases} labelOf={(id) => labelOf.current(id)} /></div>}
           {busiest && <Workings graph={latest.graph} testCase={busiest.tc} result={busiest.sim} labelOf={(id) => labelOf.current(id)} maxRequests={MAX_REQUESTS} />}
         </section>
       ) : null}

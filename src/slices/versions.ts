@@ -3,7 +3,7 @@
 import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 
-export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; servedRps: number; failed: string[]; queueLagP99Ms?: number; opLagP99Ms?: Record<string, number> };
+export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; servedRps: number; failed: string[]; costUsd: number; queueLagP99Ms?: number; opLagP99Ms?: Record<string, number> };
 export type Version = {
   n: number;
   hash: string;
@@ -11,7 +11,7 @@ export type Version = {
   passed: boolean;
   met: number;
   total: number;
-  costUsd: number;
+  costUsd: number; // the dearest case
   cases: CaseResult[];
 };
 
@@ -27,6 +27,7 @@ export function caseResult(tc: TestCase, r: SimResult): CaseResult {
     // As its check judges it, over every request. One operation's own rate can be far higher.
     errorRate: r.invariants.find((i) => i.id === errors)?.actual ?? 0,
     servedRps: Object.values(r.ops).reduce((t, m) => t + m.throughputRps, 0), // as the check itself adds it up
+    costUsd: r.monthlyCostUsd, // each case has its own load, so its own bill
     failed: r.invariants.filter((i) => !i.pass).map((i) => i.id),
     ...(r.queueLagMs ? { queueLagP99Ms: r.queueLagMs.p99Ms } : {}),
     ...(r.opLagMs ? { opLagP99Ms: Object.fromEntries(Object.entries(r.opLagMs).map(([op, l]) => [op, l.p99Ms])) } : {}),
@@ -79,14 +80,14 @@ export function addVersion(list: readonly Version[], v: Omit<Version, "n">): Ver
 
 // The number a check is judged on, from one case's result: what the run bar prints now, and what the
 // ghost prints for the version before.
-export function checkValue(inv: TestCase["invariants"][number], c: CaseResult, costUsd: number): number {
+export function checkValue(inv: TestCase["invariants"][number], c: CaseResult): number {
   switch (inv.kind) {
     case "p99_below":
       return inv.op ? (c.p99Ms[inv.op] ?? 0) : Math.max(0, ...Object.values(c.p99Ms));
     case "error_rate_below":
       return c.errorRate;
     case "monthly_cost_below":
-      return costUsd;
+      return c.costUsd;
     case "throughput_at_least":
       return c.servedRps;
     case "queue_lag_below":
