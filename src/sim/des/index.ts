@@ -9,7 +9,7 @@ import { failUnrouted, unservedOps } from "../noroute";
 import { DesignGraph, SIM_LIMITS, TestCase, graphHash, type NodeMetrics, type OpMetrics, type Series, type SimResult } from "@/src/contracts";
 import { emptyOp, evaluateInvariants, histogramFromSorted, lagOps, limiterWarnings, markBottlenecks, quantileSorted, round, saturationWarnings } from "../metrics";
 import { failureTargets } from "../failures";
-import { buildModel, counterChecks, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
+import { buildModel, counterChecks, computeFlows, groupsFor, isCacheLike, isHandoff, MAX_DEPTH, monthlyCost, opLoads, typical, type Boxes, type Pick, type ResolvedEdge, type ResolvedNode } from "../model";
 import { exponential, serviceDraw, stream, type Rng } from "../rng";
 import { EventHeap, type Action } from "./heap";
 import { fullLengthLag, type LagSample } from "./lag";
@@ -161,7 +161,7 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     });
   };
 
-  const callNode = (id: string, op: Op, depth: number, cb: Done) => {
+  const callNode = (id: string, op: Op, depth: number, cb: Done, boxes?: Boxes) => {
     const s = state.get(id)!;
     const n = s.n;
     const arrived = now;
@@ -203,7 +203,19 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
     }
     // Route: pick a unit class by share, then a unit uniformly (random split keeps each unit Poisson).
     let ci = 0;
-    if (n.classes.length > 1) {
+    let ui = 0;
+    if (boxes) {
+      // From a queue with fewer partitions than this pool has boxes. If one of the boxes reading it is
+      // down, its partitions go to one that was idle.
+      const up = s.units.map((_, i) => (boxes.first + i) % n.units).filter((i) => !lost?.has(i)).slice(0, boxes.count);
+      if (!up.length) {
+        if (op.attempt) op.attempt.down = true;
+        cb(false, false, true, 0);
+        return;
+      }
+      ui = up[Math.floor(s.routeRng() * up.length)];
+      ci = n.classes.findIndex((c) => ui < c.first + c.count);
+    } else if (n.classes.length > 1) {
       const r = s.routeRng();
       let acc = 0;
       for (ci = 0; ci < n.classes.length - 1; ci++) {
@@ -212,8 +224,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
       }
     }
     const cl = n.classes[ci];
-    let ui = cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0);
-    if (lost?.has(ui)) {
+    if (!boxes) ui = cl.first + (cl.count > 1 ? Math.floor(s.routeRng() * cl.count) : 0);
+    if (!boxes && lost?.has(ui)) {
       // A shard holds its own data, so its requests fail while it is down. Interchangeable units (app
       // instances, replicas) pass the request to a survivor in the class; with none left there, to a
       // survivor of another class that serves this kind of request (a follower's reads go to the
@@ -342,8 +354,8 @@ export function simulateRaw(graphIn: DesignGraph, testCaseIn: TestCase, opts: Si
           one(ok, missed, down, ms);
         };
       }
-      if (half > 0) heap.push(now + half, () => callNode(e.to, callOp, depth + 1, (ok, missed, down, ms) => heap.push(now + half, () => reply(ok, missed, down, ms))));
-      else callNode(e.to, callOp, depth + 1, reply);
+      if (half > 0) heap.push(now + half, () => callNode(e.to, callOp, depth + 1, (ok, missed, down, ms) => heap.push(now + half, () => reply(ok, missed, down, ms)), e.boxes));
+      else callNode(e.to, callOp, depth + 1, reply, e.boxes);
     }
   };
 

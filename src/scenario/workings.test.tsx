@@ -75,6 +75,17 @@ describe("machines", () => {
   });
 });
 
+describe("a worker pool with more boxes than its queue has partitions", () => {
+  it("shows the boxes that work apart from the idle ones", () => {
+    const graph = DesignGraph.parse({
+      version: 1,
+      nodes: [{ id: "c", type: "client", profile: "browser" }, { id: "q", type: "queue", profile: "kafka", params: { partitions: 3 } }, { id: "w", type: "worker", profile: "generic", params: { instances: 4, concurrency: 2 } }],
+      edges: [{ id: "a", from: "c", to: "q" }, { id: "b", from: "q", to: "w" }],
+    });
+    expect(groupsOf(graph, load(1, 10, 0), { id: "w", utilisation: 0.5, throughputRps: 1 })).toMatchObject([{ name: "3 working", u: 0.5, slots: 6 }, { name: "1 idle", u: 0, slots: 2 }]);
+  });
+});
+
 describe("a replicated database", () => {
   const graph = DesignGraph.parse({
     version: 1,
