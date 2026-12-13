@@ -220,8 +220,10 @@ function knee(engine) {
   const capacity = (CONNS / base.held.mean) * 1000;
   const steps = KNEE.load.map((share) => {
     const s = load({ engine, op: "read", rate: Math.round((share * capacity) / 100) * 100 || 100, seconds: KNEE.seconds, warmS: KNEE.warmS });
-    console.error(`  ${s.rate}/s: p50 ${s.latency.p50} ms, p99 ${s.latency.p99} ms, generator late by ${s.late.p99} ms`);
-    return s;
+    // The same rate with next to no work to do: whatever tail this has is not the engine's.
+    const empty = load({ engine, op: "noop", rate: s.rate, seconds: KNEE.seconds, warmS: KNEE.warmS });
+    console.error(`  ${s.rate}/s: p50 ${s.latency.p50} ms, p99 ${s.latency.p99} ms, ${s.without?.p99} ms without the generator's ${s.paused.n} pauses; empty p99 ${empty.latency.p99} ms`);
+    return { ...s, empty };
   });
   return { serviceMs: base.held.mean, conns: CONNS, steps };
 }

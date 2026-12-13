@@ -78,7 +78,7 @@
         "low": 0.1,
         "high": 2
       },
-      "measured": 0.018444543238896487
+      "measured": 0.017322328343436888
     },
     {
       "part": "service",
@@ -91,7 +91,7 @@
         "low": 0.5,
         "high": 10
       },
-      "measured": 0.18051398824693804
+      "measured": 0.18882947036991218
     },
     {
       "part": "service",
@@ -265,82 +265,98 @@
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 23,600 a second, p50",
+      "metric": "point reads at 4,000 a second, p50",
       "unit": "ms",
-      "simulated": 0.1224,
-      "measured": 0.10672
+      "simulated": 0.0697,
+      "measured": 0.086484
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 23,600 a second, p99",
+      "metric": "point reads at 4,000 a second, p99",
       "unit": "ms",
-      "simulated": 0.6597,
-      "measured": 1.7658
+      "simulated": 0.4586,
+      "measured": 0.25587
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 27,000 a second, p50",
+      "metric": "point reads at 12,000 a second, p50",
       "unit": "ms",
-      "simulated": 0.1619,
-      "measured": 0.1285
+      "simulated": 0.0708,
+      "measured": 0.088746
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 27,000 a second, p99",
+      "metric": "point reads at 12,000 a second, p99",
       "unit": "ms",
-      "simulated": 0.8303,
-      "measured": 3.8417
+      "simulated": 0.4615,
+      "measured": 0.26077
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 30,300 a second, p50",
+      "metric": "point reads at 20,000 a second, p50",
       "unit": "ms",
-      "simulated": 0.2703,
-      "measured": 0.19485
+      "simulated": 0.0782,
+      "measured": 0.097297
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 30,300 a second, p99",
+      "metric": "point reads at 20,000 a second, p99",
       "unit": "ms",
-      "simulated": 1.4742,
-      "measured": 12.826
+      "simulated": 0.4758,
+      "measured": 0.59945
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 33,700 a second, p50",
+      "metric": "point reads at 24,000 a second, p50",
       "unit": "ms",
-      "simulated": 14.7557,
-      "measured": 130
+      "simulated": 0.0871,
+      "measured": 0.11
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 33,700 a second, p99",
+      "metric": "point reads at 24,000 a second, p99",
       "unit": "ms",
-      "simulated": 39.4689,
-      "measured": 211.9
+      "simulated": 0.5006,
+      "measured": 1.1575
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 40,500 a second, p50",
+      "metric": "point reads at 28,000 a second, p50",
       "unit": "ms",
-      "simulated": 2533.332,
-      "measured": 2408.2
+      "simulated": 0.1034,
+      "measured": 0.13451
     },
     {
       "part": "queueing",
       "component": "Postgres",
-      "metric": "point reads at 40,500 a second, p99",
+      "metric": "point reads at 28,000 a second, p99",
       "unit": "ms",
-      "simulated": 3981.4227,
-      "measured": 3855.7
+      "simulated": 0.5554,
+      "measured": 6.2499
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 32,000 a second, p50",
+      "unit": "ms",
+      "simulated": 0.1357,
+      "measured": 0.79571
+    },
+    {
+      "part": "queueing",
+      "component": "Postgres",
+      "metric": "point reads at 32,000 a second, p99",
+      "unit": "ms",
+      "simulated": 0.6924,
+      "measured": 129.69
     },
     {
       "part": "rate",

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { arrivals, flatOut, openLoop, summary, whyNotNow } from "../../scripts/calibrate/stats.mjs";
+import { arrivals, flatOut, openLoop, replay, summary, whyNotNow } from "../../scripts/calibrate/stats.mjs";
 import { takeCql, takePg, takeResp } from "../../scripts/calibrate/clients.mjs";
 import { crc32c, recordBatch, takeHttp, takeMem, takeMyResult, takeProduced } from "../../scripts/calibrate/protocols.mjs";
 import { allProfiles } from "@/src/sim/catalogue";
 import { mmcResponseQuantile } from "@/src/sim/queueing";
-import { compare, markdown, MEASURABLE, predict, usable, type Phase, type Raw } from "./calibration";
+import { compare, markdown, MEASURABLE, predict, ratios, tailGap, tested, type Phase, type Raw } from "./calibration";
 import { isMeasured, Measured, PUBLISHED_ONLY } from "./measured";
 
 const s = (v: number) => ({ n: 100, mean: v, p50: v, p99: v * 3, cv: 1 });
@@ -26,8 +26,12 @@ describe("the comparison", () => {
 
   it("says in words what misses its range and which step was dropped", () => {
     const md = markdown(raw, compare(raw));
-    expect(md).toContain("- Redis, GET (processor time): measured 0.001 ms, range 0.005–0.05 ms. The typical value is 10 times what was measured.");
-    expect(md).not.toContain("- Redis, SET");
+    expect(md).toContain("| Redis, GET (processor time) | 0.01 ms (0.005–0.05) | 0.001 ms | 0.1 ms | Faster than the range on a laptop |");
+    expect(md).toMatch(/Redis, SET .*Inside the range on a laptop/);
+    expect(md).toContain("1 of 3 operations fell outside");
+    expect(md).toContain("neither proves nor disproves");
+    expect(md.indexOf("Ratios between engines")).toBeLessThan(md.indexOf("Times for one operation"));
+    expect(md).toMatch(/Postgres, read by primary key \| select-only runs.* \| data too big for memory/);
     expect(md).toMatch(/Left out.*5,000 a second/);
     expect(md).not.toContain("dry run");
   });
@@ -51,6 +55,33 @@ describe("the comparison", () => {
     expect(markdown(kafka, m)).toContain("| 8 | 100 | 200,000 |");
   });
 
+  it("compares only like with like: the same job, or one product's read and write, on one kind of clock", () => {
+    const op = (op: "read" | "write", insideMs: number) => ({ op, insideMs, ...phase(200, 0.5) });
+    const two = ratios({ ...raw, engines: [
+      { engine: "postgres", ops: [op("read", 0.02), op("write", 0.2)], noop: phase(200, 0.1) },
+      { engine: "mysql", ops: [op("read", 0.06)], noop: phase(200, 0.1) },
+      { engine: "redis", ops: [op("read", 0.01)], noop: phase(200, 0.1) },
+    ] });
+    expect(two.map((r) => [r.label, Number(r.measured.toFixed(2)), r.agree])).toEqual([
+      ["Postgres: single-row insert, against read by primary key", 10, true],
+      ["MySQL against Postgres: read by primary key", 3, false], // the catalogue has them even
+    ]);
+  });
+
+  it("says at least how much of the p99 gap the harness made, by the larger of two estimates", () => {
+    const at = (p99: number, without: number, emptyP99: number) => ({ ...phase(3000, 1), latency: { ...s(1), p99 }, without: { ...s(1), p99: without }, empty: { ...phase(3000, 0.2), latency: { ...s(0.2), p99: emptyP99 } } });
+    const knee = { serviceMs: 1, conns: 4, steps: [at(104, 54, 0.6), at(104, 100, 80), at(104, 1, 0.6), at(2, 2, 0.6)] };
+    const p = predict(1, 4, knee.steps[0]).p99Ms;
+    const g = tailGap(knee);
+    expect(g[0].ours).toBeCloseTo(50 / (104 - p), 5); // the pauses
+    expect(g[1].ours).toBeGreaterThan(0.7); // the empty requests
+    expect(g[2].ours).toBe(1);
+    expect(g[3].ours).toBeUndefined(); // the simulator's p99 is the higher one
+    const full = { ...raw, engines: [{ ...raw.engines[1], knee }] };
+    expect(markdown(full, compare(full))).toMatch(/All of it \|/);
+    expect(markdown(full, compare(full))).toMatch(/No gap \|/);
+  });
+
   it("names an engine that would not run", () => {
     expect(markdown({ ...raw, failed: [{ engine: "kong", why: "no disk" }] }, compare(raw))).toContain("Not measured, because it would not run: kong (no disk).");
   });
@@ -62,9 +93,9 @@ describe("the comparison", () => {
     expect(over(20)).toBeGreaterThan(1.6 * over(10));
   });
 
-  it("rejects a step where the generator itself was the slow part", () => {
-    expect(usable(phase(100, 1))).toBe(true);
-    expect(usable(phase(100, 1, { late: s(1) }))).toBe(false);
+  it("leaves out a step where empty requests backed up too: the generator had run out, not the engine", () => {
+    const step = (rate: number, emptyMs: number) => ({ ...phase(rate, 1), empty: phase(rate, emptyMs) });
+    expect(tested({ serviceMs: 1, conns: 4, steps: [step(400, 0.1), step(2000, 0.3), step(3900, 40)] }).map((x) => x.rate)).toEqual([400, 2000]);
   });
 });
 
@@ -89,6 +120,16 @@ describe("the load generator", () => {
     let n = 0;
     const r = await openLoop({ due: Float64Array.from([0, 1, 2, 3]), warmMs: 2, conns: [{}], send: () => (n++ === 2 ? Promise.reject(new Error("no")) : Promise.resolve()) });
     expect(r).toMatchObject({ errors: 1, firstError: "no", latency: { n: 1 } });
+  });
+
+  it("replays a run without the generator's pauses", () => {
+    // One connection, a request every 10 ms that takes 1 ms, and a generator asleep from 10 to 50.
+    const due = [0, 10, 20, 30, 40, 50], sent = [0, 50, 51, 52, 53, 54], done = [1, 51, 52, 53, 54, 55];
+    expect(replay(due, sent, done, [[10, 50]], 1)).toEqual([1, 1, 1, 1, 1, 1]);
+    // A reply that came during a pause is read late: only the part outside the pause is the server's.
+    expect(replay([0], [0], [40], [[2, 39]], 1)).toEqual([3]);
+    // With no pauses the line is the one that was there: three at once wait for each other.
+    expect(replay([0, 0, 0], [0, 5, 10], [5, 10, 15], [], 1)).toEqual([5, 10, 15]);
   });
 
   it("counts only what finishes after the warm-up when sending flat out", async () => {
