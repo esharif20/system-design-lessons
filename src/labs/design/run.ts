@@ -1,13 +1,13 @@
 // "Run for real" (GH-92): the learner's whole board, with each box backed by its engine. A seeded
 // request trace walks the graph along its edges, so every node sees only what actually reaches it:
 // caches run the real eviction engine (../cache.ts), queues the real partitioned log (../queue.ts),
-// and stores, search and model calls count what arrives. Real engines give behaviour (hits,
+// rate limiters turn away what is over their limit, and everything else counts what arrives. They give behaviour (hits,
 // evictions, lag, redelivery); the model still gives latency, so the simulator runs again with the
 // measured hit rates and both results come back. Grading never reads this.
 import type { DesignGraph, GraphEdge, GraphNode, Probe, SimResult, TestCase } from "@/src/contracts";
 import { getProfile, simulate } from "@/src/sim";
 import { failureTargets } from "@/src/sim/failures";
-import { stream } from "@/src/sim/rng";
+import { exponential, stream } from "@/src/sim/rng";
 import { make, zipfKeys, type Policy } from "../cache";
 import { DEFAULT_SHARE, modelHitRate, roundRate, type CacheTraffic } from "../measured";
 import { QUEUE_LIMITS, runQueue, type QueueEvent } from "../queue";
@@ -48,7 +48,9 @@ export type NodeRun = {
   arrived: Rates; // before the fault (or the whole run with none)
   passed: number; // calls a second it made along its edges
   failed: number; // requests a second it could not take (it was down)
-  after?: { arrived: Rates; passed: number; failed: number }; // after the fault
+  refused?: number; // rate limiters: requests a second turned away
+  limit?: { rps: number; perClient: boolean }; // rate limiters that have one
+  after?: { arrived: Rates; passed: number; failed: number; refused?: number }; // after the fault
   perInstance?: number[]; // requests a second per instance (round robin), after the fault when one is set
   capacity?: number; // requests a second the model says it can serve, for the capacity bar
   cache?: CacheRun;
@@ -90,6 +92,11 @@ function capacityOf(n: GraphNode, readShare: number): number | undefined {
   return ms > 0 ? (units * workers * 1000) / ms : undefined;
 }
 
+// A limiter's limit and bucket, as the simulator has them (src/sim/model.ts, src/sim/des): the bucket
+// holds a tenth of a second of the rate, and at least 5. run.test.ts holds the two to the same share.
+const limitOf = (n: GraphNode) => (n.type === "rate_limiter" ? (prm(n).rps ?? profileOf(n).limitRps) : undefined);
+const bucketOf = (limit: number) => Math.max(5, limit * 0.1);
+
 // Edges a request of this operation takes out of a node, grouped by `order`, ascending.
 function outGroups(edges: GraphEdge[], from: string, op: string): GraphEdge[][] {
   const mine = edges.filter((e) => e.from === from && (!e.ops || e.ops.includes(op)));
@@ -128,6 +135,24 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     if (set === undefined) notes.push(`${n.label ?? n.id}: no size set, so it holds ${capacity.toLocaleString("en-GB")} keys (a tenth of them).`);
   }
 
+  // Rate limiters run on the requests' own clock: random arrivals at the test's rate, as in the simulator.
+  const limits = new Map(graph.nodes.flatMap((n) => { const l = limitOf(n); return l === undefined ? [] : [[n.id, l] as const]; }));
+  const buckets = new Map<string, { tokens: number; at: number }>();
+  const arrivals = stream(seed, "design:arrivals");
+  const callers = stream(seed, "design:callers");
+  const perSecond = [testCase.load.rps, testCase.load.rps * (fault?.kind === "spike" ? (fault.multiplier ?? 10) : 1)];
+  let clock = 0; // seconds
+  const takeToken = (id: string, limit: number, caller: string) => {
+    const key = `${id}#${caller}`;
+    const b = buckets.get(key) ?? { tokens: bucketOf(limit), at: 0 };
+    b.tokens = Math.min(bucketOf(limit), b.tokens + (clock - b.at) * limit);
+    b.at = clock;
+    buckets.set(key, b);
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+  };
+
   // Which instances (or, for a load balancer, which targets) are down after the fault.
   const deadInstances = new Map<string, number>();
   const downAfter = new Set<string>();
@@ -142,8 +167,8 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   }
 
   // Counters: [phase 0 before the fault, phase 1 after], only over the measured window.
-  type Count = { reads: number; writes: number; passed: number; failed: number; inst: number[] };
-  const fresh = (n: GraphNode): Count => ({ reads: 0, writes: 0, passed: 0, failed: 0, inst: new Array(BALANCED.has(n.type) ? instancesOf(n) : 0).fill(0) });
+  type Count = { reads: number; writes: number; passed: number; failed: number; refused: number; inst: number[] };
+  const fresh = (n: GraphNode): Count => ({ reads: 0, writes: 0, passed: 0, failed: 0, refused: 0, inst: new Array(BALANCED.has(n.type) ? instancesOf(n) : 0).fill(0) });
   const counts = [new Map(graph.nodes.map((n) => [n.id, fresh(n)])), new Map(graph.nodes.map((n) => [n.id, fresh(n)]))];
   const edgeCounts = [new Map<string, number>(), new Map<string, number>()];
   const rr = new Map<string, number>(); // round-robin pointers, by node (instances) and node+order (targets)
@@ -165,6 +190,11 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
     let u = pickOp();
     const op = ops.find((o) => (u -= o.share) < 0) ?? ops[ops.length - 1];
     const key = keys[i];
+    let caller = ""; // whose limit it counts against, where the load says how many callers there are
+    if (limits.size) {
+      clock += exponential(arrivals, 1 / perSecond[phase]);
+      if (op.clients !== undefined) caller = `${op.name}:${Math.floor(callers() * op.clients)}`;
+    }
     const c = counts[phase];
 
     // Returns whether the call succeeded and whether it missed (a cache that went on downstream).
@@ -180,6 +210,11 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
       // A cache that is down is a miss for everyone: cache-aside callers fall through to the store.
       if (down && !isCache(n)) {
         if (measured) cn.failed++;
+        return { ok: false, missed: false };
+      }
+      const limit = limits.get(id);
+      if (limit !== undefined && !takeToken(id, limit, caller)) {
+        if (measured) cn.refused++;
         return { ok: false, missed: false };
       }
       if (cn.inst.length) {
@@ -226,6 +261,7 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
             if (!e.async && byId.get(id)?.type !== "queue") ok &&= r.ok;
           }
         }
+        if (!ok) break; // a failed call ends the request here, so later arrows never run
       }
       return { ok, missed };
     };
@@ -243,12 +279,14 @@ export function runForReal(graph: DesignGraph, testCase: TestCase, seed: number,
   const nodes: NodeRun[] = graph.nodes.map((n) => {
     const at = (p: number) => {
       const x = counts[p].get(n.id)!;
-      return { arrived: { reads: rate(p, x.reads), writes: rate(p, x.writes) }, passed: rate(p, x.passed), failed: rate(p, x.failed) };
+      return { arrived: { reads: rate(p, x.reads), writes: rate(p, x.writes) }, passed: rate(p, x.passed), failed: rate(p, x.failed), ...(limits.has(n.id) ? { refused: rate(p, x.refused) } : {}) };
     };
     const before = at(0);
     const x = counts[finalPhase].get(n.id)!;
     const run: NodeRun = { id: n.id, type: n.type, label: n.label ?? n.id, ...before, down: downAfter.has(n.id), ...(fault ? { after: at(1) } : {}) };
     if (x.inst.length) run.perInstance = x.inst.map((k) => rate(finalPhase, k));
+    const limit = limits.get(n.id);
+    if (limit !== undefined) run.limit = { rps: limit, perClient: ops.some((o) => o.clients !== undefined) };
     const cap = capacityOf(n, readShare);
     if (cap !== undefined) run.capacity = cap / slowFactor(n.id);
     const cr = cacheRuns.get(n.id);
@@ -368,7 +406,7 @@ const pct = (r: number) => `${Math.round(r * 100)}%`;
 const per = (r: number) => (r >= 100 ? Math.round(r).toLocaleString("en-GB") : r >= 10 ? r.toFixed(0) : r.toFixed(1));
 const total = (r: Rates) => r.reads + r.writes;
 
-// "Model assumed / real engines measured", one plain line per node that has something to say.
+// "Model assumed / replay measured", one plain line per node that has something to say.
 export type Finding = { id: string; label: string; model: string; real: string; line: string; level: "ok" | "warn" | "bad" };
 
 export function findings(run: DesignRun, labelOf: (id: string) => string = (id) => run.nodes.find((n) => n.id === id)?.label ?? id): Finding[] {
@@ -402,6 +440,19 @@ export function findings(run: DesignRun, labelOf: (id: string) => string = (id) 
           ? `${q.consumers} consumer${q.consumers === 1 ? "" : "s"} can't keep up: the backlog grew to ${q.finalLag.toLocaleString("en-GB")} messages in ${QUEUE_SECONDS} s and keeps growing.`
           : `${q.consumers} consumer${q.consumers === 1 ? "" : "s"} kept up: the backlog stayed at about ${Math.round(q.lag[q.lag.length - 1] ?? 0)} messages.`,
         level: q.growing ? "bad" : "ok",
+      });
+    } else if (n.limit && !n.down && total(now(n).arrived) < (n.capacity ?? Infinity)) {
+      const a = total(now(n).arrived);
+      const no = now(n).refused ?? 0;
+      if (!a) continue;
+      const some = no / a >= 0.0005; // the simulator's own threshold for saying so
+      out.push({
+        id: n.id,
+        label: n.label,
+        model: `limit of ${per(n.limit.rps)}/s${n.limit.perClient ? " for each caller" : ""}`,
+        real: `${per(no)}/s refused`,
+        line: some ? `${n.label} refused ${per(no)} of ${per(a)} requests a second; the rest went on.` : `${n.label} let all ${per(a)} requests a second through.`,
+        level: some ? "warn" : "ok",
       });
     } else if (n.capacity !== undefined && n.type !== "load_balancer") {
       const a = total(now(n).arrived);

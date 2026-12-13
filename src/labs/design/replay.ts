@@ -50,7 +50,9 @@ export function designFrame(graph: DesignGraph, run: DesignRun, t: number): View
     if (n.capacity !== undefined && n.capacity > 0) {
       const u = a / n.capacity;
       util[n.id] = u;
-      if (!n.cache) tags[n.id] = `${per(a)}/s of ${per(n.capacity)}`;
+      const no = (after && n.after ? n.after.refused : n.refused) ?? 0;
+      if (n.limit) tags[n.id] = no > 0 ? `${per(no)}/s refused` : "within its limit";
+      else if (!n.cache) tags[n.id] = `${per(a)}/s of ${per(n.capacity)}`;
       if (u >= 1) {
         flags.push({ at: n.id, text: "over capacity", level: "bad" });
         held[n.id] = Math.min(8, Math.ceil((u - 1) * 10) + 1);
