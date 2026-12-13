@@ -89,7 +89,7 @@ describe("a compact board keeps the design in view", () => {
   it("pans a picked box clear of the details panel it opens", async () => {
     render(compact());
     fireEvent.click(screen.getByRole("button", { name: "Pick the database" }));
-    await waitFor(() => expect(view.keepClear).toHaveBeenCalledWith("el_db", 0));
+    await waitFor(() => expect(view.keepClear).toHaveBeenCalledWith("el_db", 320));
     expect(view.overview).not.toHaveBeenCalled(); // the zoom the person chose stays
   });
   it("fits the design again when the window changes size, and only on a compact board", async () => {

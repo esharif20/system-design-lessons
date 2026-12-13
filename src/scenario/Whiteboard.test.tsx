@@ -88,7 +88,7 @@ describe("tool keys from beside the board", () => {
   }
   it("reach the board from a tick box or a slider in the panel, and from the component bar", () => {
     const { canvas, heard, press } = beside();
-    for (const el of [screen.getByLabelText(/Fire and forget/), screen.getByRole("slider", { name: /Parallel calls/ }), screen.getByRole("button", { name: "Cache" })]) {
+    for (const el of [screen.getByLabelText(/Sends and moves on/), screen.getByRole("slider", { name: /Calls per request/ }), screen.getByRole("button", { name: "Cache" })]) {
       press(el, "5");
       expect(document.activeElement).toBe(canvas);
     }
@@ -109,7 +109,7 @@ describe("tool keys from beside the board", () => {
   });
   it("leave every other key, shortcut and control alone", () => {
     const { heard, press } = beside();
-    const tick = screen.getByLabelText(/Fire and forget/);
+    const tick = screen.getByLabelText(/Sends and moves on/);
     for (const key of ["Delete", "Backspace", "Enter", " ", "ArrowRight", "s"]) press(tick, key);
     press(tick, "a", { metaKey: true });
     press(screen.getByRole("button", { name: "Elsewhere" }), "5");

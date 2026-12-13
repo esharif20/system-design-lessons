@@ -1,4 +1,5 @@
 "use client";
+import { useId, type ReactNode } from "react";
 import { profileName } from "./componentMeta";
 import { Listbox } from "@/src/ui/Listbox";
 import { PROTOCOLS, type ComponentType } from "@/src/contracts/components";
@@ -39,36 +40,45 @@ export function NodeInspector({ node, hit, util, onProfile, onParam, onDrill }: 
   );
 }
 
+// What each setting of an arrow does, in a line.
+function Told({ children, text }: { children: ReactNode; text: string }) {
+  return <div>{children}<p className="mt-1 text-[0.8125rem] leading-snug text-neutral-600">{text}</p></div>;
+}
+const WIRE: Record<GraphEdge["protocol"], string> = { inproc: "Inside one program", http1_json: "HTTP with JSON", grpc: "gRPC" };
+
+// `brief` (the tour, GH-121): only whether the caller waits, with the rest under "More settings".
 export function EdgeInspector({
-  edge, fromLabel, toLabel, inferred, onPatch,
+  edge, fromLabel, toLabel, inferred, brief = false, onPatch,
 }: {
   edge: GraphEdge; fromLabel: string; toLabel: string;
   inferred?: { on: boolean };
+  brief?: boolean;
   onPatch: (patch: Record<string, unknown>) => void;
 }) {
-  return (
-    <div data-board-keys className="space-y-4">
-      <div>
-        <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
-        <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
-      </div>
-      <div className="block text-sm">
-        <span className="mb-1 block">Protocol</span>
-        <Listbox label="Protocol" value={edge.protocol} onChange={(p) => onPatch({ protocol: p })} options={PROTOCOLS.map((p) => ({ value: p, label: p }))} />
-      </div>
-      <ParamControl field={{ key: "fanout", label: "Parallel calls per request", min: 1, max: 100, step: 1 }} value={edge.fanout} onChange={(v) => onPatch({ fanout: v ?? 1 })} />
-      <ParamControl field={{ key: "order", label: "Order group (same number = in parallel)", min: 0, max: 8, step: 1 }} value={edge.order} onChange={(v) => onPatch({ order: v ?? 0 })} />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={edge.async} onChange={(e) => onPatch({ async: e.target.checked })} />
-        Fire and forget (async)
-      </label>
-      <label className="block text-sm">
-        <span className="mb-1 block">Operations that take this arrow</span>
-        <input className="min-h-10 w-full rounded-lg border border-grid-major bg-paper px-3 text-sm" placeholder="all (or e.g. read, write)" defaultValue={edge.ops?.join(", ") ?? ""} onBlur={(e) => {
-          const ops = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
-          onPatch({ ops: ops.length ? ops : undefined });
-        }} />
-      </label>
+  const name = useId();
+  const more = (
+    <div className="space-y-4">
+      <Told text="How the two boxes talk. gRPC messages are smaller and quicker to read than JSON.">
+        <div className="block text-sm">
+          <span className="mb-1 block">Protocol</span>
+          <Listbox label="Protocol" value={edge.protocol} onChange={(p) => onPatch({ protocol: p })} options={PROTOCOLS.map((p) => ({ value: p, label: WIRE[p] }))} />
+        </div>
+      </Told>
+      <Told text="How many calls one request makes along this arrow, all at the same time.">
+        <ParamControl field={{ key: "fanout", label: "Calls per request", min: 1, max: 100, step: 1 }} value={edge.fanout} onChange={(v) => onPatch({ fanout: v ?? 1 })} />
+      </Told>
+      <Told text="When this call is made. Lower numbers go first, and arrows with the same number go together.">
+        <ParamControl field={{ key: "order", label: "Turn", min: 0, max: 8, step: 1 }} value={edge.order} onChange={(v) => onPatch({ order: v ?? 0 })} />
+      </Told>
+      <Told text="Names of the requests that go this way, with commas between them. Leave it empty for all of them.">
+        <label className="block text-sm">
+          <span className="mb-1 block">Requests that take this arrow</span>
+          <input className="min-h-10 w-full rounded-lg border border-grid-major bg-paper px-3 text-sm" placeholder="all (or e.g. read, write)" defaultValue={edge.ops?.join(", ") ?? ""} onBlur={(e) => {
+            const ops = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+            onPatch({ ops: ops.length ? ops : undefined });
+          }} />
+        </label>
+      </Told>
       {inferred && (
         <label className="flex items-start gap-2 border border-[#004add]/40 bg-[#004add]/5 p-2 text-sm">
           <input type="checkbox" className="mt-1" checked={inferred.on} onChange={(e) => onPatch({ [CACHE_ASIDE_OFF]: e.target.checked ? undefined : true })} />
@@ -78,6 +88,29 @@ export function EdgeInspector({
           </span>
         </label>
       )}
+    </div>
+  );
+  return (
+    <div data-board-keys className="space-y-4">
+      <div>
+        <p className="text-[13px] font-semibold text-neutral-600">Arrow</p>
+        <p className="text-sm font-medium">{fromLabel} → {toLabel}</p>
+      </div>
+      <fieldset className="grid gap-2 text-sm">
+        <legend className="mb-1">What {fromLabel} does after it calls</legend>
+        {([[false, "Waits for the reply", "The request is held until the answer comes back."], [true, "Sends and moves on", "The request carries on at once, and this work happens later."]] as const).map(([async, label, text]) => (
+          <label key={label} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${edge.async === async ? "border-accent bg-accent-tint" : "border-grid-major"}`}>
+            <input type="radio" name={name} className="mt-0.5" checked={edge.async === async} onChange={() => onPatch({ async })} />
+            <span><span className="block font-medium">{label}</span><span className="text-neutral-700">{text}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      {brief ? (
+        <details className="border-t border-grid-major pt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-accent">More settings</summary>
+          <div className="pt-2">{more}</div>
+        </details>
+      ) : more}
     </div>
   );
 }

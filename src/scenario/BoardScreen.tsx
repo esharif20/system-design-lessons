@@ -85,8 +85,11 @@ export type SubmitPort = {
 
 // `compact` (slice build mode, GH-93): the board shares the screen with a pinned doc, so the palette
 // starts as a labelled rail and the details panel stays folded until something is selected. The
-// person's saved panel preference is neither read nor changed.
-export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0 }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number }) {
+// person's saved panel preference is neither read nor changed. The panel lies over the board, which
+// never shrinks under it, and Escape or a press on empty board closes it (GH-121).
+// `tour` (GH-121): the boxes its step is about, which the view keeps clear of everything. The details
+// panel opens for a selection only.
+export function BoardScreen({ scenario, step, port, compact = false, foldDetails = 0, refit = 0, tour }: { scenario: ScenarioView; step: Step; port: SubmitPort; compact?: boolean; foldDetails?: number; refit?: number; tour?: { boxes: readonly string[]; cardPx: number } }) {
   const reduced = useReducedMotion();
   // The board renders only after the person reaches Draw, never on the server, so the saved attempt
   // can be read once while the state is created rather than in an effect.
@@ -110,7 +113,8 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     seen.observe(row);
     return () => seen.disconnect();
   }, [row]);
-  const fitted = fitPanels(room?.width ?? null, panels, compact, room?.rem, room?.left);
+  const beside = fitPanels(room?.width ?? null, panels, compact, room?.rem, room?.left);
+  const fitted = compact && beside.inspector !== "hidden" ? { ...beside, inspector: "over" as const, detailsPx: 20 * (room?.rem ?? 16) } : beside;
   const toggle = (k: keyof Panels) => {
     const shown = k === "palette" ? fitted.palette !== "rail" : fitted.inspector !== "hidden";
     const next = { ...panels, [k]: shown };
@@ -183,14 +187,20 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
       // These steps live in the right panel, so it opens for them; the saved preference is kept.
       if (sheetFor(step)) setPanels((p) => ({ ...p, inspector: false }));
     } else if (selection || entity) setSheet("details");
+    else if (tour) setSheet(null);
     // Compact: the details panel opens with a selection and folds again when it clears.
     if (compact && (seen.selection !== selection || seen.entity !== entity)) setPanels((p) => ({ ...p, inspector: !(selection || entity) }));
     setSeen({ selection, entity, step });
   }
   // Brings the design back into view once Excalidraw has measured the board's new size. A hidden board
   // has no size to fit. Wide boards keep a readable zoom; a phone shows the whole design to pick from.
+  const tourFit = useRef<(() => void) | null>(null); // set while the tour says what to show
   const fit = useCallback(() => {
-    const t = setTimeout(() => { if (boardRef.current?.clientWidth) handle.current?.overview(desktop ? 0.5 : undefined); }, 150);
+    const t = setTimeout(() => { 
+      if (!boardRef.current?.clientWidth) return;
+      if (tourFit.current) tourFit.current();
+      else handle.current?.overview(desktop ? 0.5 : undefined);
+    }, 150);
     return () => clearTimeout(t);
   }, [desktop]);
   const fitRef = useRef(fit);
@@ -222,14 +232,66 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
     window.addEventListener("resize", onResize);
     return () => { window.removeEventListener("resize", onResize); cancel(); };
   }, [compact]);
-  // Picking a box opens the details panel beside a compact board, which can push that box off the edge.
+  // Runs once no press is down: a board that moves under a press takes the box away from the pointer.
+  const pressed = useRef(false);
+  const released = useCallback((fn: () => void) => {
+    if (!pressed.current) {
+      fn();
+      return () => {};
+    }
+    window.addEventListener("pointerup", fn, { once: true });
+    return () => window.removeEventListener("pointerup", fn);
+  }, []);
+  // Picking a box opens the details panel over a compact board, which can cover that box.
   const picked = selection?.kind === "node" ? selection.elementId : null;
   const coveredPx = fitted.inspector === "over" ? fitted.detailsPx : 0;
   useEffect(() => {
-    if (!(compact || coveredPx) || !desktop || !picked) return;
-    const t = setTimeout(() => handle.current?.keepClear?.(picked, coveredPx), 150);
-    return () => clearTimeout(t);
-  }, [compact, desktop, picked, coveredPx]);
+    if (tour || !(compact || coveredPx) || !desktop || !picked) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const off = released(() => { t = setTimeout(() => handle.current?.keepClear?.(picked, coveredPx), 150); });
+    return () => { off(); clearTimeout(t); };
+  }, [tour, compact, desktop, picked, coveredPx, released]);
+  // The tour: its step's boxes, with whatever is selected, are fitted into what the panel leaves.
+  const selNodeId = selection?.kind === "node" ? selection.sdmId : null;
+  const selArrow = selection?.kind === "edge" ? graph.edges.find((e) => e.id === selection.sdmId) : undefined;
+  const sheetUp = !desktop && sheet === "details";
+  const chosenIds = [selNodeId, selArrow?.from, selArrow?.to].filter((x) => x != null);
+  // Above a phone's sheet there is room for what is being set, and little else.
+  const tourIds = tour && [...new Set(sheetUp && chosenIds.length ? chosenIds : [...tour.boxes, ...chosenIds])].join(" ");
+  const cardPx = tour?.cardPx ?? 0; // a strip at the right kept for the tour's card
+  const sheetRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    tourFit.current = tourIds === undefined ? null : () => {
+      handle.current?.show?.(tourIds.split(" "), { right: coveredPx + cardPx, bottom: sheetUp ? (sheetRef.current?.offsetHeight ?? 0) : 0 });
+    };
+    if (tourIds === undefined) return;
+    let cancel = () => {};
+    const off = released(() => { cancel = fitRef.current(); });
+    return () => { off(); cancel(); };
+  }, [tourIds, coveredPx, cardPx, sheetUp, released]);
+  const touring = tour !== undefined;
+  useEffect(() => {
+    if (!compact) return;
+    const down = () => { pressed.current = true; };
+    const up = () => { pressed.current = false; };
+    const key = (e: KeyboardEvent) => {
+      // An open list, or a label being typed on the board, takes Escape for itself.
+      if (e.key === "Escape" && !(e.target instanceof HTMLElement && e.target.closest("[aria-haspopup=listbox][aria-expanded=true], [role=listbox], .excalidraw-textEditorContainer"))) {
+        handle.current?.deselect?.();
+        setPanels((p) => (p.inspector ? p : { ...p, inspector: true }));
+      }
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [compact]);
   const giveBoard = port.onBoard;
   const onHandle = useCallback((h: BoardHandle) => { handle.current = h; giveBoard?.(h); }, [giveBoard]);
 
@@ -337,6 +399,7 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
             fromLabel={label(selEdge.from)}
             toLabel={label(selEdge.to)}
             inferred={inferredCacheAside(elements, graph).get(selEdge.id)}
+            brief={touring}
             onPatch={(p) => handle.current?.patch(selection.elementId, (e) => patchSdm(e, p))}
           />
         ) : (
@@ -404,10 +467,11 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
         </div>
         <PanelHandle side="start" collapsed={fitted.palette === "rail"} name="component bar" controls="component-bar" onToggle={() => toggle("palette")} />
         {board}
-        <PanelHandle side="end" collapsed={fitted.inspector === "hidden"} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />
-        <aside id="inspector" hidden={fitted.inspector === "hidden"} style={{ width: fitted.detailsPx }} className={`overflow-y-auto bg-paper p-4 ${fitted.inspector === "beside" || fitted.inspector === "hidden" ? "shrink-0" : `absolute inset-y-0 z-30 border-grid-major shadow-[0_0_24px_rgba(20,24,31,0.14)] ${fitted.inspector === "left" ? "end-full border-e" : "end-6 border-s"}`}`} aria-label="Inspector">
+        {!tour && <PanelHandle side="end" collapsed={fitted.inspector === "hidden"} name="details panel" controls="inspector" onToggle={() => toggle("inspector")} />}
+        <aside id="inspector" hidden={fitted.inspector === "hidden"} style={{ width: fitted.detailsPx }} className={`overflow-y-auto bg-paper p-4 ${fitted.inspector === "beside" || fitted.inspector === "hidden" ? "shrink-0" : `absolute inset-y-0 z-30 border-grid-major shadow-[0_0_24px_rgba(20,24,31,0.14)] ${fitted.inspector === "left" ? "end-full border-e" : `${tour ? "end-0" : "end-6"} border-s`}`}`} aria-label="Inspector">
           {/* Its handle is across the board, so it closes from here too. */}
           {fitted.inspector === "left" && <div className="-mt-2 mb-1 flex justify-end"><button type="button" onClick={() => toggle("inspector")} className="min-h-9 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>}
+          {tour && <div className="-mt-2 mb-1 flex justify-end"><button type="button" onClick={() => handle.current?.deselect?.()} className="min-h-11 rounded-md px-3 text-sm font-medium text-accent">Close</button></div>}
           {inspector}</aside>
       </div>
     );
@@ -415,24 +479,25 @@ export function BoardScreen({ scenario, step, port, compact = false, foldDetails
   const selected = drillNode ?? selNode ?? selEdge;
   const tablet = layout === "tablet";
   return (
-    <div className={`flex min-h-0 flex-1 ${tablet ? "flex-row" : "flex-col"}`}>
+    <div className={`flex min-h-0 flex-1 ${tablet ? "flex-row" : "flex-col"} ${tour ? "relative overflow-hidden" : ""}`}>
       {tablet && <Palette rail palette={scenario.palette} onAdd={(t) => handle.current?.add(t)} />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {board}
-      <div className="flex shrink-0 gap-2 border-t border-neutral-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      {!tour && <div className="flex shrink-0 gap-2 border-t border-neutral-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {!tablet && <button type="button" onClick={() => setSheet(sheet === "add" ? null : "add")} aria-expanded={sheet === "add"} className="min-h-11 flex-1 rounded-xl border border-[#004add] bg-[#004add] px-3 text-base font-semibold text-white active:scale-[0.97]">+ Components</button>}
         <button type="button" onClick={() => setSheet(sheet === "details" ? null : "details")} aria-expanded={sheet === "details"} className="min-h-11 flex-1 rounded-xl border border-neutral-300 bg-white px-3 text-base font-semibold active:scale-[0.97]">
           {selected ? "Settings" : "Details"}
         </button>
-      </div>
+      </div>}
       {sheet && (
-        <section aria-label={sheet === "add" ? "Components" : "Inspector"} className="starting:translate-y-full fixed inset-x-0 bottom-0 z-40 flex max-h-[65dvh] flex-col rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-8px_30px_rgba(20,24,31,0.14)] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none">
+        // In the tour it stays inside the board's own area, so it never reaches the card above.
+        <section ref={sheetRef} aria-label={sheet === "add" ? "Components" : "Inspector"} className={`starting:translate-y-full ${tour ? "absolute max-h-[62%]" : "fixed max-h-[65dvh]"} inset-x-0 bottom-0 z-40 flex flex-col rounded-t-2xl border-t border-neutral-200 bg-white shadow-[0_-8px_30px_rgba(20,24,31,0.14)] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none`}>
           <div className="flex shrink-0 items-center justify-between px-4 pt-3">
             <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-neutral-300" />
           </div>
           <div className="flex shrink-0 items-center justify-between px-4 pb-1">
             <h2 className="text-base font-semibold">{sheet === "add" ? "Add a component" : "Details"}</h2>
-            <button type="button" onClick={() => setSheet(null)} className="min-h-11 min-w-11 rounded-lg px-3 text-base font-medium text-[#004add]">Done</button>
+            <button type="button" onClick={() => { setSheet(null); if (tour) handle.current?.deselect?.(); }} className="min-h-11 min-w-11 rounded-lg px-3 text-base font-medium text-[#004add]">Done</button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
             {sheet === "add" ? <Palette sheet palette={scenario.palette} onAdd={(t) => { handle.current?.add(t); setSheet(null); }} /> : <div className="px-4 pb-4">{inspector}</div>}

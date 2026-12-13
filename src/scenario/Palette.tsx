@@ -95,7 +95,7 @@ export function Palette({ palette, onAdd, sheet, rail, labelled }: { palette: re
     return (
       // Labelled, the rail is taller than a 900px screen: it fades at the foot to say there is more,
       // with room below the last part so it can scroll clear of the fade.
-      <nav data-board-keys aria-label="Component bar" data-fade={labelled ? "" : undefined} className={`flex ${labelled ? "w-[4.75rem] gap-1 pb-8 [mask-image:linear-gradient(to_bottom,#000_calc(100%-2rem),transparent)]" : "w-[3.4375rem] gap-1.5 pb-3"} shrink-0 flex-col items-center overflow-y-auto border-e border-neutral-200 bg-white pt-3`}>
+      <nav data-board-keys aria-label="Component bar" data-fade={labelled ? "" : undefined} className={`flex ${labelled ? "w-[4.75rem] gap-1 pb-8 [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,#000_calc(100%-2rem),transparent)]" : "w-[3.4375rem] gap-1.5 pb-3"} shrink-0 flex-col items-center overflow-y-auto border-e border-neutral-200 bg-white pt-3`}>
         {groupedPalette(palette).map((g, gi) => (
           <div key={g.id} role="group" aria-label={g.label} className={`flex flex-col items-center ${labelled ? "gap-0.5" : "gap-1.5"} ${gi ? `border-t border-neutral-200 ${labelled ? "pt-1" : "pt-1.5"}` : ""}`}>
             {g.types.map((t) => labelled ? (
