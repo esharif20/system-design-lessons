@@ -39,8 +39,9 @@ export function crosses([x0, y0, x1, y1]: Line, b: Rect, by = 0): boolean {
   return t0 < t1;
 }
 
-// `view`: where every spot must lie, for things that may not leave the screen.
-export function place(items: readonly Placeable[], blocked: Blocked, view?: Rect): Map<string, Spot> {
+// `view`: where every spot must lie, for things that may not leave the screen. `last`: what was placed
+// before. Whatever still fits where it was stays there, so a small change moves few of them.
+export function place(items: readonly Placeable[], blocked: Blocked, view?: Rect, last?: ReadonlyMap<string, Spot>): Map<string, Spot> {
   const out = new Map<string, Spot>();
   const { boxes = [], lines = [], rects = [] } = blocked;
   const order = [...items].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
@@ -56,10 +57,15 @@ export function place(items: readonly Placeable[], blocked: Blocked, view?: Rect
     const at = i.spots({ w, h }).find(([x, y]) => free(i, { x, y, w, h }));
     return at && { x: at[0], y: at[1], w, h, text, form };
   };
+  for (const i of last ? order : []) {
+    const was = last!.get(i.key);
+    const form = was ? i.forms.findIndex((f) => f.text === was.text && f.w === was.w && f.h === was.h) : -1;
+    if (was && form >= 0 && free(i, was) && i.spots(was).some(([x, y]) => Math.abs(x - was.x) < 0.5 && Math.abs(y - was.y) < 0.5)) out.set(i.key, { ...was, form });
+  }
   // Every item gets its shortest form before any gets a longer one, so a long one never takes the only
   // room a neighbour has.
   for (const i of order) {
-    const s = i.forms.length ? find(i, i.forms.length - 1) : undefined;
+    const s = i.forms.length && !out.has(i.key) ? find(i, i.forms.length - 1) : undefined;
     if (s) out.set(i.key, s);
   }
   for (const i of order) {

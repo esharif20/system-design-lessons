@@ -116,3 +116,18 @@ it("still shows nearly every badge, chip and label at 60% and up", () => {
   expect(shown.chips / shown.parts).toBeGreaterThan(0.96);
   expect(shown.labels / shown.arrows).toBeGreaterThan(0.92);
 });
+// Placed again when a pan comes to rest: nothing may be cut off, and what still fits must not jump.
+describe("a board that moved", () => {
+  const item = (key: string, ...xs: number[]) => ({ key, kind: "chip" as const, forms: [{ text: key, w: 20, h: 10 }], spots: () => xs.map((x) => [x, 0] as const) });
+  const view = (x: number) => ({ x, y: 0, w: 100, h: 100 });
+  it("places nothing across the edge", () => {
+    expect(place([item("a", 90, 70)], {}, view(0)).get("a")!.x).toBe(70);
+    expect(place([item("a", 90)], {}, view(0)).size).toBe(0);
+  });
+  it("leaves a label where it was while it fits, and moves it when it does not", () => {
+    const last = place([item("a", 90, 70)], {}, view(0));
+    expect(place([item("a", 90, 70)], {}, view(20), last).get("a")!.x).toBe(70); // 90 is free now, and better
+    expect(place([item("a", 90, 70)], {}, view(80), last).get("a")!.x).toBe(90);
+    expect(place([item("a", 30)], {}, view(0), last).get("a")!.x).toBe(30); // its box has moved away
+  });
+});

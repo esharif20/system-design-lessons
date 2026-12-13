@@ -16,7 +16,7 @@ import { reidCopies } from "@/src/whiteboard/toGraph";
 import { refitOnFonts } from "./boardFonts";
 import { anyInView, boardToGraph, groupBox, pickSpawn, resolveEntitySelection, resolveSelection, sdmOf, type BoardElement, type Box, type Selected } from "./board";
 import { badgeItems, isFull } from "./badges";
-import { hits, place, zoomBox, zoomLine, type Rect } from "./placement";
+import { hits, place, zoomBox, zoomLine, type Rect, type Spot } from "./placement";
 import { boardKeys } from "./boardKeys";
 import { starterCards } from "./cards";
 import { connectionDot } from "./connectionDot";
@@ -338,14 +338,20 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
     return () => clearTimeout(t);
   }, [readOn, unmoved]);
 
-  // What lies over the board, in pixels from its corner, once the view has come to rest (GH-123).
-  const [covers, setCovers] = useState<readonly Box[]>([]);
+  // The board as it last came to rest: its view, its size, and what lies over it, in pixels from its
+  // corner (GH-123).
+  const [rest, setRest] = useState<{ view: View; w: number; h: number; covers: readonly Box[]; spots?: ReadonlyMap<string, Spot> } | null>(null);
+  const shown = useRef<ReadonlyMap<string, Spot>>(undefined);
   useEffect(() => {
-    const t = setTimeout(() => {
-      const next = wrap.current ? coversOf(wrap.current) : [];
-      setCovers((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    }, 200);
-    return () => clearTimeout(t);
+    const look = () => {
+      if (!wrap.current) return;
+      const next = { view, w: wrap.current.clientWidth, h: wrap.current.clientHeight, covers: coversOf(wrap.current) };
+      setRest((prev) => (prev && JSON.stringify({ ...prev, spots: undefined }) === JSON.stringify(next) ? prev : { ...next, ...(prev?.view.zoom === view.zoom && { spots: shown.current }) }));
+    };
+    let t = setTimeout(look, 200);
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { clearTimeout(t); t = setTimeout(look, 200); });
+    if (wrap.current) seen?.observe(wrap.current);
+    return () => { clearTimeout(t); seen?.disconnect(); };
   }, [view, chosen, arrow, readOn]);
 
   const isRed = (u: { u: number; bottleneck: boolean }) => u.u > 1 || (bottleneckGlow && u.bottleneck);
@@ -355,8 +361,12 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
   // The slowest box's glow reaches past it.
   const reach = new Map(boxes.map((b): [string, Rect] => { const g = zoomBox(b.group, z); return [b.key, bottleneckGlow && utilisation[b.sdmId]?.bottleneck ? { x: g.x - 10, y: g.y - 10, w: g.w + 20, h: g.h + 20 } : g]; }));
   const ignored = readOn && readBack ? readBack.marks.filter((m) => m.kind === "ignored").flatMap((m) => geo.filter((g) => g.id === m.elementId && !g.path)) : [];
-  // What lies over the board stays put as it is dragged, so it moves against what is placed.
-  const over = covers.map((c) => ({ ...c, x: c.x - view.scrollX * z, y: c.y - view.scrollY * z }));
+  // Labels are placed for where the board last came to rest, so they hold still as it is dragged and are
+  // placed again once it stops. A new zoom moves them all anyway, so there the view is the live one.
+  const { scrollX, scrollY } = rest?.view.zoom === z ? rest.view : view;
+  const screen = (c: Rect): Rect => ({ ...c, x: c.x - scrollX * z, y: c.y - scrollY * z });
+  const over = (rest?.covers ?? []).map(screen);
+  const visible = rest?.w && rest.h ? screen({ x: 0, y: 0, w: rest.w, h: rest.h }) : undefined;
   // A box whose middle is under a card has nothing on screen to label.
   const under = new Set(boxes.filter((b) => { const g = zoomBox(b.group, z); return over.some((c) => hits(c, { x: g.x + g.w / 2, y: g.y + g.h / 2, w: 0, h: 0 })); }).map((b) => b.key));
   const spots = place(
@@ -378,7 +388,10 @@ export default function Whiteboard({ initial, starter, utilisation, bottleneckGl
         ...over,
       ],
     },
+    visible,
+    rest?.view.zoom === z ? rest.spots : undefined,
   );
+  useEffect(() => { shown.current = spots; });
 
   // A drag from a dot starts an arrow: switch to the arrow tool, then hand the press to the canvas,
   // once Excalidraw has the new tool and the outlines are on top.
