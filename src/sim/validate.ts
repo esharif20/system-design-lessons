@@ -28,6 +28,7 @@ export const SimResultSchema = z.object({
   nodes: z.array(z.object({ id: z.string(), utilisation: num.nonnegative(), throughputRps: num.nonnegative(), bottleneck: z.boolean() })),
   monthlyCostUsd: num.nonnegative(),
   queueLagMs: z.object({ p50Ms: num, p99Ms: num }).optional(),
+  opLagMs: z.record(z.string(), z.object({ p50Ms: num, p99Ms: num })).optional(),
   invariants: z.array(z.object({ id: z.string(), pass: z.boolean(), actual: num, threshold: num, label: z.string() })),
   bands: z.record(z.string(), band).optional(),
   samples: z.record(z.string(), z.array(num)).optional(),

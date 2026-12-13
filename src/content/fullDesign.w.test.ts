@@ -6,6 +6,7 @@ import { simulate } from "@/src/sim/des";
 import { variantId } from "@/src/scenario/variants/core";
 import { breakingPoint } from "@/src/slices/sweep";
 import { dropped, failed, joined, merged, set } from "./designEdits";
+import { loadHidden } from "./hidden";
 import { loadScenario } from "./index";
 import { sliceId } from "./slices";
 
@@ -68,7 +69,7 @@ const ROWS: Row[] = [
   },
   {
     product: "notifications", slice: "sale-email", size: [8, 12],
-    tested: ["Notification service", "Send queue", "Senders", "Preferences", "Notification log"],
+    tested: ["Notification service", "Send queue", "Urgent queue", "Senders", "Urgent senders", "Preferences", "Notification log"],
     needs: [
       { what: "the service: a gateway cannot run the product's own code", edit: (g) => merged(g, "app", "gateway"), check: "errors" },
       { what: "the send queue: waiting for the senders, the burst backs up to the caller", edit: (g) => handed(g, "bulk", "sender", false), check: "send_p99" },
@@ -77,15 +78,14 @@ const ROWS: Row[] = [
       { what: "a queue for urgent ones too: waiting for their senders, the caller gets an error", edit: (g) => handed(g, "fast", "urgent", false), check: "errors" },
       { what: "senders: the queue cannot write to the log itself", edit: (g) => joined(g, "sender"), check: "errors" },
       { what: "senders of their own: the service cannot deliver while callers wait", edit: (g) => merged(handed(g, "bulk", "sender", false), "sender", "app"), check: "send_p99" },
-      { what: "the opt-out list: read from Preferences, opt-outs tie people's settings to the sending path", edit: (g) => merged(g, "optouts", "prefs"), check: "errors" },
+      { what: "a queue for urgent ones: in the sale's queue, a code waits behind the sale", edit: (g) => merged(g, "fast", "bulk"), check: "urgent_lag" },
+      { what: "senders for urgent ones: a bad sale email that crashes a shared pool stops the codes too", edit: (g) => merged(g, "urgent", "sender"), check: "urgent_lag" },
       { what: "a database of their own for preferences: in the log they go down with it", edit: (g) => merged(g, "prefs", "log"), check: "errors" },
       { what: "a direct path for settings: one queue for everything answers before it has read them", edit: oneQueue, check: "errors" },
     ],
     spare: [
       { label: "Gateway", what: "no gateway", edit: (g) => joined(g, "gateway") },
-      { label: "Urgent queue", what: "urgent ones in the send queue", edit: (g) => merged(g, "fast", "bulk") },
-      { label: "Urgent senders", what: "one pool of senders for both queues", edit: (g) => merged(g, "urgent", "sender") },
-      { label: "Opt-out list", what: "nobody checking opt-outs", edit: (g) => dropped(g, "optouts") },
+      { label: "Opt-out list", what: "opt-outs read from Preferences", edit: (g) => merged(g, "optouts", "prefs") },
       { label: "Sent already", what: "sent ids kept beside the opt-outs", edit: (g) => merged(g, "seen", "optouts") },
     ],
   },
@@ -204,4 +204,35 @@ describe("notifications' weaker designs, scaled up", () => {
     const x = at(v);
     for (const m of [4000, 5000, 50_000]) for (const seed of [1, 2, 3]) expect(failed(graphOf(x, "full-design"), x.testCases.map((tc) => ({ ...tc, seed })), m), `${m} requests, seed ${seed}`).toEqual([]);
   }, 60_000);
+
+  // One queue, one pool of senders and no gateway or fast lists: five boxes, with settings kept direct.
+  const five = (g: DesignGraph) => joined(["optouts", "seen"].reduce(dropped, merged(merged(g, "fast", "bulk"), "urgent", "sender")), "gateway");
+  it.each([1, 2, 3])("one queue for everything keeps login codes waiting, however much is bought (variant %i)", (v) => {
+    const x = at(v);
+    const unpriced = x.testCases.map((tc) => ({ ...tc, invariants: tc.invariants.filter((i) => i.kind !== "monthly_cost_below") }));
+    for (const shards of [1, 2, 4, 6]) for (const instances of [1, 2, 4, 6]) for (const type of ["worker", "app_server"] as const) for (const seed of [1, 2, 3]) {
+      const drawn = set(set(set(five(graphOf(x, "full-design")), "log", { shards }), "sender", { instances }), "bulk", { partitions: 6, consumers: 200 });
+      const g = { ...drawn, nodes: drawn.nodes.map((n) => (n.id === "sender" ? { ...n, type } : n)) };
+      expect(failed(g, unpriced.map((tc) => ({ ...tc, seed }))), `${shards} shards, ${instances} ${type} senders, seed ${seed}`).toContain("urgent_lag");
+    }
+  }, 120_000);
+  it.each([1, 2, 3])("senders may read opt-outs from Preferences, and not checking them wins nothing (variant %i)", (v) => {
+    const x = at(v);
+    const full = graphOf(x, "full-design");
+    const cost = (g: DesignGraph) => simulate(g, x.testCases[0], { maxRequests: 5000 }).monthlyCostUsd;
+    const read = merged(full, "optouts", "prefs");
+    for (const m of [5000, 50_000]) for (const seed of [1, 2, 3]) expect(failed(read, x.testCases.map((tc) => ({ ...tc, seed })), m)).toEqual([]);
+    expect(cost(dropped(full, "optouts"))).toBeCloseTo(cost(read), 0);
+    // Kept in the log itself, the settings still go down with it.
+    expect(failed(merged(full, "prefs", "log"), x.testCases)).toContain("errors");
+  }, 60_000);
+  it("say the same in the facts as in the checks", () => {
+    const x = at(1);
+    const lag = (id: string) => x.testCases.find((t) => t.id === id)!.invariants.find((i) => i.id === "urgent_lag");
+    for (const id of ["sale-email", "senders-down"]) expect(lag(id), id).toMatchObject({ kind: "queue_lag_below", op: "urgent", ms: 5000 });
+    expect(lag("log-down")).toBeUndefined(); // nothing is recorded while the log is down
+    const fact = (id: string) => loadHidden(sliceId("notifications", "sale-email", "mid")).facts.find((f) => f.id === id)!;
+    for (const said of [fact("f_late").answer, fact("f_late").assume!]) expect(said).toMatch(/5 seconds/);
+    expect(x.testCases.find((t) => t.id === "log-down")!.label).toMatch(/notification log/);
+  });
 });

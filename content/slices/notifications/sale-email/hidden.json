@@ -36,10 +36,10 @@
     {
       "id": "f_late",
       "topic": "how late a notification may arrive",
-      "answer": "Within 2 minutes is fine for a sale. A login code should go out in seconds.",
+      "answer": "Within 2 minutes is fine for a sale. A login code should go out within 5 seconds, even in the burst or when the sale's workers crash. While the log is down it may wait until the log is back.",
       "matters": true,
       "tag": "nfr",
-      "assume": "Assume delivery within 2 minutes is fine for a sale, and within seconds for a login code."
+      "assume": "Assume delivery within 2 minutes is fine for a sale, and 5 seconds for a login code unless the log is down."
     },
     {
       "id": "f_loss",
@@ -51,11 +51,11 @@
     },
     {
       "id": "f_outage",
-      "topic": "what must keep working while the notification log is down",
-      "answer": "Everything a caller or a customer sees. Sends are still accepted, and people can still open and change their settings.",
+      "topic": "what must keep working while something is down",
+      "answer": "While the notification log is down, everything a caller or a customer sees: sends are still accepted, and people can still open and change their settings. The preferences database stays up. If the workers that send the sale crash, login codes must still go out.",
       "matters": true,
       "tag": "constraint",
-      "assume": "Assume sends are still accepted and settings still work while the notification log is down."
+      "assume": "Assume sends are accepted and settings work while the log is down, and login codes still go out if the sale's workers crash."
     },
     {
       "id": "f_optout",
@@ -160,7 +160,7 @@
     {
       "id": "r_settings",
       "check": "Keeps customers' choices apart from the sending, and checks them before each marketing delivery.",
-      "guide": "Preferences in a database of their own, with a fast copy of the opt-outs that the senders read.",
+      "guide": "Preferences in a database of their own, which the senders check before each sale email. Reading it directly passes the run and meets the check; a fast copy of the opt-outs takes the sale's reads off it. The run does not notice a design that never checks, so fail that here.",
       "signal": "failure_thinking",
       "bars": {
         "mid": "Opt-outs are checked before a marketing email goes out, and you say where they are kept.",
@@ -171,7 +171,7 @@
     {
       "id": "r_urgent",
       "check": "Says how long a login code waits during the burst, and keeps it out of the sale's way.",
-      "guide": "A queue and senders of their own for urgent ones, so a code never waits behind the sale.",
+      "guide": "A queue and senders of their own for urgent ones, so a code never waits behind the sale or stops when the sale's workers crash. In one queue it would wait 10 seconds or more in the burst, against the 5 allowed.",
       "signal": "ties_to_requirements",
       "bars": {
         "mid": "Urgent notifications do not wait behind the sale emails, and you say what keeps them apart.",

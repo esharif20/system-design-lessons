@@ -97,6 +97,14 @@ const SETTLERS: Record<string, Record<string, Settler>> = {
   },
   "slice.notifications.sale-email": {
     r_queue: throughQueue("send", "Sends go into a queue, and the slow work happens behind it.", "A send waits for the database before the caller gets a reply, so no queue separates accepting it from delivering it."),
+    // With only the log on a send's path, nothing there can say who has opted out. Any other store on it
+    // might, and what it is for is in the words, so that goes to the grader.
+    r_settings: ({ graph }) => {
+      const stores = touches(graph, "send").filter((n) => n.type === "cache" || n.type === "database");
+      const choices = new Set(touches(graph, "set_preference").map((n) => n.id));
+      if (stores.length !== 1 || choices.has(stores[0].id)) return undefined;
+      return { pass: false, critique: "A send goes from the request to the log without looking at anyone's choices, so a sale email still reaches people who have opted out.", component: stores[0].id };
+    },
   },
   "slice.video-streaming.play-position": {
     r_async: throughQueue("save_position", "Saves go into a queue, and the history store is written behind it.", "A save waits for the history store to commit before the player gets a reply."),

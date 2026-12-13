@@ -64,6 +64,13 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
   for (const n of nodes) if (n.utilisation >= 1) warnings.push(`saturated: ${n.id}`);
 
   const queueLagMs = first.queueLagMs ? { p50Ms: bands["queueLagMs.p50Ms"].p50, p99Ms: bands["queueLagMs.p99Ms"].p50 } : undefined;
+  // Not a sample or a band: those keys name the operations themselves, and what they show a learner.
+  const mid = (xs: number[]) => round(quantileSorted(xs.sort((a, b) => a - b), 0.5));
+  const lagged = [...new Set(results.flatMap((r) => Object.keys(r.opLagMs ?? {})))];
+  const opLagMs = Object.fromEntries(lagged.map((op) => {
+    const each = results.flatMap((r) => r.opLagMs?.[op] ?? []);
+    return [op, { p50Ms: mid(each.map((l) => l.p50Ms)), p99Ms: mid(each.map((l) => l.p99Ms)) }];
+  }));
   return {
     ...first,
     method: "monte_carlo",
@@ -72,7 +79,8 @@ export function monteCarlo(graphIn: DesignGraph, testCaseIn: TestCase, opts: Mon
     nodes,
     monthlyCostUsd,
     ...(queueLagMs ? { queueLagMs } : {}),
-    invariants: evaluateInvariants(tc, ops, monthlyCostUsd, queueLagMs),
+    ...(lagged.length ? { opLagMs } : {}),
+    invariants: evaluateInvariants(tc, ops, monthlyCostUsd, queueLagMs, opLagMs),
     bands,
     samples,
     warnings,

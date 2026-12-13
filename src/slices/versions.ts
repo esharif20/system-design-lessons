@@ -3,7 +3,7 @@
 import { graphHash, type DesignGraph, type SimResult, type TestCase } from "@/src/contracts";
 import { TYPE_LABEL } from "@/src/scenario/componentMeta";
 
-export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; servedRps: number; failed: string[]; queueLagP99Ms?: number };
+export type CaseResult = { caseId: string; pass: boolean; met: number; total: number; p99Ms: Record<string, number>; errorRate: number; servedRps: number; failed: string[]; queueLagP99Ms?: number; opLagP99Ms?: Record<string, number> };
 export type Version = {
   n: number;
   hash: string;
@@ -29,6 +29,7 @@ export function caseResult(tc: TestCase, r: SimResult): CaseResult {
     servedRps: Object.values(r.ops).reduce((t, m) => t + m.throughputRps, 0), // as the check itself adds it up
     failed: r.invariants.filter((i) => !i.pass).map((i) => i.id),
     ...(r.queueLagMs ? { queueLagP99Ms: r.queueLagMs.p99Ms } : {}),
+    ...(r.opLagMs ? { opLagP99Ms: Object.fromEntries(Object.entries(r.opLagMs).map(([op, l]) => [op, l.p99Ms])) } : {}),
   };
 }
 
@@ -89,6 +90,6 @@ export function checkValue(inv: TestCase["invariants"][number], c: CaseResult, c
     case "throughput_at_least":
       return c.servedRps;
     case "queue_lag_below":
-      return c.queueLagP99Ms ?? 0; // no queue on the board: no lag, as the engine judges it
+      return (inv.op ? c.opLagP99Ms?.[inv.op] : c.queueLagP99Ms) ?? 0; // no queue on the board: no lag, as the engine judges it
   }
 }

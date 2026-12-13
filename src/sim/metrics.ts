@@ -1,5 +1,5 @@
 // Shared result helpers: percentiles, histograms, invariants and the bottleneck mark.
-import type { Histogram, InvariantResult, NodeMetrics, OpMetrics, TestCase } from "@/src/contracts";
+import type { Histogram, InvariantResult, NodeMetrics, OpMetrics, TestCase, SimResult } from "@/src/contracts";
 
 export const HISTOGRAM_BINS = 40;
 
@@ -67,7 +67,10 @@ export function saturationWarnings(nodes: NodeMetrics[]): string[] {
   return nodes.filter((n) => n.utilisation >= 1).map((n) => `saturated: ${n.id}`);
 }
 
-export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>, monthlyCostUsd: number, queueLagMs?: { p99Ms: number }): InvariantResult[] {
+// The operations a lag check names: the engines measure each one's own lag only when asked.
+export const lagOps = (tc: TestCase): string[] => [...new Set(tc.invariants.flatMap((i) => (i.kind === "queue_lag_below" && i.op ? [i.op] : [])))];
+
+export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>, monthlyCostUsd: number, queueLagMs?: { p99Ms: number }, opLagMs?: SimResult["opLagMs"]): InvariantResult[] {
   const list = Object.entries(ops);
   const totalCount = list.reduce((s, [, o]) => s + o.count, 0);
   // An operation whose every request failed has no latency or throughput to judge: the p99 of requests
@@ -92,6 +95,11 @@ export function evaluateInvariants(tc: TestCase, ops: Record<string, OpMetrics>,
       case "monthly_cost_below":
         return { id: inv.id, pass: monthlyCostUsd < inv.usd, actual: round(monthlyCostUsd, 2), threshold: inv.usd, label: `monthly cost below $${inv.usd}` };
       case "queue_lag_below": {
+        if (inv.op) {
+          const own = opLagMs?.[inv.op];
+          const actual = own?.p99Ms ?? 0;
+          return { id: inv.id, pass: !dead(ops[inv.op]) && actual < inv.ms, actual: round(actual), threshold: inv.ms, label: `queue lag p99 ${inv.op} below ${inv.ms} ms${own ? "" : " (nothing puts it off in this design)"}` };
+        }
         const actual = queueLagMs?.p99Ms ?? 0;
         return { id: inv.id, pass: actual < inv.ms, actual: round(actual), threshold: inv.ms, label: `queue lag p99 below ${inv.ms} ms${queueLagMs ? "" : " (no queue in this design)"}` };
       }

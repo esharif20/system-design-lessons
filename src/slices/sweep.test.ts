@@ -177,3 +177,23 @@ describe("a burst the short run is too short to show", () => {
     expect(await judge(burst({ multiplier: 5, durationS: 10 }))).not.toBeNull();
   });
 });
+
+// Two queues in front of one full log: the steady judge has to say which of them really falls behind.
+describe("queues that share a full box", () => {
+  const n = loadScenario("slice.notifications.sale-email.mid");
+  const full = n.referenceSolutions.find((r) => r.id === "full-design")!.graph;
+  const [sale] = n.testCases;
+  const tight = (op: string): TestCase => ({ ...sale, invariants: [{ id: "lag", kind: "queue_lag_below", op, ms: 5000 }] });
+  const judge = (g: DesignGraph, tc: TestCase) => steadyJudge(g, async (d, x) => analyse(d, x))(tc);
+  const urgentAt = (x: number): TestCase => ({ ...tight("urgent"), load: { ...sale.load, rps: 200 * x } });
+  it("holds the queue that needs less than its share, and blames the one that needs more", async () => {
+    expect(await judge(full, tight("urgent"))).toBeNull();
+    expect(await judge(full, tight("send"))).toMatchObject({ label: "Send: queue lag p99 under 5000 ms", backlog: true });
+    // 100 times the codes is 3,000 a second, and 4 consumers of 28 get far less than that of a full log.
+    expect(await judge(full, urgentAt(100))).not.toBeNull();
+  });
+  it("agrees with the event run on both", () => {
+    const lag = (tc: TestCase) => simulate(full, tc, { maxRequests: 50_000 }).invariants[0].pass;
+    expect([lag(tight("urgent")), lag(tight("send"))]).toEqual([true, false]);
+  });
+});

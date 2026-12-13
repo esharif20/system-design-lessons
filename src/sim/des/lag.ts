@@ -8,6 +8,7 @@
 // - What does not: handling the message, and a line that comes and goes. These stay as measured. Scaled
 //   too, a healthy 18 ms would read as 8 s in a run of 5,000 requests.
 export type LagSample = {
+  op: string; // whose work it is
   t0: number; // when the message arrived, on the run's clock
   retryMs: number; // put back and waiting for another try
   // Waiting in line, by the line it stood in. A message can stand in two: the queue's, then the one
