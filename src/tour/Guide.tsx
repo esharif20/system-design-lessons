@@ -217,18 +217,30 @@ export function Guide({ tour, graph, elements, board, cases, maxRequests, sims, 
   const inPane = (paneOf(stage) === "runs" && ran) || (inReplay && replay?.head) ? targets[0] : undefined;
   useEffect(() => {
     if (!inPane) return;
+    let grows: ResizeObserver | undefined;
     const t = setTimeout(() => {
       // The drawing stays in view over its slider. A phone has no room for all of it above the card, so
       // there the slider sits on the card, with the boxes the event is about over it.
       const [slider, card] = [document.querySelector(TARGETS.event![0]), document.querySelector("[data-coach]")];
       if (stage === "event" && slider && card) {
-        if (phone) slider.closest("dialog")?.scrollBy?.({ top: slider.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 12 });
-        else slider.parentElement?.scrollIntoView?.({ block: "start" });
+        if (phone) {
+          const by = (top: number) => slider.closest("dialog")?.scrollBy?.({ top, behavior: "instant" });
+          by(slider.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 12);
+          // The name of the event takes more lines than "Before", above the slider. Scrolled by as much,
+          // the slider stays under the finger and the note under it stays clear of the card.
+          let was = slider.getBoundingClientRect().height;
+          grows = new ResizeObserver(() => {
+            const now = slider.getBoundingClientRect().height;
+            if (now !== was) by(now - was);
+            was = now;
+          });
+          grows.observe(slider);
+        } else slider.parentElement?.scrollIntoView?.({ block: "start" });
         return;
       }
       [...document.querySelectorAll(inPane)].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView?.({ block: inReplay ? "start" : "nearest" });
     }, 60);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); grows?.disconnect(); };
   }, [inPane, inReplay, stage, phone]);
 
   // What was wrong with the last try stays up while the next is drawn. Taking it away then would
